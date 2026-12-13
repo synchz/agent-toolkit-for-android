@@ -349,7 +349,8 @@ class DoctorCase(CliBase):
         self.assertIs(document["ok"], True)
         self.assertEqual([(c["id"], c["required"]) for c in document["checks"]],
                          [("python", True), ("platform", False), ("root", True),
-                          ("git", False), ("claude", True)])
+                          ("git", False), ("claude", True),
+                          ("android-sdk", False), ("java", False)])
         for check in document["checks"]:
             self.assertEqual(set(check), {"id", "required", "status", "detail"})
             self.assertIs(type(check["required"]), bool)
@@ -360,8 +361,9 @@ class DoctorCase(CliBase):
     def test_text_lines(self):
         code, out, err = self.in_process("doctor", "--root", self.fixture, path=self.stub())
         lines = out.splitlines()
-        self.assertEqual((code, err, len(lines)), (0, "", 6))
-        for line, name in zip(lines, ("python", "platform", "root", "git", "claude")):
+        self.assertEqual((code, err, len(lines)), (0, "", 8))
+        for line, name in zip(lines, ("python", "platform", "root", "git", "claude",
+                                      "android-sdk", "java")):
             self.assertRegex(line, r"^%s (%s) .+ \((not )?required\)$"
                              % (name, "|".join(aat.STATUSES)))
         self.assertTrue(lines[-1].startswith("summary: 0 required"))
@@ -418,6 +420,20 @@ class DoctorCase(CliBase):
             with mock.patch.object(aat.platform, "system", return_value=system):
                 code, checks, _ = self.doctor(path)
             self.assertEqual((code, checks["platform"]["status"]), (0, status))
+
+    def test_android_sdk_is_reported_not_required(self):
+        path = self.stub()
+        clean = {k: v for k, v in os.environ.items()
+                 if k not in ("ANDROID_HOME", "ANDROID_SDK_ROOT")}
+        with mock.patch.dict(os.environ, clean, clear=True):
+            code, checks, document = self.doctor(path)
+            self.assertEqual((code, checks["android-sdk"]["status"], document["ok"]),
+                             (0, "MISSING", True))
+        for value, status in ((str(self.tmp), "OK"), (str(self.tmp / "absent"), "MISSING")):
+            with mock.patch.dict(os.environ, dict(clean, ANDROID_HOME=value), clear=True):
+                code, checks, document = self.doctor(path)
+            self.assertEqual((code, checks["android-sdk"]["status"]), (0, status))
+            self.assertNotIn(str(self.tmp), json.dumps(document))
 
     def test_git_is_informational(self):
         path = self.stub()

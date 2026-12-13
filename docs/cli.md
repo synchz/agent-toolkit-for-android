@@ -46,6 +46,8 @@ code is 0. The checks, in order:
 | `root` | Yes | OK. A bad root exits 2 before any check |
 | `git` | No | OK or MISSING. Needed to validate a git checkout |
 | `claude` | Yes, for plugin use | See below |
+| `android-sdk` | No | OK when `ANDROID_HOME` or `ANDROID_SDK_ROOT` names an existing directory, otherwise MISSING. Needed to build an app. The path is not printed |
+| `java` | No | OK when `java` is on PATH or `JAVA_HOME` is set, otherwise MISSING. Needed to build an app |
 
 `doctor` looks for `claude` on PATH. If it is found, doctor **runs it once**,
 as `claude --version`, with no shell, no input and a time limit. Whatever
