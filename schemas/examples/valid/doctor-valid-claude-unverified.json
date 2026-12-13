@@ -25,6 +25,18 @@
       "status": "MISSING"
     },
     {
+      "detail": "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; needed to build an app",
+      "id": "android-sdk",
+      "required": false,
+      "status": "MISSING"
+    },
+    {
+      "detail": "java found",
+      "id": "java",
+      "required": false,
+      "status": "OK"
+    },
+    {
       "detail": "found on PATH, version 0.0.1 is untested",
       "id": "claude",
       "required": true,

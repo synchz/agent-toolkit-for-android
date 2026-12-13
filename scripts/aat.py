@@ -240,6 +240,23 @@ def _claude_check():
     return UNVERIFIED, "found on PATH, version %s is untested" % version
 
 
+def _android_sdk_check():
+    """Report whether an Android SDK directory is configured. Paths are not echoed."""
+    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        value = os.environ.get(name)
+        if value and os.path.isdir(value):
+            return OK, "directory named by %s exists" % name
+        if value:
+            return MISSING, "%s names a directory that does not exist" % name
+    return MISSING, "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; needed to build an app"
+
+
+def _java_check():
+    if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
+        return MISSING, "no java on PATH and JAVA_HOME is not set; needed to build an app"
+    return OK, "java found"
+
+
 def doctor_checks():
     """The ordered checks. A bad root has already exited 2."""
     results = (
@@ -247,6 +264,8 @@ def doctor_checks():
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
         ("git", False, _git_check()),
+        ("android-sdk", False, _android_sdk_check()),
+        ("java", False, _java_check()),
         ("claude", True, _claude_check()),
     )
     return [{"id": name, "required": required, "status": status, "detail": detail}
