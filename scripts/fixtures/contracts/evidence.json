@@ -1,0 +1,18 @@
+{
+  "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "command": "./gradlew test",
+  "criterionId": "C1",
+  "environment": {
+    "platform": "linux",
+    "toolchain": "jdk17"
+  },
+  "executedTests": 4,
+  "exitCode": 0,
+  "finishedAt": "2026-01-01T00:01:00Z",
+  "id": "EV-1",
+  "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runId": "RUN-1",
+  "schemaVersion": 1,
+  "startedAt": "2026-01-01T00:00:00Z",
+  "verdict": "passed"
+}

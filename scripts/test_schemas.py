@@ -594,7 +594,7 @@ class EvaluatorCase(unittest.TestCase):
 class SchemaFilesCase(unittest.TestCase):
     def test_schema_directory_holds_exactly_the_three_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
-                         sorted([REPORT, DOCTOR, PROFILE, "examples"]))
+                         sorted([REPORT, DOCTOR, PROFILE, "examples", "records"]))
         self.assertEqual(sorted(p.name for p in (SCHEMAS / "examples").iterdir()),
                          ["invalid", "valid"])
 

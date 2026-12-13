@@ -1,0 +1,22 @@
+{
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The feature is shown",
+      "verification": "test"
+    },
+    {
+      "id": "C2",
+      "text": "State survives rotation",
+      "verification": "test"
+    }
+  ],
+  "id": "ITEM-101",
+  "references": [],
+  "revision": 1,
+  "schemaVersion": 1,
+  "scopeHash": "b8680122a14a92364e03f305189f956eca3efb59d65a6b18a0f3fcacbce121eb",
+  "source": "local-markdown",
+  "sourceId": "ITEM-101",
+  "title": "Add a feature"
+}

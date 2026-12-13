@@ -1,0 +1,38 @@
+{
+  "allowedPaths": [
+    "app/src/main/",
+    "app/src/test/"
+  ],
+  "budget": {
+    "maxAttempts": 2,
+    "maxCostUnits": 100,
+    "maxSeconds": 1800
+  },
+  "checks": [
+    {
+      "command": "./gradlew test",
+      "criterionId": "C1",
+      "id": "chk-C1",
+      "kind": "automatic"
+    },
+    {
+      "command": "./gradlew test",
+      "criterionId": "C2",
+      "id": "chk-C2",
+      "kind": "automatic"
+    }
+  ],
+  "criteria": [
+    "C1",
+    "C2"
+  ],
+  "dependencies": [],
+  "id": "TASK-1",
+  "schemaVersion": 1,
+  "scopeHash": "b8680122a14a92364e03f305189f956eca3efb59d65a6b18a0f3fcacbce121eb",
+  "tools": [
+    "gradle"
+  ],
+  "workItemId": "ITEM-101",
+  "workItemRevision": 1
+}
