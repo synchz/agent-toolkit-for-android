@@ -40,7 +40,7 @@ VALID = SCHEMAS / "examples" / "valid"
 INVALID = SCHEMAS / "examples" / "invalid"
 SCHEMAS_DOC = ROOT / "docs" / "schemas.md"
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
-CHECK_IDS = ["python", "platform", "root", "git", "claude"]
+CHECK_IDS = ["python", "platform", "root", "git", "android-sdk", "java", "claude"]
 
 # Valid examples: every file, so that one cannot vanish unnoticed.
 VALID_FILES = {

@@ -25,6 +25,18 @@
       "status": "OK"
     },
     {
+      "detail": "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; needed to build an app",
+      "id": "android-sdk",
+      "required": false,
+      "status": "MISSING"
+    },
+    {
+      "detail": "java found",
+      "id": "java",
+      "required": false,
+      "status": "OK"
+    },
+    {
       "detail": "found on PATH, version 2.1.332 is tested",
       "id": "claude",
       "required": true,

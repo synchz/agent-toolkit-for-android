@@ -349,8 +349,8 @@ class DoctorCase(CliBase):
         self.assertIs(document["ok"], True)
         self.assertEqual([(c["id"], c["required"]) for c in document["checks"]],
                          [("python", True), ("platform", False), ("root", True),
-                          ("git", False), ("claude", True),
-                          ("android-sdk", False), ("java", False)])
+                          ("git", False), ("android-sdk", False),
+                          ("java", False), ("claude", True)])
         for check in document["checks"]:
             self.assertEqual(set(check), {"id", "required", "status", "detail"})
             self.assertIs(type(check["required"]), bool)
@@ -362,8 +362,8 @@ class DoctorCase(CliBase):
         code, out, err = self.in_process("doctor", "--root", self.fixture, path=self.stub())
         lines = out.splitlines()
         self.assertEqual((code, err, len(lines)), (0, "", 8))
-        for line, name in zip(lines, ("python", "platform", "root", "git", "claude",
-                                      "android-sdk", "java")):
+        for line, name in zip(lines, ("python", "platform", "root", "git", "android-sdk",
+                                      "java", "claude")):
             self.assertRegex(line, r"^%s (%s) .+ \((not )?required\)$"
                              % (name, "|".join(aat.STATUSES)))
         self.assertTrue(lines[-1].startswith("summary: 0 required"))

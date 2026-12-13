@@ -264,9 +264,9 @@ def doctor_checks():
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
         ("git", False, _git_check()),
-        ("claude", True, _claude_check()),
         ("android-sdk", False, _android_sdk_check()),
         ("java", False, _java_check()),
+        ("claude", True, _claude_check()),
     )
     return [{"id": name, "required": required, "status": status, "detail": detail}
             for name, required, (status, detail) in results]
