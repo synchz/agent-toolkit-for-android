@@ -152,7 +152,9 @@ def build_parser():
         epilog="usage of each command:\n"
                "  aat validate --root PATH [--format text|json]\n"
                "  aat doctor --root PATH [--format text|json]\n"
-               "  aat inspect --root PATH [--format text|json]\n")
+               "  aat inspect --root PATH [--format text|json]\n"
+               "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
+               "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND",
@@ -168,6 +170,29 @@ def build_parser():
         command.add_argument("--root", required=True, metavar="PATH", help=root_help)
         command.add_argument("--format", choices=FORMATS, default="text",
                              help="output format (default: text)")
+        command.set_defaults(handler=handler)
+    for name, handler, summary in (
+            ("run", run_run, "record a run from a local story and work through it"),
+            ("status", run_status, "print the state of a run"),
+            ("pause", run_pause, "pause a run after its current task"),
+            ("resume", run_resume, "continue a paused or interrupted run"),
+            ("cancel", run_cancel, "cancel a run")):
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH",
+                             help="project directory")
+        command.add_argument("--store", metavar="FILE",
+                             help="run store file (default: .aat/runs.sqlite in the root)")
+        command.add_argument("--format", choices=FORMATS, default="text",
+                             help="output format (default: text)")
+        if name == "run":
+            command.add_argument("--fixture", required=True, metavar="FILE",
+                                 help="local Markdown story")
+            command.add_argument("--dry-run", action="store_true", dest="dry_run",
+                                 help="record state only; required for now")
+            command.add_argument("--cost-ceiling", type=int, default=100, metavar="N",
+                                 help="stop when the cost would exceed N (default: 100)")
+        else:
+            command.add_argument("run_id", metavar="RUN_ID")
         command.set_defaults(handler=handler)
     return parser
 
@@ -276,6 +301,60 @@ def run_inspect(args):
     # Exit 0 whenever a profile is printed, whatever its support status.
     print(inspector.render(inspector.inspect(args.root), args.format))
     return 0
+
+
+def _open_store(args):
+    store_module = _sibling("runstore")
+    path = Path(args.store) if args.store else Path(args.root) / ".aat" / "runs.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return store_module, store_module.Store(path)
+
+
+def _with_store(args, action):
+    store_module = _sibling("runstore")
+    try:
+        module, store = _open_store(args)
+        try:
+            status = action(store)
+        finally:
+            store.close()
+    except (store_module.StoreError, _sibling("intake").IntakeError) as exc:
+        print("aat: %s" % exc, file=sys.stderr)
+        return 2
+    print(module.render(status, args.format))
+    return 0
+
+
+def run_run(args):
+    if not args.dry_run:
+        print("aat: only --dry-run is available; no worker is connected yet",
+              file=sys.stderr)
+        return 2
+    if args.cost_ceiling < 0:
+        print("aat: --cost-ceiling must not be negative", file=sys.stderr)
+        return 2
+
+    def action(store):
+        item = _sibling("intake").load(args.fixture)
+        run_id, _ = store.create(item, True, args.cost_ceiling)
+        return store.execute(run_id)
+    return _with_store(args, action)
+
+
+def run_status(args):
+    return _with_store(args, lambda store: store.status(args.run_id))
+
+
+def run_pause(args):
+    return _with_store(args, lambda store: store.pause(args.run_id))
+
+
+def run_resume(args):
+    return _with_store(args, lambda store: store.execute(args.run_id))
+
+
+def run_cancel(args):
+    return _with_store(args, lambda store: store.cancel(args.run_id))
 
 
 # Entry point

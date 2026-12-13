@@ -38,6 +38,7 @@ from test_validate_toolkit import (  # noqa: E402
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 UNTESTED = "0.0.1"
 COMMANDS = ("validate", "doctor", "inspect")
+RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -199,7 +200,7 @@ class VersionAndHelpCase(CliBase):
                 self.assertEqual((done.returncode, done.stderr), (0, b""))
                 for option in every if not command else options(parser):
                     self.assertIn(option, done.stdout.decode())
-        self.assertEqual(set(found), {""} | set(COMMANDS))
+        self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")

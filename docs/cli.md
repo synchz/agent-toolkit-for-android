@@ -12,6 +12,8 @@ library. There is nothing to install. In this page `aat` means
 | `aat validate --root PATH [--format text\|json]` | Runs the structural validator on `PATH` |
 | `aat doctor --root PATH [--format text\|json]` | Reports prerequisites |
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
+| `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
+| `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
 
 | Option | Meaning |
 |---|---|
@@ -60,6 +62,29 @@ executable is first on PATH is the one that runs. `validate` never runs it.
 
 UNSUPPORTED is not used for `claude`. A required check that is MISSING,
 UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
+
+## Runs
+
+`run`, `status`, `pause`, `resume` and `cancel` use a local run store, one
+SQLite file, by default `.aat/runs.sqlite` under `--root` (override with
+`--store FILE`). Keep it out of version control. `--root` is the project
+directory.
+
+`aat run --fixture FILE --dry-run` reads a Markdown story (a `# Title`
+line, an optional `ID: <id>` line, and bullets under an `## Acceptance
+criteria` heading), records one task per criterion and works through them.
+The story is data: nothing in it is run. The same story gives the same run
+id, so repeating the command does not duplicate tasks. Without `--dry-run`
+the command exits 2: no worker is connected yet. A dry run starts no
+process and opens no network connection.
+
+Every state change is one transaction. If the process is killed, `aat resume
+RUN_ID` continues: a finished task is never repeated, and a lease whose
+holder is gone is reclaimed with a higher fencing token. `pause` and `cancel`
+take effect after the current task. `--cost-ceiling N` (default 100) fails the
+run when the next task would pass N; each task costs 1. Exit 2 reports a
+refusal such as an unknown run or an unreadable story. Text output is five
+lines; `--format json` prints one document with `tool` set to `aat run`.
 
 ## inspect
 
