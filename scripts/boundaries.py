@@ -20,7 +20,7 @@ from pathlib import Path
 
 WORKFLOW = frozenset({
     "contracts", "runstore", "intake", "refine", "scheduler", "packets", "worker", "worksource",
-    "mcpclient", "review", "evaluation", "gitenv"})
+    "mcpclient", "review", "evaluation", "gitenv", "evidencecheck"})
 ANDROID = frozenset({
     "discovery_build", "discovery_core", "discovery_environment", "discovery_indicators",
     "discovery_modules", "discovery_sources", "discovery_test_sources", "discovery_workspace",

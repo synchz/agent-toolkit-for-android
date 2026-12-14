@@ -385,6 +385,23 @@ class GateCase(Base):
     def test_claim_is_not_needed_for_a_real_pass(self):
         self.assertTrue(verifier.gate(self.evidence(), SHA, {"status": "failed"})[0])
 
+    def test_every_record_is_sealed(self):
+        results = [self.verify(), self.verify(self.runner(1)), self.verify(task="clean"),
+                   self.verify(expected=OTHER)]
+        for result in results:
+            with self.subTest(result["failureClass"]):
+                self.assertEqual(verifier.verify_signature(result["evidence"]), [])
+                self.assertEqual(len(result["evidence"]["evidenceSha256"]), 64)
+
+    def test_tampered_or_unsealed_evidence_is_rejected(self):
+        failing = self.verify(self.runner(1, [suite(failed=1)]))["evidence"]
+        forged = dict(failing, verdict="passed", exitCode=0, executedTests=3)
+        accepted, reasons = verifier.gate(forged, SHA)
+        self.assertFalse(accepted)
+        self.assertEqual(reasons, ["evidence digest does not match its content"])
+        unsealed = {k: v for k, v in self.evidence().items() if k != "evidenceSha256"}
+        self.assertEqual(verifier.gate(unsealed, SHA), (False, ["evidence has no digest"]))
+
     def test_every_non_pass_verdict_is_rejected(self):
         for verdict in verifier.VERDICTS:
             if verdict != verifier.PASSED:

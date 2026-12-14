@@ -51,11 +51,28 @@ artifact hash (over the counted result files), tested revision, verdict,
 
 ## Gate
 
-`gate(evidence, expected_revision, claim)` accepts only evidence with verdict
-`passed`, the expected revision, exit code 0 and at least one executed test.
-A claim, such as a worker saying all tests passed, is never an input to the
+`gate(evidence, expected_revision, claim)` accepts only evidence whose seal is
+intact, with verdict `passed`, the expected revision, exit code 0, at least one
+executed test and the same `trackedState` before and after the run. These
+rules live in `scripts/evidencecheck.py` as `acceptance_problems`; the review
+bundle calls the same function, so the two never disagree. A claim, such as a worker saying all tests passed, is never an input to the
 decision; when the evidence is not a pass, the claim is reported as
 contradicting it.
+
+## Evidence seal
+
+Every evidence record `verify` returns carries `evidenceSha256`: the SHA-256
+of the record's canonical JSON (keys sorted, separators `,` and `:` with no
+spaces, ASCII only, the `evidenceSha256` field itself left out).
+`verifier.verify_signature(record)` (the same function as
+`evidencecheck.verify_signature`) returns the problems with that seal: a
+missing digest, a digest that does not match, or a record that is not
+canonical JSON. `gate` and the review bundle reject a record with any of
+these, so a record edited after the verifier wrote it, for example a
+`failed` verdict changed to `passed`, is not accepted.
+
+The digest shows integrity, not origin. Anyone who can write the record can
+also recompute the digest; it is not a signature with a key.
 
 ## Status
 

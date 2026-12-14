@@ -5,7 +5,10 @@ commit. It is plain files that a person can read, and it needs no provider.
 Publishing a branch or opening a review request is a separate, optional step
 that goes through a provider object the caller supplies and a policy that is
 off by default. This module runs only local, read-only git commands, isolated
-through `gitenv`, and imports only the standard library and `gitenv`.
+through `gitenv`, and imports only the standard library, `gitenv` and
+`evidencecheck`. Evidence is judged by `evidencecheck.acceptance_problems`, the
+same rules `verifier.gate` applies, so review never accepts a record the gate
+would reject.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import evidencecheck
 import gitenv
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -47,8 +51,10 @@ def build_bundle(repo, base, head, evidence, risks=(), task_ids=()):
 
     Evidence for any other revision is kept apart as `staleEvidence` and does
     not count. `ready` is true only when the head descends from the base, the
-    patch is not empty, and there is at least one evidence record, all passed,
-    all for the head.
+    patch is not empty, and there is at least one evidence record, every one
+    for the head and accepted by the shared rules (intact seal, passed, exit
+    code 0, executed tests, unchanged tracked files). The reasons a current
+    record is not accepted are listed in `evidenceProblems`.
     """
     base, head = _resolve(repo, base), _resolve(repo, head)
     ancestor = gitenv.run(repo, "merge-base", "--is-ancestor", base, head,
@@ -57,12 +63,22 @@ def build_bundle(repo, base, head, evidence, risks=(), task_ids=()):
     files = [f for f in _git(repo, "diff", "--name-only", "-z", base, head).decode().split("\0") if f]
     current = [e for e in evidence if isinstance(e, dict) and e.get("revision") == head]
     stale = [e for e in evidence if e not in current]
-    passed = bool(current) and all(e.get("verdict") == "passed" for e in current)
+    problems = _evidence_problems(current, head)
+    passed = bool(current) and not problems
     return {"schemaVersion": 1, "base": base, "head": head, "descendsFromBase": ancestor,
             "patchSha256": hashlib.sha256(patch).hexdigest(), "patchBytes": len(patch),
             "files": files, "taskIds": list(task_ids), "risks": list(risks),
-            "evidence": current, "staleEvidence": stale,
+            "evidence": current, "staleEvidence": stale, "evidenceProblems": problems,
             "ready": bool(ancestor and patch and passed and not stale)}
+
+
+def _evidence_problems(records, head):
+    found = []
+    for index, record in enumerate(records):
+        label = record.get("criterionId") if isinstance(record.get("criterionId"), str) \
+            else "record %d" % index
+        found += ["%s: %s" % (label, p) for p in evidencecheck.acceptance_problems(record, head)]
+    return found
 
 
 def check_bundle(repo, bundle):
@@ -77,6 +93,8 @@ def check_bundle(repo, bundle):
         found.append("the patch no longer matches the bundle")
     if any(e.get("revision") != head for e in bundle.get("evidence", [])):
         found.append("evidence is for another revision")
+    elif bundle.get("ready"):
+        found += _evidence_problems(bundle.get("evidence", []), head)
     return found
 
 

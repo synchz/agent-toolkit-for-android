@@ -1,5 +1,6 @@
 """Tests of the review bundle, findings, CI binding and the optional remote request."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -12,7 +13,9 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import evidencecheck  # noqa: E402
 import review  # noqa: E402
+import verifier  # noqa: E402
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@localhost.invalid",
            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@localhost.invalid")
@@ -42,9 +45,14 @@ class Base(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", message)
         return git(self.repo, "rev-parse", "HEAD")
 
-    def evidence(self, verdict="passed", revision=None, criterion="C1"):
-        return {"criterionId": criterion, "command": "./gradlew test", "verdict": verdict,
-                "revision": revision or self.head, "exitCode": 0, "executedTests": 2}
+    def evidence(self, verdict="passed", revision=None, criterion="C1", **changes):
+        """A sealed record in the verifier's shape."""
+        record = {"criterionId": criterion, "command": "./gradlew test", "verdict": verdict,
+                  "revision": revision or self.head, "exitCode": 0, "executedTests": 2,
+                  "trackedState": {"before": "1" * 64, "after": "1" * 64},
+                  "skippedTrackedResults": []}
+        record.update(changes)
+        return evidencecheck.seal(record)
 
     def bundle(self, evidence=None, **kwargs):
         return review.build_bundle(self.repo, self.base, self.head,
@@ -120,6 +128,91 @@ class BundleCase(Base):
         bundle["patchSha256"] = "0" * 64
         with self.assertRaises(review.ReviewError):
             review.write_bundle(self.repo, bundle, self.tmp / "o")
+
+
+class SharedRulesCase(Base):
+    """Review accepts exactly what the verifier's gate accepts."""
+
+    def variants(self):
+        good = self.evidence()
+        tampered = dict(good, executedTests=50)
+        forged = dict(self.evidence(verdict="failed", exitCode=1), verdict="passed")
+        unsealed = {k: v for k, v in good.items() if k != evidencecheck.DIGEST_FIELD}
+        return {
+            "failed": self.evidence("failed"), "skipped": self.evidence("skipped"),
+            "blocked": self.evidence("blocked"), "exit code": self.evidence(exitCode=1),
+            "bool exit code": self.evidence(exitCode=False),
+            "no tests": self.evidence(executedTests=0),
+            "tree changed": self.evidence(trackedState={"before": "1" * 64, "after": "2" * 64}),
+            "no tree state": self.evidence(trackedState=None),
+            "tampered": tampered, "forged verdict": forged, "unsealed": unsealed,
+            "bad digest": dict(good, evidenceSha256="0" * 64),
+        }
+
+    def test_good_evidence_is_accepted_by_both(self):
+        self.assertEqual(verifier.gate(self.evidence(), self.head), (True, []))
+        self.assertTrue(self.bundle([self.evidence()])["ready"])
+
+    def test_review_rejects_whatever_the_gate_rejects(self):
+        for name, record in self.variants().items():
+            with self.subTest(name):
+                accepted, reasons = verifier.gate(record, self.head)
+                self.assertFalse(accepted)
+                bundle = self.bundle([record])
+                self.assertFalse(bundle["ready"])
+                self.assertEqual(bundle["evidenceProblems"], ["C1: " + r for r in reasons])
+
+    def test_a_record_edited_after_the_bundle_was_built_is_found(self):
+        bundle = self.bundle()
+        self.assertEqual(review.check_bundle(self.repo, bundle), [])
+        bundle["evidence"][0]["executedTests"] = 9
+        self.assertIn("C1: evidence digest does not match its content",
+                      review.check_bundle(self.repo, bundle))
+
+    def test_review_uses_the_shared_function(self):
+        calls = []
+        real = evidencecheck.acceptance_problems
+
+        def spy(record, sha):
+            calls.append(sha)
+            return real(record, sha)
+        with mock.patch.object(evidencecheck, "acceptance_problems", spy):
+            self.bundle()
+            verifier.gate(self.evidence(), self.head)
+        self.assertEqual(calls, [self.head, self.head])
+
+
+class SignatureCase(unittest.TestCase):
+    def test_seal_and_verify(self):
+        record = evidencecheck.seal({"b": 1, "a": [1, "x"]})
+        self.assertEqual(evidencecheck.verify_signature(record), [])
+        self.assertEqual(verifier.verify_signature(record), [])
+        self.assertEqual(evidencecheck.seal(record), record)
+
+    def test_tampering_is_found(self):
+        record = evidencecheck.seal({"verdict": "failed", "exitCode": 1})
+        cases = {"value": dict(record, verdict="passed"), "added": dict(record, extra=1),
+                 "removed": {k: v for k, v in record.items() if k != "exitCode"},
+                 "digest": dict(record, evidenceSha256="f" * 64),
+                 "missing digest": {k: v for k, v in record.items()
+                                    if k != "evidenceSha256"},
+                 "not canonical": dict(record, x=float("nan"))}
+        for name, bad in cases.items():
+            with self.subTest(name):
+                self.assertTrue(evidencecheck.verify_signature(bad))
+        self.assertEqual(evidencecheck.verify_signature(None), ["evidence is missing"])
+
+    def test_key_order_does_not_matter(self):
+        record = evidencecheck.seal({"a": 1, "b": 2})
+        reordered = dict(reversed(list(record.items())))
+        self.assertEqual(evidencecheck.verify_signature(reordered), [])
+
+    def test_digest_is_over_the_canonical_json(self):
+        record = {"z": "é", "a": 1}
+        text = '{"a":1,"z":"\\u00e9"}'
+        self.assertEqual(evidencecheck.canonical(record), text)
+        self.assertEqual(evidencecheck.seal(record)["evidenceSha256"],
+                         hashlib.sha256(text.encode("ascii")).hexdigest())
 
 
 class FindingCase(unittest.TestCase):

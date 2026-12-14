@@ -8,7 +8,9 @@ evidence and rejects it when they differ.
 
 Verdicts are `passed`, `failed`, `blocked`, `skipped` and `unavailable`. Only
 `passed` satisfies a required automatic gate. This module imports only the
-standard library and `gitenv`. It starts one check process, with no shell, and
+standard library, `gitenv` and `evidencecheck`. Every evidence record it returns
+is sealed with `evidenceSha256`; `verify_signature` checks that seal and `gate`
+applies the shared acceptance rules of `evidencecheck`. It starts one check process, with no shell, and
 reads the revision with git commands isolated through `gitenv`.
 """
 
@@ -25,6 +27,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import evidencecheck
 import gitenv
 
 PASSED, FAILED, BLOCKED, SKIPPED, UNAVAILABLE = (
@@ -273,7 +276,12 @@ def _environment(prefix):
 
 
 def _result(verdict, failure_class, evidence):
-    return {"verdict": verdict, "failureClass": failure_class, "evidence": evidence}
+    return {"verdict": verdict, "failureClass": failure_class,
+            "evidence": evidencecheck.seal(evidence)}
+
+
+# The adapter a review or gate calls before it trusts a record.
+verify_signature = evidencecheck.verify_signature
 
 
 def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
@@ -368,21 +376,16 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
 def gate(evidence, expected_sha, claim=None):
     """Decide from evidence alone. Returns (accepted, reasons).
 
+    The rules are `evidencecheck.acceptance_problems`, the same ones the
+    review bundle applies: the record's seal must be intact, and it must be a
+    pass at `expected_sha` with an unchanged tracked-file state.
+
     `claim` is whatever a worker reported. It is compared, never trusted: a
     claim of success against evidence that is not a pass adds a reason.
     """
-    reasons = []
     if not isinstance(evidence, dict):
         return False, ["evidence is missing"]
-    if evidence.get("verdict") != PASSED:
-        reasons.append("verdict is %s" % evidence.get("verdict"))
-    if evidence.get("revision") != expected_sha:
-        reasons.append("evidence is for another revision")
-    exit_code, tests = evidence.get("exitCode"), evidence.get("executedTests")
-    if not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code != 0:
-        reasons.append("exit code is not 0")
-    if not isinstance(tests, int) or isinstance(tests, bool) or tests < 1:
-        reasons.append("no test was executed")
+    reasons = evidencecheck.acceptance_problems(evidence, expected_sha)
     if claim is not None and str(claim.get("status", "")).lower() in (
             "passed", "pass", "success", "ok", "green") and reasons:
         reasons.append("claim of success contradicts the evidence")

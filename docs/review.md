@@ -10,7 +10,11 @@ object and turns publishing on.
 `build_bundle(repo, base, head, evidence, risks, task_ids)` binds a patch to
 two full commit ids. The bundle is `ready` only when the head descends from the
 base, the patch is not empty, and there is at least one evidence record, every
-record passed and every record is for the head. Evidence for another revision is
+record is for the head and every record is accepted by
+`evidencecheck.acceptance_problems`, the rules `verifier.gate` uses: an intact
+`evidenceSha256` seal, verdict `passed`, exit code 0, at least one executed
+test and an unchanged tracked-file state. Why a record is not accepted is listed
+in `evidenceProblems`. Evidence for another revision is
 listed as `staleEvidence` and never counts. `check_bundle` later tells whether
 the patch or the evidence no longer matches. `write_bundle` writes `patch.diff`
 (it reverses with `git apply -R`), `bundle.json` and a generated `summary.md`;
