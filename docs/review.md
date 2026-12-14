@@ -45,5 +45,6 @@ are reported without remote text. The provider needs `find(key)` and
 ## Status
 
 Fixture tests only (`scripts/test_review.py`), with a real temporary git
-repository and a fake provider. No hosting provider was contacted and no
-command line entry exists yet.
+repository and a fake provider. No hosting provider was contacted. `aat review`
+([cli.md](cli.md)) builds and writes a bundle; it has fixture tests in
+`scripts/test_aat_workflow.py`.

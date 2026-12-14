@@ -58,4 +58,5 @@ the proposer is reported by class name only.
 
 Fixture tests only (`scripts/test_worker.py`): a real temporary git
 repository, a fake proposer and a fake verifier. No model and no Gradle build
-ran, and no command line entry exists yet.
+ran. `aat work` ([cli.md](cli.md)) runs the worker with a patch file and the
+verifier; its tests in `scripts/test_aat_workflow.py` use a stub `gradlew`.

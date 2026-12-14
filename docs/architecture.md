@@ -43,7 +43,8 @@ templates/
 scripts/
   validate_toolkit.py              structural validator
   check_claude_code.py             compares the installed Claude Code version
-  aat.py                           command line: validate, doctor, inspect
+  aat.py                           command line: validate, doctor, inspect,
+                                   runs and the workflow commands (cli.md)
   stdio_guard.py                   standard output failure handling shared by
                                    aat.py and inspect_project.py
   gitenv.py                        isolated git environment for the worker,

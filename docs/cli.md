@@ -14,6 +14,16 @@ library. There is nothing to install. In this page `aat` means
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
+| `aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA` | Runs one allowed Gradle task and prints sealed evidence |
+| `aat gate --root PATH --evidence FILE --revision SHA [--claim FILE]` | Accepts or rejects evidence for a revision |
+| `aat work --root PATH --task FILE --patch FILE` | Applies a patch for one task in a worktree, verifies and gates it |
+| `aat review --root PATH --base SHA --head SHA --evidence FILE [--out DIR]` | Builds a review bundle |
+| `aat refine --root PATH --story FILE` | Checks a story and its task plan |
+| `aat schedule --root PATH --tasks FILE [--lanes N] [--heavy-slots N]` | Lists the tasks that may start now |
+| `aat bindings --root PATH --config FILE [--advertised FILE]` | Checks a work source binding file |
+| `aat evaluate --root PATH --results FILE --incoming N [--arm NAME]` | Prints the scorecard of held-out task results |
+| `aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA` | Judges a device matrix for one revision |
+| `aat boundaries --root PATH` | Checks the import boundaries of `ROOT/scripts` |
 
 | Option | Meaning |
 |---|---|
@@ -23,8 +33,10 @@ library. There is nothing to install. In this page `aat` means
 | `--help`, `-h` | Print help and exit |
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
-not repeat the arguments. Output has no colour. No file is written and no
-network connection is opened by the CLI itself.
+not repeat the arguments. Output has no colour. No network connection is opened
+by the CLI itself. `validate`, `doctor` and `inspect` write no file; the run
+commands write their store; `verify`, `work` and `review` write only to an
+`--out` path that is given.
 
 ## validate
 
@@ -138,12 +150,66 @@ no test source set, does not change the status.
 - A directory that is not a Gradle project still gives a profile, with
   unknown values and a support status other than `supported`.
 
+## Workflow commands
+
+`verify`, `gate`, `work`, `review`, `refine`, `schedule`, `bindings`,
+`evaluate`, `device-matrix` and `boundaries` are thin layers over one module
+each. They read their inputs from files (JSON, or Markdown for a story; paths
+are relative to the current directory), call the module and print its
+result. With `--format json` the document is the module's result with
+`schemaVersion`, `tool` (for example `aat gate`) and `ok` added. Exit 0 when
+the result is good, 1 when the check the command reports failed, 2 for an
+unusable input (a file that cannot be read, invalid JSON, a revision that is
+not a full commit id, a refusal by the module), with one line on stderr that
+names no path.
+
+| Command | Module | Exit 0 when |
+|---|---|---|
+| `verify` | `verifier.verify` ([verifier.md](verifier.md)) | The verdict is `passed` |
+| `gate` | `verifier.gate` | Every evidence record is accepted (seal intact, passed at `--revision`) |
+| `work` | `devicerunner.execute`, over `worker.run_task` ([device-runner.md](device-runner.md)) | The worker verified the task and the gate accepted every criterion |
+| `review` | `review.build_bundle` ([review.md](review.md)) | The bundle is ready |
+| `refine` | `refine.refine`, `plan_tasks`, `check_plan` ([refinement.md](refinement.md)) | The story is ready and its task plan has no problem |
+| `schedule` | `scheduler.Scheduler` ([scheduling.md](scheduling.md)) | Always, after printing the ready tasks |
+| `bindings` | `worksource.check_config`, `validate_bindings` ([work-sources.md](work-sources.md)) | No problem is found |
+| `evaluate` | `evaluation.scorecard` ([evaluation.md](evaluation.md)) | Always, after printing the scorecard |
+| `device-matrix` | `devicematrix.evaluate` ([device-matrix.md](device-matrix.md)) | The matrix passes |
+| `boundaries` | `boundaries.check_tree` | No import crosses a layer |
+
+- `verify` runs `--gradle-task` (one of the verifier's allowed tasks) through
+  the wrapper in `--root` at `--revision`, for `--criterion`. `--timeout N`
+  (default 1800 seconds), `--result-glob GLOB` and `--allow-dirty` are passed
+  to the verifier. `--out FILE` also writes the sealed evidence record.
+- `gate` reads one record or a list from `--evidence` (for example the
+  `evidence.json` of `work`) and an optional `--claim FILE`, which is compared
+  and never trusted.
+- `work` reads a TaskSpec from `--task` (see [contracts.md](contracts.md); its
+  `allowedPaths` are used unchanged, its `protectedPaths` are added to the
+  worker defaults, and each automatic check's `command` is the Gradle task),
+  proposes the `--patch FILE` unchanged on each attempt, and verifies each
+  check on the worker's commit. `--base SHA` (default `HEAD`),
+  `--max-repairs N` (default 0), `--timeout N` and `--result-glob GLOB` apply.
+  `--out DIR` writes `report.json`, `evidence.json` and `patch.diff`. The
+  checkout at `--root` is not changed.
+- `review` binds the patch between `--base` and `--head` to the evidence;
+  `--out DIR` writes `patch.diff`, `bundle.json` and `summary.md`.
+- `schedule` reads a JSON list of tasks with `id`, `allowedPaths`,
+  `dependencies` and `heavy`; `--lanes N` (default 2) and `--heavy-slots N`
+  (default 1).
+- `bindings` checks `--config` alone, or against `--advertised FILE`, a JSON
+  object mapping a connection to its tool descriptions.
+- `evaluate` scores `--results` for `--arm NAME` (default `aat`) against
+  `--incoming N` stories.
+- `device-matrix` judges `--matrix` rows with `--evidence` records at
+  `--revision`. A malformed matrix exits 2.
+- `boundaries` checks `ROOT/scripts`; a root without it exits 2.
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed) |
-| 1 | Validation findings indicate failure | `validate` |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), the workflow commands when their result is good |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, the workflow commands |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; any command after an unexpected error, as `aat: internal error (<class>)` |
 

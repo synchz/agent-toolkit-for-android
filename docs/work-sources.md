@@ -82,4 +82,5 @@ validation against its advertised tools and fix what it reports.
 Fixture tests only (`scripts/test_worksource.py`). Two mock servers with
 different tool and field names, run as child processes speaking the stdio
 protocol, give the same normalized item from two binding files. No real tracker
-was connected, and no command line entry exists yet.
+was connected. `aat bindings` ([cli.md](cli.md)) checks a binding file, alone
+or against advertised tools.

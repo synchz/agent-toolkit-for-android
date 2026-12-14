@@ -43,4 +43,5 @@ measured.
 ## Status
 
 Fixture tests only (`scripts/test_scheduler.py`). Nothing starts a worker from
-the scheduler yet and no command line entry exists.
+the scheduler yet. `aat schedule` ([cli.md](cli.md)) prints the tasks that may
+start now.

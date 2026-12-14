@@ -6,13 +6,19 @@ Usage:
     python scripts/aat.py validate --root PATH [--format text|json]
     python scripts/aat.py doctor --root PATH [--format text|json]
     python scripts/aat.py inspect --root PATH [--format text|json]
+    python scripts/aat.py run|status|pause|resume|cancel ...
+    python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
+    python scripts/aat.py evaluate|device-matrix|boundaries ...
 
-Nothing is written, installed or fetched. Commands, statuses and exit codes
-are described in docs/cli.md.
+Nothing is installed or fetched. validate, doctor and inspect write nothing;
+the run commands write their store, and verify, work and review write only
+to an --out path that is given. Commands, statuses and exit codes are
+described in docs/cli.md.
 
 Exit codes:
     0  success
-    1  validation findings indicate failure
+    1  validation findings indicate failure, or the check a command reports
+       failed (evidence rejected, bundle not ready, task not verified)
     2  invalid usage or configuration
     3  missing prerequisite, or an execution or environment error
 """
@@ -123,7 +129,7 @@ def _usage_message(message):
     own names is kept; a raw argument may be a private path."""
     if message.startswith("the following arguments are required: "):
         return message
-    if re.fullmatch(r"argument --[a-z]+: expected one argument", message):
+    if re.fullmatch(r"argument --[a-z]+(-[a-z]+)*: expected one argument", message):
         return message
     if message.startswith("argument --format: invalid choice"):
         return "invalid --format value (choose from %s)" % ", ".join(FORMATS)
@@ -154,7 +160,20 @@ def build_parser():
                "  aat doctor --root PATH [--format text|json]\n"
                "  aat inspect --root PATH [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
-               "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n")
+               "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
+               "  aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA\n"
+               "      [--timeout N] [--result-glob GLOB] [--allow-dirty] [--out FILE]\n"
+               "  aat gate --root PATH --evidence FILE --revision SHA [--claim FILE]\n"
+               "  aat work --root PATH --task FILE --patch FILE [--base SHA]\n"
+               "      [--max-repairs N] [--timeout N] [--result-glob GLOB] [--out DIR]\n"
+               "  aat review --root PATH --base SHA --head SHA --evidence FILE [--out DIR]\n"
+               "  aat refine --root PATH --story FILE\n"
+               "  aat schedule --root PATH --tasks FILE [--lanes N] [--heavy-slots N]\n"
+               "  aat bindings --root PATH --config FILE [--advertised FILE]\n"
+               "  aat evaluate --root PATH --results FILE --incoming N [--arm NAME]\n"
+               "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
+               "  aat boundaries --root PATH\n"
+               "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND",
@@ -193,6 +212,15 @@ def build_parser():
                                  help="stop when the cost would exceed N (default: 100)")
         else:
             command.add_argument("run_id", metavar="RUN_ID")
+        command.set_defaults(handler=handler)
+    for name, handler, summary, extra in WORKFLOW_COMMANDS:
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH",
+                             help="project directory")
+        command.add_argument("--format", choices=FORMATS, default="text",
+                             help="output format (default: text)")
+        for option, kwargs in extra:
+            command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
     return parser
 
@@ -426,6 +454,352 @@ def run_resume(args):
 
 def run_cancel(args):
     return _with_store(args, lambda store: store.cancel(args.run_id))
+
+
+# Workflow commands. Each is a thin layer over one module: it reads the
+# inputs, calls the module and prints its result. Exit 0 when the result is
+# good, 1 when the check it reports failed, 2 for an unusable input.
+
+SHA = re.compile(r"^[0-9a-f]{40}$")
+IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+MAX_INPUT_BYTES = 8 * 1024 * 1024
+
+
+class InputError(Exception):
+    """An input file or value that cannot be used. The message names no path."""
+
+
+def _read_text(path, what):
+    try:
+        path = Path(path)
+        if path.stat().st_size > MAX_INPUT_BYTES:
+            raise InputError("%s is too large" % what)
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        raise InputError("%s cannot be read" % what) from None
+    except UnicodeDecodeError:
+        raise InputError("%s is not UTF-8 text" % what) from None
+
+
+def _read_json(path, what, kind=None):
+    try:
+        data = json.loads(_read_text(path, what), parse_constant=_reject_constant)
+    except (ValueError, RecursionError):
+        raise InputError("%s is not valid JSON" % what) from None
+    if kind is list and isinstance(data, dict):
+        data = [data]
+    if kind is list and not (isinstance(data, list)
+                             and all(isinstance(d, dict) for d in data)):
+        raise InputError("%s must be a list of objects" % what)
+    if kind is dict and not isinstance(data, dict):
+        raise InputError("%s must be an object" % what)
+    return data
+
+
+def _sha(value, option):
+    if not isinstance(value, str) or not SHA.match(value):
+        raise InputError("%s must be a full commit id" % option)
+    return value
+
+
+def _emit(args, ok, document, lines):
+    if args.format == "json":
+        body = dict(document, schemaVersion=1, tool="aat " + args.command, ok=ok)
+        print(json.dumps(body, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        for line in lines:
+            print(line)
+    return 0 if ok else 1
+
+
+def _guarded(action):
+    """Run a workflow command; a refused input exits 2 with one line."""
+    def handler(args):
+        refusals = (InputError, _sibling("devicerunner").RunnerError,
+                    _sibling("review").ReviewError, _sibling("scheduler").SchedulerError,
+                    _sibling("worksource").WorkSourceError)
+        try:
+            return action(args)
+        except refusals as exc:
+            print("aat: %s" % exc, file=sys.stderr)
+            return 2
+    return handler
+
+
+def _verify_options(args):
+    options = {"timeout": args.timeout}
+    if args.timeout < 1:
+        raise InputError("--timeout must be at least 1")
+    if args.result_glob:
+        options["pattern"] = args.result_glob
+    return options
+
+
+def _write_json(path, value):
+    try:
+        Path(path).write_text(json.dumps(value, indent=2, sort_keys=True, ensure_ascii=True)
+                              + "\n", encoding="utf-8")
+    except OSError:
+        raise InputError("--out cannot be written") from None
+
+
+def _verify(args):
+    verifier = _sibling("verifier")
+    if not IDENT.match(args.criterion):
+        raise InputError("--criterion is not a usable identifier")
+    revision = _sha(args.revision, "--revision")
+    result = verifier.verify(args.root, args.gradle_task, args.criterion, revision,
+                             allow_dirty=args.allow_dirty, **_verify_options(args))
+    if args.out:
+        _write_json(args.out, result["evidence"])
+    evidence = result["evidence"]
+    lines = ["verdict %s" % result["verdict"]]
+    if result["failureClass"]:
+        lines.append("class %s" % result["failureClass"])
+    lines += ["revision %s" % evidence["revision"], "exit code %s" % evidence["exitCode"],
+              "executed tests %d" % evidence["executedTests"]]
+    return _emit(args, result["verdict"] == verifier.PASSED, result, lines)
+
+
+def _gate(args):
+    verifier = _sibling("verifier")
+    revision = _sha(args.revision, "--revision")
+    records = _read_json(args.evidence, "evidence", list)
+    claim = _read_json(args.claim, "claim", dict) if args.claim else None
+    results = []
+    for record in records:
+        accepted, reasons = verifier.gate(record, revision, claim)
+        results.append({"criterionId": record.get("criterionId"), "accepted": accepted,
+                        "reasons": reasons})
+    ok = bool(results) and all(r["accepted"] for r in results)
+    lines = ["gate %s" % ("accepted" if ok else "rejected")]
+    if not results:
+        lines.append("no evidence record")
+    for r in results:
+        lines.append("%s %s%s" % (r["criterionId"], "accepted" if r["accepted"] else "rejected",
+                                  (": " + "; ".join(r["reasons"])) if r["reasons"] else ""))
+    return _emit(args, ok, {"accepted": ok, "records": results}, lines)
+
+
+def _work_task(task):
+    """The worker task and the verifier checks of a TaskSpec read from a file."""
+    contracts = _sibling("contracts")
+    if "schemaVersion" in task:
+        if contracts.shape_problems("taskspec", task):
+            raise InputError("task is not a valid TaskSpec")
+    if not (isinstance(task.get("id"), str) and IDENT.match(task["id"])):
+        raise InputError("task needs an id")
+    paths = task.get("allowedPaths")
+    if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
+        raise InputError("task needs allowedPaths")
+    if any(contracts.path_problems(p) for p in paths):
+        raise InputError("task has an unusable allowed path")
+    protected = task.get("protectedPaths", [])
+    if not (isinstance(protected, list) and all(isinstance(p, str) for p in protected)):
+        raise InputError("task protectedPaths must be a list of strings")
+    checks = []
+    for check in task.get("checks") or []:
+        if not isinstance(check, dict) or check.get("kind", "automatic") != "automatic":
+            continue
+        if not (isinstance(check.get("criterionId"), str) and isinstance(check.get("command"), str)):
+            raise InputError("task has a check without criterionId or command")
+        checks.append({"criterionId": check["criterionId"], "task": check["command"]})
+    if not checks:
+        raise InputError("task has no automatic check")
+    criteria = task.get("criteria") or sorted({c["criterionId"] for c in checks})
+    return ({"id": task["id"], "allowedPaths": list(paths), "protectedPaths": list(protected),
+             "criteria": list(criteria)}, checks)
+
+
+def _work(args):
+    runner = _sibling("devicerunner")
+    task, checks = _work_task(_read_json(args.task, "task", dict))
+    patch = _read_text(args.patch, "patch")
+    base = _sha(args.base, "--base") if args.base else None
+    if args.max_repairs < 0:
+        raise InputError("--max-repairs must not be negative")
+    report, patch_out = runner.execute(args.root, task, patch, checks, base=base,
+                                       max_repairs=args.max_repairs, **_verify_options(args))
+    if args.out:
+        try:
+            runner.write_outputs(args.out, report, patch_out)
+        except OSError:
+            raise InputError("--out cannot be written") from None
+    return _emit(args, report["status"] == runner.ACCEPTED, report,
+                 runner.render(report, "text").splitlines())
+
+
+def _review(args):
+    review = _sibling("review")
+    records = _read_json(args.evidence, "evidence", list)
+    bundle = review.build_bundle(args.root, _sha(args.base, "--base"),
+                                 _sha(args.head, "--head"), records)
+    if args.out:
+        try:
+            review.write_bundle(args.root, bundle, args.out)
+        except OSError:
+            raise InputError("--out cannot be written") from None
+    lines = ["ready %s" % ("yes" if bundle["ready"] else "no"),
+             "files %d" % len(bundle["files"]),
+             "evidence %d current, %d stale" % (len(bundle["evidence"]),
+                                                 len(bundle["staleEvidence"]))]
+    lines += ["problem %s" % p for p in bundle["evidenceProblems"]]
+    return _emit(args, bundle["ready"], bundle, lines)
+
+
+def _refine(args):
+    refine = _sibling("refine")
+    text = _read_text(args.story, "story")
+    refined = refine.refine(text)
+    tasks, problems = refine.plan_tasks(text)
+    order = []
+    if tasks:
+        found, order = refine.check_plan([c["id"] for c in refined["criteria"]], tasks)
+        problems += found
+    ok = refined["status"] == "ready" and not problems
+    lines = ["status %s" % refined["status"], "criteria %d" % len(refined["criteria"]),
+             "tasks %d" % len(tasks)]
+    lines += ["problem %s" % p for p in refined["problems"] + problems]
+    if refined["question"]:
+        lines.append("question %s" % refined["question"])
+    if order:
+        lines.append("order %s" % " ".join(order))
+    return _emit(args, ok, {"story": refined, "tasks": tasks, "planProblems": problems,
+                            "order": order}, lines)
+
+
+def _schedule(args):
+    scheduler = _sibling("scheduler")
+    tasks = _read_json(args.tasks, "tasks", list)
+    if any(not (isinstance(t.get("id"), str) and t["id"]) for t in tasks):
+        raise InputError("every task needs an id")
+    state = scheduler.Scheduler(tasks, args.lanes, args.heavy_slots)
+    ready = state.ready()
+    return _emit(args, True, {"ready": ready, "state": state.to_dict()},
+                 ["ready %s" % (" ".join(ready) or "none")])
+
+
+def _bindings(args):
+    worksource = _sibling("worksource")
+    config = _read_json(args.config, "config", dict)
+    if args.advertised:
+        problems = worksource.validate_bindings(
+            config, _read_json(args.advertised, "advertised tools", dict))
+    else:
+        problems = worksource.check_config(config)
+    return _emit(args, not problems, {"problems": problems},
+                 ["bindings %s" % ("usable" if not problems else "not usable")]
+                 + ["problem %s" % p for p in problems])
+
+
+def _evaluate(args):
+    evaluation = _sibling("evaluation")
+    results = _read_json(args.results, "results", list)
+    if args.incoming < 0:
+        raise InputError("--incoming must not be negative")
+    card = evaluation.scorecard(results, args.incoming, arm=args.arm)
+    lines = ["arm %s" % card["arm"], "tasks %d" % card["tasks"],
+             "eligible %d" % card["eligible"],
+             "developer free completion %s" % card["developerFreeCompletion"],
+             "false passes %d" % card["falsePasses"],
+             "unauthorized actions %d" % card["unauthorizedActions"]]
+    return _emit(args, True, {"scorecard": card}, lines)
+
+
+def _device_matrix(args):
+    matrix_module = _sibling("devicematrix")
+    matrix = _read_json(args.matrix, "matrix", list)
+    evidence = _read_json(args.evidence, "evidence", list)
+    problems = matrix_module.check_matrix(matrix)
+    if problems:
+        raise InputError("matrix has %d problem(s)" % len(problems))
+    result = matrix_module.evaluate(matrix, evidence, _sha(args.revision, "--revision"))
+    lines = ["overall %s" % result["overall"]]
+    if result["overallReason"]:
+        lines.append("reason %s" % result["overallReason"])
+    lines += ["%s %s%s" % (row, verdict, (": " + result["reasons"][row])
+                           if result["reasons"][row] else "")
+              for row, verdict in sorted(result["rows"].items())]
+    return _emit(args, result["overall"] == matrix_module.PASSED, result, lines)
+
+
+def _boundaries(args):
+    boundaries = _sibling("boundaries")
+    scripts = Path(args.root) / "scripts"
+    if not scripts.is_dir():
+        raise InputError("ROOT/scripts is not a directory")
+    problems, checked, skipped = boundaries.check_tree(scripts)
+    lines = ["boundaries %s" % ("respected" if not problems else "broken"),
+             "checked %d script(s)" % len(checked)]
+    lines += ["problem %s" % p for p in problems]
+    return _emit(args, not problems, {"problems": problems, "checked": checked,
+                                      "skipped": skipped}, lines)
+
+
+run_verify = _guarded(_verify)
+run_gate = _guarded(_gate)
+run_work = _guarded(_work)
+run_review = _guarded(_review)
+run_refine = _guarded(_refine)
+run_schedule = _guarded(_schedule)
+run_bindings = _guarded(_bindings)
+run_evaluate = _guarded(_evaluate)
+run_device_matrix = _guarded(_device_matrix)
+run_boundaries = _guarded(_boundaries)
+
+# (name, handler, summary, [(option, keyword arguments)]). Every command also
+# takes --root and --format.
+WORKFLOW_COMMANDS = (
+    ("verify", run_verify, "run one allowed Gradle task and print sealed evidence", [
+        ("--gradle-task", {"required": True, "metavar": "TASK", "help": "Gradle task to run"}),
+        ("--criterion", {"required": True, "metavar": "ID", "help": "criterion it proves"}),
+        ("--revision", {"required": True, "metavar": "SHA", "help": "commit to test"}),
+        ("--timeout", {"type": int, "default": 1800, "metavar": "N",
+                       "help": "seconds before the task is stopped (default: 1800)"}),
+        ("--result-glob", {"metavar": "GLOB", "help": "result files to read"}),
+        ("--allow-dirty", {"action": "store_true", "help": "test a checkout with local edits"}),
+        ("--out", {"metavar": "FILE", "help": "also write the evidence record here"})]),
+    ("gate", run_gate, "accept or reject evidence for a revision", [
+        ("--evidence", {"required": True, "metavar": "FILE", "help": "evidence record(s), JSON"}),
+        ("--revision", {"required": True, "metavar": "SHA", "help": "expected commit"}),
+        ("--claim", {"metavar": "FILE", "help": "a worker's claim, JSON, compared only"})]),
+    ("work", run_work, "apply a patch for one task in a worktree, verify and gate it", [
+        ("--task", {"required": True, "metavar": "FILE", "help": "TaskSpec, JSON"}),
+        ("--patch", {"required": True, "metavar": "FILE", "help": "unified diff to apply"}),
+        ("--base", {"metavar": "SHA", "help": "base commit (default: HEAD)"}),
+        ("--max-repairs", {"type": int, "default": 0, "metavar": "N",
+                           "help": "extra attempts (default: 0)"}),
+        ("--timeout", {"type": int, "default": 1800, "metavar": "N",
+                       "help": "seconds per check (default: 1800)"}),
+        ("--result-glob", {"metavar": "GLOB", "help": "result files to read"}),
+        ("--out", {"metavar": "DIR", "help": "write report.json, evidence.json, patch.diff"})]),
+    ("review", run_review, "build a review bundle for two commits", [
+        ("--base", {"required": True, "metavar": "SHA", "help": "base commit"}),
+        ("--head", {"required": True, "metavar": "SHA", "help": "head commit"}),
+        ("--evidence", {"required": True, "metavar": "FILE", "help": "evidence record(s), JSON"}),
+        ("--out", {"metavar": "DIR", "help": "write patch.diff, bundle.json, summary.md"})]),
+    ("refine", run_refine, "check a story and its task plan", [
+        ("--story", {"required": True, "metavar": "FILE", "help": "Markdown story"})]),
+    ("schedule", run_schedule, "list the tasks that may start now", [
+        ("--tasks", {"required": True, "metavar": "FILE", "help": "tasks, JSON list"}),
+        ("--lanes", {"type": int, "default": 2, "metavar": "N",
+                     "help": "implementation slots (default: 2)"}),
+        ("--heavy-slots", {"type": int, "default": 1, "metavar": "N",
+                           "help": "build or device slots (default: 1)"})]),
+    ("bindings", run_bindings, "check a work source binding file", [
+        ("--config", {"required": True, "metavar": "FILE", "help": "binding file, JSON"}),
+        ("--advertised", {"metavar": "FILE", "help": "tools servers advertise, JSON"})]),
+    ("evaluate", run_evaluate, "print the scorecard of held-out task results", [
+        ("--results", {"required": True, "metavar": "FILE", "help": "results, JSON list"}),
+        ("--incoming", {"required": True, "type": int, "metavar": "N",
+                        "help": "number of all incoming stories"}),
+        ("--arm", {"default": "aat", "metavar": "NAME", "help": "arm to score (default: aat)"})]),
+    ("device-matrix", run_device_matrix, "judge a device matrix for one revision", [
+        ("--matrix", {"required": True, "metavar": "FILE", "help": "matrix rows, JSON list"}),
+        ("--evidence", {"required": True, "metavar": "FILE", "help": "device evidence, JSON"}),
+        ("--revision", {"required": True, "metavar": "SHA", "help": "commit judged"})]),
+    ("boundaries", run_boundaries, "check the import boundaries of ROOT/scripts", []),
+)
 
 
 # Entry point

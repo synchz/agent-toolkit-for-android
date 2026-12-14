@@ -78,4 +78,6 @@ also recompute the digest; it is not a signature with a key.
 
 Fixture tests only (`scripts/test_verifier.py`): a fake runner writes result
 files, and one test runs a real child process for the exit code and timeout.
-No Gradle build has been run, and no command line entry exists yet.
+No Gradle build has been run. `aat verify` and `aat gate` ([cli.md](cli.md))
+run them from a terminal; their tests in `scripts/test_aat_workflow.py` use a
+stub `gradlew`.

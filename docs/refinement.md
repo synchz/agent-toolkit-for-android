@@ -56,5 +56,5 @@ after `paths:`, so it can go to the scheduler and the worker unchanged.
 
 ## Status
 
-Fixture tests only (`scripts/test_refine.py`). No command line entry exists
-yet and nothing writes to a tracker.
+Fixture tests only (`scripts/test_refine.py`). `aat refine`
+([cli.md](cli.md)) checks a story file. Nothing writes to a tracker.
