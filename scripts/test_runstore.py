@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import aat  # noqa: E402
+import contracts  # noqa: E402
 import intake  # noqa: E402
 import runstore  # noqa: E402
 
@@ -57,6 +58,13 @@ class IntakeCase(unittest.TestCase):
 
     def test_scope_hash_follows_the_criteria(self):
         self.assertNotEqual(item()["scopeHash"], item(STORY + "- fourth\n")["scopeHash"])
+
+    def test_scope_hash_has_one_implementation(self):
+        self.assertIs(intake.scope_hash, contracts.scope_hash)
+        got = item()
+        self.assertEqual(got["scopeHash"], contracts.scope_hash(got["title"], got["criteria"]))
+        criteria = [{"id": "C1", "text": "a", "verification": "test"}]
+        self.assertEqual(intake.scope_hash("T", criteria), contracts.scope_hash("T", criteria))
 
     def test_id_defaults_to_the_name(self):
         self.assertEqual(intake.parse("# T\n## Acceptance criteria\n- a\n", "name")["id"], "name")
