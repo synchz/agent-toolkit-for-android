@@ -20,6 +20,13 @@ neither is imported:
    task's `allowedPaths`, inside its `protectedPaths` (the acceptance tests an
    implementation worker may not weaken), a symbolic link or a submodule. One
    bad file rejects the whole patch.
+
+   Some paths are always protected, whether or not the task names
+   `protectedPaths`: `gradlew`, `gradlew.bat`, `*.gradle*` (a file name in any
+   directory, such as `app/build.gradle.kts`), `gradle/`,
+   `libs.versions.toml` in any directory, and `.github/`. A pattern ending in
+   `/` is a directory at the repository root. The task's own
+   `protectedPaths` are added to these defaults and can never remove one.
 3. The result is committed and `verify` is asked about that commit. Evidence
    for another revision is refused.
 4. After a rejection or a failed check the worktree is reset and the proposer

@@ -10,7 +10,8 @@ For each attempt the worker:
 1. adds a detached git worktree at the base revision, so the caller's checkout
    is never touched;
 2. applies the proposed patch there and refuses it when it changes a path
-   outside the task's allowed paths, a protected path, a symbolic link, a
+   outside the task's allowed paths, a protected path (the defaults in
+   `DEFAULT_PROTECTED_PATHS` plus the task's own), a symbolic link, a
    submodule or too many files;
 3. commits the result and asks `verify` about that commit; evidence for any
    other revision is refused;
@@ -23,9 +24,11 @@ Only local git commands run. Nothing is pushed.
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import os
 import posixpath
+import re
 import shutil
 import subprocess
 import tempfile
@@ -37,6 +40,13 @@ DEFAULT_IDENTITY = {"GIT_AUTHOR_NAME": "worker", "GIT_AUTHOR_EMAIL": "worker@loc
                     "GIT_COMMITTER_NAME": "worker", "GIT_COMMITTER_EMAIL": "worker@localhost.invalid"}
 
 VERIFIED, FAILED = "verified", "failed"
+
+# Build and CI files a task may never change, whatever its own protectedPaths
+# say. A pattern ending in "/" is a directory at the repository root; a pattern
+# without "/" and with a wildcard matches a file name in any directory; "**/"
+# matches any number of directories. Anything else is a path from the root.
+DEFAULT_PROTECTED_PATHS = ("gradlew", "gradlew.bat", "*.gradle*", "gradle/",
+                           "**/libs.versions.toml", ".github/")
 
 
 class GitError(Exception):
@@ -58,6 +68,52 @@ def _git(cwd, *args, data=None, check=True):
 
 def _inside(path, prefixes):
     return any(path == p.rstrip("/") or path.startswith(p.rstrip("/") + "/") for p in prefixes)
+
+
+def _glob(pattern):
+    """Regex for a path pattern: `**/` spans directories, `*` and `?` stay in one name.
+
+    A match also covers everything below the matched path.
+    """
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"(?:/.*)?\Z")
+
+
+def is_protected(path, patterns):
+    """Whether `path` (relative, with "/") matches one of `patterns`."""
+    for pattern in patterns:
+        bare = pattern.rstrip("/")
+        if not any(c in bare for c in "*?["):
+            if _inside(path, [bare]):
+                return True
+        elif "/" not in bare:
+            if any(fnmatch.fnmatchcase(part, bare) for part in path.split("/")):
+                return True
+        elif _glob(bare).match(path):
+            return True
+    return False
+
+
+def protected_paths(task):
+    """The defaults followed by the task's own protected paths.
+
+    A task can add to the defaults but never remove one.
+    """
+    own = [p for p in task.get("protectedPaths") or [] if p not in DEFAULT_PROTECTED_PATHS]
+    return list(DEFAULT_PROTECTED_PATHS) + own
 
 
 def _bad_path(path):
@@ -84,7 +140,7 @@ def scope_problems(worktree, base_sha, allowed, protected):
             found.append("unusable path")
         elif not _inside(path, allowed):
             found.append("outside the allowed paths: %s" % path)
-        elif _inside(path, protected):
+        elif is_protected(path, protected):
             found.append("protected path: %s" % path)
         if any(m in ("120000", "160000") for m in modes):
             found.append("link or submodule: %s" % path)
@@ -123,7 +179,7 @@ def _attempt(worktree, base_sha, task, proposer, verify, feedback):
         record["reason"] = "patch does not apply"
         return record, None, None
     problems = scope_problems(worktree, base_sha, task["allowedPaths"],
-                              task.get("protectedPaths", []))
+                              protected_paths(task))
     if problems:
         record["reason"] = "; ".join(problems)
         return record, None, None
@@ -148,7 +204,8 @@ def _attempt(worktree, base_sha, task, proposer, verify, feedback):
 def run_task(repo, base_sha, task, proposer, verify, max_repairs=2, workroot=None):
     """Work on one task and return an outcome.
 
-    `task` has `id` and `allowedPaths`, and may have `protectedPaths`.
+    `task` has `id` and `allowedPaths`, and may have `protectedPaths`, which
+    add to `DEFAULT_PROTECTED_PATHS`.
     The outcome has `status` (`verified` or `failed`), the `attempts` made, and
     for a verified outcome the `patch`, `head` and `evidence`.
     """
