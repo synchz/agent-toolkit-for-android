@@ -1,6 +1,7 @@
 """Tests of the independent verifier. No Gradle is run: a fake runner writes
 result files, so these are fixture tests only."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -65,6 +66,59 @@ class Base(unittest.TestCase):
         self.assertEqual((result["verdict"], result["failureClass"]), (verdict, failure_class))
         self.assertEqual(result["evidence"]["verdict"], verdict)
         self.assertNotEqual(verdict == verifier.PASSED, bool(failure_class))
+
+
+@unittest.skipUnless(hasattr(os, "symlink"), "symlinks are not available")
+class SymlinkCase(Base):
+    def setUp(self):
+        super().setUp()
+        self._outside = tempfile.TemporaryDirectory()
+        self.addCleanup(self._outside.cleanup)
+        self.outside = Path(self._outside.name)
+
+    def link(self, target, link):
+        try:
+            os.symlink(target, link, target_is_directory=Path(target).is_dir())
+        except (OSError, NotImplementedError):
+            self.skipTest("cannot create symlinks here")
+
+    def test_symlinked_build_directory_is_not_entered(self):
+        name, text = suite()
+        results = self.outside / "test-results"
+        results.mkdir()
+        (results / name).write_text(text, encoding="utf-8")
+        other = self.root / "lib"
+        other.mkdir()
+        self.link(self.outside, other / "build")
+        result = self.verify(self.runner(0))
+        self.assert_verdict(result, "failed", "no-results")
+        self.assertTrue((results / name).is_file())
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+
+    def test_symlinked_result_directory_is_not_followed_or_cleaned(self):
+        name, text = suite()
+        target = self.outside / "x"
+        target.mkdir()
+        (target / name).write_text(text, encoding="utf-8")
+        self.link(target, self.results / "linked")
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+        self.verify(self.runner(0))
+        self.assertTrue((target / name).is_file())
+
+    def test_symlinked_result_file_is_removed_and_target_kept(self):
+        name, text = suite()
+        target = self.outside / "TEST-target.xml"
+        target.write_text(text, encoding="utf-8")
+        link = self.results / "TEST-link.xml"
+        self.link(target, link)
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+        self.assert_verdict(self.verify(self.runner(0)), "failed", "no-results")
+        self.assertFalse(link.is_symlink() or link.exists())
+        self.assertEqual(target.read_text(encoding="utf-8"), text)
+
+    def test_normal_results_are_still_counted(self):
+        self.link(self.outside, self.root / "elsewhere")
+        self.assert_verdict(self.verify(), "passed", "")
 
 
 class VerdictCase(Base):

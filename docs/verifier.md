@@ -17,7 +17,8 @@ as arguments so tests need no Gradle.
    If the head moves while the task runs, `blocked` as `revision-moved`.
 3. Result files (`TEST-*.xml` under `build/test-results`) from an earlier run
    are removed first, so old files never count. A task that Gradle skips as
-   up to date then fails as `no-results`.
+   up to date then fails as `no-results`. The search never follows symlinked
+   directories, and a symlinked result file is removed itself and never counted.
 4. The task is run through the wrapper in the project root, with an optional
    command prefix (for example a resource guard).
 5. The result files are read. Files with a DOCTYPE or entity, or that do not

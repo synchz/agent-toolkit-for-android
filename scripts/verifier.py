@@ -16,8 +16,10 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import os
 import platform
 import re
+import stat
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -60,15 +62,73 @@ def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
 
 # Result files
 
+def _glob_regex(pattern):
+    """Regex for a glob where `**/` spans directories and `*` stays in one name."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def _scan(root, pattern):
+    """(files, links): regular files and symlinks under `root` that match `pattern`.
+
+    Symlinked directories are never entered, and a symlink is never followed, so
+    nothing outside `root` is read, counted or removed.
+    """
+    root = Path(root)
+    wanted = _glob_regex(pattern)
+    real_root = os.path.realpath(root)
+    files, links = [], []
+    for here, dirs, names in os.walk(root, followlinks=False):
+        dirs.sort()
+        for name in sorted(dirs + names):
+            full = os.path.join(here, name)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if not wanted.match(rel):
+                continue
+            try:
+                mode = os.lstat(full).st_mode
+            except OSError:
+                continue
+            if stat.S_ISLNK(mode):
+                links.append(Path(full))
+            elif stat.S_ISREG(mode):
+                if os.path.commonpath([real_root, os.path.realpath(full)]) == real_root:
+                    files.append(Path(full))
+    return files, links
+
+
 def _snapshot(root, pattern):
     seen = {}
-    for path in sorted(root.glob(pattern)):
+    for path in _scan(root, pattern)[0]:
         try:
-            info = path.stat()
+            info = os.lstat(path)
         except OSError:
             continue
         seen[path] = (info.st_mtime_ns, info.st_size)
     return seen
+
+
+def _remove_stale(root, pattern):
+    """Delete earlier result files and result symlinks; a link's target is untouched."""
+    files, links = _scan(root, pattern)
+    for path in files + links:
+        path.unlink()
 
 
 def parse_junit(data):
@@ -198,8 +258,7 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     # task that is then skipped as up to date writes nothing and fails as
     # `no-results` instead of passing on old files.
     try:
-        for stale in _snapshot(root, pattern):
-            stale.unlink()
+        _remove_stale(root, pattern)
     except OSError:
         return done(UNAVAILABLE, INFRASTRUCTURE)
     before = {}
