@@ -52,7 +52,8 @@ def evaluate(matrix, evidence, revision):
     is `failed` when acceptable evidence at the revision failed. Otherwise a
     mandatory row is `blocked` and an optional row `pending`. Skipped, blocked
     and unavailable evidence never counts as a pass. The matrix passes only when
-    every mandatory row passed.
+    every mandatory row passed; a matrix with no mandatory row is `blocked`,
+    with the cause in `overallReason`.
     """
     rows, reasons = {}, {}
     for row in matrix:
@@ -80,7 +81,11 @@ def evaluate(matrix, evidence, revision):
     mandatory = [r["id"] for r in matrix if r["requirement"] != OPTIONAL]
     states = [rows[i] for i in mandatory]
     overall = FAILED if FAILED in states else BLOCKED if BLOCKED in states else PASSED
-    return {"overall": overall, "rows": rows, "reasons": reasons}
+    overall_reason = ""
+    if not mandatory:
+        overall, overall_reason = BLOCKED, "the matrix has no mandatory rows"
+    return {"overall": overall, "overallReason": overall_reason, "rows": rows,
+            "reasons": reasons}
 
 
 # Privacy

@@ -20,7 +20,8 @@ revision)` judges every row:
   Skipped, blocked and unavailable evidence never counts. Evidence for another
   revision never counts, and the reason says it exists.
 - The matrix passes only when every mandatory row passed. A failure outranks a
-  block. With no evidence the result is `blocked`.
+  block. With no evidence the result is `blocked`. A matrix with no mandatory
+  row is also `blocked`, and `overallReason` says why.
 
 ## Privacy
 

@@ -88,6 +88,22 @@ class EvaluateCase(unittest.TestCase):
     def test_empty_evidence_is_blocked_never_passed(self):
         self.assertEqual(dm.evaluate(MATRIX, [], REV)["overall"], "blocked")
 
+    def test_matrix_without_mandatory_rows_is_blocked(self):
+        optional = [{"id": "widget", "requirement": "optional", "apiLevels": []}]
+        for name, matrix, evidence in (("empty", [], []), ("optional only", optional, []),
+                                       ("optional proven", optional, [ev("widget", kind="unit")])):
+            with self.subTest(name):
+                got = dm.evaluate(matrix, evidence, REV)
+                self.assertEqual(got["overall"], "blocked")
+                self.assertIn("no mandatory rows", got["overallReason"])
+
+    def test_passing_mandatory_row_still_passes(self):
+        got = dm.evaluate(MATRIX, full(), REV)
+        self.assertEqual((got["overall"], got["overallReason"]), ("passed", ""))
+        one = [{"id": "history", "requirement": "mandatory", "apiLevels": []}]
+        self.assertEqual(dm.evaluate(one, [ev("history", kind="emulator")], REV)["overall"],
+                         "passed")
+
 
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.CAMERA"/>
