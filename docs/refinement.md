@@ -51,6 +51,9 @@ It rejects duplicate tasks, tasks without paths, unsafe paths (absolute, with
 covers, cycles, and tasks that own overlapping paths without a dependency
 between them.
 
+A task read from a story has the TaskSpec field `allowedPaths` for the paths
+after `paths:`, so it can go to the scheduler and the worker unchanged.
+
 ## Status
 
 Fixture tests only (`scripts/test_refine.py`). No command line entry exists

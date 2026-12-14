@@ -3,11 +3,13 @@
 A packet holds only the records that matter to one task, in priority order,
 within a size budget. Records of another project are never included, whatever
 they say about relevance. The packet reports its size and what was left out, so
-context use can be measured. Only the standard library is used and nothing is
+context use can be measured. Only the standard library and `contracts` are used and nothing is
 read from disk.
 """
 
 from __future__ import annotations
+
+from contracts import task_paths
 
 PRIORITY = {"decision": 0, "interface": 1, "criterion": 2, "code": 3, "note": 4}
 
@@ -20,7 +22,7 @@ def _overlap(a, b):
 def _relevant(record, task):
     if task["id"] in record.get("tasks", []):
         return True
-    return any(_overlap(a, b) for a in record.get("paths", []) for b in task["paths"])
+    return any(_overlap(a, b) for a in record.get("paths", []) for b in task_paths(task))
 
 
 def build(task, project, records, budget_chars=4000):

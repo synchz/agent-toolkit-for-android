@@ -7,6 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import contracts  # noqa: E402
 import packets  # noqa: E402
 import scheduler  # noqa: E402
 
@@ -35,6 +36,57 @@ def run_all(s):
         for t in ready:
             s.finish(t, s.start(t))
             started.append(t)
+
+
+def spec(id_, paths, deps=()):
+    """A TaskSpec as contracts.py defines it: the paths are `allowedPaths`."""
+    return {"schemaVersion": 1, "id": id_, "workItemId": "ITEM-1", "workItemRevision": 1,
+            "scopeHash": "0" * 64, "criteria": ["C1"], "dependencies": list(deps),
+            "allowedPaths": list(paths), "tools": [],
+            "budget": {"maxSeconds": 60, "maxCostUnits": 1, "maxAttempts": 1},
+            "checks": [{"id": "K1", "criterionId": "C1", "command": ":app:testDebugUnitTest",
+                        "kind": "automatic"}]}
+
+
+class ContractFieldCase(unittest.TestCase):
+    def test_taskspec_is_valid(self):
+        self.assertEqual(contracts.shape_problems("taskspec", spec("A", ["app/"])), [])
+
+    def test_contract_tasks_with_overlapping_allowed_paths_never_run_together(self):
+        s = make(spec("A", ["app/src/"]), spec("B", ["app/src/main/"]))
+        self.assertEqual(s.ready(), ["A"])
+
+    def test_allowed_paths_are_carried_unchanged(self):
+        s = make(spec("A", ["app/src/", "core/data/"]))
+        self.assertEqual(s.to_dict()["tasks"][0]["allowedPaths"], ["app/src/", "core/data/"])
+        restored = scheduler.Scheduler.from_dict(s.to_dict())
+        self.assertEqual(restored.to_dict(), s.to_dict())
+
+    def test_owner_and_invalidation_use_allowed_paths(self):
+        s = make(spec("A", ["app/src/"]), spec("B", ["core/"]))
+        self.assertEqual(s.owner_of("app/src/Main.kt"), "A")
+        self.assertEqual(s.invalidate_paths(["core/x.kt"]), ["B"])
+
+    def test_legacy_paths_are_still_read(self):
+        s = make(task("A", ["x/"]))
+        self.assertEqual(s.to_dict()["tasks"][0]["allowedPaths"], ["x/"])
+        saved = s.to_dict()
+        saved["tasks"][0]["paths"] = saved["tasks"][0].pop("allowedPaths")
+        self.assertEqual(scheduler.Scheduler.from_dict(saved).to_dict(), s.to_dict())
+
+    def test_conflicting_fields_are_refused(self):
+        bad = dict(spec("A", ["a/"]), paths=["b/"])
+        with self.assertRaises(T):
+            make(bad)
+        with self.assertRaises(ValueError):
+            contracts.task_paths(bad)
+        self.assertEqual(contracts.task_paths(dict(spec("A", ["a/"]), paths=["a/"])), ["a/"])
+
+    def test_packets_read_allowed_paths(self):
+        records = [{"id": "r1", "project": "p", "kind": "code", "text": "x",
+                    "paths": ["app/src/main/"]}]
+        packet = packets.build(spec("T1", ["app/src/"]), "p", records)
+        self.assertEqual([r["id"] for r in packet["records"]], ["r1"])
 
 
 class LaneCase(unittest.TestCase):

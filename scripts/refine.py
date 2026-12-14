@@ -3,7 +3,7 @@
 Nothing here calls a model or a network. The functions check what a story
 says and what a plan does, and report what is missing, so an ambiguous story
 gets a decision request instead of a guess. They import only the standard
-library and read no file.
+library and `contracts`, and read no file.
 
 Story format (a Markdown text)::
 
@@ -24,6 +24,8 @@ from __future__ import annotations
 import posixpath
 import re
 import statistics
+
+from contracts import task_paths
 
 IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 BULLET = re.compile(r"^\s*[-*]\s+(?:\[[ xX]\]\s+)?(\S.*?)\s*$")
@@ -69,13 +71,17 @@ def parse_story(text):
 
 
 def parse_task(line):
-    """(task, problem). A task has id, criteria, paths and dependencies."""
+    """(task, problem). A task has id, criteria, allowedPaths and dependencies.
+
+    `allowedPaths` is the TaskSpec field, so the task can go to the scheduler
+    and the worker unchanged.
+    """
     match = TASK.match(line)
     if not match:
         return None, "task line is not understood"
     split = lambda value: [v.strip() for v in (value or "").split(",") if v.strip()]  # noqa: E731
     return {"id": match.group("id"), "criteria": split(match.group("criteria")),
-            "paths": split(match.group("paths")),
+            "allowedPaths": split(match.group("paths")),
             "dependencies": split(match.group("after"))}, None
 
 
@@ -234,15 +240,24 @@ def check_plan(criterion_ids, tasks):
     """
     problems = []
     by_id = {}
+    normalized = []
     for task in tasks:
         if task["id"] in by_id:
             problems.append("duplicate task %s" % task["id"])
+        try:
+            paths = task_paths(task)
+        except ValueError:
+            problems.append("task %s gives allowedPaths and paths that differ" % task["id"])
+            paths = []
+        task = {k: v for k, v in task.items() if k != "paths"}
+        task["allowedPaths"] = paths
+        normalized.append(task)
         by_id[task["id"]] = task
     covered = set()
-    for task in tasks:
-        if not task["paths"]:
+    for task in normalized:
+        if not task["allowedPaths"]:
             problems.append("task %s owns no path" % task["id"])
-        for path in task["paths"]:
+        for path in task["allowedPaths"]:
             if _unsafe(path):
                 problems.append("task %s has an unusable path %s" % (task["id"], path))
         for criterion in task["criteria"]:
@@ -261,8 +276,8 @@ def check_plan(criterion_ids, tasks):
             for second in order[i + 1:]:
                 if _reaches(by_id, second, first):
                     continue
-                for a in by_id[first]["paths"]:
-                    for b in by_id[second]["paths"]:
+                for a in by_id[first]["allowedPaths"]:
+                    for b in by_id[second]["allowedPaths"]:
                         if not _unsafe(a) and not _unsafe(b) and _overlap(a, b):
                             problems.append("tasks %s and %s both own %s without an order"
                                             % (first, second, a))

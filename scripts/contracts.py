@@ -219,6 +219,23 @@ def scope_hash(title, criteria):
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
+def task_paths(task):
+    """The paths a task owns, as a new list.
+
+    The contract field is `allowedPaths`. Older task dictionaries, such as
+    those written by `refine.parse_task` before version 1 of the contract,
+    used `paths`; it is read only when `allowedPaths` is absent. A task that
+    gives both with different values is refused, so no path is silently lost.
+    """
+    if "allowedPaths" in task:
+        paths = task["allowedPaths"]
+        if "paths" in task and list(task["paths"]) != list(paths):
+            raise ValueError("task gives allowedPaths and paths with different values")
+    else:
+        paths = task.get("paths", [])
+    return list(paths)
+
+
 def path_problems(path):
     """Why an allowed path is unusable, or an empty list."""
     if not isinstance(path, str) or not path:
