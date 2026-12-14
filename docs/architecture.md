@@ -24,6 +24,8 @@ CONTRIBUTING.md                    branching, review and release rules
 LICENSE, NOTICE
 ruff.toml                          lint configuration, pinned Ruff version
 .github/workflows/ci.yml           CI: lint, tests, validator
+.github/workflows/device-runner.yml  device runner on an emulator (docs/device-runner.md)
+.github/device-runner/             its config and story
 .claude-plugin/
   plugin.json                      plugin manifest, points at the .claude paths
   marketplace.json                 local marketplace, lists the root plugin (source ./)
@@ -49,6 +51,7 @@ scripts/
   evidencecheck.py                 evidence seal and the acceptance rules shared
                                    by the verifier gate and the review bundle
   live_smoke.py                    opt-in live smoke runner, needs --live
+  devicerunner.py                  story, worker, verifier and gate on one checkout
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
 schemas/

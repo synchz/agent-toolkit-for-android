@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "taskId": "T1",
+  "checks": [
+    {"criterionId": "C1", "task": ":app:connectedDebugAndroidTest"}
+  ],
+  "edits": [
+    {"path": "device-runner/PROBE.md",
+     "content": "Written by the toolkit device runner in CI. It changes no app code.\n"}
+  ],
+  "resultGlob": "**/build/outputs/androidTest-results/connected/**/TEST-*.xml",
+  "timeoutSeconds": 2400,
+  "maxRepairs": 0
+}
