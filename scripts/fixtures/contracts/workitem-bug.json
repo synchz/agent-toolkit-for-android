@@ -1,0 +1,17 @@
+{
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The crash no longer occurs",
+      "verification": "test"
+    }
+  ],
+  "id": "ITEM-102",
+  "references": [],
+  "revision": 1,
+  "schemaVersion": 1,
+  "scopeHash": "310c56113ec6111ab6bab8316fd98fd75410f0d6fa0f3e2ad347848dfc900501",
+  "source": "local-markdown",
+  "sourceId": "ITEM-102",
+  "title": "Fix a defect"
+}

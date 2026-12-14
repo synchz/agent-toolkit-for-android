@@ -1,0 +1,17 @@
+{
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Behaviour is decided",
+      "verification": "manual"
+    }
+  ],
+  "id": "ITEM-103",
+  "references": [],
+  "revision": 1,
+  "schemaVersion": 1,
+  "scopeHash": "6dfbe16107eece25215d6750868acc128b522d606d8fcd500f76adef57586571",
+  "source": "local-markdown",
+  "sourceId": "ITEM-103",
+  "title": "Needs a decision"
+}
