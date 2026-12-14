@@ -322,6 +322,24 @@ def run_inspect(args):
     return 0
 
 
+def aat_dir_problem(root):
+    """Why ROOT/.aat cannot be used as the toolkit's directory, or None.
+
+    The directory may be missing (it is created). Anything that exists there
+    and is not a directory is refused, so the caller exits 2 instead of failing
+    later while creating it. The message names no path.
+    """
+    try:
+        info = os.lstat(Path(root) / ".aat")
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "ROOT/.aat cannot be read"
+    if not stat.S_ISDIR(info.st_mode):
+        return "ROOT/.aat exists and is not a directory"
+    return None
+
+
 def _check_default_store(store_module, root, path):
     """Refuse a default store that is, or sits behind, a symlink below the root.
 
@@ -334,6 +352,9 @@ def _check_default_store(store_module, root, path):
         current = current / part
         if current.is_symlink():
             raise refusal
+    problem = aat_dir_problem(root)
+    if problem:
+        raise store_module.StoreError(problem)
     try:
         inside = path.resolve().is_relative_to(root.resolve())
     except (OSError, RuntimeError):
@@ -350,7 +371,13 @@ def _open_store(args):
         root = Path(args.root)
         path = root / ".aat" / "runs.sqlite"
         _check_default_store(store_module, root, path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except (FileExistsError, NotADirectoryError):
+        raise store_module.StoreError(
+            "the store directory exists and is not a directory") from None
+    if path.exists() and not path.is_file():
+        raise store_module.StoreError("the store exists and is not a regular file")
     return store_module, store_module.Store(path)
 
 

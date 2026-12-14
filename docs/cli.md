@@ -71,7 +71,10 @@ UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
 SQLite file, by default `.aat/runs.sqlite` under `--root` (override with
 `--store FILE`). The default path is refused with exit 2 when `.aat` or
 `runs.sqlite` is a symlink or resolves outside `--root`. Keep it out of version control. `--root` is the project
-directory.
+directory. If `ROOT/.aat` exists and is not a directory, every command that
+needs it exits 2 with `aat: ROOT/.aat exists and is not a directory`. A
+`--store` whose directory is a file, or a store path that is a directory,
+also exits 2.
 
 `aat run --fixture FILE --dry-run` reads a Markdown story (a `# Title`
 line, an optional `ID: <id>` line, and bullets under an `## Acceptance
