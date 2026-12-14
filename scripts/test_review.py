@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -51,6 +52,17 @@ class Base(unittest.TestCase):
 
 
 class BundleCase(Base):
+    def test_inherited_git_variables_and_global_config_are_ignored(self):
+        hostile = {"GIT_DIR": str(self.tmp / "nowhere"), "GIT_WORK_TREE": "/",
+                   "GIT_CONFIG_GLOBAL": str(self.tmp / "nowhere.gitconfig"),
+                   "GIT_EXTERNAL_DIFF": "false"}
+        (self.tmp / "nowhere.gitconfig").write_text("[diff]\n\texternal = false\n",
+                                                   encoding="utf-8")
+        with mock.patch.dict(os.environ, hostile):
+            bundle = self.bundle()
+        self.assertEqual((bundle["base"], bundle["head"]), (self.base, self.head))
+        self.assertGreater(bundle["patchBytes"], 0)
+
     def test_ready_bundle(self):
         bundle = self.bundle(risks=["sync not exercised on a device"], task_ids=["T1"])
         self.assertTrue(bundle["ready"])

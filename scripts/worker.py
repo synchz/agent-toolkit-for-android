@@ -19,7 +19,9 @@ For each attempt the worker:
    feedback, up to `max_repairs` more times, and stops early when two attempts
    fail with the same fingerprint.
 
-Only local git commands run. Nothing is pushed.
+Only local git commands run, each through `gitenv`: no system or global git
+configuration, no hook of the repository and no inherited `GIT_*` variable.
+The commit uses the fixed `DEFAULT_IDENTITY`. Nothing is pushed.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+
+import gitenv
 
 GIT_TIMEOUT = 120
 MAX_FILES = 200
@@ -54,13 +58,11 @@ class GitError(Exception):
 
 
 def _git(cwd, *args, data=None, check=True):
-    env = dict(os.environ)
-    for key, value in DEFAULT_IDENTITY.items():
-        env.setdefault(key, value)
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    done = subprocess.run(["git", "-C", str(cwd)] + list(args), shell=False, env=env,
-                          input=data, capture_output=True, text=True,
-                          timeout=GIT_TIMEOUT, check=False)
+    # Only a commit needs an identity, and then always the fixed one.
+    identity = DEFAULT_IDENTITY if args[:1] == ("commit",) else None
+    extra = {} if data is None else {"input": data}
+    done = gitenv.run(cwd, *args, identity=identity, capture_output=True, text=True,
+                      timeout=GIT_TIMEOUT, **extra)
     if check and done.returncode != 0:
         raise GitError("git %s failed" % (args[0] if args else ""))
     return done
@@ -124,7 +126,8 @@ def _bad_path(path):
 def scope_problems(worktree, base_sha, allowed, protected):
     """Problems with what the worktree changed since `base_sha`. Empty means fine."""
     _git(worktree, "add", "-A")
-    raw = _git(worktree, "diff", "--cached", "--raw", "-z", "--no-renames", base_sha).stdout
+    raw = _git(worktree, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff",
+               base_sha).stdout
     parts = raw.split("\0")
     found = []
     changed = 0
@@ -245,4 +248,5 @@ def run_task(repo, base_sha, task, proposer, verify, max_repairs=2, workroot=Non
 
 
 def _patch_of(worktree, base_sha):
-    return _git(worktree, "diff", "--binary", base_sha, "HEAD").stdout
+    return _git(worktree, "diff", "--binary", "--no-ext-diff", "--no-textconv",
+                base_sha, "HEAD").stdout

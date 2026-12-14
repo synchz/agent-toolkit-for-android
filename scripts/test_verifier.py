@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -285,6 +286,20 @@ class RealProcessCase(Base):
 
     def test_git_revision_outside_a_repository(self):
         self.assertEqual(verifier.git_revision(self.root), (None, False))
+
+    def test_git_revision_ignores_inherited_git_variables(self):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@localhost.invalid",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@localhost.invalid")
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
+            subprocess.run(["git", "-C", str(self.root)] + args, env=env, check=True,
+                           capture_output=True)
+        sha = subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], env=env,
+                             check=True, capture_output=True, text=True).stdout.strip()
+        hostile = {"GIT_DIR": str(self.root / "nowhere"), "GIT_WORK_TREE": "/",
+                   "GIT_INDEX_FILE": str(self.root / "no-index"),
+                   "GIT_CONFIG_GLOBAL": str(self.root / "gradlew")}
+        with mock.patch.dict(os.environ, hostile):
+            self.assertEqual(verifier.git_revision(self.root), (sha, False))
 
 
 if __name__ == "__main__":

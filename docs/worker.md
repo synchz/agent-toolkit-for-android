@@ -33,6 +33,19 @@ neither is imported:
    is called again with the feedback, up to `max_repairs` more times (default
    2). Two attempts with the same failure fingerprint stop the task early.
 
+## Git isolation
+
+Every git command the worker starts goes through `scripts/gitenv.py`. It
+removes every inherited `GIT_*` variable (such as `GIT_DIR`, `GIT_WORK_TREE`
+and `GIT_INDEX_FILE`), sets `GIT_CONFIG_NOSYSTEM=1` and points
+`GIT_CONFIG_GLOBAL` at the null device, and passes `-c core.hooksPath=<null
+device>` with fsmonitor, signing and automatic maintenance turned off. So no
+hook of the target repository and no system or global configuration runs. Only
+the commit gets an identity, always the fixed `worker` one. The repository's
+own `.git/config` is still read; a filter or diff driver configured there is
+not blocked, and diffs are taken with `--no-ext-diff`. The verifier and the
+review bundle use the same module for their git commands.
+
 ## Outcome
 
 `status` is `verified` or `failed`. The outcome lists every attempt with its

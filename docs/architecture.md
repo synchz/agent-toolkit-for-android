@@ -44,6 +44,8 @@ scripts/
   aat.py                           command line: validate, doctor, inspect
   stdio_guard.py                   standard output failure handling shared by
                                    aat.py and inspect_project.py
+  gitenv.py                        isolated git environment for the worker,
+                                   the verifier and the review bundle
   live_smoke.py                    opt-in live smoke runner, needs --live
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs

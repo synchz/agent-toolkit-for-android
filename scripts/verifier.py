@@ -8,7 +8,8 @@ evidence and rejects it when they differ.
 
 Verdicts are `passed`, `failed`, `blocked`, `skipped` and `unavailable`. Only
 `passed` satisfies a required automatic gate. This module imports only the
-standard library and starts at most one process, with no shell.
+standard library and `gitenv`. It starts one check process, with no shell, and
+reads the revision with git commands isolated through `gitenv`.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import stat
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import gitenv
 
 PASSED, FAILED, BLOCKED, SKIPPED, UNAVAILABLE = (
     "passed", "failed", "blocked", "skipped", "unavailable")
@@ -191,9 +194,7 @@ def run_process(argv, cwd, timeout):
 def git_revision(root):
     """(sha, dirty) of the checkout at `root`, or (None, False)."""
     def git(*args):
-        done = subprocess.run(["git", "-C", str(root)] + list(args), shell=False,
-                              check=False, stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=30)
+        done = gitenv.run(root, *args, capture_output=True, text=True, timeout=30)
         return done.stdout.strip() if done.returncode == 0 else None
     try:
         sha = git("rev-parse", "HEAD")

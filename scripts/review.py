@@ -4,8 +4,8 @@ The bundle binds a patch, its evidence and its risks to one exact base and head
 commit. It is plain files that a person can read, and it needs no provider.
 Publishing a branch or opening a review request is a separate, optional step
 that goes through a provider object the caller supplies and a policy that is
-off by default. This module runs only local, read-only git commands and imports
-only the standard library.
+off by default. This module runs only local, read-only git commands, isolated
+through `gitenv`, and imports only the standard library and `gitenv`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import hashlib
 import json
 import os
 import re
-import subprocess
+import gitenv
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
 SEVERITIES = ("blocker", "major", "minor", "nit")
@@ -26,8 +26,7 @@ class ReviewError(Exception):
 
 
 def _git(repo, *args):
-    done = subprocess.run(["git", "-C", str(repo)] + list(args), shell=False, check=False,
-                          stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT)
+    done = gitenv.run(repo, *args, capture_output=True, timeout=GIT_TIMEOUT)
     if done.returncode != 0:
         raise ReviewError("git %s failed" % (args[0] if args else ""))
     return done.stdout
@@ -40,7 +39,7 @@ def _resolve(repo, rev):
 
 
 def _patch(repo, base, head):
-    return _git(repo, "diff", "--binary", base, head)
+    return _git(repo, "diff", "--binary", "--no-ext-diff", "--no-textconv", base, head)
 
 
 def build_bundle(repo, base, head, evidence, risks=(), task_ids=()):
@@ -52,9 +51,8 @@ def build_bundle(repo, base, head, evidence, risks=(), task_ids=()):
     all for the head.
     """
     base, head = _resolve(repo, base), _resolve(repo, head)
-    ancestor = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", base, head],
-                              shell=False, check=False, stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=GIT_TIMEOUT).returncode == 0
+    ancestor = gitenv.run(repo, "merge-base", "--is-ancestor", base, head,
+                          capture_output=True, timeout=GIT_TIMEOUT).returncode == 0
     patch = _patch(repo, base, head)
     files = [f for f in _git(repo, "diff", "--name-only", "-z", base, head).decode().split("\0") if f]
     current = [e for e in evidence if isinstance(e, dict) and e.get("revision") == head]
