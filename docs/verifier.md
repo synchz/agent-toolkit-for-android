@@ -15,14 +15,24 @@ as arguments so tests need no Gradle.
 2. The head of the checkout must equal the expected revision, and the tree
    must be clean unless the caller allows a dirty tree. Otherwise `blocked`.
    If the head moves while the task runs, `blocked` as `revision-moved`.
-3. Result files (`TEST-*.xml` under `build/test-results`) from an earlier run
+3. The state of the tracked files is read: the head, `git status --porcelain`
+   without untracked files, and a hash of every tracked file on disk. If it
+   cannot be read, `unavailable` as `infrastructure` and nothing runs.
+4. Result files (`TEST-*.xml` under `build/test-results`) from an earlier run
    are removed first, so old files never count. A task that Gradle skips as
    up to date then fails as `no-results`. The search never follows symlinked
    directories, and a symlinked result file is removed itself and never counted.
-4. The task is run through the wrapper in the project root, with an optional
+   A result file that is tracked by git is never removed or changed: it is
+   listed in the evidence as `skippedTrackedResults` and counts only if the
+   task rewrites it, so the working tree stays clean.
+5. The task is run through the wrapper in the project root, with an optional
    command prefix (for example a resource guard).
-5. The result files are read. Files with a DOCTYPE or entity, or that do not
+6. The result files are read. Files with a DOCTYPE or entity, or that do not
    parse, make the run `failed` as `malformed-results`.
+7. The tracked-file state is read again. If it differs from the state before
+   the run (a tracked file was edited, added, removed or staged), the evidence
+   is rejected as `blocked`, class `tree-changed`. Both state digests are kept
+   in the evidence as `trackedState`.
 
 ## Verdicts and classes
 
@@ -31,12 +41,13 @@ as arguments so tests need no Gradle.
 | `passed` | none: exit code 0, no failure, at least one executed test |
 | `failed` | `test-failure`, `build-failure`, `timeout`, `no-results`, `no-tests`, `malformed-results` |
 | `skipped` | `all-skipped`: every test was skipped |
-| `blocked` | `task-not-allowed`, `stale-revision`, `revision-moved`, `dirty-tree` |
+| `blocked` | `task-not-allowed`, `stale-revision`, `revision-moved`, `dirty-tree`, `tree-changed` |
 | `unavailable` | `no-wrapper`, `revision-unknown`, `infrastructure` |
 
 Only `passed` satisfies a required automatic gate. The evidence record has these
 fields: criterion, command, environment, times, exit code, executed tests,
-artifact hash (over the counted result files), tested revision and verdict.
+artifact hash (over the counted result files), tested revision, verdict,
+`trackedState` (`before` and `after` digests) and `skippedTrackedResults`.
 
 ## Gate
 

@@ -41,17 +41,20 @@ class Base(unittest.TestCase):
         self.results.mkdir(parents=True)
         self.calls = []
         self.head = (SHA, False)
+        self.tree = {"head": SHA, "status": "", "files": {}}
 
     def write(self, name, text):
         (self.results / name).write_text(text, encoding="utf-8")
 
-    def runner(self, code=0, files=(), raises=None, move_head=None):
+    def runner(self, code=0, files=(), raises=None, move_head=None, change_tree=None):
         def run(argv, cwd, timeout):
             self.calls.append((argv, timeout))
             for name, text in files:
                 self.write(name, text)
             if move_head:
                 self.head = (move_head, False)
+            if change_tree:
+                self.tree = dict(self.tree, **change_tree)
             if raises:
                 raise raises
             return code
@@ -61,7 +64,8 @@ class Base(unittest.TestCase):
         return verifier.verify(
             self.root, kwargs.pop("task", TASK), "C1", expected,
             runner=runner or self.runner(files=[suite()]),
-            revision=lambda root: self.head, clock=lambda: "2026-01-01T00:00:00Z", **kwargs)
+            revision=lambda root: self.head, tree=kwargs.pop("tree", lambda root: self.tree),
+            clock=lambda: "2026-01-01T00:00:00Z", **kwargs)
 
     def assert_verdict(self, result, verdict, failure_class):
         self.assertEqual((result["verdict"], result["failureClass"]), (verdict, failure_class))
@@ -213,6 +217,120 @@ class BindingCase(Base):
 
     def test_evidence_records_the_tested_revision(self):
         self.assertEqual(self.verify()["evidence"]["revision"], SHA)
+
+
+class TrackedStateCase(Base):
+    def test_state_is_recorded_on_a_pass(self):
+        result = self.verify()
+        self.assert_verdict(result, "passed", "")
+        state = result["evidence"]["trackedState"]
+        self.assertEqual(state["before"], state["after"])
+        self.assertEqual(state["before"], verifier.state_digest(self.tree))
+        self.assertEqual(result["evidence"]["skippedTrackedResults"], [])
+
+    def test_a_tracked_file_changing_during_the_run_is_blocked(self):
+        runner = self.runner(0, [suite()], change_tree={"files": {"app/Main.kt": "f" * 64}})
+        result = self.verify(runner)
+        self.assert_verdict(result, "blocked", "tree-changed")
+        state = result["evidence"]["trackedState"]
+        self.assertNotEqual(state["before"], state["after"])
+        self.assertFalse(verifier.gate(result["evidence"], SHA)[0])
+
+    def test_status_change_alone_is_blocked(self):
+        runner = self.runner(0, [suite()], change_tree={"status": " M app/Main.kt"})
+        self.assert_verdict(self.verify(runner), "blocked", "tree-changed")
+
+    def test_unreadable_state(self):
+        self.assert_verdict(self.verify(tree=lambda root: None), "unavailable", "infrastructure")
+        self.assertEqual(self.calls, [])
+        states = [dict(self.tree), None]
+        result = self.verify(tree=lambda root: states.pop(0))
+        self.assert_verdict(result, "blocked", "tree-changed")
+        self.assertEqual(result["evidence"]["trackedState"]["after"], "")
+
+    def test_tracked_result_files_are_kept_and_not_counted(self):
+        name, text = suite(tests=5)
+        self.write(name, text)
+        tracked = (self.results / name).relative_to(self.root).as_posix()
+        self.tree["files"] = {tracked: "0" * 64}
+        result = self.verify(self.runner(0, [suite(tests=2, name="TEST-new.xml")]))
+        self.assert_verdict(result, "passed", "")
+        self.assertEqual(result["evidence"]["executedTests"], 2)
+        self.assertEqual(result["evidence"]["skippedTrackedResults"], [tracked])
+        self.assertEqual((self.results / name).read_text(encoding="utf-8"), text)
+
+    def test_remove_stale_skips_tracked_paths(self):
+        self.write("TEST-tracked.xml", "x")
+        self.write("TEST-untracked.xml", "y")
+        rel = (self.results / "TEST-tracked.xml").relative_to(self.root).as_posix()
+        self.assertEqual(verifier._remove_stale(self.root, verifier.RESULT_GLOB, {rel}), [rel])
+        self.assertTrue((self.results / "TEST-tracked.xml").is_file())
+        self.assertFalse((self.results / "TEST-untracked.xml").exists())
+
+
+class RealGitCase(Base):
+    """The default revision and tree readers on a real repository."""
+
+    ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@localhost.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@localhost.invalid")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root)] + list(args), env=self.ENV,
+                              check=True, capture_output=True, text=True).stdout
+
+    def setUp(self):
+        super().setUp()
+        (self.root / ".gitignore").write_text("build/\n", encoding="utf-8")
+        (self.root / "Main.kt").write_text("val a = 1\n", encoding="utf-8")
+        self.name, self.text = suite(tests=5, name="TEST-tracked.xml")
+        self.write(self.name, self.text)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("add", "-f", str(self.results / self.name))
+        self.git("commit", "-q", "-m", "base")
+        self.sha = self.git("rev-parse", "HEAD").strip()
+
+    def real_verify(self, runner):
+        return verifier.verify(self.root, TASK, "C1", self.sha, runner=runner,
+                               clock=lambda: "2026-01-01T00:00:00Z")
+
+    def test_cleanup_never_touches_a_tracked_result_file(self):
+        result = self.real_verify(self.runner(0, [suite(tests=2, name="TEST-new.xml")]))
+        self.assert_verdict(result, "passed", "")
+        tracked = (self.results / self.name).relative_to(self.root).as_posix()
+        self.assertEqual(result["evidence"]["skippedTrackedResults"], [tracked])
+        self.assertEqual(result["evidence"]["executedTests"], 2)
+        self.assertEqual((self.results / self.name).read_text(encoding="utf-8"), self.text)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_a_tracked_file_edited_by_the_check_is_rejected(self):
+        def run(argv, cwd, timeout):
+            self.write(*suite(name="TEST-new.xml"))
+            (self.root / "Main.kt").write_text("val a = 2\n", encoding="utf-8")
+            return 0
+        result = self.real_verify(run)
+        self.assert_verdict(result, "blocked", "tree-changed")
+        self.assertFalse(verifier.gate(result["evidence"], self.sha)[0])
+
+    def test_a_dirty_file_edited_again_is_rejected(self):
+        (self.root / "Main.kt").write_text("val a = 3\n", encoding="utf-8")
+
+        def run(argv, cwd, timeout):
+            self.write(*suite(name="TEST-new.xml"))
+            (self.root / "Main.kt").write_text("val a = 4\n", encoding="utf-8")
+            return 0
+        result = verifier.verify(self.root, TASK, "C1", self.sha, runner=run, allow_dirty=True)
+        self.assert_verdict(result, "blocked", "tree-changed")
+
+    def test_state_of_a_clean_checkout(self):
+        state = verifier.tracked_state(self.root)
+        self.assertEqual(state["head"], self.sha)
+        self.assertEqual(state["status"], "")
+        self.assertIn("Main.kt", state["files"])
+        below = verifier.tracked_state(self.root / "app")
+        self.assertEqual(list(below["files"]), ["build/test-results/testDebugUnitTest/" + self.name])
+        with tempfile.TemporaryDirectory() as plain:
+            self.assertIsNone(verifier.tracked_state(plain))
 
 
 class AllowListCase(Base):

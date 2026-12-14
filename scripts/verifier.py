@@ -37,6 +37,7 @@ STALE_REVISION = "stale-revision"
 REVISION_MOVED = "revision-moved"
 REVISION_UNKNOWN = "revision-unknown"
 DIRTY_TREE = "dirty-tree"
+TREE_CHANGED = "tree-changed"
 NO_WRAPPER = "no-wrapper"
 INFRASTRUCTURE = "infrastructure"
 TIMEOUT = "timeout"
@@ -127,11 +128,23 @@ def _snapshot(root, pattern):
     return seen
 
 
-def _remove_stale(root, pattern):
-    """Delete earlier result files and result symlinks; a link's target is untouched."""
+def _remove_stale(root, pattern, tracked=()):
+    """Delete earlier result files and result symlinks; a link's target is untouched.
+
+    A path in `tracked` (relative to `root`, with "/") is under version
+    control and is never deleted. Returns those skipped paths, sorted.
+    """
+    root = Path(root)
     files, links = _scan(root, pattern)
+    keep = set(tracked)
+    skipped = []
     for path in files + links:
+        rel = path.relative_to(root).as_posix()
+        if rel in keep:
+            skipped.append(rel)
+            continue
         path.unlink()
+    return sorted(skipped)
 
 
 def parse_junit(data):
@@ -206,6 +219,49 @@ def git_revision(root):
     return sha, bool(status)
 
 
+def _file_digest(path):
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return "missing"
+    if stat.S_ISLNK(info.st_mode):
+        return "link:" + hashlib.sha256(os.fsencode(os.readlink(path))).hexdigest()
+    if not stat.S_ISREG(info.st_mode):
+        return "other"
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def tracked_state(root):
+    """The state of the tracked files under `root`, or None when git cannot tell.
+
+    A dict with `head`, `status` (`git status --porcelain` without untracked
+    files) and `files`, mapping each tracked path, relative to `root`, to a
+    hash of what is on disk. Two equal states mean no tracked file changed.
+    """
+    def git(*args):
+        done = gitenv.run(root, *args, capture_output=True, timeout=120)
+        if done.returncode != 0:
+            raise OSError("git %s failed" % args[0])
+        return done.stdout
+    try:
+        head = git("rev-parse", "HEAD").decode("ascii").strip()
+        status = os.fsdecode(git("status", "--porcelain", "-z", "--untracked-files=no"))
+        names = [os.fsdecode(n) for n in git("ls-files", "-z").split(b"\0") if n]
+        files = {name: _file_digest(Path(root) / name) for name in sorted(set(names))}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return {"head": head, "status": status, "files": files}
+
+
+def state_digest(state):
+    text = json.dumps(state, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
 def _now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -222,11 +278,15 @@ def _result(verdict, failure_class, evidence):
 
 def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
            allowed=DEFAULT_ALLOWED_TASKS, allow_dirty=False, pattern=RESULT_GLOB,
-           runner=run_process, revision=git_revision, clock=_now):
+           runner=run_process, revision=git_revision, tree=tracked_state, clock=_now):
     """Run one allowed Gradle task and return its verdict and evidence.
 
     `expected_sha` is the revision the caller wants tested. A different head,
-    or a head that moves while the task runs, is `blocked`.
+    or a head that moves while the task runs, is `blocked`. So is a run during
+    which a tracked file changed (`tree-changed`): `tree(root)` is read before
+    and after the task, and both digests are kept in the evidence as
+    `trackedState`. Stale result files that are tracked are not removed; they
+    are listed in `skippedTrackedResults`.
     """
     root = Path(root)
     command = list(prefix) + ["./gradlew", str(task)]
@@ -235,7 +295,9 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
               "environment": _environment(prefix), "startedAt": started,
               "finishedAt": started, "exitCode": -1, "executedTests": 0,
               "artifactSha256": hashlib.sha256(b"").hexdigest(),
-              "revision": expected_sha, "verdict": BLOCKED}
+              "revision": expected_sha, "verdict": BLOCKED,
+              "trackedState": {"before": "", "after": ""},
+              "skippedTrackedResults": []}
 
     def done(verdict, failure_class, **changes):
         record.update(changes, verdict=verdict, finishedAt=clock())
@@ -255,14 +317,19 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     if not wrapper.is_file():
         return done(UNAVAILABLE, NO_WRAPPER)
     argv = list(prefix) + [str(wrapper), task]
+    state_before = tree(root)
+    if state_before is None:
+        return done(UNAVAILABLE, INFRASTRUCTURE)
     # Result files from an earlier run must not count, so remove them first. A
     # task that is then skipped as up to date writes nothing and fails as
-    # `no-results` instead of passing on old files.
+    # `no-results` instead of passing on old files. A tracked file is never
+    # removed; the snapshot below keeps it from counting unless it is rewritten.
     try:
-        _remove_stale(root, pattern)
+        skipped = _remove_stale(root, pattern, state_before["files"])
     except OSError:
         return done(UNAVAILABLE, INFRASTRUCTURE)
-    before = {}
+    record["skippedTrackedResults"] = skipped
+    before = _snapshot(root, pattern)
     try:
         code = runner(argv, root, timeout)
     except subprocess.TimeoutExpired:
@@ -271,11 +338,17 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
         return done(UNAVAILABLE, INFRASTRUCTURE)
     results = read_results(root, pattern, before)
     executed = results["tests"] - results["skipped"]
+    state_after = tree(root)
     changes = {"exitCode": code, "executedTests": max(executed, 0),
-               "artifactSha256": results["digest"]}
+               "artifactSha256": results["digest"],
+               "trackedState": {"before": state_digest(state_before),
+                                "after": "" if state_after is None
+                                else state_digest(state_after)}}
     after, _ = revision(root)
     if after != head:
         return done(BLOCKED, REVISION_MOVED, **changes)
+    if state_after != state_before:
+        return done(BLOCKED, TREE_CHANGED, **changes)
     if results["malformed"]:
         return done(FAILED, MALFORMED_RESULTS, **changes)
     if code != 0:
