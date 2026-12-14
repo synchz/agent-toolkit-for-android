@@ -1,0 +1,16 @@
+{
+  "attempts": 0,
+  "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "id": "RUN-1",
+  "lease": {
+    "expiresAt": "2026-01-01T00:00:00Z",
+    "owner": "worker-1",
+    "token": 1
+  },
+  "model": "worker-model",
+  "policyVersion": 1,
+  "schemaVersion": 1,
+  "state": "running",
+  "workItemId": "ITEM-101"
+}

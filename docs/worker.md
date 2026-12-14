@@ -1,0 +1,41 @@
+# Isolated worker
+
+`scripts/worker.py` runs one task in its own checkout and returns a patch with
+evidence. It uses only the standard library and local git commands, and
+pushes nothing. The model and the check are passed in as functions, so
+neither is imported:
+
+- `proposer(task, feedback)` returns a unified diff. `feedback` is `None` on
+  the first attempt, then the reason and failure class of the last attempt.
+- `verify(worktree, head)` returns a verdict, a failure class and evidence for
+  that commit, in the shape produced by the independent verifier.
+
+## One attempt
+
+1. A detached git worktree is added at the base revision. The caller's
+   checkout, branch and local edits are never touched, and the worktree is
+   removed at the end.
+2. The patch is applied there. It is refused when it does not apply, is empty
+   or over 1 MiB, changes more than 200 files, or changes a path outside the
+   task's `allowedPaths`, inside its `protectedPaths` (the acceptance tests an
+   implementation worker may not weaken), a symbolic link or a submodule. One
+   bad file rejects the whole patch.
+3. The result is committed and `verify` is asked about that commit. Evidence
+   for another revision is refused.
+4. After a rejection or a failed check the worktree is reset and the proposer
+   is called again with the feedback, up to `max_repairs` more times (default
+   2). Two attempts with the same failure fingerprint stop the task early.
+
+## Outcome
+
+`status` is `verified` or `failed`. The outcome lists every attempt with its
+status, reason, fingerprint, and for checked attempts the head, verdict and
+failure class. A verified outcome also holds the `patch` (it applies to the
+base revision with `git apply`), the `head` and the `evidence`. An error from
+the proposer is reported by class name only.
+
+## Status
+
+Fixture tests only (`scripts/test_worker.py`): a real temporary git
+repository, a fake proposer and a fake verifier. No model and no Gradle build
+ran, and no command line entry exists yet.

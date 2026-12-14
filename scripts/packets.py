@@ -1,0 +1,49 @@
+"""Build a short task packet from the records of one project.
+
+A packet holds only the records that matter to one task, in priority order,
+within a size budget. Records of another project are never included, whatever
+they say about relevance. The packet reports its size and what was left out, so
+context use can be measured. Only the standard library is used and nothing is
+read from disk.
+"""
+
+from __future__ import annotations
+
+PRIORITY = {"decision": 0, "interface": 1, "criterion": 2, "code": 3, "note": 4}
+
+
+def _overlap(a, b):
+    a, b = a.rstrip("/"), b.rstrip("/")
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def _relevant(record, task):
+    if task["id"] in record.get("tasks", []):
+        return True
+    return any(_overlap(a, b) for a in record.get("paths", []) for b in task["paths"])
+
+
+def build(task, project, records, budget_chars=4000):
+    """Select records for `task` of `project`.
+
+    Records need `id`, `project`, `kind` and `text`; `paths` and `tasks` say
+    what they are relevant to. Returns a dictionary with the chosen records,
+    `chars`, `omitted` (relevant but over budget) and `foreign` (records of
+    another project that were refused).
+    """
+    own = [r for r in records if r.get("project") == project]
+    foreign = len(records) - len(own)
+    relevant = sorted((r for r in own if _relevant(r, task)),
+                      key=lambda r: (PRIORITY.get(r.get("kind"), 9), str(r.get("id"))))
+    chosen, used, omitted = [], 0, []
+    for record in relevant:
+        size = len(str(record.get("text", "")))
+        if used + size > budget_chars:
+            omitted.append(record["id"])
+            continue
+        chosen.append({"id": record["id"], "kind": record.get("kind"),
+                       "text": record["text"]})
+        used += size
+    return {"task": task["id"], "project": project, "records": chosen,
+            "chars": used, "budget": budget_chars, "omitted": omitted,
+            "foreign": foreign, "totalRelevant": len(relevant)}

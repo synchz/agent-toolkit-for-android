@@ -1,0 +1,291 @@
+"""Tests of the independent verifier. No Gradle is run: a fake runner writes
+result files, so these are fixture tests only."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import verifier  # noqa: E402
+
+SHA = "a" * 40
+OTHER = "b" * 40
+TASK = ":app:testDebugUnitTest"
+
+
+def suite(tests=3, failed=0, skipped=0, name="TEST-a.b.C.xml"):
+    cases = []
+    for index in range(tests):
+        body = ""
+        if index < failed:
+            body = '<failure message="boom"/>'
+        elif index < failed + skipped:
+            body = "<skipped/>"
+        cases.append('<testcase name="t%d" classname="a.b.C">%s</testcase>' % (index, body))
+    return name, '<testsuite name="a.b.C" tests="%d">%s</testsuite>' % (tests, "".join(cases))
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / "gradlew").write_text("#!/bin/sh\n", encoding="utf-8")
+        self.results = self.root / "app" / "build" / "test-results" / "testDebugUnitTest"
+        self.results.mkdir(parents=True)
+        self.calls = []
+        self.head = (SHA, False)
+
+    def write(self, name, text):
+        (self.results / name).write_text(text, encoding="utf-8")
+
+    def runner(self, code=0, files=(), raises=None, move_head=None):
+        def run(argv, cwd, timeout):
+            self.calls.append((argv, timeout))
+            for name, text in files:
+                self.write(name, text)
+            if move_head:
+                self.head = (move_head, False)
+            if raises:
+                raise raises
+            return code
+        return run
+
+    def verify(self, runner=None, expected=SHA, **kwargs):
+        return verifier.verify(
+            self.root, kwargs.pop("task", TASK), "C1", expected,
+            runner=runner or self.runner(files=[suite()]),
+            revision=lambda root: self.head, clock=lambda: "2026-01-01T00:00:00Z", **kwargs)
+
+    def assert_verdict(self, result, verdict, failure_class):
+        self.assertEqual((result["verdict"], result["failureClass"]), (verdict, failure_class))
+        self.assertEqual(result["evidence"]["verdict"], verdict)
+        self.assertNotEqual(verdict == verifier.PASSED, bool(failure_class))
+
+
+@unittest.skipUnless(hasattr(os, "symlink"), "symlinks are not available")
+class SymlinkCase(Base):
+    def setUp(self):
+        super().setUp()
+        self._outside = tempfile.TemporaryDirectory()
+        self.addCleanup(self._outside.cleanup)
+        self.outside = Path(self._outside.name)
+
+    def link(self, target, link):
+        try:
+            os.symlink(target, link, target_is_directory=Path(target).is_dir())
+        except (OSError, NotImplementedError):
+            self.skipTest("cannot create symlinks here")
+
+    def test_symlinked_build_directory_is_not_entered(self):
+        name, text = suite()
+        results = self.outside / "test-results"
+        results.mkdir()
+        (results / name).write_text(text, encoding="utf-8")
+        other = self.root / "lib"
+        other.mkdir()
+        self.link(self.outside, other / "build")
+        result = self.verify(self.runner(0))
+        self.assert_verdict(result, "failed", "no-results")
+        self.assertTrue((results / name).is_file())
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+
+    def test_symlinked_result_directory_is_not_followed_or_cleaned(self):
+        name, text = suite()
+        target = self.outside / "x"
+        target.mkdir()
+        (target / name).write_text(text, encoding="utf-8")
+        self.link(target, self.results / "linked")
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+        self.verify(self.runner(0))
+        self.assertTrue((target / name).is_file())
+
+    def test_symlinked_result_file_is_removed_and_target_kept(self):
+        name, text = suite()
+        target = self.outside / "TEST-target.xml"
+        target.write_text(text, encoding="utf-8")
+        link = self.results / "TEST-link.xml"
+        self.link(target, link)
+        self.assertEqual(verifier.read_results(self.root, verifier.RESULT_GLOB, {})["files"], 0)
+        self.assert_verdict(self.verify(self.runner(0)), "failed", "no-results")
+        self.assertFalse(link.is_symlink() or link.exists())
+        self.assertEqual(target.read_text(encoding="utf-8"), text)
+
+    def test_normal_results_are_still_counted(self):
+        self.link(self.outside, self.root / "elsewhere")
+        self.assert_verdict(self.verify(), "passed", "")
+
+
+class VerdictCase(Base):
+    def test_pass(self):
+        result = self.verify()
+        self.assert_verdict(result, "passed", "")
+        evidence = result["evidence"]
+        self.assertEqual((evidence["exitCode"], evidence["executedTests"], evidence["revision"]),
+                         (0, 3, SHA))
+        self.assertEqual(len(evidence["artifactSha256"]), 64)
+        self.assertEqual(self.calls[0][0][-1], TASK)
+        self.assertEqual(self.calls[0][0][0], str(self.root / "gradlew"))
+
+    def test_failing_test(self):
+        for code in (0, 1):
+            with self.subTest(code):
+                self.assert_verdict(self.verify(self.runner(code, [suite(failed=1)])),
+                                    "failed", "test-failure")
+
+    def test_build_failure_without_results(self):
+        self.assert_verdict(self.verify(self.runner(1)), "failed", "build-failure")
+
+    def test_zero_tests_never_pass(self):
+        empty = ("TEST-e.xml", '<testsuite name="e" tests="0"></testsuite>')
+        self.assert_verdict(self.verify(self.runner(0, [empty])), "failed", "no-tests")
+
+    def test_no_result_files_never_pass(self):
+        self.assert_verdict(self.verify(self.runner(0)), "failed", "no-results")
+
+    def test_all_skipped_is_skipped_not_passed(self):
+        self.assert_verdict(self.verify(self.runner(0, [suite(tests=2, skipped=2)])),
+                            "skipped", "all-skipped")
+
+    def test_some_skipped_counts_only_executed_tests(self):
+        result = self.verify(self.runner(0, [suite(tests=3, skipped=1)]))
+        self.assert_verdict(result, "passed", "")
+        self.assertEqual(result["evidence"]["executedTests"], 2)
+
+    def test_stale_result_files_are_not_counted(self):
+        self.write(*suite())  # left by an earlier run
+        self.assert_verdict(self.verify(self.runner(0)), "failed", "no-results")
+
+    def test_rewritten_result_file_is_counted(self):
+        self.write(*suite(tests=1))
+        result = self.verify(self.runner(0, [suite(tests=4)]))
+        self.assert_verdict(result, "passed", "")
+        self.assertEqual(result["evidence"]["executedTests"], 4)
+
+    def test_timeout(self):
+        runner = self.runner(raises=subprocess.TimeoutExpired(["x"], 1))
+        self.assert_verdict(self.verify(runner), "failed", "timeout")
+
+    def test_cannot_start(self):
+        self.assert_verdict(self.verify(self.runner(raises=PermissionError())),
+                            "unavailable", "infrastructure")
+
+    def test_malformed_and_hostile_results(self):
+        for text in ("<testsuite", "<html/>",
+                     '<!DOCTYPE x [<!ENTITY a "b">]><testsuite><testcase name="t"/></testsuite>'):
+            with self.subTest(text):
+                self.assert_verdict(self.verify(self.runner(0, [("TEST-m.xml", text)])),
+                                    "failed", "malformed-results")
+
+    def test_one_good_and_one_bad_file_do_not_pass(self):
+        files = [suite(), ("TEST-bad.xml", "<testsuite")]
+        self.assert_verdict(self.verify(self.runner(0, files)), "failed", "malformed-results")
+
+
+class BindingCase(Base):
+    def test_stale_revision_is_blocked_and_nothing_runs(self):
+        self.assert_verdict(self.verify(expected=OTHER), "blocked", "stale-revision")
+        self.assertEqual(self.calls, [])
+
+    def test_revision_moving_during_the_run_is_blocked(self):
+        runner = self.runner(0, [suite()], move_head=OTHER)
+        self.assert_verdict(self.verify(runner), "blocked", "revision-moved")
+
+    def test_dirty_tree_is_blocked_unless_allowed(self):
+        self.head = (SHA, True)
+        self.assert_verdict(self.verify(), "blocked", "dirty-tree")
+        self.assertEqual(self.calls, [])
+        self.assert_verdict(self.verify(allow_dirty=True), "passed", "")
+
+    def test_unknown_revision(self):
+        self.head = (None, False)
+        self.assert_verdict(self.verify(), "unavailable", "revision-unknown")
+
+    def test_missing_wrapper(self):
+        (self.root / "gradlew").unlink()
+        self.assert_verdict(self.verify(), "unavailable", "no-wrapper")
+
+    def test_evidence_records_the_tested_revision(self):
+        self.assertEqual(self.verify()["evidence"]["revision"], SHA)
+
+
+class AllowListCase(Base):
+    def test_only_allowed_tasks_run(self):
+        for task in (":app:test", "clean", ":app:testDebugUnitTest; rm -rf /",
+                     "--init-script=x.gradle", ":app:publish", "", None):
+            with self.subTest(task):
+                self.assert_verdict(self.verify(task=task), "blocked", "task-not-allowed")
+        self.assertEqual(self.calls, [])
+
+    def test_default_patterns(self):
+        for task in (":app:testDebugUnitTest", ":feature:x:testReleaseUnitTest",
+                     ":app:lintDebug", ":app:assembleDebug",
+                     ":app:connectedDebugAndroidTest"):
+            self.assertTrue(verifier.task_allowed(task), task)
+
+    def test_project_patterns_replace_the_defaults(self):
+        self.assertFalse(verifier.task_allowed(":app:lintDebug", (r"^:app:check$",)))
+        self.assertTrue(verifier.task_allowed(":app:check", (r"^:app:check$",)))
+
+    def test_prefix_is_recorded_and_applied(self):
+        result = self.verify(prefix=["wrapper-tool", "--"])
+        self.assertEqual(self.calls[0][0][:2], ["wrapper-tool", "--"])
+        self.assertTrue(result["evidence"]["command"].startswith("wrapper-tool -- "))
+        self.assertIn("+prefix", result["evidence"]["environment"]["toolchain"])
+
+
+class GateCase(Base):
+    def evidence(self, **changes):
+        return dict(self.verify()["evidence"], **changes)
+
+    def test_accepts_real_pass(self):
+        self.assertEqual(verifier.gate(self.evidence(), SHA), (True, []))
+
+    def test_false_success_report_is_rejected(self):
+        claim = {"status": "passed", "message": "all tests passed"}
+        failing = self.verify(self.runner(1, [suite(failed=2)]))["evidence"]
+        accepted, reasons = verifier.gate(failing, SHA, claim)
+        self.assertFalse(accepted)
+        self.assertIn("claim of success contradicts the evidence", reasons)
+
+    def test_claim_cannot_rescue_bad_evidence(self):
+        claim = {"status": "success"}
+        cases = (self.evidence(verdict="failed"), self.evidence(verdict="skipped"),
+                 self.evidence(revision=OTHER), self.evidence(exitCode=1),
+                 self.evidence(executedTests=0), self.evidence(exitCode=True),
+                 None, {})
+        for evidence in cases:
+            with self.subTest(evidence):
+                self.assertFalse(verifier.gate(evidence, SHA, claim)[0])
+
+    def test_claim_is_not_needed_for_a_real_pass(self):
+        self.assertTrue(verifier.gate(self.evidence(), SHA, {"status": "failed"})[0])
+
+    def test_every_non_pass_verdict_is_rejected(self):
+        for verdict in verifier.VERDICTS:
+            if verdict != verifier.PASSED:
+                self.assertFalse(verifier.gate(self.evidence(verdict=verdict), SHA)[0])
+
+
+class RealProcessCase(Base):
+    def test_run_process_returns_the_exit_code_without_a_shell(self):
+        script = self.root / "exit3.py"
+        script.write_text("import sys\nsys.exit(3)\n", encoding="utf-8")
+        self.assertEqual(verifier.run_process([sys.executable, "-I", str(script)],
+                                              self.root, 30), 3)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            sleeper = self.root / "sleep.py"
+            sleeper.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+            verifier.run_process([sys.executable, "-I", str(sleeper)], self.root, 0.2)
+
+    def test_git_revision_outside_a_repository(self):
+        self.assertEqual(verifier.git_revision(self.root), (None, False))
+
+
+if __name__ == "__main__":
+    unittest.main()

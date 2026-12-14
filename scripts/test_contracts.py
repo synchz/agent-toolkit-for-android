@@ -1,0 +1,236 @@
+"""Tests of the delivery records and the rules between them."""
+
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import contracts  # noqa: E402
+
+FIXTURES = HERE / "fixtures" / "contracts"
+SCHEMAS = HERE.parent / "schemas" / "records"
+
+
+def load(name):
+    return json.loads((FIXTURES / (name + ".json")).read_text(encoding="utf-8"))
+
+
+class FixtureCase(unittest.TestCase):
+    def test_every_example_is_valid(self):
+        for name, kind in (("workitem-feature", "workitem"), ("workitem-bug", "workitem"),
+                           ("workitem-blocked", "workitem"), ("run", "run"),
+                           ("evidence", "evidence"), ("policy", "policy"),
+                           ("taskspec-feature", "taskspec"), ("taskspec-bug", "taskspec")):
+            with self.subTest(name):
+                self.assertEqual(contracts.shape_problems(kind, load(name)), [])
+
+    def test_committed_schemas_match_the_field_tables(self):
+        self.assertEqual({p.name for p in SCHEMAS.iterdir()},
+                         {k + ".v1.schema.json" for k in contracts.KINDS})
+        for kind in contracts.KINDS:
+            with self.subTest(kind):
+                text = (SCHEMAS / (kind + ".v1.schema.json")).read_text(encoding="utf-8")
+                self.assertEqual(json.loads(text), contracts.json_schema(kind))
+
+    def test_unknown_missing_and_mistyped_fields(self):
+        item = load("workitem-bug")
+        self.assertTrue(contracts.shape_problems("workitem", dict(item, extra=1)))
+        del item["title"]
+        self.assertTrue(contracts.shape_problems("workitem", item))
+        item = dict(load("workitem-bug"), revision=True)
+        self.assertTrue(contracts.shape_problems("workitem", item))
+        item = dict(load("workitem-bug"), schemaVersion=2)
+        self.assertTrue(contracts.shape_problems("workitem", item))
+        self.assertTrue(contracts.shape_problems("nothing", {}))
+        self.assertTrue(contracts.shape_problems("run", []))
+
+
+class WorkItemCase(unittest.TestCase):
+    def test_scope_hash_must_match(self):
+        item = load("workitem-feature")
+        self.assertEqual(contracts.check_workitem(item), [])
+        item["criteria"][0]["text"] = "changed"
+        self.assertTrue(any("scopeHash" in p for p in contracts.check_workitem(item)))
+
+    def test_criteria_are_required_and_unique(self):
+        item = load("workitem-bug")
+        item["criteria"] = []
+        item["scopeHash"] = contracts.scope_hash(item["title"], [])
+        self.assertTrue(any("at least one" in p for p in contracts.check_workitem(item)))
+        item = load("workitem-feature")
+        item["criteria"][1]["id"] = "C1"
+        item["scopeHash"] = contracts.scope_hash(item["title"], item["criteria"])
+        self.assertTrue(any("duplicate" in p for p in contracts.check_workitem(item)))
+
+
+class TaskSpecCase(unittest.TestCase):
+    def setUp(self):
+        self.item = load("workitem-feature")
+        self.task = load("taskspec-feature")
+        self.policy = load("policy")
+
+    def problems(self):
+        return contracts.check_taskspec(self.task, self.item, self.policy)
+
+    def test_valid(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_stale_revision_and_scope(self):
+        self.item["revision"] = 2
+        self.assertTrue(any("stale" in p for p in self.problems()))
+        self.item["scopeHash"] = "f" * 64
+        self.assertTrue(any("scopeHash" in p for p in self.problems()))
+
+    def test_unknown_criterion_and_missing_check(self):
+        self.task["criteria"].append("C9")
+        self.assertTrue(any("unknown criterion C9" in p for p in self.problems()))
+        self.task["criteria"].remove("C9")
+        self.task["checks"].pop()
+        self.assertTrue(any("C2 has no test" in p for p in self.problems()))
+
+    def test_forbidden_and_unsafe_paths(self):
+        for path in (".github/workflows/ci.yml", "keys/release.jks", ".github"):
+            with self.subTest(path):
+                self.task["allowedPaths"] = [path]
+                self.assertTrue(any("forbidden" in p for p in self.problems()))
+        for path in ("/etc/passwd", "../outside", "a/../../b", "C:/x", "a\\b"):
+            with self.subTest(path):
+                self.task["allowedPaths"] = [path]
+                self.assertTrue(self.problems())
+        self.task["allowedPaths"] = []
+        self.assertTrue(self.problems())
+
+    def test_tools_and_budget_against_policy(self):
+        self.task["tools"] = ["shell"]
+        self.task["budget"]["maxAttempts"] = 9
+        found = self.problems()
+        self.assertTrue(any("shell" in p for p in found))
+        self.assertTrue(any("maxAttempts" in p for p in found))
+
+    def test_wrong_work_item(self):
+        self.item["id"] = "OTHER"
+        self.assertTrue(any("different work item" in p for p in self.problems()))
+
+
+class GraphCase(unittest.TestCase):
+    def tasks(self):
+        first = load("taskspec-feature")
+        second = copy.deepcopy(first)
+        second.update(id="TASK-2", allowedPaths=["docs/"], dependencies=["TASK-1"])
+        return first, second
+
+    def test_acyclic_disjoint_graph_is_clean(self):
+        self.assertEqual(contracts.check_graph(list(self.tasks())), [])
+
+    def test_cycle_unknown_dependency_and_duplicate(self):
+        first, second = self.tasks()
+        first["dependencies"] = ["TASK-2"]
+        self.assertTrue(any("cycle" in p for p in contracts.check_graph([first, second])))
+        second["dependencies"] = ["GONE"]
+        first["dependencies"] = []
+        self.assertTrue(any("unknown task" in p for p in contracts.check_graph([first, second])))
+        self.assertTrue(any("duplicate" in p for p in contracts.check_graph([first, first])))
+
+    def test_overlapping_paths_need_an_order(self):
+        first, second = self.tasks()
+        second["allowedPaths"] = ["app/src/main/feature/"]
+        second["dependencies"] = []
+        self.assertTrue(any("both own" in p for p in contracts.check_graph([first, second])))
+        second["dependencies"] = ["TASK-1"]
+        self.assertEqual(contracts.check_graph([first, second]), [])
+
+
+class EvidenceCase(unittest.TestCase):
+    def setUp(self):
+        self.task = load("taskspec-bug")
+        self.good = load("evidence")
+        self.sha = self.good["revision"]
+
+    def problems(self, *records):
+        return contracts.check_evidence(self.task, list(records), self.sha)
+
+    def test_passed_evidence_at_the_tested_revision(self):
+        self.assertEqual(self.problems(self.good), [])
+
+    def test_no_evidence_fails(self):
+        self.assertTrue(self.problems())
+
+    def test_stale_revision_never_passes(self):
+        self.assertTrue(self.problems(dict(self.good, revision="d" * 40)))
+
+    def test_only_passed_counts(self):
+        for verdict in ("failed", "blocked", "skipped", "unavailable"):
+            with self.subTest(verdict):
+                self.assertTrue(self.problems(dict(self.good, verdict=verdict)))
+
+    def test_zero_executed_tests_or_nonzero_exit_never_passes(self):
+        self.assertTrue(self.problems(dict(self.good, executedTests=0)))
+        self.assertTrue(self.problems(dict(self.good, exitCode=1)))
+
+    def test_malformed_record_is_ignored(self):
+        self.assertTrue(self.problems(dict(self.good, extra=1)))
+
+    def test_manual_check_needs_no_tests(self):
+        task = load("taskspec-bug")
+        task["checks"][0]["kind"] = "manual"
+        record = dict(self.good, executedTests=0, exitCode=0)
+        self.assertEqual(contracts.check_evidence(task, [record], self.sha), [])
+
+
+class TransitionCase(unittest.TestCase):
+    def test_forward_path(self):
+        state = "received"
+        for nxt in ("refined", "ready", "designed", "planned", "running",
+                    "integrated", "verified", "in_review", "merged",
+                    "released", "observed", "closed"):
+            state = contracts.transition(state, nxt)
+        self.assertEqual(state, "closed")
+
+    def test_invalid_transitions(self):
+        for old, new in (("received", "running"), ("running", "verified"),
+                         ("planned", "merged"), ("closed", "running"),
+                         ("cancelled", "running"), ("running", "nonsense")):
+            with self.subTest((old, new)), self.assertRaises(ValueError):
+                contracts.transition(old, new)
+
+    def test_pause_cancel_and_resume(self):
+        for state in ("received", "running", "in_review", "observed"):
+            for nxt in ("cancelled", "needs_input", "waiting_approval", "blocked"):
+                self.assertEqual(contracts.transition(state, nxt), nxt)
+        self.assertEqual(contracts.transition("waiting_approval", "running"), "running")
+        with self.assertRaises(ValueError):
+            contracts.transition("cancelled", "needs_input")
+
+    def test_review_findings_return_to_running(self):
+        self.assertEqual(contracts.transition("in_review", "running"), "running")
+
+
+class MigrationCase(unittest.TestCase):
+    def old(self):
+        return {"id": "ITEM-1", "source": "s", "sourceId": "1", "revision": 1,
+                "title": "T", "criteria": ["first", "second"]}
+
+    def test_version_zero_work_item(self):
+        old = self.old()
+        before = copy.deepcopy(old)
+        new = contracts.migrate("workitem", old)
+        self.assertEqual(old, before)
+        self.assertEqual(contracts.check_workitem(new), [])
+        self.assertEqual([c["id"] for c in new["criteria"]], ["C1", "C2"])
+
+    def test_current_version_is_returned_unchanged(self):
+        item = load("workitem-bug")
+        self.assertEqual(contracts.migrate("workitem", item), item)
+
+    def test_unknown_version_is_refused(self):
+        for record in (dict(self.old(), schemaVersion=7), []):
+            with self.assertRaises(ValueError):
+                contracts.migrate("workitem", record)
+
+
+if __name__ == "__main__":
+    unittest.main()

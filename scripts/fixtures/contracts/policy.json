@@ -1,0 +1,18 @@
+{
+  "allowedTools": [
+    "gradle",
+    "git"
+  ],
+  "approvalRequiredFor": [
+    "merge",
+    "release"
+  ],
+  "forbiddenPaths": [
+    ".github/",
+    ".aat/policy",
+    "*.jks"
+  ],
+  "maxAttempts": 3,
+  "schemaVersion": 1,
+  "version": 1
+}
