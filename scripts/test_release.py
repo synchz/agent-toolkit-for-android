@@ -1,0 +1,195 @@
+"""Tests of the release plan check, the production watch and the rollout drill."""
+
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import release as rl  # noqa: E402
+
+REV = "a" * 40
+ART = "b" * 64
+REQUIRED = ["unit", "lint", "device"]
+
+
+def plan():
+    return {
+        "versionCode": 42, "versionName": "1.4.0", "changelog": "Adds history sync", "revision": REV,
+        "artifact": {"sha256": ART},
+        "checks": [{"id": c, "verdict": "passed", "revision": REV, "artifactSha256": ART} for c in REQUIRED],
+        "stages": [{"name": n, "artifactSha256": ART} for n in ("internal", "closed", "staged", "full")],
+        "signing": {"service": "release-signing"},
+        "migrationImpact": "additive",
+        "watch": {"owner": "reliability", "windowHours": 24, "minSessions": 1000,
+                  "stopConditions": ["crash free drop above 0.5 points"]},
+    }
+
+
+def problems(p=None, previous=41):
+    return rl.check_release_plan(p or plan(), previous, REQUIRED)
+
+
+class PlanCase(unittest.TestCase):
+    def test_valid_plan(self):
+        self.assertEqual(problems(), [])
+
+    def edit(self, mutate):
+        p = plan()
+        mutate(p)
+        return " | ".join(problems(p))
+
+    def test_version_code_must_grow(self):
+        self.assertIn("versionCode", " | ".join(problems(previous=42)))
+        self.assertIn("versionCode", self.edit(lambda p: p.update(versionCode="43")))
+        self.assertIn("versionCode", self.edit(lambda p: p.update(versionCode=True)))
+
+    def test_missing_name_and_changelog(self):
+        self.assertIn("versionName", self.edit(lambda p: p.update(versionName=" ")))
+        self.assertIn("changelog", self.edit(lambda p: p.pop("changelog")))
+
+    def test_checks_must_pass_and_be_bound(self):
+        self.assertIn("required check device is missing", self.edit(lambda p: p["checks"].pop()))
+        self.assertIn("did not pass", self.edit(lambda p: p["checks"][0].update(verdict="skipped")))
+        self.assertIn("not bound", self.edit(lambda p: p["checks"][1].update(revision="c" * 40)))
+        self.assertIn("not bound", self.edit(lambda p: p["checks"][2].update(artifactSha256="d" * 64)))
+
+    def test_artifact_digest(self):
+        self.assertIn("sha256 digest", self.edit(lambda p: p["artifact"].update(sha256="short")))
+
+    def test_promotion_starts_internal_and_reuses_the_artifact(self):
+        self.assertIn("first stage must be internal", self.edit(lambda p: p["stages"].pop(0)))
+        self.assertIn("does not use the planned artifact",
+                      self.edit(lambda p: p["stages"][2].update(artifactSha256="e" * 64)))
+        self.assertIn("unique and in order", self.edit(lambda p: p["stages"].reverse() or None))
+        self.assertIn("unique and in order", self.edit(lambda p: p["stages"].append(p["stages"][1])))
+
+    def test_signing_service_is_named_and_secrets_are_refused(self):
+        self.assertIn("signing service", self.edit(lambda p: p.update(signing={})))
+        found = self.edit(lambda p: p["signing"].update(storePassword="hunter2"))
+        self.assertIn("storePassword", found)
+        self.assertNotIn("hunter2", found)
+        found = self.edit(lambda p: p.update(changelog="-----" + "BEGIN RSA PRIVATE" + " KEY-----" + " abc"))
+        self.assertIn("secret material", found)
+        found = self.edit(lambda p: p["signing"].update(note="Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6"))
+        self.assertIn("secret material", found)
+
+    def test_digests_and_revisions_are_not_mistaken_for_secrets(self):
+        self.assertEqual(rl.secret_problems(plan()), [])
+
+    def test_migration_impact(self):
+        self.assertIn("migrationImpact", self.edit(lambda p: p.update(migrationImpact="maybe")))
+        self.assertIn("approval", self.edit(lambda p: p.update(migrationImpact="destructive")))
+        self.assertEqual(problems(dict(plan(), migrationImpact="destructive", approval="owner")), [])
+
+    def test_watch_needs_an_owner_window_and_stop_conditions(self):
+        self.assertIn("owner", self.edit(lambda p: p["watch"].update(owner="")))
+        self.assertIn("windowHours", self.edit(lambda p: p["watch"].update(windowHours=0)))
+        self.assertIn("stop conditions", self.edit(lambda p: p["watch"].update(stopConditions=[])))
+        self.assertIn("watch", self.edit(lambda p: p.pop("watch")))
+
+
+GOOD = {"sessions": 5000, "crashFreePct": 99.6, "anrRatePct": 0.20, "startupP50Ms": 800}
+
+
+def cohort(**changes):
+    return dict(GOOD, **changes)
+
+
+class WatchCase(unittest.TestCase):
+    def test_comparable_cohorts_are_ok(self):
+        got = rl.compare_cohorts(GOOD, cohort(crashFreePct=99.5, startupP50Ms=850))
+        self.assertEqual((got["status"], got["reasons"]), ("ok", []))
+
+    def test_each_regression_is_found(self):
+        self.assertIn("crash free", rl.compare_cohorts(GOOD, cohort(crashFreePct=98.9))["reasons"][0])
+        self.assertIn("ANR", rl.compare_cohorts(GOOD, cohort(anrRatePct=0.5))["reasons"][0])
+        self.assertIn("startup", rl.compare_cohorts(GOOD, cohort(startupP50Ms=1000))["reasons"][0])
+        self.assertEqual(len(rl.compare_cohorts(GOOD, cohort(crashFreePct=90, anrRatePct=2))["reasons"]), 2)
+
+    def test_insufficient_traffic_is_pending_never_ok(self):
+        for small in (cohort(sessions=999), cohort(sessions=None), {}):
+            with self.subTest(small):
+                self.assertEqual(rl.compare_cohorts(GOOD, small)["status"], "pending")
+                self.assertEqual(rl.compare_cohorts(small, GOOD)["status"], "pending")
+
+    def test_a_pending_report_never_satisfies_a_regression_check(self):
+        got = rl.compare_cohorts(GOOD, cohort(sessions=10, crashFreePct=10))
+        self.assertEqual(got["status"], "pending")
+
+
+class ResponseCase(unittest.TestCase):
+    def test_regression_actions(self):
+        report = {"status": "regression", "reasons": ["x"]}
+        got = rl.respond(report, may_pause=True, flag_available=True)
+        self.assertEqual(got["actions"], ["pause-expansion", "disable-feature-flag",
+                                          "collect-sanitized-reproduction", "create-hotfix"])
+        self.assertTrue(any("installed versions" in n for n in got["notes"]))
+
+    def test_without_authority_the_owner_is_asked(self):
+        got = rl.respond({"status": "regression"}, may_pause=False)
+        self.assertEqual(got["actions"][0], "ask-owner-to-pause")
+        self.assertNotIn("disable-feature-flag", got["actions"])
+
+    def test_ok_and_pending(self):
+        self.assertEqual(rl.respond({"status": "ok"})["actions"], ["continue"])
+        self.assertEqual(rl.respond({"status": "pending"})["actions"], ["keep-observing"])
+
+
+OK = {"status": "ok", "reasons": []}
+PENDING = {"status": "pending", "reasons": []}
+BAD = {"status": "regression", "reasons": ["crash free sessions dropped"]}
+
+
+class RolloutCase(unittest.TestCase):
+    def test_healthy_rollout_reaches_the_last_stage(self):
+        got = rl.rehearse(plan(), [OK, OK, OK, OK])
+        self.assertEqual((got["stage"], got["paused"]), ("full", False))
+        self.assertEqual([e[0] for e in got["log"]], ["start", "advanced", "advanced", "advanced"])
+
+    def test_seeded_regression_pauses_and_starts_recovery(self):
+        got = rl.rehearse(plan(), [OK, BAD, OK], may_pause=True, flag_available=True)
+        self.assertEqual((got["stage"], got["paused"]), ("closed", True))
+        self.assertIn("create-hotfix", got["lastActions"])
+        self.assertIn(("paused", "closed"), got["log"])
+
+    def test_pending_does_not_advance(self):
+        got = rl.rehearse(plan(), [PENDING, PENDING])
+        self.assertEqual((got["stage"], got["paused"]), ("internal", False))
+
+    def test_cannot_advance_when_paused_or_unhealthy(self):
+        rollout = rl.Rollout(plan())
+        with self.assertRaises(ValueError):
+            rollout.advance(PENDING)
+        rollout.observe(BAD)
+        with self.assertRaises(ValueError):
+            rollout.advance(OK)
+
+    def test_resume_needs_a_new_artifact(self):
+        rollout = rl.Rollout(plan())
+        with self.assertRaises(ValueError):
+            rollout.resume("c" * 64, ART)  # not paused
+        rollout.observe(BAD)
+        with self.assertRaises(ValueError):
+            rollout.resume(ART, ART)
+        rollout.resume("c" * 64, ART)
+        self.assertEqual(rollout.advance(OK), "closed")
+
+    def test_cannot_advance_past_the_last_stage(self):
+        rollout = rl.Rollout(plan())
+        for _ in range(3):
+            rollout.advance(OK)
+        with self.assertRaises(ValueError):
+            rollout.advance(OK)
+
+    def test_plan_is_not_changed_by_a_drill(self):
+        p = plan()
+        before = copy.deepcopy(p)
+        rl.rehearse(p, [OK, BAD])
+        self.assertEqual(p, before)
+
+
+if __name__ == "__main__":
+    unittest.main()
