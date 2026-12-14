@@ -276,8 +276,9 @@ class Gateway:
             entry["state"] = "uncertain"
             raise WorkSourceError("the write timed out and is uncertain") from None
         except Exception:
-            entry["state"] = "failed"
-            raise WorkSourceError("the write failed") from None
+            entry["state"] = "uncertain"
+            raise WorkSourceError(
+                "the write may or may not have been sent and is uncertain") from None
         entry["state"] = "sent"
         entry["receipt"] = digest(result)[:16]
         return dict(entry, duplicate=False)

@@ -60,7 +60,7 @@ destination connection. A write goes through an outbox:
 - The idempotency key covers project, operation, destination, payload and
   expected revision. A repeat returns the first receipt and sends nothing.
 - If the remote revision differs from the expected one, the write is blocked.
-- A timeout leaves the entry `uncertain`. A retry needs a reconcile step that
+- A timeout or any other transport error leaves the entry `uncertain`. A retry needs a reconcile step that
   looks at the remote state; if the change is already there, nothing is sent.
 - Errors from the transport are reported without remote text.
 

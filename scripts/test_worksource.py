@@ -219,7 +219,36 @@ class GatewayCase(unittest.TestCase):
         with self.assertRaises(ws.WorkSourceError) as caught:
             gateway.write("work.comment", {"id": "X", "text": "t"}, 1, lambda: 1)
         self.assertNotIn("secret", str(caught.exception))
-        self.assertEqual([e["state"] for e in gateway.outbox.values()], ["failed"])
+        self.assertEqual([e["state"] for e in gateway.outbox.values()], ["uncertain"])
+        self.assertIn("uncertain", str(caught.exception))
+
+    def test_any_transport_error_is_uncertain_until_reconciled(self):
+        state = {"fail": True, "calls": 0}
+
+        def transport(connection, name, arguments):
+            state["calls"] += 1
+            if state["fail"]:
+                raise RuntimeError("boom")
+            return {"ok": True}
+        args = {"id": "X", "text": "t"}
+        gateway = self.gateway(transport=transport)
+        with self.assertRaises(ws.WorkSourceError):
+            gateway.write("work.comment", args, 1, lambda: 1)
+        self.assertEqual([e["state"] for e in gateway.outbox.values()], ["uncertain"])
+        with self.assertRaises(ws.WorkSourceError) as caught:
+            gateway.write("work.comment", args, 1, lambda: 1)
+        self.assertIn("reconcile first", str(caught.exception))
+        self.assertEqual(state["calls"], 1)
+        applied = gateway.write("work.comment", args, 1, lambda: 1, reconcile=lambda a: True)
+        self.assertEqual((applied["state"], applied["duplicate"], state["calls"]),
+                         ("sent", True, 1))
+        # reconcile says the remote lacks the change: a resend is allowed
+        other = self.gateway(transport=transport)
+        with self.assertRaises(ws.WorkSourceError):
+            other.write("work.comment", args, 1, lambda: 1)
+        state["fail"] = False
+        sent = other.write("work.comment", args, 1, lambda: 1, reconcile=lambda a: False)
+        self.assertEqual((sent["state"], state["calls"]), ("sent", 3))
 
     def test_tool_metadata_cannot_widen_the_policy(self):
         advertised = {"board-a": [dict(tool("add_note", ["card_key", "text"], ["card_key", "text"]),
