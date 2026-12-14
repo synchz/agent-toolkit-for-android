@@ -69,7 +69,8 @@ UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
 
 `run`, `status`, `pause`, `resume` and `cancel` use a local run store, one
 SQLite file, by default `.aat/runs.sqlite` under `--root` (override with
-`--store FILE`). Keep it out of version control. `--root` is the project
+`--store FILE`). The default path is refused with exit 2 when `.aat` or
+`runs.sqlite` is a symlink or resolves outside `--root`. Keep it out of version control. `--root` is the project
 directory.
 
 `aat run --fixture FILE --dry-run` reads a Markdown story (a `# Title`

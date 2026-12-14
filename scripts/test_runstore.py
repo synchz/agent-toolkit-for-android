@@ -275,6 +275,52 @@ class CommandCase(Base):
         self.assertEqual(code, 0)
         self.assertTrue((self.tmp / ".aat" / "runs.sqlite").is_file())
 
+    def default_store_refused(self, outside):
+        code, out, err = self.run_aat("run", "--root", str(self.root), "--fixture",
+                                      str(self.story), "--dry-run")
+        self.assertEqual((code, out), (2, ""))
+        self.assertTrue(err.startswith("aat: "), err)
+        self.assertNotIn(str(self.tmp), err)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def make_link(self, target, link):
+        if not hasattr(os, "symlink"):
+            self.skipTest("os.symlink is unavailable")
+        try:
+            os.symlink(target, link, target_is_directory=target.is_dir())
+        except (OSError, NotImplementedError):
+            self.skipTest("cannot create symlinks here")
+
+    def test_symlinked_aat_directory_is_refused(self):
+        self.root = self.tmp / "project"
+        self.root.mkdir()
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.make_link(outside, self.root / ".aat")
+        self.default_store_refused(outside)
+
+    def test_symlinked_database_is_refused(self):
+        self.root = self.tmp / "project"
+        (self.root / ".aat").mkdir(parents=True)
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        target = outside / "stolen.sqlite"
+        self.make_link(target, self.root / ".aat" / "runs.sqlite")
+        self.default_store_refused(outside)
+        self.assertFalse(target.exists())
+
+    def test_normal_default_store_still_works_beside_other_links(self):
+        self.root = self.tmp / "project"
+        self.root.mkdir()
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.make_link(outside, self.root / "elsewhere")
+        code, _, err = self.run_aat("run", "--root", str(self.root), "--fixture",
+                                    str(self.story), "--dry-run")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue((self.root / ".aat" / "runs.sqlite").is_file())
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_real_run_is_refused_until_a_worker_exists(self):
         code, out, err = self.run_aat(*self.base("run", "--fixture", str(self.story)))
         self.assertEqual((code, out), (2, ""))

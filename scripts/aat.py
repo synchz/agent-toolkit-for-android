@@ -322,9 +322,34 @@ def run_inspect(args):
     return 0
 
 
+def _check_default_store(store_module, root, path):
+    """Refuse a default store that is, or sits behind, a symlink below the root.
+
+    Runs before anything is created, so no directory appears outside the root.
+    """
+    refusal = store_module.StoreError(
+        "the default store must be a regular path inside the project root")
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise refusal
+    try:
+        inside = path.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError):
+        raise refusal from None
+    if not inside:
+        raise refusal
+
+
 def _open_store(args):
     store_module = _sibling("runstore")
-    path = Path(args.store) if args.store else Path(args.root) / ".aat" / "runs.sqlite"
+    if args.store:
+        path = Path(args.store)
+    else:
+        root = Path(args.root)
+        path = root / ".aat" / "runs.sqlite"
+        _check_default_store(store_module, root, path)
     path.parent.mkdir(parents=True, exist_ok=True)
     return store_module, store_module.Store(path)
 
