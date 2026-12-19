@@ -59,7 +59,13 @@ Every action is pinned to a full commit SHA. The workflow is separate from
 
 ## Status
 
-Fixture tests only (`scripts/test_devicerunner.py`): a temporary git
-repository shaped like an Android project, with Gradle replaced by a function
-or a stub `gradlew` that writes a result file. No Gradle build and no emulator
-ran while writing this page, and the workflow has not been run yet.
+Fixture tests (`scripts/test_devicerunner.py`): a temporary git repository
+shaped like an Android project, with Gradle replaced by a function or a stub
+`gradlew` that writes a result file.
+
+The workflow has run on an Android emulator on GitHub Actions: on the PR #42
+head `b7d1efc` and on `beta` at `29e850e`. Both runs were accepted, with 36
+connected tests executed and exit code 0 on the Focus Garden consumer app;
+see
+[verification/device-runner-emulator.md](verification/device-runner-emulator.md).
+No physical-device run has been done.
