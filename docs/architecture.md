@@ -7,7 +7,7 @@ For what has actually been verified, see [status.md](status.md).
 
 | Repository | Contains |
 |---|---|
-| android-agent-toolkit (this one) | Reusable skills, agents, the validator, usage documentation |
+| agent-toolkit-for-android (this one) | Reusable skills, agents, the validator, usage documentation |
 | A consumer Android app (separate) | Android code, the app's own `CLAUDE.md`, Gradle build, tests, application evidence |
 
 The toolkit never contains an Android application. A consumer app either

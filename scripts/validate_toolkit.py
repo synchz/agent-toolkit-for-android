@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural validator for android-agent-toolkit.
+"""Structural validator for Agent Toolkit for Android.
 
 Usage:
     python scripts/validate_toolkit.py [--root PATH] [--format {text,json}]
@@ -2698,7 +2698,7 @@ def _print_line(text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Structural checks for android-agent-toolkit. Passing does "
+        description="Structural checks for Agent Toolkit for Android. Passing does "
                     "not show that Claude discovers the assets or that any "
                     "Android project builds.")
     parser.add_argument("--root",

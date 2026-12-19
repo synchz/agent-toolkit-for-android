@@ -1,4 +1,4 @@
-# Maintaining android-agent-toolkit
+# Maintaining Agent Toolkit for Android
 
 These are instructions for working on the toolkit itself. They are not
 instructions for an Android app that uses the toolkit; that guidance lives in

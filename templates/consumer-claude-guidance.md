@@ -1,7 +1,7 @@
-# Consumer guidance: android-agent-toolkit
+# Consumer guidance: Agent Toolkit for Android
 
 This is a template for an Android app repository that has installed assets
-from android-agent-toolkit. Merge the section below into the app's existing
+from Agent Toolkit for Android. Merge the section below into the app's existing
 `CLAUDE.md`. Do not replace that file, and do not copy the toolkit's own
 maintainer `.claude/CLAUDE.md` into the app. If the app has no `CLAUDE.md`,
 create one with the app's own instructions and add this section to it.
@@ -12,15 +12,15 @@ Replace each `<placeholder>`. Delete lines that do not apply.
 
 ## Android toolkit assets
 
-Installed from android-agent-toolkit, revision `<toolkit commit or version>`,
+Installed from Agent Toolkit for Android, revision `<toolkit commit or version>`,
 on `<date>`.
 
 Installed how: `<plugin (local marketplace) or manual copy>`.
 
 | Asset | Plugin name | Manual-copy path and plain name | Use |
 |---|---|---|---|
-| Architecture skill | `android-agent-toolkit:android-select-architecture` | `.claude/skills/android-select-architecture/`, `android-select-architecture` | Select, record and scaffold the module structure |
-| Architect agent | `android-agent-toolkit:android-architect` | `.claude/agents/android-architect.md`, `android-architect` | Read-only boundary recommendations and reviews |
+| Architecture skill | `agent-toolkit-for-android:android-select-architecture` | `.claude/skills/android-select-architecture/`, `android-select-architecture` | Select, record and scaffold the module structure |
+| Architect agent | `agent-toolkit-for-android:android-architect` | `.claude/agents/android-architect.md`, `android-architect` | Read-only boundary recommendations and reviews |
 
 Install one way only. If the app also has
 `.claude/agents/android-architect.md`, that project copy shadows the plugin

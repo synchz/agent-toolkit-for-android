@@ -19,7 +19,7 @@ Keep the clone in place while the plugin is installed, because the plugin
 loads from it.
 
 ```bash
-TOOLKIT="<path to android-agent-toolkit>"
+TOOLKIT="<path to agent-toolkit-for-android>"
 APP="<path to your Android app repository>"
 
 (
@@ -39,7 +39,7 @@ APP="<path to your Android app repository>"
   cd -- "$APP" || refuse "cannot enter APP."
 
   claude plugin marketplace add "$CLONE" --scope local &&
-  claude plugin install android-agent-toolkit@android-agent-toolkit --scope local &&
+  claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local &&
   claude plugin list || {
     echo "A plugin command failed; the installation may be incomplete." >&2
     echo "See 'If a plugin command fails'." >&2
@@ -64,8 +64,8 @@ How it works:
   copy into its plugin cache. What is copied is audited in
   [verification/plugin-distribution.md](verification/plugin-distribution.md).
 - Names from a plugin are namespaced:
-  `android-agent-toolkit:android-select-architecture` and
-  `android-agent-toolkit:android-architect`.
+  `agent-toolkit-for-android:android-select-architecture` and
+  `agent-toolkit-for-android:android-architect`.
 
 To confirm discovery, open Claude Code in `$APP` and ask which skills and
 subagent types are available. Expect the two namespaced names above.
@@ -101,8 +101,8 @@ APP="<path to your Android app repository>"
   case "$APP" in /*) ;; *) APP="./$APP" ;; esac
   cd -- "$APP" || refuse "cannot enter APP."
 
-  claude plugin uninstall android-agent-toolkit@android-agent-toolkit --scope local &&
-  claude plugin marketplace remove android-agent-toolkit --scope local &&
+  claude plugin uninstall agent-toolkit-for-android@agent-toolkit-for-android --scope local &&
+  claude plugin marketplace remove agent-toolkit-for-android --scope local &&
   claude plugin list || {
     echo "A plugin command failed; the removal may be incomplete." >&2
     echo "See 'If a plugin command fails'." >&2
@@ -119,7 +119,7 @@ that entry was kept.
 Leftovers observed after removal:
 
 - The cached copy of the plugin stays, marked as orphaned, under the Claude
-  plugins cache, by default `~/.claude/plugins/cache/android-agent-toolkit/`.
+  plugins cache, by default `~/.claude/plugins/cache/agent-toolkit-for-android/`.
   Documented: Claude Code removes it 14 days later, while at least one other
   plugin is installed. You can also delete that folder by hand.
 - `$APP/.claude/settings.local.json` may stay, with empty `enabledPlugins`
@@ -129,7 +129,18 @@ Leftovers observed after removal:
 
 Use a separate clean clone of the revision you want, `TOOLKIT_NEW`. Keep the
 old clone, unchanged, until the replacement has succeeded and you have checked
-it: it is what you recover from. Replace the plugin:
+it: it is what you recover from.
+
+Revisions before the rename to Agent Toolkit for Android installed the plugin
+as `android-agent-toolkit@android-agent-toolkit`. The block below uninstalls
+the new name, so its first command fails on such an install. Remove the old
+install first with
+`claude plugin uninstall android-agent-toolkit@android-agent-toolkit --scope local`
+and `claude plugin marketplace remove android-agent-toolkit --scope local`,
+then use the install block at the top of this page. This sequence has not
+been run.
+
+Replace the plugin:
 
 ```bash
 TOOLKIT_NEW="<path to a clean clone of the revision you want>"
@@ -151,10 +162,10 @@ APP="<path to your Android app repository>"
   CLONE=$(cd -- "$TOOLKIT_NEW" && pwd) || refuse "cannot enter TOOLKIT_NEW."
   cd -- "$APP" || refuse "cannot enter APP."
 
-  claude plugin uninstall android-agent-toolkit@android-agent-toolkit --scope local &&
-  claude plugin marketplace remove android-agent-toolkit --scope local &&
+  claude plugin uninstall agent-toolkit-for-android@agent-toolkit-for-android --scope local &&
+  claude plugin marketplace remove agent-toolkit-for-android --scope local &&
   claude plugin marketplace add "$CLONE" --scope local &&
-  claude plugin install android-agent-toolkit@android-agent-toolkit --scope local &&
+  claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local &&
   claude plugin list || {
     echo "A plugin command failed; the replacement may be incomplete." >&2
     echo "See 'If a plugin command fails'." >&2
@@ -179,8 +190,8 @@ first command is the uninstall.
 - **The plugin is still listed.** After a failed uninstall, nothing was
   replaced. After a failed final listing, check which clone "Read from" names.
 - **A replacement stopped after the uninstall.** Go back to the old clone:
-  1. If `android-agent-toolkit` is still a listed marketplace, run
-     `claude plugin marketplace remove android-agent-toolkit --scope local` in
+  1. If `agent-toolkit-for-android` is still a listed marketplace, run
+     `claude plugin marketplace remove agent-toolkit-for-android --scope local` in
      the app directory. If that fails, stop and resolve its error first.
   2. Run the install block at the top of this page with `TOOLKIT` set to the
      old clone. Check that "Read from" names it.
@@ -274,7 +285,7 @@ it works on its own. Installing only the agent is not supported.
 Set both paths explicitly. Run from anywhere.
 
 ```powershell
-$Toolkit = '<path to android-agent-toolkit>'
+$Toolkit = '<path to agent-toolkit-for-android>'
 $App     = '<path to your Android app repository>'
 
 & {
@@ -349,7 +360,7 @@ $App     = '<path to your Android app repository>'
 ## Copy: Bash (macOS, Linux, Git Bash)
 
 ```bash
-TOOLKIT="<path to android-agent-toolkit>"
+TOOLKIT="<path to agent-toolkit-for-android>"
 APP="<path to your Android app repository>"
 
 SKILL_SRC="$TOOLKIT/.claude/skills/android-select-architecture"

@@ -203,7 +203,7 @@ def json_schema(kind):
                 "required": sorted(fields), "additionalProperties": False}
 
     schema = {"$schema": "https://json-schema.org/draft/2020-12/schema",
-              "title": "android-agent-toolkit %s record, version %d"
+              "title": "Agent Toolkit for Android %s record, version %d"
                        % (kind, SCHEMA_VERSION),
               "type": "object"}
     schema.update(body(dict(FIELDS[kind], schemaVersion={

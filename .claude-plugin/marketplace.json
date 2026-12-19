@@ -1,10 +1,10 @@
 {
-  "name": "android-agent-toolkit",
-  "description": "Local marketplace for the android-agent-toolkit plugin at the root of this repository.",
+  "name": "agent-toolkit-for-android",
+  "description": "Local marketplace for the agent-toolkit-for-android plugin at the root of this repository.",
   "owner": { "name": "synchz" },
   "plugins": [
     {
-      "name": "android-agent-toolkit",
+      "name": "agent-toolkit-for-android",
       "source": "./",
       "description": "Claude Code skills and agents that help an Android developer take a new Kotlin/Compose project from architecture choices to implemented, checked features."
     }
