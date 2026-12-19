@@ -1,0 +1,18 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'kotlin-kapt'
+
+android {
+    namespace 'com.example.groovy'
+    compileSdk 34
+    defaultConfig {
+        minSdkVersion 21
+        targetSdkVersion 34
+    }
+}
+dependencies {
+    implementation project(':core:data')
+    implementation project(':feature:home')
+    implementation 'com.google.dagger:dagger:2.51'
+    kapt 'com.google.dagger:dagger-compiler:2.51'
+}

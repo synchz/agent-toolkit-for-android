@@ -1,0 +1,186 @@
+# Real-device test for develop to main
+
+[CONTRIBUTING.md](../../CONTRIBUTING.md), merge rule 5, says `develop` merges
+into `main` only after a real-device test passes. This page is that test. The
+maintainer runs it once per `develop` revision proposed for `main`.
+
+The live checks in
+[epic-1-release-candidate.md](epic-1-release-candidate.md), run at `c6dcbb5`,
+are earlier evidence. They covered install, discovery and invocation in a
+consumer skeleton, with no Android build. They feed this test; they are not
+this test.
+The emulator runs of the device runner in
+[device-runner-emulator.md](device-runner-emulator.md) do not replace this
+test either.
+
+| Item | Value |
+|---|---|
+| Revision under test | `develop` at `527d975bc0565fdd946471d99635b95b1227117a` (`527d975`), the head of `develop` after PR #20 |
+| Plugin version | `0.1.0-alpha.1` |
+
+## Prerequisites
+
+- Claude Code, signed in.
+- A physical Android phone with USB debugging on, Android API 26 or higher
+  to match `minSdk`.
+- The Android SDK with `adb`.
+- Java 17, which Android Gradle Plugin 8.7.3 accepts.
+
+## Evidence to record
+
+| Evidence | Where it comes from |
+|---|---|
+| Device manufacturer, model, Android version and API level | The `adb shell getprop` commands in step 5 |
+| Each command and its exit code | Every step |
+| Screenshots of the app on the device, or the Test Lab report URL | Step 5 or step 6 |
+| Toolkit revision | `git rev-parse HEAD` in the toolkit clone |
+| Changes made to the consumer sample | A short note listing each added or changed file |
+
+Raw logs stay with the maintainer, outside this repository, as
+[repository-boundaries.md](../repository-boundaries.md) requires.
+
+## Steps
+
+### 1. Prepare the toolkit clone and the consumer sample
+
+Make a clean local clone of this repository and check out `527d975`. Confirm
+with `git rev-parse HEAD` and `git status --porcelain`.
+
+Recreate the consumer skeleton from the Epic 1 check, or reuse a local copy,
+outside this repository: `settings.gradle.kts` (root project
+`aat-consumer-sample`, includes `:app`, Google and Maven Central),
+`build.gradle.kts` (Android Gradle Plugin 8.7.3 and Kotlin 2.1.0, both
+`apply false`), `app/build.gradle.kts` (applicationId and namespace
+`org.example.notes`, compileSdk 35, minSdk 26, targetSdk 35, versionCode 1,
+versionName 0.1), `app/src/main/AndroidManifest.xml` (label "Notes", exported
+`MainActivity` with MAIN and LAUNCHER) and
+`app/src/main/java/org/example/notes/MainActivity.kt` (a bare `Activity`).
+Add only what a debug APK needs: a Gradle wrapper that Android Gradle Plugin
+8.7.3 accepts, and any missing compile or Kotlin options. Do not turn it into
+a new app.
+
+- **Pass:** `git rev-parse HEAD` prints the full `527d975` hash, the clone is
+  clean, and the sample has only the listed files plus the noted additions.
+- **Fail:** any other revision, a dirty clone, or sample changes beyond the
+  build needs.
+
+### 2. Build the sample with Gradle (device step)
+
+From the sample root:
+
+```
+./gradlew :app:assembleDebug
+```
+
+- **Pass:** exit code 0 and a debug APK, usually
+  `app/build/outputs/apk/debug/app-debug.apk`.
+- **Fail:** a nonzero exit code or no APK.
+
+### 3. Install the toolkit plugin
+
+Follow "Plugin install (local clone)" in
+[installation.md](../installation.md), with `TOOLKIT` set to the clone and
+`APP` set to the sample. Use the documented guarded block. Its three commands
+are:
+
+```
+claude plugin marketplace add "$CLONE" --scope local
+claude plugin install android-agent-toolkit@android-agent-toolkit --scope local
+claude plugin list
+```
+
+Do not commit `$APP/.claude/settings.local.json`; it is personal.
+
+- **Pass:** all three commands exit 0 and `claude plugin list` shows
+  `android-agent-toolkit@android-agent-toolkit`, version `0.1.0-alpha.1`.
+- **Fail:** a refusal, a nonzero exit code, or the plugin is missing from the
+  list.
+
+### 4. Discover and invoke the skill and the agent
+
+In `$APP`, with no `--plugin-dir`, ask Claude Code which skills and subagent
+types are available, or run the discovery session from the Epic 1 record:
+
+```
+claude -p "List the names of the available skills and subagent types whose names contain android. Do not use any tool." \
+  --model sonnet --permission-mode default --output-format stream-json \
+  --verbose --no-session-persistence
+```
+
+Then invoke the skill for planning only, as in the Epic 1 session: a small
+offline-first notes app, delegating to the
+`android-agent-toolkit:android-architect` agent in the foreground, and ending
+with a short combined recommendation. The read-only flags used then were:
+
+```
+--permission-mode default --allowedTools Skill,Agent,Read,Glob,Grep \
+--disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch
+```
+
+Use no permission bypass. The skill's scaffolding and Gradle check steps have
+never been run. Treat the first full run as a trial: review the architecture
+decision before allowing any file change. The README quickstart command is
+`/android-agent-toolkit:android-select-architecture . <your-first-feature-name>`.
+
+- **Pass:** discovery lists `android-agent-toolkit:android-select-architecture`
+  and `android-agent-toolkit:android-architect`, the skill runs, the agent is
+  delegated to, and no file changes without the maintainer's review.
+- **Fail:** either name is missing, an invocation fails, or a file changes
+  before review.
+
+### 5. Install and run the APK on a real device (device step)
+
+Record the device first:
+
+```
+adb devices
+adb shell getprop ro.product.manufacturer
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+adb shell getprop ro.build.version.sdk
+```
+
+Then install, launch and capture:
+
+```
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n org.example.notes/.MainActivity
+adb exec-out screencap -p > device-launch.png
+```
+
+Do not use an emulator for this step.
+
+- **Pass:** `adb devices` lists one physical device, API level 26 or higher,
+  every command exits 0, and the screenshot shows the Notes activity open.
+- **Fail:** no physical device, an install or launch error, a crash, or no
+  screenshot.
+
+### 6. Optional: Firebase Test Lab
+
+Firebase Test Lab is for occasional real-device checks only. Use an existing
+Firebase project on the Spark plan. Do not enable billing. Do not create a new
+Firebase or Cloud project without explicit maintainer authorization. A typical
+command:
+
+```
+gcloud firebase test android run --type robo \
+  --app app/build/outputs/apk/debug/app-debug.apk \
+  --device model=<model>,version=<api>,locale=en,orientation=portrait
+```
+
+Record the device catalog entry, the command, the exit code and the report
+URL. This can stand in for step 5. It does not replace steps 2, 3 or 4.
+
+- **Pass:** exit code 0 and a report with no crash on a physical device.
+- **Fail:** a nonzero exit code, a crash, or a run that needed billing.
+
+## Overall result
+
+The test passes when steps 1 to 5 pass, or steps 1 to 4 pass with step 6 in
+place of step 5. Any failure stops the release. After a pass, the maintainer
+may open the `develop` to `main` pull request.
+
+This page is the plan, not a record of a run.
+
+Result: _not run yet. Revision, device, date, pass or fail, or a note that the
+result is kept with the private evidence._

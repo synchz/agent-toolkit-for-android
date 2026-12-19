@@ -1,0 +1,16 @@
+pluginManagement {
+    includeBuild("build-logic")
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = "kts-sample"
+include(
+    ":app",
+    ":core:network",
+    ":core:storage",
+)
+include(":legacy")
+project(":legacy").projectDir = file("modules/legacy")

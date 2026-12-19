@@ -1,0 +1,111 @@
+{
+  "discovery": {
+    "buildScriptsExecuted": false,
+    "filesRead": 0,
+    "limitReached": false,
+    "mode": "static"
+  },
+  "environment": {
+    "androidGradlePlugin": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "gradle": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "kotlin": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    }
+  },
+  "findings": [
+    {
+      "code": "unsupported-build-system",
+      "line": 0,
+      "message": "A pom.xml build file was found and no Gradle settings or build file; only Gradle projects are inspected.",
+      "path": "pom.xml",
+      "severity": "unsupported"
+    }
+  ],
+  "modules": [],
+  "schemaVersion": 1,
+  "settings": {
+    "moduleInventory": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "projectName": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    }
+  },
+  "support": {
+    "reasons": [
+      "unsupported-build-system"
+    ],
+    "status": "unsupported"
+  },
+  "tool": "aat inspect",
+  "versionCatalog": {
+    "file": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "libraries": [],
+    "plugins": []
+  },
+  "workspace": {
+    "buildSrc": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "dsl": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "gradleRoot": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "rootBuildFile": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "settingsFile": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "wrapper": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    }
+  }
+}

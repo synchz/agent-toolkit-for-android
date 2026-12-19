@@ -30,13 +30,17 @@ sys.path.insert(0, str(SCRIPTS))
 
 import aat  # noqa: E402
 import check_claude_code  # noqa: E402
+import inspect_project  # noqa: E402
 import validate_toolkit  # noqa: E402
 from test_validate_toolkit import (  # noqa: E402
     FixtureBase, HAS_GIT, git_env, scrubbed_git_environ)
 
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 UNTESTED = "0.0.1"
-COMMANDS = ("validate", "doctor")
+COMMANDS = ("validate", "doctor", "inspect")
+RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
+WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "bindings",
+                     "evaluate", "device-matrix", "boundaries")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -198,7 +202,17 @@ class VersionAndHelpCase(CliBase):
                 self.assertEqual((done.returncode, done.stderr), (0, b""))
                 for option in every if not command else options(parser):
                     self.assertIn(option, done.stdout.decode())
-        self.assertEqual(set(found), {""} | set(COMMANDS))
+        self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
+                         | set(WORKFLOW_COMMANDS))
+
+    def test_inspect_help_says_the_root_is_the_project_directory(self):
+        done = self.aat("inspect", "--help")
+        text = " ".join(done.stdout.decode().split())
+        self.assertIn("project directory to inspect", text)
+        self.assertNotIn("workspace root directory", text)
+        for command in ("validate", "doctor"):
+            text = " ".join(self.aat(command, "--help").stdout.decode().split())
+            self.assertIn("workspace root directory", text)
 
 
 class UsageCase(CliBase):
@@ -339,7 +353,8 @@ class DoctorCase(CliBase):
         self.assertIs(document["ok"], True)
         self.assertEqual([(c["id"], c["required"]) for c in document["checks"]],
                          [("python", True), ("platform", False), ("root", True),
-                          ("git", False), ("claude", True)])
+                          ("git", False), ("android-sdk", False),
+                          ("java", False), ("claude", True)])
         for check in document["checks"]:
             self.assertEqual(set(check), {"id", "required", "status", "detail"})
             self.assertIs(type(check["required"]), bool)
@@ -350,8 +365,9 @@ class DoctorCase(CliBase):
     def test_text_lines(self):
         code, out, err = self.in_process("doctor", "--root", self.fixture, path=self.stub())
         lines = out.splitlines()
-        self.assertEqual((code, err, len(lines)), (0, "", 6))
-        for line, name in zip(lines, ("python", "platform", "root", "git", "claude")):
+        self.assertEqual((code, err, len(lines)), (0, "", 8))
+        for line, name in zip(lines, ("python", "platform", "root", "git", "android-sdk",
+                                      "java", "claude")):
             self.assertRegex(line, r"^%s (%s) .+ \((not )?required\)$"
                              % (name, "|".join(aat.STATUSES)))
         self.assertTrue(lines[-1].startswith("summary: 0 required"))
@@ -409,6 +425,20 @@ class DoctorCase(CliBase):
                 code, checks, _ = self.doctor(path)
             self.assertEqual((code, checks["platform"]["status"]), (0, status))
 
+    def test_android_sdk_is_reported_not_required(self):
+        path = self.stub()
+        clean = {k: v for k, v in os.environ.items()
+                 if k not in ("ANDROID_HOME", "ANDROID_SDK_ROOT")}
+        with mock.patch.dict(os.environ, clean, clear=True):
+            code, checks, document = self.doctor(path)
+            self.assertEqual((code, checks["android-sdk"]["status"], document["ok"]),
+                             (0, "MISSING", True))
+        for value, status in ((str(self.tmp), "OK"), (str(self.tmp / "absent"), "MISSING")):
+            with mock.patch.dict(os.environ, dict(clean, ANDROID_HOME=value), clear=True):
+                code, checks, document = self.doctor(path)
+            self.assertEqual((code, checks["android-sdk"]["status"]), (0, status))
+            self.assertNotIn(str(self.tmp), json.dumps(document))
+
     def test_git_is_informational(self):
         path = self.stub()
         code, checks, _ = self.doctor(path)
@@ -439,7 +469,8 @@ class OutputCase(CliBase):
     @unittest.skipUnless(os.path.exists("/dev/full"), "no /dev/full here")
     def test_unwritable_stdout_exits_3(self):
         for args in (["--version"], ["--help"], ["validate", "--root", self.fixture],
-                     ["doctor", "--root", self.fixture]):
+                     ["doctor", "--root", self.fixture],
+                     ["inspect", "--root", self.fixture, "--format", "json"]):
             with self.subTest(args=args), open("/dev/full", "wb") as full:
                 done = subprocess.run(
                     [sys.executable, str(SCRIPTS / "aat.py")] + [str(a) for a in args],
@@ -459,7 +490,9 @@ class ExitCodeCase(CliBase):
                 ("validate", self.tmp / "absent", found, 2),
                 ("doctor", good, found, 0), ("doctor", good, empty, 3),
                 ("doctor", bad, found, 0),
-                ("doctor", self.tmp / "absent", found, 2)):
+                ("doctor", self.tmp / "absent", found, 2),
+                ("inspect", good, found, 0), ("inspect", bad, found, 0),
+                ("inspect", self.tmp / "absent", found, 2)):
             for fmt in FORMATS:
                 with self.subTest(command=command, code=code, format=fmt):
                     self.assertEqual(self.in_process(
@@ -471,6 +504,8 @@ class ExitCodeCase(CliBase):
         secret = RuntimeError("secret /abs/path")
         for target, name, command in (
                 (aat, "run_validate", "validate"), (aat, "run_doctor", "doctor"),
+                (aat, "run_inspect", "inspect"),
+                (inspect_project, "inspect", "inspect"),
                 (validate_toolkit, "main", "validate"),
                 (aat, "doctor_checks", "doctor"), (aat, "toolkit_version", None),
                 (aat, "build_parser", "doctor")):
@@ -524,7 +559,8 @@ class ExitCodeCase(CliBase):
 class SiblingCase(CliBase):
     """The bundled modules are used whatever sys.path and sys.modules hold."""
 
-    MODULES = {"validate": "validate_toolkit", "doctor": "check_claude_code"}
+    MODULES = {"validate": "validate_toolkit", "doctor": "check_claude_code",
+               "inspect": "inspect_project"}
 
     def shadow(self, name):
         """(directory, marker): a module that records its import and exits 99."""
@@ -579,6 +615,13 @@ class SiblingCase(CliBase):
         self.assert_bundled("doctor", "check_claude_code",
                             {"PYTHONSAFEPATH": "1"}, SCRIPTS)
 
+    def test_shadow_inspector_on_pythonpath_is_not_imported(self):
+        self.assert_bundled("inspect", "inspect_project", {})
+
+    def test_shadow_inspector_before_scripts_on_safe_path(self):
+        self.assert_bundled("inspect", "inspect_project",
+                            {"PYTHONSAFEPATH": "1"}, SCRIPTS)
+
     def test_shadow_before_later_scripts_in_process(self):
         stub = self.stub()
         for command, name in self.MODULES.items():
@@ -610,7 +653,7 @@ class SiblingCase(CliBase):
                                      str(SCRIPTS / (name + ".py")))
 
     def test_bundled_cached_module_is_reused(self):
-        for module in (validate_toolkit, check_claude_code):
+        for module in (validate_toolkit, check_claude_code, inspect_project):
             self.assertIs(aat._sibling(module.__name__), module)
 
     def test_missing_bundled_module_does_not_fall_back(self):
@@ -677,7 +720,7 @@ class SideEffectCase(CliBase):
                 self.skipTest("file permissions are not enforced here")
             before = snapshot(self.fixture)
             self.assertEqual(run(), writable)
-            self.assertEqual([r[0] for r in writable], [0] * 4)
+            self.assertEqual([r[0] for r in writable], [0] * (len(COMMANDS) * len(FORMATS)))
             self.assertEqual(snapshot(self.fixture), before)
         finally:  # before tearDown, which runs before cleanups
             for path, mode in modes:

@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "tool": "aat inspect",
+  "discovery": {
+                 "mode": "static",
+                 "buildScriptsExecuted": false,
+                 "filesRead": 9,
+                 "limitReached": false
+               },
+  "support": {"status": "supported", "reasons": []},
+  "workspace": {
+                 "gradleRoot": {
+                                 "status": "detected",
+                                 "value": ".",
+                                 "reason": "",
+                                 "evidence": [
+                                               {
+                                                 "path": "settings.gradle.kts",
+                                                 "rule": "settings-file"
+                                               }
+                                             ]
+                               },
+                 "settingsFile": {
+                                   "status": "detected",
+                                   "value": "settings.gradle.kts",
+                                   "reason": "",
+                                   "evidence": [
+                                                 {
+                                                   "path": "settings.gradle.kts",
+                                                   "line": 0,
+                                                   "rule": "settings-file"
+                                                 }
+                                               ]
+                                 },
+                 "rootBuildFile": {
+                                    "status": "detected",
+                                    "value": "build.gradle.kts",
+                                    "reason": "",
+                                    "evidence": [
+                                                  {
+                                                    "path": "build.gradle.kts",
+                                                    "line": 0,
+                                                    "rule": "build-file"
+                                                  }
+                                                ]
+                                  },
+                 "dsl": {
+                          "status": "detected",
+                          "value": "kotlin",
+                          "reason": "",
+                          "evidence": [
+                                        {
+                                          "path": "build.gradle.kts",
+                                          "line": 0,
+                                          "rule": "kotlin-dsl-file"
+                                        },
+                                        {
+                                          "path": "settings.gradle.kts",
+                                          "line": 0,
+                                          "rule": "kotlin-dsl-file"
+                                        }
+                                      ]
+                        },
+                 "wrapper": {
+                              "status": "detected",
+                              "value": "gradle/wrapper/gradle-wrapper.properties",
+                              "reason": "",
+                              "evidence": [
+                                            {
+                                              "path": "gradle/wrapper/gradle-wrapper.properties",
+                                              "line": 0,
+                                              "rule": "wrapper-properties"
+                                            },
+                                            {
+                                              "path": "gradlew",
+                                              "line": 0,
+                                              "rule": "wrapper-script"
+                                            }
+                                          ]
+                            },
+                 "buildSrc": {
+                               "status": "not-detected",
+                               "value": "",
+                               "reason": "not-present",
+                               "evidence": []
+                             }
+               },
+  "settings": {
+                "projectName": {
+                                 "status": "detected",
+                                 "value": "sample",
+                                 "reason": "",
+                                 "evidence": [
+                                               {
+                                                 "path": "settings.gradle.kts",
+                                                 "line": 15,
+                                                 "rule": "root-project-name"
+                                               }
+                                             ]
+                               },
+                "moduleInventory": {
+                                     "status": "detected",
+                                     "value": "",
+                                     "reason": "",
+                                     "evidence": [
+                                                   {
+                                                     "path": "settings.gradle.kts",
+                                                     "line": 16,
+                                                     "rule": "settings-include"
+                                                   }
+                                                 ]
+                                   }
+              },
+  "versionCatalog": {
+                      "file": {
+                                "status": "detected",
+                                "value": "gradle/libs.versions.toml",
+                                "reason": "",
+                                "evidence": [
+                                              {
+                                                "path": "gradle/libs.versions.toml",
+                                                "line": 0,
+                                                "rule": "default-version-catalog"
+                                              }
+                                            ]
+                              },
+                      "libraries": [
+                                     {
+                                       "alias": "androidx-compose-ui",
+                                       "module": "androidx.compose.ui:ui",
+                                       "version": "",
+                                       "evidence": [
+                                                     {
+                                                       "path": "gradle/libs.versions.toml",
+                                                       "line": 7,
+                                                       "rule": "catalog-library"
+                                                     }
+                                                   ]
+                                     }
+                                   ],
+                      "plugins": [
+                                   {
+                                     "alias": "android-application",
+                                     "id": "com.android.application",
+                                     "version": "8.7.3",
+                                     "evidence": [
+                                                   {
+                                                     "path": "gradle/libs.versions.toml",
+                                                     "line": 10,
+                                                     "rule": "catalog-plugin"
+                                                   }
+                                                 ]
+                                   },
+                                   {
+                                     "alias": "kotlin-android",
+                                     "id": "org.jetbrains.kotlin.android",
+                                     "version": "2.1.0",
+                                     "evidence": [
+                                                   {
+                                                     "path": "gradle/libs.versions.toml",
+                                                     "line": 11,
+                                                     "rule": "catalog-plugin"
+                                                   }
+                                                 ]
+                                   }
+                                 ]
+                    },
+  "environment": {
+                   "gradle": {
+                               "status": "detected",
+                               "value": "8.11.1",
+                               "reason": "",
+                               "evidence": [
+                                             {
+                                               "path": "gradle/wrapper/gradle-wrapper.properties",
+                                               "line": 3,
+                                               "rule": "wrapper-distribution-url"
+                                             }
+                                           ],
+                               "support": "supported"
+                             },
+                   "androidGradlePlugin": {
+                                            "status": "detected",
+                                            "value": "8.7.3",
+                                            "reason": "",
+                                            "evidence": [
+                                                          {
+                                                            "path": "gradle/libs.versions.toml",
+                                                            "line": 10,
+                                                            "rule": "catalog-plugin"
+                                                          }
+                                                        ],
+                                            "support": "supported"
+                                          },
+                   "kotlin": {
+                               "status": "detected",
+                               "value": "2.1.0",
+                               "reason": "",
+                               "evidence": [
+                                             {
+                                               "path": "gradle/libs.versions.toml",
+                                               "line": 11,
+                                               "rule": "catalog-plugin"
+                                             }
+                                           ],
+                               "support": "supported"
+                             }
+                 },
+  "modules": [
+               {
+                 "path": ":",
+                 "directory": ".",
+                 "declaredIn": [],
+                 "buildFile": {
+                                "status": "detected",
+                                "value": "build.gradle.kts",
+                                "reason": "",
+                                "evidence": [
+                                              {
+                                                "path": "build.gradle.kts",
+                                                "line": 0,
+                                                "rule": "build-file"
+                                              }
+                                            ]
+                              },
+                 "buildScript": {
+                                  "dsl": {
+                                           "status": "detected",
+                                           "value": "kotlin",
+                                           "reason": "",
+                                           "evidence": [
+                                                         {
+                                                           "path": "build.gradle.kts",
+                                                           "line": 0,
+                                                           "rule": "kotlin-dsl-file"
+                                                         }
+                                                       ]
+                                         },
+                                  "type": {
+                                            "status": "not-detected",
+                                            "value": "",
+                                            "reason": "no-type-plugin",
+                                            "evidence": []
+                                          },
+                                  "plugins": [
+                                               {
+                                                 "id": "com.android.application",
+                                                 "version": "8.7.3",
+                                                 "applied": false,
+                                                 "evidence": [
+                                                               {
+                                                                 "path": "build.gradle.kts",
+                                                                 "line": 2,
+                                                                 "rule": "plugin-catalog-alias"
+                                                               }
+                                                             ]
+                                               }
+                                             ],
+                                  "namespace": {
+                                                 "status": "not-detected",
+                                                 "value": "",
+                                                 "reason": "no-android-block",
+                                                 "evidence": []
+                                               },
+                                  "compileSdk": {
+                                                  "status": "not-detected",
+                                                  "value": "",
+                                                  "reason": "no-android-block",
+                                                  "evidence": []
+                                                },
+                                  "minSdk": {
+                                              "status": "not-detected",
+                                              "value": "",
+                                              "reason": "no-android-block",
+                                              "evidence": []
+                                            },
+                                  "targetSdk": {
+                                                 "status": "not-detected",
+                                                 "value": "",
+                                                 "reason": "no-android-block",
+                                                 "evidence": []
+                                               }
+                                },
+                 "sources": {
+                              "kotlin": {
+                                          "status": "not-detected",
+                                          "fileCount": 0,
+                                          "reason": "no-source-directory",
+                                          "evidence": []
+                                        },
+                              "java": {
+                                        "status": "not-detected",
+                                        "fileCount": 0,
+                                        "reason": "no-source-directory",
+                                        "evidence": []
+                                      },
+                              "compose": {
+                                           "status": "not-detected",
+                                           "value": "",
+                                           "reason": "no-compose-indicator",
+                                           "evidence": []
+                                         },
+                              "xmlLayouts": {
+                                              "status": "not-detected",
+                                              "fileCount": 0,
+                                              "reason": "no-source-directory",
+                                              "evidence": []
+                                            }
+                            },
+                 "indicators": {
+                                 "dependencyInjection": {
+                                                          "status": "not-detected",
+                                                          "reason": "no-known-indicator",
+                                                          "items": []
+                                                        },
+                                 "persistence": {
+                                                  "status": "not-detected",
+                                                  "reason": "no-known-indicator",
+                                                  "items": []
+                                                },
+                                 "networking": {
+                                                 "status": "not-detected",
+                                                 "reason": "no-known-indicator",
+                                                 "items": []
+                                               }
+                               },
+                 "testSourceSets": {
+                                     "status": "not-detected",
+                                     "reason": "no-source-directory",
+                                     "items": []
+                                   }
+               },
+               {
+                 "path": ":app",
+                 "directory": "app",
+                 "declaredIn": [
+                                 {
+                                   "path": "settings.gradle.kts",
+                                   "line": 16,
+                                   "rule": "settings-include"
+                                 }
+                               ],
+                 "buildFile": {
+                                "status": "detected",
+                                "value": "app/build.gradle.kts",
+                                "reason": "",
+                                "evidence": [
+                                              {
+                                                "path": "app/build.gradle.kts",
+                                                "line": 0,
+                                                "rule": "build-file"
+                                              }
+                                            ]
+                              },
+                 "buildScript": {
+                                  "dsl": {
+                                           "status": "detected",
+                                           "value": "kotlin",
+                                           "reason": "",
+                                           "evidence": [
+                                                         {
+                                                           "path": "app/build.gradle.kts",
+                                                           "line": 0,
+                                                           "rule": "kotlin-dsl-file"
+                                                         }
+                                                       ]
+                                         },
+                                  "type": {
+                                            "status": "detected",
+                                            "value": "android-application",
+                                            "reason": "",
+                                            "evidence": [
+                                                          {
+                                                            "path": "app/build.gradle.kts",
+                                                            "line": 2,
+                                                            "rule": "plugin-catalog-alias"
+                                                          }
+                                                        ]
+                                          },
+                                  "plugins": [
+                                               {
+                                                 "id": "com.android.application",
+                                                 "version": "8.7.3",
+                                                 "applied": true,
+                                                 "evidence": [
+                                                               {
+                                                                 "path": "app/build.gradle.kts",
+                                                                 "line": 2,
+                                                                 "rule": "plugin-catalog-alias"
+                                                               }
+                                                             ]
+                                               },
+                                               {
+                                                 "id": "org.jetbrains.kotlin.android",
+                                                 "version": "2.1.0",
+                                                 "applied": true,
+                                                 "evidence": [
+                                                               {
+                                                                 "path": "app/build.gradle.kts",
+                                                                 "line": 3,
+                                                                 "rule": "plugin-catalog-alias"
+                                                               }
+                                                             ]
+                                               }
+                                             ],
+                                  "namespace": {
+                                                 "status": "detected",
+                                                 "value": "com.example.sample",
+                                                 "reason": "",
+                                                 "evidence": [
+                                                               {
+                                                                 "path": "app/build.gradle.kts",
+                                                                 "line": 7,
+                                                                 "rule": "android-namespace"
+                                                               }
+                                                             ]
+                                               },
+                                  "compileSdk": {
+                                                  "status": "detected",
+                                                  "value": "35",
+                                                  "reason": "",
+                                                  "evidence": [
+                                                                {
+                                                                  "path": "app/build.gradle.kts",
+                                                                  "line": 8,
+                                                                  "rule": "android-compile-sdk"
+                                                                }
+                                                              ]
+                                                },
+                                  "minSdk": {
+                                              "status": "detected",
+                                              "value": "24",
+                                              "reason": "",
+                                              "evidence": [
+                                                            {
+                                                              "path": "app/build.gradle.kts",
+                                                              "line": 10,
+                                                              "rule": "android-min-sdk"
+                                                            }
+                                                          ]
+                                            },
+                                  "targetSdk": {
+                                                 "status": "detected",
+                                                 "value": "35",
+                                                 "reason": "",
+                                                 "evidence": [
+                                                               {
+                                                                 "path": "app/build.gradle.kts",
+                                                                 "line": 11,
+                                                                 "rule": "android-target-sdk"
+                                                               }
+                                                             ]
+                                               }
+                                },
+                 "sources": {
+                              "kotlin": {
+                                          "status": "detected",
+                                          "fileCount": 1,
+                                          "reason": "",
+                                          "evidence": [
+                                                        {
+                                                          "path": "app/src/main/kotlin/com/example/sample/MainActivity.kt",
+                                                          "line": 0,
+                                                          "rule": "kotlin-source"
+                                                        }
+                                                      ]
+                                        },
+                              "java": {
+                                        "status": "not-detected",
+                                        "fileCount": 0,
+                                        "reason": "no-java-source",
+                                        "evidence": []
+                                      },
+                              "compose": {
+                                           "status": "detected",
+                                           "value": "",
+                                           "reason": "",
+                                           "evidence": [
+                                                         {
+                                                           "path": "app/build.gradle.kts",
+                                                           "line": 14,
+                                                           "rule": "compose-build-feature"
+                                                         },
+                                                         {
+                                                           "path": "app/src/main/kotlin/com/example/sample/MainActivity.kt",
+                                                           "line": 3,
+                                                           "rule": "compose-import"
+                                                         }
+                                                       ]
+                                         },
+                              "xmlLayouts": {
+                                              "status": "not-detected",
+                                              "fileCount": 0,
+                                              "reason": "no-layout-resource",
+                                              "evidence": []
+                                            }
+                            },
+                 "indicators": {
+                                 "dependencyInjection": {
+                                                          "status": "not-detected",
+                                                          "reason": "no-known-indicator",
+                                                          "items": []
+                                                        },
+                                 "persistence": {
+                                                  "status": "not-detected",
+                                                  "reason": "no-known-indicator",
+                                                  "items": []
+                                                },
+                                 "networking": {
+                                                 "status": "not-detected",
+                                                 "reason": "no-known-indicator",
+                                                 "items": []
+                                               }
+                               },
+                 "testSourceSets": {
+                                     "status": "detected",
+                                     "reason": "",
+                                     "items": [
+                                                {
+                                                  "name": "androidTest",
+                                                  "kind": "instrumented",
+                                                  "directory": "app/src/androidTest",
+                                                  "kotlinFiles": 1,
+                                                  "javaFiles": 0,
+                                                  "evidence": [
+                                                                {
+                                                                  "path": "app/src/androidTest",
+                                                                  "line": 0,
+                                                                  "rule": "test-source-directory"
+                                                                }
+                                                              ]
+                                                },
+                                                {
+                                                  "name": "test",
+                                                  "kind": "unit",
+                                                  "directory": "app/src/test",
+                                                  "kotlinFiles": 1,
+                                                  "javaFiles": 0,
+                                                  "evidence": [
+                                                                {
+                                                                  "path": "app/src/test",
+                                                                  "line": 0,
+                                                                  "rule": "test-source-directory"
+                                                                }
+                                                              ]
+                                                }
+                                              ]
+                                   }
+               }
+             ],
+  "findings": []
+}

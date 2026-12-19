@@ -1,0 +1,8 @@
+plugins {
+    id("kts.android.library")
+}
+
+dependencies {
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+}

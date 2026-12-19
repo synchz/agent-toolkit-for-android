@@ -1,0 +1,272 @@
+{
+  "discovery": {
+    "buildScriptsExecuted": false,
+    "filesRead": 2,
+    "limitReached": false,
+    "mode": "static"
+  },
+  "environment": {
+    "androidGradlePlugin": {
+      "evidence": [],
+      "reason": "no-declaration-found",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "gradle": {
+      "evidence": [],
+      "reason": "file-missing",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "kotlin": {
+      "evidence": [
+        {
+          "line": 2,
+          "path": "build.gradle.kts",
+          "rule": "plugin-kotlin-shorthand"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "support": "supported",
+      "value": "2.1.0"
+    }
+  },
+  "findings": [
+    {
+      "code": "settings-file-missing",
+      "line": 0,
+      "message": "The Gradle root was found through a build file only; there is no settings file.",
+      "path": ".",
+      "severity": "warning"
+    }
+  ],
+  "modules": [
+    {
+      "buildFile": {
+        "evidence": [
+          {
+            "line": 0,
+            "path": "build.gradle.kts",
+            "rule": "build-file"
+          }
+        ],
+        "reason": "",
+        "status": "detected",
+        "value": "build.gradle.kts"
+      },
+      "buildScript": {
+        "compileSdk": {
+          "evidence": [],
+          "reason": "no-android-block",
+          "status": "not-detected",
+          "value": ""
+        },
+        "dsl": {
+          "evidence": [
+            {
+              "line": 0,
+              "path": "build.gradle.kts",
+              "rule": "kotlin-dsl-file"
+            }
+          ],
+          "reason": "",
+          "status": "detected",
+          "value": "kotlin"
+        },
+        "minSdk": {
+          "evidence": [],
+          "reason": "no-android-block",
+          "status": "not-detected",
+          "value": ""
+        },
+        "namespace": {
+          "evidence": [],
+          "reason": "no-android-block",
+          "status": "not-detected",
+          "value": ""
+        },
+        "plugins": [
+          {
+            "applied": true,
+            "evidence": [
+              {
+                "line": 2,
+                "path": "build.gradle.kts",
+                "rule": "plugin-kotlin-shorthand"
+              }
+            ],
+            "id": "org.jetbrains.kotlin.jvm",
+            "version": "2.1.0"
+          }
+        ],
+        "targetSdk": {
+          "evidence": [],
+          "reason": "no-android-block",
+          "status": "not-detected",
+          "value": ""
+        },
+        "type": {
+          "evidence": [
+            {
+              "line": 2,
+              "path": "build.gradle.kts",
+              "rule": "plugin-kotlin-shorthand"
+            }
+          ],
+          "reason": "",
+          "status": "detected",
+          "value": "kotlin-jvm"
+        }
+      },
+      "declaredIn": [],
+      "directory": ".",
+      "indicators": {
+        "dependencyInjection": {
+          "items": [],
+          "reason": "no-known-indicator",
+          "status": "not-detected"
+        },
+        "networking": {
+          "items": [],
+          "reason": "no-known-indicator",
+          "status": "not-detected"
+        },
+        "persistence": {
+          "items": [],
+          "reason": "no-known-indicator",
+          "status": "not-detected"
+        }
+      },
+      "path": ":",
+      "sources": {
+        "compose": {
+          "evidence": [],
+          "reason": "no-compose-indicator",
+          "status": "not-detected",
+          "value": ""
+        },
+        "java": {
+          "evidence": [],
+          "fileCount": 0,
+          "reason": "no-java-source",
+          "status": "not-detected"
+        },
+        "kotlin": {
+          "evidence": [
+            {
+              "line": 0,
+              "path": "src/main/kotlin/Main.kt",
+              "rule": "kotlin-source"
+            }
+          ],
+          "fileCount": 1,
+          "reason": "",
+          "status": "detected"
+        },
+        "xmlLayouts": {
+          "evidence": [],
+          "fileCount": 0,
+          "reason": "no-layout-resource",
+          "status": "not-detected"
+        }
+      },
+      "testSourceSets": {
+        "items": [],
+        "reason": "no-test-source-set",
+        "status": "not-detected"
+      }
+    }
+  ],
+  "schemaVersion": 1,
+  "settings": {
+    "moduleInventory": {
+      "evidence": [],
+      "reason": "file-missing",
+      "status": "unknown",
+      "value": ""
+    },
+    "projectName": {
+      "evidence": [],
+      "reason": "file-missing",
+      "status": "unknown",
+      "value": ""
+    }
+  },
+  "support": {
+    "reasons": [
+      "environment-unknown",
+      "module-inventory-unknown"
+    ],
+    "status": "partial"
+  },
+  "tool": "aat inspect",
+  "versionCatalog": {
+    "file": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    },
+    "libraries": [],
+    "plugins": []
+  },
+  "workspace": {
+    "buildSrc": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    },
+    "dsl": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "build.gradle.kts",
+          "rule": "kotlin-dsl-file"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "value": "kotlin"
+    },
+    "gradleRoot": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "build.gradle.kts",
+          "rule": "build-file"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "value": "."
+    },
+    "rootBuildFile": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "build.gradle.kts",
+          "rule": "build-file"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "value": "build.gradle.kts"
+    },
+    "settingsFile": {
+      "evidence": [],
+      "reason": "file-missing",
+      "status": "unknown",
+      "value": ""
+    },
+    "wrapper": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    }
+  }
+}

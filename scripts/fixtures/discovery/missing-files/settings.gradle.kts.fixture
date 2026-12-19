@@ -1,0 +1,4 @@
+rootProject.name = "missing"
+include(":app")
+include(":ghost")
+include(":nobuild")

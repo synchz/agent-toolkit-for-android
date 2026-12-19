@@ -1,0 +1,129 @@
+{
+  "discovery": {
+    "buildScriptsExecuted": false,
+    "filesRead": 0,
+    "limitReached": false,
+    "mode": "static"
+  },
+  "environment": {
+    "androidGradlePlugin": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "gradle": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "kotlin": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    }
+  },
+  "findings": [
+    {
+      "code": "multiple-gradle-roots",
+      "line": 0,
+      "message": "Several Gradle roots were found below the inspected root; none was chosen.",
+      "path": "client/settings.gradle.kts",
+      "severity": "unsupported"
+    },
+    {
+      "code": "multiple-gradle-roots",
+      "line": 0,
+      "message": "Several Gradle roots were found below the inspected root; none was chosen.",
+      "path": "server/settings.gradle",
+      "severity": "unsupported"
+    }
+  ],
+  "modules": [],
+  "schemaVersion": 1,
+  "settings": {
+    "moduleInventory": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "projectName": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    }
+  },
+  "support": {
+    "reasons": [
+      "multiple-gradle-roots"
+    ],
+    "status": "unsupported"
+  },
+  "tool": "aat inspect",
+  "versionCatalog": {
+    "file": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "libraries": [],
+    "plugins": []
+  },
+  "workspace": {
+    "buildSrc": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "dsl": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "gradleRoot": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "client/settings.gradle.kts",
+          "rule": "settings-file"
+        },
+        {
+          "line": 0,
+          "path": "server/settings.gradle",
+          "rule": "settings-file"
+        }
+      ],
+      "reason": "ambiguous",
+      "status": "unknown",
+      "value": ""
+    },
+    "rootBuildFile": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "settingsFile": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    },
+    "wrapper": {
+      "evidence": [],
+      "reason": "no-gradle-root",
+      "status": "unknown",
+      "value": ""
+    }
+  }
+}

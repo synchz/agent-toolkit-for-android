@@ -1,0 +1,243 @@
+{
+  "discovery": {
+    "buildScriptsExecuted": false,
+    "filesRead": 0,
+    "limitReached": false,
+    "mode": "static"
+  },
+  "environment": {
+    "androidGradlePlugin": {
+      "evidence": [],
+      "reason": "no-declaration-found",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "gradle": {
+      "evidence": [],
+      "reason": "file-missing",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    },
+    "kotlin": {
+      "evidence": [],
+      "reason": "no-declaration-found",
+      "status": "unknown",
+      "support": "unknown",
+      "value": ""
+    }
+  },
+  "findings": [
+    {
+      "code": "conflicting-settings-files",
+      "line": 0,
+      "message": "Both settings.gradle and settings.gradle.kts exist in the Gradle root.",
+      "path": ".",
+      "severity": "unsupported"
+    }
+  ],
+  "modules": [
+    {
+      "buildFile": {
+        "evidence": [],
+        "reason": "not-present",
+        "status": "not-detected",
+        "value": ""
+      },
+      "buildScript": {
+        "compileSdk": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        },
+        "dsl": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        },
+        "minSdk": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        },
+        "namespace": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        },
+        "plugins": [],
+        "targetSdk": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        },
+        "type": {
+          "evidence": [],
+          "reason": "not-present",
+          "status": "not-detected",
+          "value": ""
+        }
+      },
+      "declaredIn": [],
+      "directory": ".",
+      "indicators": {
+        "dependencyInjection": {
+          "items": [],
+          "reason": "file-missing",
+          "status": "unknown"
+        },
+        "networking": {
+          "items": [],
+          "reason": "file-missing",
+          "status": "unknown"
+        },
+        "persistence": {
+          "items": [],
+          "reason": "file-missing",
+          "status": "unknown"
+        }
+      },
+      "path": ":",
+      "sources": {
+        "compose": {
+          "evidence": [],
+          "reason": "no-compose-indicator",
+          "status": "not-detected",
+          "value": ""
+        },
+        "java": {
+          "evidence": [],
+          "fileCount": 0,
+          "reason": "no-source-directory",
+          "status": "not-detected"
+        },
+        "kotlin": {
+          "evidence": [],
+          "fileCount": 0,
+          "reason": "no-source-directory",
+          "status": "not-detected"
+        },
+        "xmlLayouts": {
+          "evidence": [],
+          "fileCount": 0,
+          "reason": "no-source-directory",
+          "status": "not-detected"
+        }
+      },
+      "testSourceSets": {
+        "items": [],
+        "reason": "no-source-directory",
+        "status": "not-detected"
+      }
+    }
+  ],
+  "schemaVersion": 1,
+  "settings": {
+    "moduleInventory": {
+      "evidence": [],
+      "reason": "ambiguous",
+      "status": "unknown",
+      "value": ""
+    },
+    "projectName": {
+      "evidence": [],
+      "reason": "ambiguous",
+      "status": "unknown",
+      "value": ""
+    }
+  },
+  "support": {
+    "reasons": [
+      "conflicting-settings-files"
+    ],
+    "status": "unsupported"
+  },
+  "tool": "aat inspect",
+  "versionCatalog": {
+    "file": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    },
+    "libraries": [],
+    "plugins": []
+  },
+  "workspace": {
+    "buildSrc": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    },
+    "dsl": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "settings.gradle",
+          "rule": "groovy-dsl-file"
+        },
+        {
+          "line": 0,
+          "path": "settings.gradle.kts",
+          "rule": "kotlin-dsl-file"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "value": "mixed"
+    },
+    "gradleRoot": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "settings.gradle",
+          "rule": "settings-file"
+        },
+        {
+          "line": 0,
+          "path": "settings.gradle.kts",
+          "rule": "settings-file"
+        }
+      ],
+      "reason": "",
+      "status": "detected",
+      "value": "."
+    },
+    "rootBuildFile": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    },
+    "settingsFile": {
+      "evidence": [
+        {
+          "line": 0,
+          "path": "settings.gradle",
+          "rule": "settings-file"
+        },
+        {
+          "line": 0,
+          "path": "settings.gradle.kts",
+          "rule": "settings-file"
+        }
+      ],
+      "reason": "ambiguous",
+      "status": "unknown",
+      "value": ""
+    },
+    "wrapper": {
+      "evidence": [],
+      "reason": "not-present",
+      "status": "not-detected",
+      "value": ""
+    }
+  }
+}

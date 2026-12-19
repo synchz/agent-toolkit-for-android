@@ -24,6 +24,8 @@ CONTRIBUTING.md                    branching, review and release rules
 LICENSE, NOTICE
 ruff.toml                          lint configuration, pinned Ruff version
 .github/workflows/ci.yml           CI: lint, tests, validator
+.github/workflows/device-runner.yml  device runner on an emulator (docs/device-runner.md)
+.github/device-runner/             its config and story
 .claude-plugin/
   plugin.json                      plugin manifest, points at the .claude paths
   marketplace.json                 local marketplace, lists the root plugin (source ./)
@@ -41,8 +43,16 @@ templates/
 scripts/
   validate_toolkit.py              structural validator
   check_claude_code.py             compares the installed Claude Code version
-  aat.py                           command line: validate, doctor
+  aat.py                           command line: validate, doctor, inspect,
+                                   runs and the workflow commands (cli.md)
+  stdio_guard.py                   standard output failure handling shared by
+                                   aat.py and inspect_project.py
+  gitenv.py                        isolated git environment for the worker,
+                                   the verifier and the review bundle
+  evidencecheck.py                 evidence seal and the acceptance rules shared
+                                   by the verifier gate and the review bundle
   live_smoke.py                    opt-in live smoke runner, needs --live
+  devicerunner.py                  story, worker, verifier and gate on one checkout
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
 schemas/

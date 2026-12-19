@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "android-agent-toolkit project profile, version 1",
+  "type": "object",
+  "required": ["schemaVersion", "tool", "discovery", "support", "workspace", "settings",
+               "versionCatalog", "environment", "modules", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"type": "integer", "const": 1},
+    "tool": {"const": "aat inspect"},
+    "discovery": {"$ref": "#/$defs/discovery"},
+    "support": {"$ref": "#/$defs/support"},
+    "workspace": {"$ref": "#/$defs/workspace"},
+    "settings": {"$ref": "#/$defs/settings"},
+    "versionCatalog": {"$ref": "#/$defs/versionCatalog"},
+    "environment": {"$ref": "#/$defs/environment"},
+    "modules": {"type": "array", "items": {"$ref": "#/$defs/module"}},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}}
+  },
+  "$defs": {
+    "code": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64},
+    "reason": {"type": "string", "pattern": "^[a-z0-9-]*$", "maxLength": 64},
+    "relativePath": {"type": "string", "pattern": "^[^/]", "minLength": 1},
+    "evidence": {
+      "type": "object",
+      "required": ["path", "line", "rule"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"$ref": "#/$defs/relativePath"},
+        "line": {"type": "integer", "minimum": 0},
+        "rule": {"$ref": "#/$defs/code"}
+      }
+    },
+    "evidenceList": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+    "status": {"enum": ["detected", "not-detected", "unknown"]},
+    "observation": {
+      "type": "object",
+      "required": ["status", "value", "reason", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "value": {"type": "string"},
+        "reason": {"$ref": "#/$defs/reason"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "countObservation": {
+      "type": "object",
+      "required": ["status", "fileCount", "reason", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "fileCount": {"type": "integer", "minimum": 0},
+        "reason": {"$ref": "#/$defs/reason"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "discovery": {
+      "type": "object",
+      "required": ["mode", "buildScriptsExecuted", "filesRead", "limitReached"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"const": "static"},
+        "buildScriptsExecuted": {"const": false},
+        "filesRead": {"type": "integer", "minimum": 0},
+        "limitReached": {"type": "boolean"}
+      }
+    },
+    "support": {
+      "type": "object",
+      "required": ["status", "reasons"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["supported", "partial", "unsupported"]},
+        "reasons": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "required": ["gradleRoot", "settingsFile", "rootBuildFile", "dsl", "wrapper", "buildSrc"],
+      "additionalProperties": false,
+      "properties": {
+        "gradleRoot": {"$ref": "#/$defs/observation"},
+        "settingsFile": {"$ref": "#/$defs/observation"},
+        "rootBuildFile": {"$ref": "#/$defs/observation"},
+        "dsl": {"$ref": "#/$defs/observation"},
+        "wrapper": {"$ref": "#/$defs/observation"},
+        "buildSrc": {"$ref": "#/$defs/observation"}
+      }
+    },
+    "settings": {
+      "type": "object",
+      "required": ["projectName", "moduleInventory"],
+      "additionalProperties": false,
+      "properties": {
+        "projectName": {"$ref": "#/$defs/observation"},
+        "moduleInventory": {"$ref": "#/$defs/observation"}
+      }
+    },
+    "catalogLibrary": {
+      "type": "object",
+      "required": ["alias", "module", "version", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "alias": {"type": "string", "minLength": 1},
+        "module": {"type": "string", "minLength": 1},
+        "version": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "catalogPlugin": {
+      "type": "object",
+      "required": ["alias", "id", "version", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "alias": {"type": "string", "minLength": 1},
+        "id": {"type": "string", "minLength": 1},
+        "version": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "versionCatalog": {
+      "type": "object",
+      "required": ["file", "libraries", "plugins"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"$ref": "#/$defs/observation"},
+        "libraries": {"type": "array", "items": {"$ref": "#/$defs/catalogLibrary"}},
+        "plugins": {"type": "array", "items": {"$ref": "#/$defs/catalogPlugin"}}
+      }
+    },
+    "environmentEntry": {
+      "type": "object",
+      "required": ["status", "value", "reason", "evidence", "support"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "value": {"type": "string"},
+        "reason": {"$ref": "#/$defs/reason"},
+        "evidence": {"$ref": "#/$defs/evidenceList"},
+        "support": {"enum": ["supported", "unsupported", "unverified", "unknown"]}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["gradle", "androidGradlePlugin", "kotlin"],
+      "additionalProperties": false,
+      "properties": {
+        "gradle": {"$ref": "#/$defs/environmentEntry"},
+        "androidGradlePlugin": {"$ref": "#/$defs/environmentEntry"},
+        "kotlin": {"$ref": "#/$defs/environmentEntry"}
+      }
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["id", "version", "applied", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "version": {"type": "string"},
+        "applied": {"type": "boolean"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "buildScript": {
+      "type": "object",
+      "required": ["dsl", "type", "plugins", "namespace", "compileSdk", "minSdk", "targetSdk"],
+      "additionalProperties": false,
+      "properties": {
+        "dsl": {"$ref": "#/$defs/observation"},
+        "type": {"$ref": "#/$defs/observation"},
+        "plugins": {"type": "array", "items": {"$ref": "#/$defs/plugin"}},
+        "namespace": {"$ref": "#/$defs/observation"},
+        "compileSdk": {"$ref": "#/$defs/observation"},
+        "minSdk": {"$ref": "#/$defs/observation"},
+        "targetSdk": {"$ref": "#/$defs/observation"}
+      }
+    },
+    "sources": {
+      "type": "object",
+      "required": ["kotlin", "java", "compose", "xmlLayouts"],
+      "additionalProperties": false,
+      "properties": {
+        "kotlin": {"$ref": "#/$defs/countObservation"},
+        "java": {"$ref": "#/$defs/countObservation"},
+        "compose": {"$ref": "#/$defs/observation"},
+        "xmlLayouts": {"$ref": "#/$defs/countObservation"}
+      }
+    },
+    "indicator": {
+      "type": "object",
+      "required": ["id", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/code"},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "indicatorSet": {
+      "type": "object",
+      "required": ["status", "reason", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "reason": {"$ref": "#/$defs/reason"},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/indicator"}}
+      }
+    },
+    "indicators": {
+      "type": "object",
+      "required": ["dependencyInjection", "persistence", "networking"],
+      "additionalProperties": false,
+      "properties": {
+        "dependencyInjection": {"$ref": "#/$defs/indicatorSet"},
+        "persistence": {"$ref": "#/$defs/indicatorSet"},
+        "networking": {"$ref": "#/$defs/indicatorSet"}
+      }
+    },
+    "testSourceSet": {
+      "type": "object",
+      "required": ["name", "kind", "directory", "kotlinFiles", "javaFiles", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["unit", "instrumented", "fixtures"]},
+        "directory": {"$ref": "#/$defs/relativePath"},
+        "kotlinFiles": {"type": "integer", "minimum": 0},
+        "javaFiles": {"type": "integer", "minimum": 0},
+        "evidence": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "testSourceSets": {
+      "type": "object",
+      "required": ["status", "reason", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "reason": {"$ref": "#/$defs/reason"},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/testSourceSet"}}
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": ["path", "directory", "declaredIn", "buildFile", "buildScript", "sources",
+                   "indicators", "testSourceSets"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "directory": {"type": "string"},
+        "declaredIn": {"$ref": "#/$defs/evidenceList"},
+        "buildFile": {"$ref": "#/$defs/observation"},
+        "buildScript": {"$ref": "#/$defs/buildScript"},
+        "sources": {"$ref": "#/$defs/sources"},
+        "indicators": {"$ref": "#/$defs/indicators"},
+        "testSourceSets": {"$ref": "#/$defs/testSourceSets"}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["code", "severity", "path", "line", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"$ref": "#/$defs/code"},
+        "severity": {"enum": ["unsupported", "warning", "info"]},
+        "path": {"$ref": "#/$defs/relativePath"},
+        "line": {"type": "integer", "minimum": 0},
+        "message": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

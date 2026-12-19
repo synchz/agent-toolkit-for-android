@@ -36,6 +36,8 @@ import validate_toolkit  # noqa: E402
 
 SKILL = ".claude/skills/android-select-architecture/SKILL.md"
 SKILL_REF = ".claude/skills/android-select-architecture/references/clean-architecture.md"
+INSPECT_SKILL = ".claude/skills/android-inspect-project/SKILL.md"
+INSPECT_SKILL_REF = ".claude/skills/android-inspect-project/references/profile-fields.md"
 AGENT = ".claude/agents/android-architect.md"
 
 
@@ -2438,7 +2440,8 @@ class BoundaryCase(FixtureBase):
     def test_distributable_set_is_exactly_product_assets(self):
         files = validate_toolkit.distributable_files(ROOT)
         self.assertEqual(sorted(files), sorted([
-            SKILL, SKILL_REF, AGENT, "templates/consumer-claude-guidance.md"]))
+            SKILL, SKILL_REF, INSPECT_SKILL, INSPECT_SKILL_REF, AGENT,
+            "templates/consumer-claude-guidance.md"]))
         for relative in files:
             self.assertFalse(relative.startswith(("docs/", "scripts/")), relative)
             self.assertNotIn(relative, ("CLAUDE.md", ".claude/CLAUDE.md", ".gitignore"))

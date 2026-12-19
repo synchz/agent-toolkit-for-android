@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifactSha256": {
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "command": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "criterionId": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+    },
+    "environment": {
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "toolchain": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "toolchain"
+      ],
+      "type": "object"
+    },
+    "executedTests": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "exitCode": {
+      "type": "integer"
+    },
+    "finishedAt": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{40}$",
+      "type": "string"
+    },
+    "runId": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "startedAt": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "passed",
+        "failed",
+        "blocked",
+        "skipped",
+        "unavailable"
+      ],
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifactSha256",
+    "command",
+    "criterionId",
+    "environment",
+    "executedTests",
+    "exitCode",
+    "finishedAt",
+    "id",
+    "revision",
+    "runId",
+    "schemaVersion",
+    "startedAt",
+    "verdict"
+  ],
+  "title": "android-agent-toolkit evidence record, version 1",
+  "type": "object"
+}

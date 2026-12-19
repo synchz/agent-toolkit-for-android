@@ -1,0 +1,8 @@
+rootProject.name = "odd"
+include(":app")
+include(":shared")
+include(":both")
+includeBuild("other-build")
+val extra = listOf("one", "two")
+extra.forEach { include(":$it") }
+project(":app").projectDir = File(rootDir, "application")

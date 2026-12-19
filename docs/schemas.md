@@ -1,7 +1,9 @@
 # JSON output schemas
 
-The toolkit prints two JSON documents. Each has a versioned schema in JSON
+The toolkit defines three JSON documents. Each has a versioned schema in JSON
 Schema Draft 2020-12, so a CI job or another consumer can rely on its shape.
+Each is printed by a command: the validation report by `validate`, the doctor
+report by `doctor` and the project profile by `inspect`.
 No command loads the schemas: they describe the output, and
 `scripts/test_schemas.py` checks that the real output conforms. Exit codes,
 text output and stderr have no schema; see [cli.md](cli.md).
@@ -57,10 +59,119 @@ Each check has:
 | `status` | string | `OK`, `MISSING`, `UNSUPPORTED`, `UNVERIFIED` or `UNKNOWN` |
 | `detail` | string | Not empty; the wording is not part of the contract |
 
+## Project profile
+
+Schema: `schemas/project-profile.v1.schema.json`. The profile records what
+static discovery of an Android project found: files read, never a build
+script or Gradle run. Produced, with the same bytes, by
+`python scripts/inspect_project.py --root PATH --format json` and
+`python scripts/aat.py inspect --root PATH --format json`. The output has
+sorted keys and ASCII only, holds no absolute path, time stamp or host
+information, and is identical for two runs on the same tree.
+
+| Field | Type | Value |
+|---|---|---|
+| `schemaVersion` | integer | `1` |
+| `tool` | string | `aat inspect` |
+| `discovery` | object | How the profile was made, see below |
+| `support` | object | How much of the project the static rules cover, see below |
+| `workspace` | object | Observations `gradleRoot`, `settingsFile`, `rootBuildFile`, `dsl`, `wrapper` and `buildSrc` |
+| `settings` | object | Observations `projectName` and `moduleInventory` |
+| `versionCatalog` | object | `file` (an observation), `libraries` and `plugins` of the default version catalog |
+| `environment` | object | `gradle`, `androidGradlePlugin` and `kotlin`, each an environment entry |
+| `modules` | array | One module per Gradle project, sorted by `path` |
+| `findings` | array | Sorted by `path`, `line`, `code` and `message` |
+
+`discovery` has `mode`, always `static`; `buildScriptsExecuted`, always
+`false`, so a document that claims a build script ran is invalid; `filesRead`,
+the number of files opened for reading; and `limitReached`, a boolean that is
+true when a walk or list limit cut the result.
+
+`support` has `status`, one of `supported`, `partial` or `unsupported`, and
+`reasons`, a sorted list of codes without duplicates. `supported` comes with
+no reasons and never with a finding of severity `unsupported`. The status
+says nothing about whether the project builds.
+
+### Observations
+
+Every observation has `status`, `value`, `reason` and `evidence`:
+
+| `status` | Means | `value` | `reason` | `evidence` |
+|---|---|---|---|---|
+| `detected` | A rule matched in a file that was read | The value; empty when the observation is a presence | Empty | At least one entry |
+| `not-detected` | Every place the rule looks was read and holds nothing | Empty | A code saying what was absent | May be empty |
+| `unknown` | The fact cannot be established statically, or a needed file is missing or unreadable | Empty | A code saying why | May be empty |
+
+A missing file is an explicit `unknown` or `not-detected` with a reason, never
+an absent field or null. A count observation has `fileCount` in place of
+`value`, greater than 0 exactly when `detected`. An environment entry adds
+`support`: `supported`, `unsupported`, `unverified` or `unknown`, and is
+`unknown` unless the entry is `detected`. An indicator set and the test
+source sets have `status`, `reason` and `items`, with `items` not empty
+exactly when `detected`.
+
+The profile is checked in two layers. The schema is shape only, written in
+the small subset of JSON Schema that the repository's own checker supports
+(types, required fields, enums and character-class patterns); its `relativePath`
+pattern refuses only a leading slash. JSON Schema 2020-12 could express more
+with `if`, `then` and `else`, but conditional rules would need a checker that
+supports them. The consistency rules are therefore checked separately, in
+`scripts/test_schemas.py`: status, reason, value, count and evidence agree;
+every path, directory and path-valued observation is relative, with `/` as
+separator, with no `..`, `.`, empty or backslash part and no drive letter;
+lists are sorted; and the support summary matches the findings.
+
+Each `evidence` entry has `path`, relative to the inspected root with `/` as
+separator and never a leading slash; `line`, 1-based, or 0 when the evidence
+is the existence of the path; and `rule`, the id of the rule that matched.
+Evidence lists are sorted by `path`, `line` and `rule`, without duplicates,
+and hold at most 5 entries.
+
+### Version catalog and environment
+
+A library has `alias`, `module` (`group:name`), `version` (empty when none)
+and `evidence`. A catalog plugin has `alias`, `id`, `version` and `evidence`.
+
+### Modules
+
+| Field | Type | Value |
+|---|---|---|
+| `path` | string | Gradle path; `:` is the root project |
+| `directory` | string | Relative directory; `.` is the root, empty when unknown |
+| `declaredIn` | array | Evidence of the settings lines that include the module; empty for the root |
+| `buildFile` | object | Observation of the module build file |
+| `buildScript` | object | `dsl`, `type`, `plugins`, `namespace`, `compileSdk`, `minSdk` and `targetSdk` |
+| `sources` | object | `kotlin`, `java` and `xmlLayouts` (count observations) and `compose` (observation) |
+| `indicators` | object | `dependencyInjection`, `persistence` and `networking`, each an indicator set |
+| `testSourceSets` | object | `status`, `reason` and `items` |
+
+Each entry of `plugins` has `id`, `version` (empty when none), `applied`
+(false for a plugin declared with `apply false`) and `evidence`. The SDK
+levels are strings of digits, because the same field carries an empty string
+when it is not detected. Each indicator in `items` has `id` and `evidence`.
+Each test source set has `name`, `kind` (`unit`, `instrumented` or
+`fixtures`), `directory`, `kotlinFiles`, `javaFiles` and `evidence`.
+
+### Findings
+
+Each finding has:
+
+| Field | Type | Value |
+|---|---|---|
+| `code` | string | Lowercase letters, digits and hyphens, starting with a letter |
+| `severity` | string | `unsupported` (a structure the static rules do not cover), `warning` or `info` |
+| `path` | string | Relative to the inspected root, never with a leading slash; `.` is the root |
+| `line` | integer | 1-based, or 0 for the whole file or directory |
+| `message` | string | Not empty; the wording is not part of the contract |
+
+Reason codes, rule ids, finding codes and indicator ids may grow without a
+version change, as long as they match their pattern. A consumer must accept a
+code it does not know.
+
 ## Versioning
 
 `schemaVersion` is one integer for each document type. It is independent of
-the product version, and the two documents version separately. The version is
+the product version, and each document versions separately. The version is
 also in the schema file name, so a new version adds a file and leaves the old
 one unchanged.
 
@@ -90,6 +201,7 @@ host name, out of output that may be pasted into an issue.
 |---|---|
 | Add, remove or rename a field, change a type or meaning, change an enum | New `schemaVersion` and a new schema file |
 | New rule ID that matches the pattern, new doctor check ID, message or detail wording | No version change |
+| New reason code, rule id, finding code or indicator id that matches its pattern | No version change |
 | Make a released version accept a different set of documents | Not allowed, except to correct a schema that rejects real output of that version; recorded on this page |
 | `title`, formatting | No version change |
 

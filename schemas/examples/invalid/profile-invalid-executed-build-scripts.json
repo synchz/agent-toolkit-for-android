@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "tool": "aat inspect",
+  "discovery": {
+                 "mode": "static",
+                 "buildScriptsExecuted": true,
+                 "filesRead": 0,
+                 "limitReached": false
+               },
+  "support": {"status": "unsupported", "reasons": ["unsupported-build-system"]},
+  "workspace": {
+                 "gradleRoot": {
+                                 "status": "unknown",
+                                 "value": "",
+                                 "reason": "no-gradle-root",
+                                 "evidence": []
+                               },
+                 "settingsFile": {
+                                   "status": "unknown",
+                                   "value": "",
+                                   "reason": "no-gradle-root",
+                                   "evidence": []
+                                 },
+                 "rootBuildFile": {
+                                    "status": "unknown",
+                                    "value": "",
+                                    "reason": "no-gradle-root",
+                                    "evidence": []
+                                  },
+                 "dsl": {
+                          "status": "unknown",
+                          "value": "",
+                          "reason": "no-gradle-root",
+                          "evidence": []
+                        },
+                 "wrapper": {
+                              "status": "unknown",
+                              "value": "",
+                              "reason": "no-gradle-root",
+                              "evidence": []
+                            },
+                 "buildSrc": {
+                               "status": "unknown",
+                               "value": "",
+                               "reason": "no-gradle-root",
+                               "evidence": []
+                             }
+               },
+  "settings": {
+                "projectName": {
+                                 "status": "unknown",
+                                 "value": "",
+                                 "reason": "no-gradle-root",
+                                 "evidence": []
+                               },
+                "moduleInventory": {
+                                     "status": "unknown",
+                                     "value": "",
+                                     "reason": "no-gradle-root",
+                                     "evidence": []
+                                   }
+              },
+  "versionCatalog": {
+                      "file": {
+                                "status": "unknown",
+                                "value": "",
+                                "reason": "no-gradle-root",
+                                "evidence": []
+                              },
+                      "libraries": [],
+                      "plugins": []
+                    },
+  "environment": {
+                   "gradle": {
+                               "status": "unknown",
+                               "value": "",
+                               "reason": "no-gradle-root",
+                               "evidence": [],
+                               "support": "unknown"
+                             },
+                   "androidGradlePlugin": {
+                                            "status": "unknown",
+                                            "value": "",
+                                            "reason": "no-gradle-root",
+                                            "evidence": [],
+                                            "support": "unknown"
+                                          },
+                   "kotlin": {
+                               "status": "unknown",
+                               "value": "",
+                               "reason": "no-gradle-root",
+                               "evidence": [],
+                               "support": "unknown"
+                             }
+                 },
+  "modules": [],
+  "findings": [
+                {
+                  "code": "unsupported-build-system",
+                  "severity": "unsupported",
+                  "path": "pom.xml",
+                  "line": 0,
+                  "message": "A Maven build file was found and no Gradle settings or build file; only Gradle projects are inspected."
+                }
+              ]
+}

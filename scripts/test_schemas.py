@@ -15,6 +15,8 @@ import copy
 import io
 import json
 import re
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -32,12 +34,13 @@ from test_validate_toolkit import HAS_GIT, scrubbed_git_environ  # noqa: E402
 SCHEMAS = ROOT / "schemas"
 REPORT = "validation-report.v1.schema.json"
 DOCTOR = "doctor-report.v1.schema.json"
-SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR}  # by example name prefix
+PROFILE = "project-profile.v1.schema.json"
+SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR, "profile": PROFILE}  # by name prefix
 VALID = SCHEMAS / "examples" / "valid"
 INVALID = SCHEMAS / "examples" / "invalid"
 SCHEMAS_DOC = ROOT / "docs" / "schemas.md"
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
-CHECK_IDS = ["python", "platform", "root", "git", "claude"]
+CHECK_IDS = ["python", "platform", "root", "git", "android-sdk", "java", "claude"]
 
 # Valid examples: every file, so that one cannot vanish unnoticed.
 VALID_FILES = {
@@ -45,6 +48,9 @@ VALID_FILES = {
     "doctor-valid-claude-missing.json",
     "doctor-valid-claude-unknown.json",
     "doctor-valid-claude-unverified.json",
+    "profile-valid.json",
+    "profile-valid-missing-settings.json",
+    "profile-valid-not-gradle.json",
     "report-valid.json",
     "report-valid-file-set-unknown.json",
     "report-valid-tree-mode.json",
@@ -65,6 +71,21 @@ EXPECTED_FAILURES = {
     "doctor-invalid-unknown-field.json": {("(root)", "additionalProperties")},
     "doctor-invalid-unsupported-version.json": {("schemaVersion", "const")},
     "doctor-invalid-wrong-tool.json": {("tool", "const")},
+    "profile-invalid-absolute-path.json": {("findings/0/path", "pattern")},
+    "profile-invalid-executed-build-scripts.json": {
+        ("discovery/buildScriptsExecuted", "const")},
+    "profile-invalid-missing-evidence-field.json": {
+        ("workspace/gradleRoot/evidence/0", "required")},
+    "profile-invalid-missing-field.json": {("(root)", "required")},
+    "profile-invalid-negative-line.json": {("findings/0/line", "minimum")},
+    "profile-invalid-null-value.json": {("workspace/gradleRoot/value", "type")},
+    "profile-invalid-reason-pattern.json": {("settings/projectName/reason", "pattern")},
+    "profile-invalid-severity-enum.json": {("findings/0/severity", "enum")},
+    "profile-invalid-status-enum.json": {("workspace/gradleRoot/status", "enum")},
+    "profile-invalid-support-enum.json": {("environment/gradle/support", "enum")},
+    "profile-invalid-unknown-field.json": {("(root)", "additionalProperties")},
+    "profile-invalid-unsupported-version.json": {("schemaVersion", "const")},
+    "profile-invalid-wrong-tool.json": {("tool", "const")},
     "report-invalid-absolute-path.json": {("diagnostics/0/path", "pattern")},
     "report-invalid-count-boolean.json": {("summary/errors", "type")},
     "report-invalid-count-negative.json": {("summary/errors", "minimum")},
@@ -339,7 +360,77 @@ def doctor_problems(document):
     return {name for name, holds in rules.items() if not holds}
 
 
-PROBLEMS = {"report": report_problems, "doctor": doctor_problems}
+# Observations whose value is a path: (section, field) for the workspace and
+# the version catalog, and the field of a module.
+PATH_VALUED = {("workspace", "gradleRoot"), ("workspace", "settingsFile"),
+               ("workspace", "rootBuildFile"), ("workspace", "wrapper"),
+               ("workspace", "buildSrc"), ("versionCatalog", "file")}
+
+
+def _profile_paths(document):
+    """Every relative path or directory of a profile, including the value of
+    each observation that holds a path.
+
+    A module's `path` is a Gradle path, and its empty `directory` means unknown.
+    """
+    for at, obj in objects_in(document):
+        module = len(at) == 2 and at[0] == "modules"
+        for key in ("path", "directory"):
+            value = obj.get(key)
+            if isinstance(value, str) and not (module and (key == "path" or value == "")):
+                yield value
+        path_valued = (tuple(at) in PATH_VALUED or (len(at) == 3 and at[0] == "modules"
+                                                    and at[2] == "buildFile"))
+        if path_valued and isinstance(obj.get("value"), str) and obj["value"]:
+            yield obj["value"]
+
+
+def _status_holds(obj):
+    """Status, reason, value, count, support, items and evidence agree."""
+    detected = obj["status"] == "detected"
+    return (detected != bool(obj["reason"])
+            and not ("value" in obj and not detected and obj["value"] != "")
+            and not ("fileCount" in obj and detected != (obj["fileCount"] > 0))
+            and not ("support" in obj and not detected and obj["support"] != "unknown")
+            and not ("items" in obj and detected != bool(obj["items"]))
+            and not ("evidence" in obj and detected and not obj["evidence"]))
+
+
+def profile_problems(document):
+    """Names of the consistency rules a shape valid project profile breaks."""
+    rules = dict.fromkeys(("status", "evidence-order", "relative-paths",
+                           "findings-order", "modules-order", "support"), True)
+    for _, obj in objects_in(document):
+        if {"status", "reason"} <= set(obj) and ({"evidence", "items"} & set(obj)):
+            rules["status"] = rules["status"] and _status_holds(obj)
+        for key in ("evidence", "declaredIn"):
+            if isinstance(obj.get(key), list):
+                keys = [(e["path"], e["line"], e["rule"]) for e in obj[key]]
+                if keys != sorted(set(keys)) or len(keys) > 5:
+                    rules["evidence-order"] = False
+    for path in _profile_paths(document):
+        parts = path.split("/")
+        if ("\\" in path or ".." in parts or "" in parts
+                or (path != "." and "." in parts) or path.startswith("/")
+                or re.match(r"[A-Za-z]:", path)):
+            rules["relative-paths"] = False
+    found = document["findings"]
+    rules["findings-order"] = found == sorted(found, key=lambda f: (
+        f["path"], f["line"], f["code"], f["message"]))
+    names = [m["path"] for m in document["modules"]]
+    rules["modules-order"] = names == sorted(set(names))
+    support = document["support"]
+    reasons = support["reasons"]
+    rules["support"] = (
+        reasons == sorted(set(reasons))
+        and (support["status"] == "supported") == (not reasons)
+        and not (support["status"] == "supported"
+                 and any(f["severity"] == "unsupported" for f in found)))
+    return {name for name, holds in rules.items() if not holds}
+
+
+PROBLEMS = {"report": report_problems, "doctor": doctor_problems,
+            "profile": profile_problems}
 
 
 def kind_of(name):
@@ -348,6 +439,26 @@ def kind_of(name):
 
 def schema_for(kind):
     return load(SCHEMAS / SCHEMA_FILES[kind])
+
+
+def profile_fragment_failures(definition, value, keys=None):
+    """Failures of value against one definition of the profile schema.
+
+    With keys, value is checked against a closed object holding only those
+    properties of the definition, so that a part of an object can be checked
+    before the rest of it exists. Locations are relative to value.
+    """
+    defs = schema_for("profile")["$defs"]
+    if keys is None:
+        return evaluate({"$schema": DIALECT, "$defs": defs,
+                         "$ref": "#/$defs/" + definition}, value)
+    properties = defs[definition]["properties"]
+    unknown = set(keys) - set(properties)
+    if unknown:
+        raise ValueError("not a property of %s: %s" % (definition, sorted(unknown)))
+    return evaluate({"$schema": DIALECT, "$defs": defs, "type": "object",
+                     "required": list(keys), "additionalProperties": False,
+                     "properties": {key: properties[key] for key in keys}}, value)
 
 
 def objects_in(value, at=()):
@@ -481,19 +592,19 @@ class EvaluatorCase(unittest.TestCase):
 
 
 class SchemaFilesCase(unittest.TestCase):
-    def test_schema_directory_holds_exactly_the_two_schemas(self):
+    def test_schema_directory_holds_exactly_the_three_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
-                         sorted([REPORT, DOCTOR, "examples"]))
+                         sorted([REPORT, DOCTOR, PROFILE, "examples", "records"]))
         self.assertEqual(sorted(p.name for p in (SCHEMAS / "examples").iterdir()),
                          ["invalid", "valid"])
 
     def test_schemas_are_valid(self):
-        for name in (REPORT, DOCTOR):
+        for name in (REPORT, DOCTOR, PROFILE):
             with self.subTest(schema=name):
                 check_schema(load(SCHEMAS / name))
 
     def test_every_object_is_closed_and_every_field_required(self):
-        for name in (REPORT, DOCTOR):
+        for name in (REPORT, DOCTOR, PROFILE):
             closed = 0
             for at, schema in objects_in(load(SCHEMAS / name)):
                 if schema.get("type") == "object":
@@ -502,7 +613,7 @@ class SchemaFilesCase(unittest.TestCase):
                         self.assertIs(schema["additionalProperties"], False)
                         self.assertEqual(sorted(schema["required"]),
                                          sorted(schema["properties"]))
-            self.assertEqual(closed, {REPORT: 3, DOCTOR: 2}[name])
+            self.assertEqual(closed, {REPORT: 3, DOCTOR: 2, PROFILE: 23}[name])
 
     def test_enums_match_the_code(self):
         report = schema_for("report")
@@ -544,6 +655,11 @@ class ExamplesCase(unittest.TestCase):
                {"(root)", "summary", "diagnostics/0"})
         yield ("doctor", schema_for("doctor"), load(VALID / "doctor-valid.json"),
                {"(root)", "checks/0"})
+        yield ("profile", schema_for("profile"), load(VALID / "profile-valid.json"),
+               {"(root)", "discovery", "support", "workspace", "workspace/gradleRoot",
+                "workspace/gradleRoot/evidence/0", "modules/1",
+                "modules/1/buildScript/plugins/0", "modules/1/testSourceSets/items/0",
+                "versionCatalog/libraries/0"})
 
     def test_every_field_at_every_level_is_required(self):
         for kind, schema, document, levels in self.full():
@@ -577,9 +693,13 @@ class ExamplesCase(unittest.TestCase):
                                      {("schemaVersion", k) for k in expected})
 
     def test_document_of_the_other_tool_is_rejected(self):
-        (_, report_schema, report, _), (_, doctor_schema, doctor, _) = self.full()
-        self.assertIn(("tool", "const"), evaluate(report_schema, doctor))
-        self.assertIn(("tool", "const"), evaluate(doctor_schema, report))
+        full = list(self.full())
+        self.assertEqual([kind for kind, _, _, _ in full], ["report", "doctor", "profile"])
+        for kind, schema, _, _ in full:
+            for other, _, document, _ in full:
+                if other != kind:
+                    with self.subTest(schema=kind, document=other):
+                        self.assertIn(("tool", "const"), evaluate(schema, document))
 
     def test_inconsistent_documents_are_shape_valid(self):
         def ok_with_errors(d):
@@ -621,6 +741,135 @@ class ExamplesCase(unittest.TestCase):
                 change(document)
                 self.assertEqual(evaluate(schema_for(kind_of(name)), document), set())
                 self.assertEqual(PROBLEMS[kind_of(name)](document), broken)
+
+    def test_inconsistent_profiles_are_shape_valid(self):
+        def set_at(at, value):
+            def change(d):
+                follow(d, at[:-1])[at[-1]] = value
+            change.__name__ = "%s=%r" % (location(at), value)
+            return change
+
+        def reverse_at(*at):
+            def change(d):
+                follow(d, at).reverse()
+            change.__name__ = "reverse " + location(at)
+            return change
+
+        def evidence_duplicate(d):
+            evidence = d["workspace"]["gradleRoot"]["evidence"]
+            evidence.append(dict(evidence[0]))
+
+        def evidence_over_limit(d):
+            d["workspace"]["gradleRoot"]["evidence"] = [
+                {"path": "f%d" % i, "line": 0, "rule": "settings-file"} for i in range(6)]
+
+        def unsorted_findings(d):
+            d["findings"].insert(0, {"code": "symbolic-link-skipped", "severity": "info",
+                                     "path": "z", "line": 0, "message": "A link."})
+
+        def duplicate_module(d):
+            d["modules"].append(copy.deepcopy(d["modules"][-1]))
+
+        valid, missing, not_gradle = ("profile-valid.json",
+                                      "profile-valid-missing-settings.json",
+                                      "profile-valid-not-gradle.json")
+        directory = ("modules", 1, "testSourceSets", "items", 0, "directory")
+        cases = [
+            # status, section 4.1 for each kind of observation
+            (valid, set_at(("workspace", "buildSrc", "reason"), ""), {"status"}),
+            (valid, set_at(("workspace", "dsl", "reason"), "ambiguous"), {"status"}),
+            (valid, set_at(("workspace", "buildSrc", "value"), "buildSrc"), {"status"}),
+            (valid, set_at(("workspace", "dsl", "evidence"), []), {"status"}),
+            (valid, set_at(("modules", 1, "sources", "kotlin", "fileCount"), 0),
+             {"status"}),
+            (valid, set_at(("modules", 1, "sources", "java", "fileCount"), 2), {"status"}),
+            (missing, set_at(("environment", "gradle", "support"), "supported"),
+             {"status"}),
+            (valid, set_at(("modules", 1, "testSourceSets", "items"), []), {"status"}),
+            (valid, set_at(("modules", 0, "indicators", "networking", "status"),
+                           "unknown"), set()),
+            (valid, set_at(("modules", 0, "indicators", "networking", "reason"), ""),
+             {"status"}),
+            # evidence-order
+            (valid, reverse_at("workspace", "dsl", "evidence"), {"evidence-order"}),
+            (valid, evidence_duplicate, {"evidence-order"}),
+            (valid, evidence_over_limit, {"evidence-order"}),
+            # relative-paths
+            (valid, set_at(directory, "app/../src/test"), {"relative-paths"}),
+            (valid, set_at(directory, "app//src/test"), {"relative-paths"}),
+            (valid, set_at(directory, "app/src/test/"), {"relative-paths"}),
+            (valid, set_at(directory, "./app/src/test"), {"relative-paths"}),
+            (valid, set_at(directory, "app\\src\\test"), {"relative-paths"}),
+            (valid, set_at(("modules", 1, "directory"), "app/."), {"relative-paths"}),
+            (valid, set_at(("modules", 1, "directory"), ""), set()),
+            (valid, set_at(directory, "../outside"), {"relative-paths"}),
+            (valid, set_at(directory, "C:/private/file"), {"relative-paths"}),
+            (valid, set_at(directory, "c:relative"), {"relative-paths"}),
+            (valid, set_at(("workspace", "settingsFile", "value"), "../settings.gradle.kts"),
+             {"relative-paths"}),
+            (valid, set_at(("workspace", "gradleRoot", "value"), "D:/project"),
+             {"relative-paths"}),
+            (valid, set_at(("workspace", "gradleRoot", "value"), "app/.."),
+             {"relative-paths"}),
+            (valid, set_at(("workspace", "gradleRoot", "value"), "."), set()),
+            (valid, set_at(("modules", 1, "buildFile", "value"), "..\\x\\build.gradle"),
+             {"relative-paths"}),
+            # findings-order and modules-order
+            (missing, unsorted_findings, {"findings-order"}),
+            (valid, reverse_at("modules"), {"modules-order"}),
+            (valid, duplicate_module, {"modules-order"}),
+            # support, section 5.2
+            (valid, set_at(("support", "status"), "partial"), {"support"}),
+            (missing, set_at(("support", "status"), "supported"), {"support"}),
+            (missing, reverse_at("support", "reasons"), {"support"}),
+            (not_gradle, set_at(("support", "reasons"), []), {"support"}),
+            (not_gradle, set_at(("support", "status"), "partial"), set()),
+        ]
+        not_gradle_supported = load(VALID / not_gradle)
+        not_gradle_supported["support"] = {"status": "supported", "reasons": []}
+        for name, change, broken in cases:
+            with self.subTest(example=name, change=change.__name__):
+                document = load(VALID / name)
+                change(document)
+                self.assertEqual(evaluate(schema_for("profile"), document), set())
+                self.assertEqual(profile_problems(document), broken)
+        # supported is never right next to a finding of severity unsupported.
+        self.assertEqual(evaluate(schema_for("profile"), not_gradle_supported), set())
+        self.assertEqual(profile_problems(not_gradle_supported), {"support"})
+
+    def test_profile_fragments(self):
+        document = load(VALID / "profile-valid.json")
+        module = document["modules"][1]
+        identity = ("path", "directory", "declaredIn", "buildFile")
+        for definition, value in (
+                ("workspace", document["workspace"]), ("settings", document["settings"]),
+                ("versionCatalog", document["versionCatalog"]),
+                ("environment", document["environment"]),
+                ("support", document["support"]), ("buildScript", module["buildScript"]),
+                ("sources", module["sources"]), ("indicators", module["indicators"]),
+                ("testSourceSets", module["testSourceSets"]), ("module", module)):
+            with self.subTest(definition=definition):
+                self.assertEqual(profile_fragment_failures(definition, value), set())
+        part = {key: module[key] for key in identity}
+        self.assertEqual(profile_fragment_failures("module", part, identity), set())
+        # Without keys the whole definition is required.
+        self.assertEqual(profile_fragment_failures("module", part), {("(root)", "required")})
+        # With keys the object is closed to those keys, and they are required.
+        self.assertEqual(profile_fragment_failures("module", module, identity),
+                         {("(root)", "additionalProperties")})
+        self.assertEqual(profile_fragment_failures("module", dict(part, path=""), identity),
+                         {("path", "minLength")})
+        del part["buildFile"]
+        self.assertEqual(profile_fragment_failures("module", part, identity),
+                         {("(root)", "required")})
+        sets = copy.deepcopy(module["testSourceSets"])
+        sets["items"][0]["kind"] = "integration"
+        self.assertEqual(profile_fragment_failures("testSourceSets", sets),
+                         {("items/0/kind", "enum")})
+        with self.assertRaises(ValueError):
+            profile_fragment_failures("module", part, ("path", "hostname"))
+        with self.assertRaises(SchemaError):
+            profile_fragment_failures("none", {})
 
 
 class ConformanceCase(CliBase):
@@ -749,6 +998,27 @@ class ConformanceCase(CliBase):
         document = self.conform("doctor", code, out)
         self.assertEqual((code, document["checks"][0]["status"]), (3, "UNSUPPORTED"))
 
+    def test_inspect_output_conforms_on_every_fixture(self):
+        # Imported here: test_discovery_workspace imports this module.
+        from test_discovery_workspace import FIXTURE_NAMES, materialize
+        for name in FIXTURE_NAMES:
+            root = materialize(name)
+            self.addCleanup(shutil.rmtree, str(root), True)
+            with self.subTest(fixture=name):
+                through = self.aat("inspect", "--root", root, "--format", "json")
+                direct = subprocess.run(
+                    [sys.executable, str(SCRIPTS / "inspect_project.py"), "--root",
+                     str(root), "--format", "json"],
+                    capture_output=True, env=self.env())
+                self.assertEqual((through.returncode, through.stderr), (0, b""))
+                self.assertEqual((direct.returncode, direct.stdout, direct.stderr),
+                                 (0, through.stdout, b""))
+                document = strict_json(through.stdout)
+                self.assertEqual(evaluate(schema_for("profile"), document), set())
+                self.assertEqual(profile_problems(document), set())
+                self.assertEqual(document["tool"], "aat inspect")
+                self.assertIs(document["discovery"]["buildScriptsExecuted"], False)
+
     def test_no_document_is_not_a_pass(self):
         missing = self.tmp / "none"
         for done in (self.aat("validate", "--root", missing, "--format", "json"),
@@ -766,6 +1036,9 @@ class DocumentationCase(unittest.TestCase):
             "python scripts/aat.py validate --root PATH --format json")),
         "doctor": ("## Doctor report", (
             "python scripts/aat.py doctor --root PATH --format json",)),
+        "profile": ("## Project profile", (
+            "python scripts/inspect_project.py --root PATH --format json",
+            "python scripts/aat.py inspect --root PATH --format json")),
     }
 
     def section(self, kind):
@@ -784,7 +1057,8 @@ class DocumentationCase(unittest.TestCase):
                 if isinstance(schema.get("enum"), list):
                     wanted.update(schema["enum"])
                 if "const" in schema:
-                    wanted.add(str(schema["const"]))
+                    const = schema["const"]  # as written in JSON: false, not False
+                    wanted.add(const if isinstance(const, str) else json.dumps(const))
             for token in sorted(wanted):
                 with self.subTest(kind=kind, token=token):
                     self.assertIn("`%s`" % token, section)
