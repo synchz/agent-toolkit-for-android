@@ -18,6 +18,8 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
+from contracts import IDENT, scope_hash
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY, item_id TEXT NOT NULL, title TEXT NOT NULL,
@@ -106,8 +108,35 @@ class Store:
 
     # Creation
 
+    @staticmethod
+    def check_item(item):
+        """Why an item cannot start a run, or None.
+
+        The id must be a usable identifier, the title and criteria must be text
+        and the scope hash must be the hash of the title and criteria, so a caller
+        cannot start a run under a hash that does not describe its scope.
+        """
+        if not isinstance(item, dict):
+            return "the item is not an object"
+        if not isinstance(item.get("id"), str) or not IDENT.match(item["id"]):
+            return "the item id is not a usable identifier"
+        if not isinstance(item.get("title"), str) or not item["title"].strip():
+            return "the item has no title"
+        criteria = item.get("criteria")
+        if not isinstance(criteria, list) or not criteria \
+                or not all(isinstance(c, str) and c.strip() for c in criteria):
+            return "the item needs a non empty list of text criteria"
+        if len(set(criteria)) != len(criteria):
+            return "the item repeats a criterion"
+        if item.get("scopeHash") != scope_hash(item["title"], criteria):
+            return "the scope hash does not match the title and criteria"
+        return None
+
     def create(self, item, dry_run, cost_ceiling):
         """Record a run for the item. The same item and scope give the same run."""
+        problem = self.check_item(item)
+        if problem:
+            raise StoreError(problem)
         run_id = run_id_for(item["id"], item["scopeHash"])
         with self._txn():
             if self.db.execute("SELECT 1 FROM runs WHERE id = ?", (run_id,)).fetchone():

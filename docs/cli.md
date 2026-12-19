@@ -91,7 +91,9 @@ also exits 2.
 `aat run --fixture FILE --dry-run` reads a Markdown story (a `# Title`
 line, an optional `ID: <id>` line, and bullets under an `## Acceptance
 criteria` heading), records one task per criterion and works through them.
-The story is data: nothing in it is run. The same story gives the same run
+The run store refuses an item whose id is not a usable identifier, whose
+criteria are empty, repeated or not text, or whose scope hash is not the hash of
+its title and criteria (exit 2); nothing is stored for a refused item. The story is data: nothing in it is run. The same story gives the same run
 id, so repeating the command does not duplicate tasks. Without `--dry-run`
 the command exits 2: no worker is connected yet. A dry run starts no
 process and opens no network connection.

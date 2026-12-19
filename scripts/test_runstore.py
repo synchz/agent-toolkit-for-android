@@ -108,6 +108,22 @@ class LoopCase(Base):
         self.assertEqual((first[0], first[1], second[1]), (second[0], True, False))
         self.assertEqual(len(store.status(first[0])["tasks"]), 3)
 
+    def test_inconsistent_items_are_refused_and_nothing_is_stored(self):
+        good = item()
+        bad = (dict(good, scopeHash="0" * 64), dict(good, id="bad id"), dict(good, title=" "),
+               dict(good, criteria=[]), dict(good, criteria=["a", "a"]), dict(good, criteria=["a", 3]),
+               dict(good, criteria="a"), {k: v for k, v in good.items() if k != "scopeHash"}, [], None)
+        store = self.store()
+        for candidate in bad:
+            with self.subTest(candidate), self.assertRaises(runstore.StoreError):
+                store.create(candidate, True, 10)
+        self.assertEqual(store.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
+
+    def test_a_consistent_item_is_unchanged_by_the_check(self):
+        self.assertIsNone(runstore.Store.check_item(item()))
+        self.assertEqual(runstore.run_id_for("ITEM-101", item()["scopeHash"]),
+                         self.store().create(item(), True, 10)[0])
+
     def test_finished_run_is_not_repeated(self):
         store = self.store()
         run_id, _ = store.create(item(), True, 10)
