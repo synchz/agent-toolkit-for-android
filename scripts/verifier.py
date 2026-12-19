@@ -36,6 +36,7 @@ VERDICTS = (PASSED, FAILED, BLOCKED, SKIPPED, UNAVAILABLE)
 
 # Failure classes. A class says why a verdict is not `passed`.
 TASK_NOT_ALLOWED = "task-not-allowed"
+RESULT_GLOB_NOT_ALLOWED = "result-glob-not-allowed"
 STALE_REVISION = "stale-revision"
 REVISION_MOVED = "revision-moved"
 REVISION_UNKNOWN = "revision-unknown"
@@ -61,6 +62,10 @@ DEFAULT_ALLOWED_TASKS = (
 MAX_RESULT_BYTES = 20 * 1024 * 1024
 RESULT_GLOB = "**/build/test-results/**/TEST-*.xml"
 FORBIDDEN_XML = (b"<!DOCTYPE", b"<!ENTITY")
+# Directories the result search never enters and nothing is ever removed from.
+SKIPPED_DIRS = (".git", ".gradle")
+# Result files live under a Gradle build directory; nothing else is removed.
+BUILD_DIR = "build"
 
 
 def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
@@ -68,6 +73,36 @@ def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
 
 
 # Result files
+
+def result_glob_problem(pattern):
+    """Why `pattern` cannot be used to find result files, or None.
+
+    Stale result files that match are deleted, so a pattern must stay inside a
+    Gradle build directory: it is relative, has no `..` or `\\`, holds a
+    literal `build` directory segment, never names `.git` or `.gradle`, and
+    its file-name segment is not only wildcards (such as `*` or `**`).
+    """
+    if not isinstance(pattern, str) or not pattern:
+        return "result glob must be a non empty string"
+    if pattern.startswith("/") or re.match(r"^[A-Za-z]:", pattern) or "\\" in pattern:
+        return "result glob must be a relative path with /"
+    parts = pattern.split("/")
+    if ".." in parts or "." in parts or "" in parts:
+        return "result glob must not hold empty, . or .. segments"
+    if any(part in SKIPPED_DIRS for part in parts):
+        return "result glob must not name .git or .gradle"
+    if BUILD_DIR not in parts[:-1]:
+        return "result glob must hold a build/ directory segment"
+    if not parts[-1].strip("*?"):
+        return "result glob must name result files, not every file"
+    return None
+
+
+def _removable(rel):
+    """Whether a matched path (relative, with "/") may be deleted as stale."""
+    parts = rel.split("/")
+    return BUILD_DIR in parts[:-1] and not any(p in SKIPPED_DIRS for p in parts)
+
 
 def _glob_regex(pattern):
     """Regex for a glob where `**/` spans directories and `*` stays in one name."""
@@ -95,14 +130,16 @@ def _scan(root, pattern):
     """(files, links): regular files and symlinks under `root` that match `pattern`.
 
     Symlinked directories are never entered, and a symlink is never followed, so
-    nothing outside `root` is read, counted or removed.
+    nothing outside `root` is read, counted or removed. A `.git` or `.gradle`
+    entry, file or directory, is skipped at any depth with everything below it.
     """
     root = Path(root)
     wanted = _glob_regex(pattern)
     real_root = os.path.realpath(root)
     files, links = [], []
     for here, dirs, names in os.walk(root, followlinks=False):
-        dirs.sort()
+        dirs[:] = sorted(d for d in dirs if d not in SKIPPED_DIRS)
+        names = [n for n in names if n not in SKIPPED_DIRS]
         for name in sorted(dirs + names):
             full = os.path.join(here, name)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
@@ -135,7 +172,9 @@ def _remove_stale(root, pattern, tracked=()):
     """Delete earlier result files and result symlinks; a link's target is untouched.
 
     A path in `tracked` (relative to `root`, with "/") is under version
-    control and is never deleted. Returns those skipped paths, sorted.
+    control and is never deleted. Returns those skipped paths, sorted. Only a
+    path with a `build` directory segment, and none inside `.git` or
+    `.gradle`, is ever deleted, whatever `pattern` matches.
     """
     root = Path(root)
     files, links = _scan(root, pattern)
@@ -143,6 +182,8 @@ def _remove_stale(root, pattern, tracked=()):
     skipped = []
     for path in files + links:
         rel = path.relative_to(root).as_posix()
+        if not _removable(rel):
+            continue
         if rel in keep:
             skipped.append(rel)
             continue
@@ -294,7 +335,9 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     which a tracked file changed (`tree-changed`): `tree(root)` is read before
     and after the task, and both digests are kept in the evidence as
     `trackedState`. Stale result files that are tracked are not removed; they
-    are listed in `skippedTrackedResults`.
+    are listed in `skippedTrackedResults`. A `pattern` refused by
+    `result_glob_problem` is `blocked` as `result-glob-not-allowed` and nothing
+    is removed or run.
     """
     root = Path(root)
     command = list(prefix) + ["./gradlew", str(task)]
@@ -313,6 +356,8 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
 
     if not task_allowed(task, allowed):
         return done(BLOCKED, TASK_NOT_ALLOWED)
+    if result_glob_problem(pattern):
+        return done(BLOCKED, RESULT_GLOB_NOT_ALLOWED)
     head, dirty = revision(root)
     if head is None:
         return done(UNAVAILABLE, REVISION_UNKNOWN)
@@ -386,6 +431,8 @@ def gate(evidence, expected_sha, claim=None):
     if not isinstance(evidence, dict):
         return False, ["evidence is missing"]
     reasons = evidencecheck.acceptance_problems(evidence, expected_sha)
+    if claim is not None and not isinstance(claim, dict):
+        return False, reasons + ["claim is not an object"]
     if claim is not None and str(claim.get("status", "")).lower() in (
             "passed", "pass", "success", "ok", "green") and reasons:
         reasons.append("claim of success contradicts the evidence")

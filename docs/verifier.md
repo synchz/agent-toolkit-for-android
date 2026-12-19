@@ -24,7 +24,21 @@ as arguments so tests need no Gradle.
    directories, and a symlinked result file is removed itself and never counted.
    A result file that is tracked by git is never removed or changed: it is
    listed in the evidence as `skippedTrackedResults` and counts only if the
-   task rewrites it, so the working tree stays clean.
+   task rewrites it, so the working tree stays clean. The search never enters
+   a `.git` or `.gradle` file or directory at any depth, and only a file with
+   a `build` directory in its path is ever removed.
+
+   A caller may pass its own result glob (`--result-glob`, or `resultGlob` in a
+   device-runner config). `result_glob_problem` refuses one that could reach
+   outside a build directory: it must be relative with `/`, have no empty,
+   `.` or `..` segment, contain a `build` directory segment, not name `.git`
+   or `.gradle`, and end in a file name that is not only wildcards. So
+   `**/*`, `**/build/**` and `local.properties` are refused, while the default
+   `**/build/test-results/**/TEST-*.xml` and
+   `**/build/outputs/androidTest-results/connected/**/TEST-*.xml` are
+   accepted. `verify` returns `blocked`, class `result-glob-not-allowed`, for
+   a refused glob before anything is removed or run; `aat` and the device
+   runner refuse it as an input error (exit 2).
 5. The task is run through the wrapper in the project root, with an optional
    command prefix (for example a resource guard).
 6. The result files are read. Files with a DOCTYPE or entity, or that do not
@@ -41,7 +55,7 @@ as arguments so tests need no Gradle.
 | `passed` | none: exit code 0, no failure, at least one executed test |
 | `failed` | `test-failure`, `build-failure`, `timeout`, `no-results`, `no-tests`, `malformed-results` |
 | `skipped` | `all-skipped`: every test was skipped |
-| `blocked` | `task-not-allowed`, `stale-revision`, `revision-moved`, `dirty-tree`, `tree-changed` |
+| `blocked` | `task-not-allowed`, `result-glob-not-allowed`, `stale-revision`, `revision-moved`, `dirty-tree`, `tree-changed` |
 | `unavailable` | `no-wrapper`, `revision-unknown`, `infrastructure` |
 
 Only `passed` satisfies a required automatic gate. The evidence record has these
@@ -53,11 +67,14 @@ artifact hash (over the counted result files), tested revision, verdict,
 
 `gate(evidence, expected_revision, claim)` accepts only evidence whose seal is
 intact, with verdict `passed`, the expected revision, exit code 0, at least one
-executed test and the same `trackedState` before and after the run. These
+executed test and the same `trackedState` before and after the run, each a
+non empty lowercase hex digest (a number, list or empty value is "not
+recorded"). These
 rules live in `scripts/evidencecheck.py` as `acceptance_problems`; the review
 bundle calls the same function, so the two never disagree. A claim, such as a worker saying all tests passed, is never an input to the
 decision; when the evidence is not a pass, the claim is reported as
-contradicting it.
+contradicting it. A claim that is given but is not a JSON object is rejected
+with the reason `claim is not an object`.
 
 ## Evidence seal
 

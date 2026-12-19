@@ -167,12 +167,15 @@ class DefaultProtectedPathsCase(Base):
     """Build and CI files stay protected even when a task allows them."""
 
     WIDE = {"id": "TASK-W", "allowedPaths": [
-        "app/", "gradle/", "build-logic/", ".github/", "gradlew", "gradlew.bat", "build.gradle",
-        "settings.gradle.kts"]}
+        "app/", "gradle/", "build-logic/", "buildSrc/", ".github/", "gradlew", "gradlew.bat",
+        "build.gradle", "settings.gradle.kts", "gradle.properties"]}
     FILES = ("gradlew", "gradlew.bat", "build.gradle", "settings.gradle.kts",
              "app/build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties",
              "gradle/libs.versions.toml", "build-logic/libs.versions.toml",
-             ".github/workflows/ci.yml")
+             ".github/workflows/ci.yml", "gradle.properties", "app/gradle.properties",
+             "app/feature/gradle.properties", "buildSrc/src/main/kotlin/Deps.kt",
+             "build-logic/convention/src/main/kotlin/AndroidPlugin.kt",
+             "build-logic/settings.gradle.kts")
 
     def outcome(self, task, files):
         return worker.run_task(self.repo, self.base, task, self.proposer(self.patch(files)),
@@ -191,7 +194,9 @@ class DefaultProtectedPathsCase(Base):
         for name in self.FILES:
             self.assertTrue(worker.is_protected(name, defaults), name)
         for name in ("app/src/main/Gradle.kt", "gradlew2", "docs/gradle.md.txt",
-                     "app/gradle-notes/x", "github/x", "app/.github/x", "libs.versions.toml.bak"):
+                     "app/gradle-notes/x", "github/x", "app/.github/x", "libs.versions.toml.bak",
+                     "gradle.properties.bak", "app/my-gradle.properties", "buildSrcX/a.kt",
+                     "build-logic2/a.kt", "app/buildSrc.kt", "docs/build-logic.md"):
             self.assertFalse(worker.is_protected(name, defaults), name)
 
     def test_task_paths_add_to_the_defaults(self):
@@ -203,6 +208,24 @@ class DefaultProtectedPathsCase(Base):
             with self.subTest(name):
                 outcome = self.outcome(task, {name: "changed\n"})
                 self.assertIn("protected path: %s" % name, outcome["reason"])
+
+    def test_new_defaults_are_listed(self):
+        for pattern in ("**/gradle.properties", "buildSrc/", "build-logic/"):
+            self.assertIn(pattern, worker.DEFAULT_PROTECTED_PATHS)
+
+    def test_task_paths_cannot_remove_gradle_properties_or_build_logic(self):
+        names = ("gradle.properties", "app/gradle.properties", "buildSrc/build.kts",
+                 "build-logic/convention/Plugin.kt")
+        for value in ([], None, ["app/src/test/"], list(names)):
+            task = dict(self.WIDE, protectedPaths=value)
+            self.assertEqual(worker.protected_paths(task)[:len(worker.DEFAULT_PROTECTED_PATHS)],
+                             list(worker.DEFAULT_PROTECTED_PATHS))
+            for name in names:
+                with self.subTest((value, name)):
+                    outcome = self.outcome(task, {name: "changed\n"})
+                    self.assertEqual(outcome["status"], "failed")
+                    self.assertIn("protected path: %s" % name, outcome["reason"])
+                    self.assert_clean()
 
     def test_an_empty_or_null_list_cannot_remove_a_default(self):
         for value in ([], None):

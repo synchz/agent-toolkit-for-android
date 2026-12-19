@@ -111,6 +111,28 @@ class BundleCase(Base):
         self.assertIn("evidence is for another revision", review.check_bundle(self.repo, bundle))
         self.assertTrue(review.check_bundle(self.repo, dict(bundle, head="f" * 40)))
 
+    def test_a_ready_bundle_without_evidence_is_not_current(self):
+        bundle = self.bundle()
+        for evidence in ([], None):
+            with self.subTest(evidence):
+                changed = dict(bundle) if evidence is None else dict(bundle, evidence=evidence)
+                if evidence is None:
+                    del changed["evidence"]
+                self.assertIn("a ready bundle has no evidence",
+                              review.check_bundle(self.repo, changed))
+        self.assertEqual(review.check_bundle(self.repo, dict(bundle, evidence=[], ready=False)),
+                         [])
+
+    def test_evidence_that_is_not_a_list_of_records_is_refused_cleanly(self):
+        bundle = self.bundle()
+        record = bundle["evidence"][0]
+        for ready in (True, False):
+            for evidence in (["x"], [record, 1], [None], [[record]], "x", {"a": record}, 3):
+                with self.subTest((ready, evidence)):
+                    found = review.check_bundle(self.repo,
+                                                dict(bundle, ready=ready, evidence=evidence))
+                    self.assertIn("evidence is not a list of records", found)
+
     def test_written_files(self):
         out = self.tmp / "out"
         bundle = self.bundle(risks=["risk one"])

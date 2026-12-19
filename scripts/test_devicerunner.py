@@ -131,6 +131,14 @@ class ConfigCase(unittest.TestCase):
                 self.assertTrue(devicerunner.check_config(cfg))
         self.assertEqual(devicerunner.check_config([]), ["version must be 1"])
 
+    def test_result_glob_must_stay_inside_build(self):
+        for glob in ("**/*", "**", "*", "local.properties", "**/.git/**", "**/build/**",
+                     "../build/TEST-*.xml", "", None, 1):
+            with self.subTest(glob):
+                found = devicerunner.check_config(config(resultGlob=glob))
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith("resultGlob: "), found)
+
     def test_the_shipped_ci_config_and_story_are_usable(self):
         cfg = json.loads(CI_CONFIG.read_text(encoding="utf-8"))
         self.assertEqual(devicerunner.check_config(cfg), [])

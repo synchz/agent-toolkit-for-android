@@ -50,7 +50,8 @@ VERIFIED, FAILED = "verified", "failed"
 # without "/" and with a wildcard matches a file name in any directory; "**/"
 # matches any number of directories. Anything else is a path from the root.
 DEFAULT_PROTECTED_PATHS = ("gradlew", "gradlew.bat", "*.gradle*", "gradle/",
-                           "**/libs.versions.toml", ".github/")
+                           "**/gradle.properties", "**/libs.versions.toml",
+                           "buildSrc/", "build-logic/", ".github/")
 
 
 class GitError(Exception):

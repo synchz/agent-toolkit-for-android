@@ -32,7 +32,8 @@ internal error, printed as `devicerunner: internal error (<class>)`.
 
 The config is JSON with `version` 1, `checks` (each a `criterionId` and a
 Gradle `task`), and optionally `taskId`, `edits` (`path` and `content`),
-`protectedPaths`, `resultGlob`, `allowedTasks` (patterns that replace the
+`protectedPaths`, `resultGlob` (which must stay inside a `build` directory,
+as described in [verifier.md](verifier.md#steps-of-verify)), `allowedTasks` (patterns that replace the
 verifier defaults), `timeoutSeconds` and `maxRepairs`. Every criterion of the
 task needs a check.
 

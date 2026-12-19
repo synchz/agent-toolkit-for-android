@@ -123,9 +123,10 @@ def check_config(config):
             re.compile(pattern)
         except (re.error, TypeError):
             found.append("allowedTasks holds an invalid pattern")
-    if "resultGlob" in config and not (isinstance(config["resultGlob"], str)
-                                       and config["resultGlob"]):
-        found.append("resultGlob must be a string")
+    if "resultGlob" in config:
+        problem = verifier.result_glob_problem(config["resultGlob"])
+        if problem:
+            found.append("resultGlob: %s" % problem)
     for key, minimum in (("timeoutSeconds", 1), ("maxRepairs", 0)):
         value = config.get(key, minimum)
         if not isinstance(value, int) or isinstance(value, bool) or value < minimum:

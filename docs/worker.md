@@ -24,8 +24,11 @@ neither is imported:
    Some paths are always protected, whether or not the task names
    `protectedPaths`: `gradlew`, `gradlew.bat`, `*.gradle*` (a file name in any
    directory, such as `app/build.gradle.kts`), `gradle/`,
-   `libs.versions.toml` in any directory, and `.github/`. A pattern ending in
-   `/` is a directory at the repository root. The task's own
+   `gradle.properties` in any directory (such as `app/gradle.properties`),
+   `libs.versions.toml` in any directory, `buildSrc/`, `build-logic/` and
+   `.github/`. A pattern ending in `/` is a directory at the repository root,
+   so `buildSrc/` and `build-logic/` cover those included builds at the root
+   only. The task's own
    `protectedPaths` are added to these defaults and can never remove one.
 3. The result is committed and `verify` is asked about that commit. Evidence
    for another revision is refused.

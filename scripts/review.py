@@ -91,10 +91,15 @@ def check_bundle(repo, bundle):
         return ["the bundle commits are not in this repository"]
     if hashlib.sha256(_patch(repo, base, head)).hexdigest() != bundle.get("patchSha256"):
         found.append("the patch no longer matches the bundle")
-    if any(e.get("revision") != head for e in bundle.get("evidence", [])):
+    evidence = bundle.get("evidence", [])
+    if not isinstance(evidence, list) or not all(isinstance(e, dict) for e in evidence):
+        found.append("evidence is not a list of records")
+    elif any(e.get("revision") != head for e in evidence):
         found.append("evidence is for another revision")
     elif bundle.get("ready"):
-        found += _evidence_problems(bundle.get("evidence", []), head)
+        if not evidence:
+            found.append("a ready bundle has no evidence")
+        found += _evidence_problems(evidence, head)
     return found
 
 

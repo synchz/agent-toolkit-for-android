@@ -13,7 +13,9 @@ dictionaries.
 - A task owns its `allowedPaths`, the TaskSpec field of
   [contracts.md](contracts.md), so a task built from a contract keeps its paths.
   A task dictionary that only has the older `paths` key is still read; one that
-  gives both keys with different values is refused. `contracts.task_paths` is
+  gives both keys with different values is refused, and so is a key whose
+  value is not a list of strings (for example `null` or a bare `"app/"`);
+  `aat schedule` exits 2 for either. `contracts.task_paths` is
   the one place that reads the field, for the scheduler, the packets and the
   refinement checks.
 - A task is ready when every dependency is integrated. A ready task whose

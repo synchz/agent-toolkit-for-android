@@ -530,7 +530,10 @@ def _verify_options(args):
     options = {"timeout": args.timeout}
     if args.timeout < 1:
         raise InputError("--timeout must be at least 1")
-    if args.result_glob:
+    if args.result_glob is not None:
+        problem = _sibling("verifier").result_glob_problem(args.result_glob)
+        if problem:
+            raise InputError("--result-glob: %s" % problem)
         options["pattern"] = args.result_glob
     return options
 

@@ -226,10 +226,16 @@ def task_paths(task):
     those written by `refine.parse_task` before version 1 of the contract,
     used `paths`; it is read only when `allowedPaths` is absent. A task that
     gives both with different values is refused, so no path is silently lost.
+    Each field, when given, must be a list of strings; anything else, such as
+    null or a bare string, raises ValueError.
     """
+    for key in ("allowedPaths", "paths"):
+        if key in task and not (isinstance(task[key], list)
+                                and all(isinstance(p, str) for p in task[key])):
+            raise ValueError("task %s must be a list of strings" % key)
     if "allowedPaths" in task:
         paths = task["allowedPaths"]
-        if "paths" in task and list(task["paths"]) != list(paths):
+        if "paths" in task and task["paths"] != paths:
             raise ValueError("task gives allowedPaths and paths with different values")
     else:
         paths = task.get("paths", [])

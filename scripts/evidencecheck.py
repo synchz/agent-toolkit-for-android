@@ -64,12 +64,19 @@ def _count(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _digest_text(value):
+    """A recorded state digest: a non empty string of lowercase hex digits."""
+    return isinstance(value, str) and bool(value) and all(
+        c in "0123456789abcdef" for c in value)
+
+
 def acceptance_problems(evidence, expected_sha):
     """Why the record does not satisfy a required automatic gate at `expected_sha`.
 
     An empty list means it does. The record must be intact, passed, for the
     expected revision, with exit code 0, at least one executed test, and the
-    same tracked-file state before and after the run.
+    same tracked-file state before and after the run, each recorded as a non
+    empty lowercase hex digest.
     """
     if not isinstance(evidence, dict):
         return ["evidence is missing"]
@@ -84,7 +91,8 @@ def acceptance_problems(evidence, expected_sha):
     if not _count(tests) or tests < 1:
         reasons.append("no test was executed")
     state = evidence.get("trackedState")
-    if not isinstance(state, dict) or not state.get("before") or not state.get("after"):
+    if not (isinstance(state, dict) and _digest_text(state.get("before"))
+            and _digest_text(state.get("after"))):
         reasons.append("tracked-file state was not recorded")
     elif state["before"] != state["after"]:
         reasons.append("tracked files changed during the run")

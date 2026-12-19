@@ -179,7 +179,9 @@ names no path.
 - `verify` runs `--gradle-task` (one of the verifier's allowed tasks) through
   the wrapper in `--root` at `--revision`, for `--criterion`. `--timeout N`
   (default 1800 seconds), `--result-glob GLOB` and `--allow-dirty` are passed
-  to the verifier. `--out FILE` also writes the sealed evidence record.
+  to the verifier. A glob that could reach outside a Gradle `build` directory,
+  such as `**/*`, is refused with exit 2 (see
+  [verifier.md](verifier.md#steps-of-verify)). `--out FILE` also writes the sealed evidence record.
 - `gate` reads one record or a list from `--evidence` (for example the
   `evidence.json` of `work`) and an optional `--claim FILE`, which is compared
   and never trusted.

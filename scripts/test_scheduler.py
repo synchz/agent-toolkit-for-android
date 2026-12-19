@@ -82,6 +82,13 @@ class ContractFieldCase(unittest.TestCase):
             contracts.task_paths(bad)
         self.assertEqual(contracts.task_paths(dict(spec("A", ["a/"]), paths=["a/"])), ["a/"])
 
+    def test_paths_that_are_not_a_list_of_strings_are_refused(self):
+        for value in (None, "app/", 3, ["app/", None]):
+            for key in ("allowedPaths", "paths"):
+                with self.subTest((key, value)):
+                    with self.assertRaisesRegex(T, "%s must be a list of strings" % key):
+                        make({"id": "A", key: value})
+
     def test_packets_read_allowed_paths(self):
         records = [{"id": "r1", "project": "p", "kind": "code", "text": "x",
                     "paths": ["app/src/main/"]}]

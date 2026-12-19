@@ -246,8 +246,8 @@ def check_plan(criterion_ids, tasks):
             problems.append("duplicate task %s" % task["id"])
         try:
             paths = task_paths(task)
-        except ValueError:
-            problems.append("task %s gives allowedPaths and paths that differ" % task["id"])
+        except ValueError as exc:
+            problems.append("task %s: %s" % (task["id"], exc))
             paths = []
         task = {k: v for k, v in task.items() if k != "paths"}
         task["allowedPaths"] = paths

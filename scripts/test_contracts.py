@@ -209,6 +209,34 @@ class TransitionCase(unittest.TestCase):
         self.assertEqual(contracts.transition("in_review", "running"), "running")
 
 
+class TaskPathsCase(unittest.TestCase):
+    def test_lists_of_strings_are_returned_as_new_lists(self):
+        given = ["app/", "core/"]
+        got = contracts.task_paths({"id": "T1", "allowedPaths": given})
+        self.assertEqual(got, given)
+        self.assertIsNot(got, given)
+        self.assertEqual(contracts.task_paths({"id": "T1", "paths": ["x/"]}), ["x/"])
+        self.assertEqual(contracts.task_paths({"id": "T1"}), [])
+        self.assertEqual(contracts.task_paths({"id": "T1", "allowedPaths": []}), [])
+
+    def test_values_that_are_not_a_list_of_strings_are_refused(self):
+        for value in (None, "app/", "", 3, True, ("app/",), {"app/": 1}, ["app/", 3],
+                      [None], [["app/"]]):
+            for key in ("allowedPaths", "paths"):
+                with self.subTest((key, value)):
+                    with self.assertRaisesRegex(ValueError,
+                                                "%s must be a list of strings" % key):
+                        contracts.task_paths({"id": "T1", key: value})
+
+    def test_a_bad_legacy_field_is_refused_even_beside_a_good_one(self):
+        with self.assertRaisesRegex(ValueError, "paths must be a list of strings"):
+            contracts.task_paths({"id": "T1", "allowedPaths": ["a/"], "paths": "a/"})
+
+    def test_differing_fields_are_still_refused(self):
+        with self.assertRaisesRegex(ValueError, "different values"):
+            contracts.task_paths({"id": "T1", "allowedPaths": ["a/"], "paths": ["b/"]})
+
+
 class MigrationCase(unittest.TestCase):
     def old(self):
         return {"id": "ITEM-1", "source": "s", "sourceId": "1", "revision": 1,

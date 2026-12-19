@@ -169,6 +169,44 @@ class VerifyCase(Base):
                                      "--timeout", "0"))
         self.assert_refused(self.cli(*base, "--criterion", "C1"))
 
+    def ignored_local_files(self):
+        """An ignored local.properties and stale results; the paths a glob must not delete."""
+        (self.repo / ".git" / "info").mkdir(exist_ok=True)
+        (self.repo / ".git" / "info" / "exclude").write_text("local.properties\n",
+                                                             encoding="utf-8")
+        (self.repo / "local.properties").write_text("sdk.dir=/sdk\n", encoding="utf-8")
+        stale = self.repo / RESULTS / "TEST-old.xml"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("old", encoding="utf-8")
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+        return [self.repo / "local.properties", self.repo / ".git" / "HEAD",
+                self.repo / ".git" / "config", self.repo / ".git" / "info" / "exclude",
+                self.repo / "gradlew", self.repo / "app/src/main/Feature.kt", stale]
+
+    def test_broad_result_glob_is_refused_and_deletes_nothing(self):
+        kept = self.ignored_local_files()
+        base = ["verify", "--root", self.repo, "--gradle-task", TASK, "--criterion", "C1",
+                "--revision", self.base, "--result-glob"]
+        for pattern in ("**/*", "**", "*", "**/*.properties", "local.properties",
+                        "**/.git/**", "**/build/**", "../build/TEST-*.xml", ""):
+            with self.subTest(pattern):
+                self.assert_refused(self.cli(*base, pattern), "--result-glob")
+                for path in kept:
+                    self.assertTrue(path.is_file(), path)
+                self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), self.base)
+                self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+        self.assertEqual(git(self.repo, "fsck", "--no-progress"), "")
+
+    def test_result_glob_inside_build_is_used(self):
+        kept = self.ignored_local_files()
+        code, document, err = self.json_cli(
+            "verify", "--root", self.repo, "--gradle-task", TASK, "--criterion", "C1",
+            "--revision", self.base, "--result-glob", "app/build/test-results/**/TEST-*.xml")
+        self.assertEqual((code, document["verdict"]), (0, "passed"), err)
+        self.assertFalse(kept.pop().exists())
+        for path in kept:
+            self.assertTrue(path.is_file(), path)
+
 
 class GateCase(Base):
     def test_accepts_and_rejects(self):
@@ -242,6 +280,9 @@ class WorkCase(Base):
                                      "--patch", patch, "--base", "main"))
         self.assert_refused(self.cli("work", "--root", self.repo, "--task", self.taskspec(),
                                      "--patch", patch, "--max-repairs", "-1"))
+        self.assert_refused(self.cli("work", "--root", self.repo, "--task", self.taskspec(),
+                                     "--patch", patch, "--result-glob", "**/*"),
+                            "--result-glob")
 
 
 class ReviewCase(Base):
@@ -314,6 +355,15 @@ class ScheduleCase(Base):
         tasks = self.file("t.json", [{"id": "A"}])
         self.assert_refused(self.cli("schedule", "--root", self.repo, "--tasks", tasks,
                                      "--lanes", "0"))
+
+    def test_allowed_paths_that_are_not_a_list_of_strings_exit_2(self):
+        for value in (None, "app/", 3, ["app/", 3], [None], {"app/": True}):
+            for key in ("allowedPaths", "paths"):
+                with self.subTest((key, value)):
+                    tasks = self.file("t.json", [{"id": "T1", key: value}])
+                    self.assert_refused(self.cli("schedule", "--root", self.repo,
+                                                 "--tasks", tasks),
+                                        "%s must be a list of strings" % key)
 
 
 class BindingsCase(Base):

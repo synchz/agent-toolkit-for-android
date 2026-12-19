@@ -12,6 +12,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import evidencecheck  # noqa: E402
 import verifier  # noqa: E402
 
 SHA = "a" * 40
@@ -406,6 +407,130 @@ class GateCase(Base):
         for verdict in verifier.VERDICTS:
             if verdict != verifier.PASSED:
                 self.assertFalse(verifier.gate(self.evidence(verdict=verdict), SHA)[0])
+
+    def test_a_claim_that_is_not_an_object_is_rejected_cleanly(self):
+        for claim in ("passed", ["passed"], 1, True):
+            with self.subTest(claim):
+                accepted, reasons = verifier.gate(self.evidence(), SHA, claim)
+                self.assertFalse(accepted)
+                self.assertIn("claim is not an object", reasons)
+        failing = self.verify(self.runner(1, [suite(failed=1)]))["evidence"]
+        accepted, reasons = verifier.gate(failing, SHA, "passed")
+        self.assertFalse(accepted)
+        self.assertIn("verdict is failed", reasons)
+        self.assertIn("claim is not an object", reasons)
+
+    def test_tracked_state_must_be_two_hex_digests(self):
+        good = self.evidence()["trackedState"]["before"]
+        cases = {"int": {"before": 1, "after": 1}, "list": {"before": [good], "after": [good]},
+                 "empty": {"before": "", "after": ""}, "none": {"before": None, "after": None},
+                 "one missing": {"before": good}, "upper": {"before": good.upper(),
+                                                            "after": good.upper()},
+                 "not hex": {"before": "x" * 64, "after": "x" * 64},
+                 "dict": {"before": {"a": 1}, "after": {"a": 1}}, "not a dict": [good, good]}
+        for name, state in cases.items():
+            with self.subTest(name):
+                sealed = evidencecheck.seal(self.evidence(trackedState=state))
+                accepted, reasons = verifier.gate(sealed, SHA)
+                self.assertFalse(accepted)
+                self.assertEqual(reasons, ["tracked-file state was not recorded"])
+        sealed = evidencecheck.seal(self.evidence(trackedState={"before": good, "after": good}))
+        self.assertEqual(verifier.gate(sealed, SHA), (True, []))
+
+
+class ResultGlobCase(Base):
+    """A result glob can never remove anything outside a build directory."""
+
+    ENV = RealGitCase.ENV
+    git = RealGitCase.git
+
+    def setUp(self):
+        super().setUp()
+        (self.root / ".gitignore").write_text("build/\nlocal.properties\n.gradle/\nnotes/\n",
+                                             encoding="utf-8")
+        (self.root / "Main.kt").write_text("val a = 1\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.sha = self.git("rev-parse", "HEAD").strip()
+        self.local = self.root / "local.properties"
+        self.local.write_text("sdk.dir=/sdk\n", encoding="utf-8")
+        self.cache = self.root / ".gradle" / "build" / "TEST-cache.xml"
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text("cache", encoding="utf-8")
+        self.git_build = self.root / ".git" / "build" / "TEST-git.xml"
+        self.git_build.parent.mkdir(parents=True)
+        self.git_build.write_text("git", encoding="utf-8")
+        self.write("TEST-old.xml", "old")
+        self.untouched = [self.local, self.cache, self.git_build, self.root / ".git" / "HEAD",
+                          self.root / ".git" / "config", self.root / "Main.kt",
+                          self.root / "gradlew"]
+
+    def assert_untouched(self):
+        for path in self.untouched:
+            self.assertTrue(path.is_file(), path)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.sha)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_unsafe_globs_are_refused(self):
+        for pattern in ("**/*", "**", "*", "**/*.properties", "local.properties", "**/.git/**",
+                        ".git/build/*", "**/build/**", "**/build/*", "**/build/**/*",
+                        "build/../*", "/build/TEST-*.xml", "C:/build/x.xml",
+                        "build\\TEST-*.xml", "build//TEST-*.xml", "./build/TEST-*.xml",
+                        "**/.gradle/build/*.xml", "**/build", "", None, 3):
+            with self.subTest(pattern):
+                self.assertIsNotNone(verifier.result_glob_problem(pattern))
+
+    def test_result_globs_in_use_are_accepted(self):
+        for pattern in (verifier.RESULT_GLOB,
+                        "**/build/outputs/androidTest-results/connected/**/TEST-*.xml",
+                        "app/build/test-results/**/*.xml", "build/TEST-*.xml"):
+            with self.subTest(pattern):
+                self.assertIsNone(verifier.result_glob_problem(pattern))
+
+    def test_verify_with_a_broad_glob_is_blocked_and_removes_nothing(self):
+        for pattern in ("**/*", "**", "**/*.properties"):
+            with self.subTest(pattern):
+                result = verifier.verify(self.root, TASK, "C1", self.sha, runner=self.runner(0),
+                                         pattern=pattern)
+                self.assert_verdict(result, "blocked", "result-glob-not-allowed")
+                self.assertEqual(verifier.verify_signature(result["evidence"]), [])
+                self.assertEqual(self.calls, [])
+                self.assert_untouched()
+                self.assertTrue((self.results / "TEST-old.xml").is_file())
+
+    def test_remove_stale_only_deletes_under_build_outside_git_and_gradle(self):
+        # Called directly, past the glob check: the deletion rule holds by itself.
+        (self.root / "notes").mkdir()
+        (self.root / "notes" / "keep.txt").write_text("x", encoding="utf-8")
+        self.untouched.append(self.root / "notes" / "keep.txt")
+        self.assertEqual(verifier._remove_stale(self.root, "**/*", {}), [])
+        self.assert_untouched()
+        self.assertFalse((self.results / "TEST-old.xml").exists())
+
+    def test_scan_never_enters_git_or_gradle(self):
+        files, links = verifier._scan(self.root, "**")
+        rels = {p.relative_to(self.root).as_posix() for p in files + links}
+        self.assertIn("app/build/test-results/testDebugUnitTest/TEST-old.xml", rels)
+        self.assertFalse([r for r in rels if r.split("/")[0] in (".git", ".gradle")], rels)
+        nested = self.root / "lib" / ".git"
+        nested.parent.mkdir()
+        nested.write_text("gitdir: elsewhere\n", encoding="utf-8")
+        files, _ = verifier._scan(self.root, "**/.git")
+        self.assertEqual(files, [])
+
+    def test_default_glob_ignores_result_files_inside_git_and_gradle(self):
+        name, text = suite(tests=4)
+        for directory in (self.root / ".git" / "app" / "build" / "test-results",
+                          self.root / ".gradle" / "build" / "test-results"):
+            directory.mkdir(parents=True)
+            (directory / name).write_text(text, encoding="utf-8")
+            self.untouched.append(directory / name)
+        result = verifier.verify(self.root, TASK, "C1", self.sha,
+                                 runner=self.runner(0, [suite(tests=2, name="TEST-new.xml")]))
+        self.assert_verdict(result, "passed", "")
+        self.assertEqual(result["evidence"]["executedTests"], 2)
+        self.assert_untouched()
 
 
 class RealProcessCase(Base):
