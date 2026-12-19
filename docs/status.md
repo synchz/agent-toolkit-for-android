@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
 
 **Toolkit implemented; Android generation not yet verified.**
 
@@ -13,6 +13,7 @@ Last updated: 19 December 2026
 | Manual installation steps | Bash copy and removal blocks tested against temporary directories in `scripts/test_installation_docs.py`, failure paths included; PowerShell text checked, not run | Not carried out | Not carried out |
 | `validate_toolkit.py` | Fixture tests pass (structural and boundary); stable rule IDs and JSON output, see [verification/structural-validator.md](verification/structural-validator.md) and [validator-rules.md](validator-rules.md) | Not applicable | Not applicable |
 | Command line (`scripts/aat.py`) | Fixture tests in `scripts/test_aat.py`; stub `claude` only; `doctor` reports a missing Android SDK and Java without failing, see [cli.md](cli.md) | Not applicable | Not applicable |
+| Capability inventory (`catalog/capability-inventory.v1.json`, `scripts/inventory.py`, `aat inventory`) | Fixture tests in `scripts/test_inventory.py`: 239 entries (50 agents, 186 skills, 3 reference documents), 3 implemented and 236 missing; validator rules AAT-STRUCT-100 to AAT-STRUCT-107, see [schemas.md](schemas.md) and [cli.md](cli.md). The catalog records the gap; it does not implement the missing entries | Not applicable | Not applicable |
 | JSON output schemas (`schemas/`) | Contract tests in `scripts/test_schemas.py`, see [schemas.md](schemas.md) | Not applicable | Not applicable |
 | Static project discovery (`scripts/inspect_project.py`, `aat inspect`) | Fixture tests only: `scripts/test_inspect_project.py` and the discovery test modules, with golden profiles for ten fixture trees; see [cli.md](cli.md) | Not exercised in Claude | Not verified on an Android project |
 | Delivery records (`scripts/contracts.py`, `schemas/records/`) | Fixture tests in `scripts/test_contracts.py`, see [contracts.md](contracts.md) | Not applicable | Not applicable |

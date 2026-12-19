@@ -24,17 +24,19 @@ library. There is nothing to install. In this page `aat` means
 | `aat evaluate --root PATH --results FILE --incoming N [--arm NAME]` | Prints the scorecard of held-out task results |
 | `aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA` | Judges a device matrix for one revision |
 | `aat boundaries --root PATH` | Checks the import boundaries of `ROOT/scripts` |
+| `aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]` | Checks and summarizes the capability inventory |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command; there is no default. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, whose default is the toolkit holding the script. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
+| `--json` | `inventory` only: the same as `--format json` |
 | `--version` | Print the version and exit |
 | `--help`, `-h` | Print help and exit |
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
-by the CLI itself. `validate`, `doctor` and `inspect` write no file; the run
+by the CLI itself. `validate`, `doctor`, `inspect` and `inventory` write no file; the run
 commands write their store; `verify`, `work` and `review` write only to an
 `--out` path that is given.
 
@@ -206,12 +208,28 @@ names no path.
   `--revision`. A malformed matrix exits 2.
 - `boundaries` checks `ROOT/scripts`; a root without it exits 2.
 
+## inventory
+
+Reads `ROOT/catalog/capability-inventory.v1.json`, checks it with
+`scripts/inventory.py` (the rules behind AAT-STRUCT-100 to AAT-STRUCT-107 of
+the validator; see [schemas.md](schemas.md)) and prints counts by kind, pack,
+status, evidence level and provenance origin. `--pack PACK` and
+`--status STATUS` count only the matching entries; the checks always cover the
+whole catalog. Text output starts with `inventory valid` or
+`inventory invalid`, then one `<group> <value> <count>` line per count and one
+`problem <code> <id>: <message>` line per problem. JSON output has
+`schemaVersion`, `tool` (`aat inventory`), `ok`, `catalog`, `filters`,
+`summary`, `capabilities` (the matching entries, in catalog order) and
+`problems`. Exit 0 when the catalog is valid, 1 when it has a problem
+(including invalid JSON), 2 when it does not exist or cannot be read. It reads
+files only.
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), the workflow commands when their result is good |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, the workflow commands |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the workflow commands when their result is good |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, the workflow commands |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
@@ -233,4 +251,6 @@ python scripts/aat.py doctor --root .
 python scripts/aat.py inspect --root PATH
 python scripts/aat.py inspect --root PATH --format json
 python scripts/inspect_project.py --root PATH --format json
+python scripts/aat.py inventory --json
+python scripts/aat.py inventory --status implemented
 ```

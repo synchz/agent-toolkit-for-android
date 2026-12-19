@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "android-agent-toolkit capability inventory, version 1",
+  "type": "object",
+  "required": ["schema_version", "tool", "generated_from", "packs", "capabilities"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "tool": {"type": "string", "const": "android-agent-toolkit"},
+    "generated_from": {"type": "string", "minLength": 1},
+    "packs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/pack"}
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/capability"}
+    }
+  },
+  "$defs": {
+    "pack": {
+      "type": "string",
+      "enum": ["core-android", "pack-kmp", "pack-apple", "pack-backend", "pack-specialist-devices"]
+    },
+    "capability": {
+      "type": "object",
+      "required": ["id", "kind", "canonical_name", "aliases", "summary", "pack", "status",
+                   "evidence", "asset_path", "provenance"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^(AG|SK|REF)-\\d{3}$"},
+        "kind": {"type": "string", "enum": ["agent", "skill", "reference_doc"]},
+        "canonical_name": {"type": "string", "minLength": 1},
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "summary": {"type": "string", "minLength": 1},
+        "pack": {"$ref": "#/$defs/pack"},
+        "status": {
+          "type": "string",
+          "enum": ["implemented", "partially_implemented", "missing", "blocked", "verified"]
+        },
+        "evidence": {
+          "type": "object",
+          "required": ["structural_valid", "exercised_in_claude", "verified_on_target"],
+          "additionalProperties": false,
+          "properties": {
+            "structural_valid": {"type": "boolean"},
+            "exercised_in_claude": {"type": "boolean"},
+            "verified_on_target": {"type": "boolean"}
+          }
+        },
+        "asset_path": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "string", "minLength": 1, "pattern": "^[^/\\\\]"}
+          ]
+        },
+        "provenance": {
+          "type": "object",
+          "required": ["origin", "license", "notice_required"],
+          "additionalProperties": false,
+          "properties": {
+            "origin": {"type": "string", "enum": ["original", "adapted", "planned"]},
+            "license": {"type": "string", "minLength": 1},
+            "notice_required": {"type": "boolean"}
+          }
+        }
+      }
+    }
+  }
+}

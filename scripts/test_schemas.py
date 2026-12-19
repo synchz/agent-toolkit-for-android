@@ -35,6 +35,7 @@ SCHEMAS = ROOT / "schemas"
 REPORT = "validation-report.v1.schema.json"
 DOCTOR = "doctor-report.v1.schema.json"
 PROFILE = "project-profile.v1.schema.json"
+INVENTORY = "capability-inventory.v1.schema.json"  # an input; see test_inventory.py
 SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR, "profile": PROFILE}  # by name prefix
 VALID = SCHEMAS / "examples" / "valid"
 INVALID = SCHEMAS / "examples" / "invalid"
@@ -592,9 +593,9 @@ class EvaluatorCase(unittest.TestCase):
 
 
 class SchemaFilesCase(unittest.TestCase):
-    def test_schema_directory_holds_exactly_the_three_schemas(self):
+    def test_schema_directory_holds_exactly_the_known_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
-                         sorted([REPORT, DOCTOR, PROFILE, "examples", "records"]))
+                         sorted([REPORT, DOCTOR, PROFILE, INVENTORY, "examples", "records"]))
         self.assertEqual(sorted(p.name for p in (SCHEMAS / "examples").iterdir()),
                          ["invalid", "valid"])
 

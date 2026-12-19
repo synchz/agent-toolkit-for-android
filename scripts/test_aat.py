@@ -41,6 +41,7 @@ COMMANDS = ("validate", "doctor", "inspect")
 RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
 WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "bindings",
                      "evaluate", "device-matrix", "boundaries")
+INVENTORY_COMMANDS = ("inventory",)
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -203,7 +204,7 @@ class VersionAndHelpCase(CliBase):
                 for option in every if not command else options(parser):
                     self.assertIn(option, done.stdout.decode())
         self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
-                         | set(WORKFLOW_COMMANDS))
+                         | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")

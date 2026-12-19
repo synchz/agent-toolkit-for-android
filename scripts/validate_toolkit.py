@@ -106,6 +106,12 @@ Toolkit conventions checked (stricter than Claude Code):
       allowlist      every BOUNDARY_ALLOWLIST entry is for a secret-* rule,
                      has a nonblank string reason and suppresses exactly
                      one current finding
+    - capability inventory (catalog/capability-inventory.v1.json), only when
+      the file exists: strict JSON, the shape of
+      schemas/capability-inventory.v1.schema.json, unique IDs, no name or
+      alias collision, known and declared packs, complete provenance, an
+      asset file for every implemented entry, and status and evidence that
+      agree (scripts/inventory.py holds the rules)
 
 What this checks:
     - required toolkit files exist
@@ -171,6 +177,13 @@ import unicodedata
 from collections import namedtuple
 from pathlib import Path
 from urllib.parse import unquote as url_unquote
+
+# The validator runs as `python -I scripts/validate_toolkit.py`, which leaves
+# the script's own directory off sys.path, so its one sibling is made findable.
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import inventory  # noqa: E402
 
 REQUIRED_FILES = [
     "README.md",
@@ -386,6 +399,15 @@ RULES = {
     "AAT-STRUCT-097": "Distributed file is not publishable",
     "AAT-STRUCT-098": "Invalid allowlist entry",
     "AAT-STRUCT-099": "Stale allowlist entry",
+    # 100 to 109: capability inventory (catalog/capability-inventory.v1.json)
+    "AAT-STRUCT-100": "Capability inventory is not valid JSON",
+    "AAT-STRUCT-101": "Capability inventory does not match its schema",
+    "AAT-STRUCT-102": "Duplicate capability ID",
+    "AAT-STRUCT-103": "Capability name or alias collision",
+    "AAT-STRUCT-104": "Invalid capability pack",
+    "AAT-STRUCT-105": "Capability provenance is missing or incomplete",
+    "AAT-STRUCT-106": "Implemented capability asset is missing",
+    "AAT-STRUCT-107": "Capability status and evidence disagree",
 }
 
 
@@ -2501,6 +2523,45 @@ class Validator:
                            "stale allowlist entry (%s); it suppresses nothing" % label,
                            rule="AAT-STRUCT-099")
 
+    def check_capability_inventory(self):
+        """Check the capability inventory when it exists. A link is reported
+        by check_links and never read."""
+        catalog = self.root / inventory.CATALOG_PATH
+        if self.linked(catalog) or not catalog.is_file():
+            return
+        text = self.read(catalog)
+        if text is None:
+            return
+        try:
+            document = inventory.parse(text)
+        except inventory.InventoryError as problem:
+            self.error(catalog, "capability inventory: %s" % problem,
+                       rule="AAT-STRUCT-100")
+            return
+
+        def exists(relative):
+            target = self.root / relative
+            if self.linked(target):
+                return True  # never followed; reported as a link (AAT-STRUCT-011)
+            return target.is_file()
+
+        for problem in inventory.check(document, exists):
+            message = "capability inventory: %s: %s" % (problem.where, problem.message)
+            if problem.code == "duplicate-id":
+                self.error(catalog, message, rule="AAT-STRUCT-102")
+            elif problem.code == "alias-collision":
+                self.error(catalog, message, rule="AAT-STRUCT-103")
+            elif problem.code == "invalid-pack":
+                self.error(catalog, message, rule="AAT-STRUCT-104")
+            elif problem.code == "provenance":
+                self.error(catalog, message, rule="AAT-STRUCT-105")
+            elif problem.code == "missing-asset":
+                self.error(catalog, message, rule="AAT-STRUCT-106")
+            elif problem.code == "evidence":
+                self.error(catalog, message, rule="AAT-STRUCT-107")
+            else:
+                self.error(catalog, message, rule="AAT-STRUCT-101")
+
     def _guarded(self, name, check, *args):
         """Return check(*args). An unexpected exception becomes one error that
         never holds the exception text, and None is returned. Once the root
@@ -2565,6 +2626,7 @@ class Validator:
         self._guarded("check_secrets", self.check_secrets)
         self._guarded("check_distributable", self.check_distributable)
         self._guarded("check_allowlist", self.check_allowlist)
+        self._guarded("check_capability_inventory", self.check_capability_inventory)
         # Only the comparison with the opened root, after the last check.
         self._guarded("root", lambda: None)
         return self.errors
