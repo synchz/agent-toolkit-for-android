@@ -2918,7 +2918,7 @@ class PluginManifestCase(FixtureBase):
         self.assert_rejected("[toolkit] " + MANIFEST + ": unknown key")
 
     def test_name_with_trailing_newline(self):
-        self.set_manifest(name="android-agent-toolkit\n")
+        self.set_manifest(name="agent-toolkit-for-android\n")
         self.assert_rejected("'name' must be lowercase")
 
     def test_fingerprint_unchanged_for_ordinary_text(self):
@@ -3138,7 +3138,7 @@ class MarketplaceCase(FixtureBase):
         self.assert_tag("toolkit", "'name' must be lowercase")
 
     def test_name_with_trailing_newline(self):
-        self.set_marketplace(name="android-agent-toolkit\n")
+        self.set_marketplace(name="agent-toolkit-for-android\n")
         self.assert_tag("toolkit", "'name' must be lowercase")
 
     def test_missing_owner(self):

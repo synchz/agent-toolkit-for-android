@@ -1,4 +1,4 @@
-# android-agent-toolkit
+# Agent Toolkit for Android
 
 A small set of Claude Code skills and agents for Android developers. The aim
 is to take a new Kotlin/Compose project from architecture choices to
@@ -38,7 +38,7 @@ is Claude Code only. Only Claude Code 2.1.332 on Linux has been tested; see
 2. Start a new Claude Code session in your app repository and run:
 
    ```
-   /android-agent-toolkit:android-select-architecture . <your-first-feature-name>
+   /agent-toolkit-for-android:android-select-architecture . <your-first-feature-name>
    ```
 
    After a manual copy the command is `/android-select-architecture`. You can
@@ -156,6 +156,11 @@ it in the separate sample repository.
 The toolkit's structure and approach were informed by several public
 projects. No files were copied from them. See
 [docs/references.md](docs/references.md).
+
+## Trademark
+
+Android is a trademark of Google LLC. This project is an independent
+open-source project and is not affiliated with or endorsed by Google LLC.
 
 ## License
 

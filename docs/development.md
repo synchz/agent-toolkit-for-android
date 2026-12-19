@@ -30,7 +30,7 @@ checks below.
 
 ```
 git clone <toolkit-url>
-cd android-agent-toolkit
+cd agent-toolkit-for-android
 ```
 
 Use `py` in place of `python` on Windows if that is how Python is installed.

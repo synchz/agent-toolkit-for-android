@@ -26,17 +26,17 @@ DOC = ROOT / "docs" / "installation.md"
 SKILL = ".claude/skills/android-select-architecture"
 AGENT = ".claude/agents/android-architect.md"
 PARENTS = {".claude", ".claude/skills", ".claude/agents"}
-TOOLKIT_PLACEHOLDER = "<path to android-agent-toolkit>"
+TOOLKIT_PLACEHOLDER = "<path to agent-toolkit-for-android>"
 APP_PLACEHOLDER = "<path to your Android app repository>"
 NEW_PLACEHOLDER = "<path to a clean clone of the revision you want>"
 REFUSAL = "Destination already exists"
 LINK_REFUSAL = "is a symbolic link"
-PLUGIN = "android-agent-toolkit@android-agent-toolkit"
+PLUGIN = "agent-toolkit-for-android@agent-toolkit-for-android"
 ADD = "plugin marketplace add %s --scope local"
 INSTALL = "plugin install %s --scope local" % PLUGIN
 UNINSTALL = "plugin uninstall %s --scope local" % PLUGIN
 MARKETPLACE_REMOVE = (
-    "plugin marketplace remove android-agent-toolkit --scope local")
+    "plugin marketplace remove agent-toolkit-for-android --scope local")
 LIST = "plugin list"
 
 PARENT_CHECK = (
@@ -853,7 +853,7 @@ DEVELOPMENT = ROOT / "docs" / "development.md"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 SUITE_PREFIX = "python -m unittest scripts."
 CODE_PATH = re.compile(r"`((?:scripts|docs|schemas|templates)/[^`\s*<>]*)`")
-PLUGIN_SKILL_COMMAND = "/android-agent-toolkit:android-select-architecture"
+PLUGIN_SKILL_COMMAND = "/agent-toolkit-for-android:android-select-architecture"
 
 
 def onboarding_pages():

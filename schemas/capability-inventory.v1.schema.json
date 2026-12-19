@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "android-agent-toolkit capability inventory, version 1",
+  "title": "Agent Toolkit for Android capability inventory, version 1",
   "type": "object",
   "required": ["schema_version", "tool", "generated_from", "packs", "capabilities"],
   "additionalProperties": false,

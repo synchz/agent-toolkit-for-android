@@ -18,12 +18,12 @@ that would uninstall first.
 
 - Start a new Claude Code session in the app repository after installing.
 - Look for the namespaced names,
-  `android-agent-toolkit:android-select-architecture` and
-  `android-agent-toolkit:android-architect`, not the plain names.
+  `agent-toolkit-for-android:android-select-architecture` and
+  `agent-toolkit-for-android:android-architect`, not the plain names.
 - Run `claude plugin list` in the app directory and check that "Read from"
   names your toolkit clone. The clone must stay in place while the plugin is
   installed.
-- `claude plugin details android-agent-toolkit` has shown Agents (0) while a
+- `claude plugin details agent-toolkit-for-android` has shown Agents (0) while a
   session named the agent. This was observed and is unexplained; it does not
   by itself mean the agent is missing. See
   [verification/plugin-distribution.md](verification/plugin-distribution.md).

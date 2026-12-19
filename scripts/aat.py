@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal command line for android-agent-toolkit. No Claude session needed.
+"""Minimal command line for Agent Toolkit for Android. No Claude session needed.
 
 Usage:
     python scripts/aat.py --version
@@ -156,7 +156,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     parser = _Parser(
         prog="aat",
-        description="Check the android-agent-toolkit from a terminal.",
+        description="Check Agent Toolkit for Android from a terminal.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="usage of each command:\n"
                "  aat validate --root PATH [--format text|json]\n"

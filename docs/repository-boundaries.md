@@ -8,7 +8,7 @@ usable on its own.
 
 | Repository | Visibility | Contains |
 |---|---|---|
-| android-agent-toolkit (this one) | Public | Product-facing skills, agents and templates, the validator and its tests, public documentation and verification records |
+| agent-toolkit-for-android (this one) | Public | Product-facing skills, agents and templates, the validator and its tests, public documentation and verification records |
 | A maintainer's private development workspace | Private, one per maintainer | Planning, roadmaps, internal prompts and agent workflows, personal hooks and settings, session transcripts, working notes |
 | Consumer Android apps, including the demonstration app | Separate, each with its own owner | Android code, the app's own `CLAUDE.md`, Gradle build, tests and application evidence |
 
