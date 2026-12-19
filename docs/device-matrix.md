@@ -46,4 +46,4 @@ contrast) that no automatic evidence covers, so they are disclosed, not assumed.
 
 Fixture tests only (`scripts/test_devicematrix.py`). No device, emulator or app
 supplied evidence, so no hardware proof exists yet and no real matrix result is
-recorded. There is no command line entry.
+recorded. `aat device-matrix` ([cli.md](cli.md)) judges a matrix file.

@@ -50,5 +50,5 @@ say whether a focused context is smaller without lowering the accepted share.
 
 No scorecard has been published. The module has only been run on made-up
 results in `scripts/test_evaluation.py`, so there are no real completion rates,
-costs or autonomy levels to report, and no class has earned any autonomy. There
-is no command line entry.
+costs or autonomy levels to report, and no class has earned any autonomy. `aat evaluate`
+([cli.md](cli.md)) prints a scorecard from a results file.

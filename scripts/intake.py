@@ -1,7 +1,8 @@
 """Read a local Markdown story into a plain work description.
 
 The story is data. Nothing in it is run, and nothing in it can grant a
-permission. This module imports only the standard library and reads one file.
+permission. This module imports only the standard library and `contracts`,
+and reads one file.
 
 Format::
 
@@ -15,10 +16,10 @@ Format::
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from pathlib import Path
+
+from contracts import scope_hash
 
 MAX_BYTES = 256 * 1024
 IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -27,12 +28,6 @@ BULLET = re.compile(r"^\s*[-*]\s+(?:\[[ xX]\]\s+)?(\S.*?)\s*$")
 
 class IntakeError(ValueError):
     """The story cannot be used. The message never holds the story text."""
-
-
-def scope_hash(title, criteria):
-    text = json.dumps({"title": title, "criteria": criteria}, sort_keys=True,
-                      separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def parse(text, default_id):

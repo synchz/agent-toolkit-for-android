@@ -8,7 +8,10 @@ evidence and rejects it when they differ.
 
 Verdicts are `passed`, `failed`, `blocked`, `skipped` and `unavailable`. Only
 `passed` satisfies a required automatic gate. This module imports only the
-standard library and starts at most one process, with no shell.
+standard library, `gitenv` and `evidencecheck`. Every evidence record it returns
+is sealed with `evidenceSha256`; `verify_signature` checks that seal and `gate`
+applies the shared acceptance rules of `evidencecheck`. It starts one check process, with no shell, and
+reads the revision with git commands isolated through `gitenv`.
 """
 
 from __future__ import annotations
@@ -24,16 +27,21 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import evidencecheck
+import gitenv
+
 PASSED, FAILED, BLOCKED, SKIPPED, UNAVAILABLE = (
     "passed", "failed", "blocked", "skipped", "unavailable")
 VERDICTS = (PASSED, FAILED, BLOCKED, SKIPPED, UNAVAILABLE)
 
 # Failure classes. A class says why a verdict is not `passed`.
 TASK_NOT_ALLOWED = "task-not-allowed"
+RESULT_GLOB_NOT_ALLOWED = "result-glob-not-allowed"
 STALE_REVISION = "stale-revision"
 REVISION_MOVED = "revision-moved"
 REVISION_UNKNOWN = "revision-unknown"
 DIRTY_TREE = "dirty-tree"
+TREE_CHANGED = "tree-changed"
 NO_WRAPPER = "no-wrapper"
 INFRASTRUCTURE = "infrastructure"
 TIMEOUT = "timeout"
@@ -54,6 +62,10 @@ DEFAULT_ALLOWED_TASKS = (
 MAX_RESULT_BYTES = 20 * 1024 * 1024
 RESULT_GLOB = "**/build/test-results/**/TEST-*.xml"
 FORBIDDEN_XML = (b"<!DOCTYPE", b"<!ENTITY")
+# Directories the result search never enters and nothing is ever removed from.
+SKIPPED_DIRS = (".git", ".gradle")
+# Result files live under a Gradle build directory; nothing else is removed.
+BUILD_DIR = "build"
 
 
 def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
@@ -61,6 +73,36 @@ def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
 
 
 # Result files
+
+def result_glob_problem(pattern):
+    """Why `pattern` cannot be used to find result files, or None.
+
+    Stale result files that match are deleted, so a pattern must stay inside a
+    Gradle build directory: it is relative, has no `..` or `\\`, holds a
+    literal `build` directory segment, never names `.git` or `.gradle`, and
+    its file-name segment is not only wildcards (such as `*` or `**`).
+    """
+    if not isinstance(pattern, str) or not pattern:
+        return "result glob must be a non empty string"
+    if pattern.startswith("/") or re.match(r"^[A-Za-z]:", pattern) or "\\" in pattern:
+        return "result glob must be a relative path with /"
+    parts = pattern.split("/")
+    if ".." in parts or "." in parts or "" in parts:
+        return "result glob must not hold empty, . or .. segments"
+    if any(part in SKIPPED_DIRS for part in parts):
+        return "result glob must not name .git or .gradle"
+    if BUILD_DIR not in parts[:-1]:
+        return "result glob must hold a build/ directory segment"
+    if not parts[-1].strip("*?"):
+        return "result glob must name result files, not every file"
+    return None
+
+
+def _removable(rel):
+    """Whether a matched path (relative, with "/") may be deleted as stale."""
+    parts = rel.split("/")
+    return BUILD_DIR in parts[:-1] and not any(p in SKIPPED_DIRS for p in parts)
+
 
 def _glob_regex(pattern):
     """Regex for a glob where `**/` spans directories and `*` stays in one name."""
@@ -88,14 +130,16 @@ def _scan(root, pattern):
     """(files, links): regular files and symlinks under `root` that match `pattern`.
 
     Symlinked directories are never entered, and a symlink is never followed, so
-    nothing outside `root` is read, counted or removed.
+    nothing outside `root` is read, counted or removed. A `.git` or `.gradle`
+    entry, file or directory, is skipped at any depth with everything below it.
     """
     root = Path(root)
     wanted = _glob_regex(pattern)
     real_root = os.path.realpath(root)
     files, links = [], []
     for here, dirs, names in os.walk(root, followlinks=False):
-        dirs.sort()
+        dirs[:] = sorted(d for d in dirs if d not in SKIPPED_DIRS)
+        names = [n for n in names if n not in SKIPPED_DIRS]
         for name in sorted(dirs + names):
             full = os.path.join(here, name)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
@@ -124,11 +168,27 @@ def _snapshot(root, pattern):
     return seen
 
 
-def _remove_stale(root, pattern):
-    """Delete earlier result files and result symlinks; a link's target is untouched."""
+def _remove_stale(root, pattern, tracked=()):
+    """Delete earlier result files and result symlinks; a link's target is untouched.
+
+    A path in `tracked` (relative to `root`, with "/") is under version
+    control and is never deleted. Returns those skipped paths, sorted. Only a
+    path with a `build` directory segment, and none inside `.git` or
+    `.gradle`, is ever deleted, whatever `pattern` matches.
+    """
+    root = Path(root)
     files, links = _scan(root, pattern)
+    keep = set(tracked)
+    skipped = []
     for path in files + links:
+        rel = path.relative_to(root).as_posix()
+        if not _removable(rel):
+            continue
+        if rel in keep:
+            skipped.append(rel)
+            continue
         path.unlink()
+    return sorted(skipped)
 
 
 def parse_junit(data):
@@ -191,9 +251,7 @@ def run_process(argv, cwd, timeout):
 def git_revision(root):
     """(sha, dirty) of the checkout at `root`, or (None, False)."""
     def git(*args):
-        done = subprocess.run(["git", "-C", str(root)] + list(args), shell=False,
-                              check=False, stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=30)
+        done = gitenv.run(root, *args, capture_output=True, text=True, timeout=30)
         return done.stdout.strip() if done.returncode == 0 else None
     try:
         sha = git("rev-parse", "HEAD")
@@ -203,6 +261,49 @@ def git_revision(root):
     if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha) or status is None:
         return None, False
     return sha, bool(status)
+
+
+def _file_digest(path):
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return "missing"
+    if stat.S_ISLNK(info.st_mode):
+        return "link:" + hashlib.sha256(os.fsencode(os.readlink(path))).hexdigest()
+    if not stat.S_ISREG(info.st_mode):
+        return "other"
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def tracked_state(root):
+    """The state of the tracked files under `root`, or None when git cannot tell.
+
+    A dict with `head`, `status` (`git status --porcelain` without untracked
+    files) and `files`, mapping each tracked path, relative to `root`, to a
+    hash of what is on disk. Two equal states mean no tracked file changed.
+    """
+    def git(*args):
+        done = gitenv.run(root, *args, capture_output=True, timeout=120)
+        if done.returncode != 0:
+            raise OSError("git %s failed" % args[0])
+        return done.stdout
+    try:
+        head = git("rev-parse", "HEAD").decode("ascii").strip()
+        status = os.fsdecode(git("status", "--porcelain", "-z", "--untracked-files=no"))
+        names = [os.fsdecode(n) for n in git("ls-files", "-z").split(b"\0") if n]
+        files = {name: _file_digest(Path(root) / name) for name in sorted(set(names))}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return {"head": head, "status": status, "files": files}
+
+
+def state_digest(state):
+    text = json.dumps(state, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def _now():
@@ -216,16 +317,27 @@ def _environment(prefix):
 
 
 def _result(verdict, failure_class, evidence):
-    return {"verdict": verdict, "failureClass": failure_class, "evidence": evidence}
+    return {"verdict": verdict, "failureClass": failure_class,
+            "evidence": evidencecheck.seal(evidence)}
+
+
+# The adapter a review or gate calls before it trusts a record.
+verify_signature = evidencecheck.verify_signature
 
 
 def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
            allowed=DEFAULT_ALLOWED_TASKS, allow_dirty=False, pattern=RESULT_GLOB,
-           runner=run_process, revision=git_revision, clock=_now):
+           runner=run_process, revision=git_revision, tree=tracked_state, clock=_now):
     """Run one allowed Gradle task and return its verdict and evidence.
 
     `expected_sha` is the revision the caller wants tested. A different head,
-    or a head that moves while the task runs, is `blocked`.
+    or a head that moves while the task runs, is `blocked`. So is a run during
+    which a tracked file changed (`tree-changed`): `tree(root)` is read before
+    and after the task, and both digests are kept in the evidence as
+    `trackedState`. Stale result files that are tracked are not removed; they
+    are listed in `skippedTrackedResults`. A `pattern` refused by
+    `result_glob_problem` is `blocked` as `result-glob-not-allowed` and nothing
+    is removed or run.
     """
     root = Path(root)
     command = list(prefix) + ["./gradlew", str(task)]
@@ -234,7 +346,9 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
               "environment": _environment(prefix), "startedAt": started,
               "finishedAt": started, "exitCode": -1, "executedTests": 0,
               "artifactSha256": hashlib.sha256(b"").hexdigest(),
-              "revision": expected_sha, "verdict": BLOCKED}
+              "revision": expected_sha, "verdict": BLOCKED,
+              "trackedState": {"before": "", "after": ""},
+              "skippedTrackedResults": []}
 
     def done(verdict, failure_class, **changes):
         record.update(changes, verdict=verdict, finishedAt=clock())
@@ -242,6 +356,8 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
 
     if not task_allowed(task, allowed):
         return done(BLOCKED, TASK_NOT_ALLOWED)
+    if result_glob_problem(pattern):
+        return done(BLOCKED, RESULT_GLOB_NOT_ALLOWED)
     head, dirty = revision(root)
     if head is None:
         return done(UNAVAILABLE, REVISION_UNKNOWN)
@@ -254,14 +370,19 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     if not wrapper.is_file():
         return done(UNAVAILABLE, NO_WRAPPER)
     argv = list(prefix) + [str(wrapper), task]
+    state_before = tree(root)
+    if state_before is None:
+        return done(UNAVAILABLE, INFRASTRUCTURE)
     # Result files from an earlier run must not count, so remove them first. A
     # task that is then skipped as up to date writes nothing and fails as
-    # `no-results` instead of passing on old files.
+    # `no-results` instead of passing on old files. A tracked file is never
+    # removed; the snapshot below keeps it from counting unless it is rewritten.
     try:
-        _remove_stale(root, pattern)
+        skipped = _remove_stale(root, pattern, state_before["files"])
     except OSError:
         return done(UNAVAILABLE, INFRASTRUCTURE)
-    before = {}
+    record["skippedTrackedResults"] = skipped
+    before = _snapshot(root, pattern)
     try:
         code = runner(argv, root, timeout)
     except subprocess.TimeoutExpired:
@@ -270,11 +391,17 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
         return done(UNAVAILABLE, INFRASTRUCTURE)
     results = read_results(root, pattern, before)
     executed = results["tests"] - results["skipped"]
+    state_after = tree(root)
     changes = {"exitCode": code, "executedTests": max(executed, 0),
-               "artifactSha256": results["digest"]}
+               "artifactSha256": results["digest"],
+               "trackedState": {"before": state_digest(state_before),
+                                "after": "" if state_after is None
+                                else state_digest(state_after)}}
     after, _ = revision(root)
     if after != head:
         return done(BLOCKED, REVISION_MOVED, **changes)
+    if state_after != state_before:
+        return done(BLOCKED, TREE_CHANGED, **changes)
     if results["malformed"]:
         return done(FAILED, MALFORMED_RESULTS, **changes)
     if code != 0:
@@ -294,21 +421,18 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
 def gate(evidence, expected_sha, claim=None):
     """Decide from evidence alone. Returns (accepted, reasons).
 
+    The rules are `evidencecheck.acceptance_problems`, the same ones the
+    review bundle applies: the record's seal must be intact, and it must be a
+    pass at `expected_sha` with an unchanged tracked-file state.
+
     `claim` is whatever a worker reported. It is compared, never trusted: a
     claim of success against evidence that is not a pass adds a reason.
     """
-    reasons = []
     if not isinstance(evidence, dict):
         return False, ["evidence is missing"]
-    if evidence.get("verdict") != PASSED:
-        reasons.append("verdict is %s" % evidence.get("verdict"))
-    if evidence.get("revision") != expected_sha:
-        reasons.append("evidence is for another revision")
-    exit_code, tests = evidence.get("exitCode"), evidence.get("executedTests")
-    if not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code != 0:
-        reasons.append("exit code is not 0")
-    if not isinstance(tests, int) or isinstance(tests, bool) or tests < 1:
-        reasons.append("no test was executed")
+    reasons = evidencecheck.acceptance_problems(evidence, expected_sha)
+    if claim is not None and not isinstance(claim, dict):
+        return False, reasons + ["claim is not an object"]
     if claim is not None and str(claim.get("status", "")).lower() in (
             "passed", "pass", "success", "ok", "green") and reasons:
         reasons.append("claim of success contradicts the evidence")

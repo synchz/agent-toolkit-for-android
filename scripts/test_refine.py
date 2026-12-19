@@ -8,6 +8,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import refine  # noqa: E402
+import scheduler  # noqa: E402
 
 CLEAR = """# Add a feature
 ID: ITEM-101
@@ -163,6 +164,34 @@ class GraphCase(unittest.TestCase):
                      "unusable path /abs", "unknown task Z", "criterion C2 has no task",
                      "owns no path"):
             self.assertTrue(any(part in p for p in found), part)
+
+    def test_story_tasks_carry_the_contract_field(self):
+        tasks, _ = refine.plan_tasks(CLEAR)
+        self.assertEqual([t["allowedPaths"] for t in tasks],
+                         [["app/src/main/ui/"], ["app/src/main/data/"]])
+        self.assertNotIn("paths", tasks[0])
+
+    def test_contract_tasks_keep_their_allowed_paths(self):
+        tasks = [{"id": "A", "criteria": ["C1"], "allowedPaths": ["app/src/"], "dependencies": []},
+                 {"id": "B", "criteria": ["C2"], "allowedPaths": ["app/src/ui/"],
+                  "dependencies": []}]
+        found, order = refine.check_plan(["C1", "C2"], tasks)
+        self.assertTrue(any("both own app/src/" in p for p in found), found)
+        self.assertFalse(any("owns no path" in p for p in found), found)
+
+    def test_differing_paths_and_allowed_paths_are_a_problem(self):
+        task = self.task("A", ["C1"], ["a/"])
+        task["allowedPaths"] = ["b/"]
+        found, _ = refine.check_plan(["C1"], [task])
+        self.assertTrue(any("differ" in p for p in found), found)
+
+    def test_planned_tasks_reach_the_scheduler_with_their_paths(self):
+        text = CLEAR.replace("paths: app/src/main/data/ after: T1", "paths: app/src/main/")
+        tasks, _ = refine.plan_tasks(text)
+        s = scheduler.Scheduler(tasks)
+        self.assertEqual([t["allowedPaths"] for t in s.to_dict()["tasks"]],
+                         [t["allowedPaths"] for t in tasks])
+        self.assertEqual(s.ready(), ["T1"])
 
     def test_unreadable_task_line(self):
         _, problems = refine.plan_tasks("# T\n## Acceptance criteria\n- a\n## Tasks\n- nonsense here\n")

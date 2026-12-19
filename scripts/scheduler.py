@@ -1,12 +1,14 @@
 """Decide which tasks may run at the same time, and who owns a failure.
 
 The scheduler keeps its state in one dictionary that can be saved and loaded,
-reads and writes no file, and imports only the standard library.
+reads and writes no file, and imports only the standard library and `contracts`.
 
 Rules:
 
 - Implementation tasks take one of `lanes` slots. Heavy tasks (a build or a
   device job) take one of `heavy_slots`, separate from the lanes.
+- A task owns its `allowedPaths`, the TaskSpec field (`paths` is read only
+  when `allowedPaths` is absent).
 - A task is ready when every dependency is integrated. A ready task whose
   paths overlap those leased to a running task waits, so competing edits run
   one after the other. Among ready tasks the order is by task id.
@@ -19,6 +21,8 @@ Rules:
 """
 
 from __future__ import annotations
+
+from contracts import task_paths
 
 QUEUED, RUNNING, DONE, INTEGRATED, FAILED = (
     "queued", "running", "done", "integrated", "failed")
@@ -47,9 +51,13 @@ class Scheduler:
         for task in tasks:
             if task["id"] in self.tasks:
                 raise SchedulerError("duplicate task")
+            try:
+                paths = task_paths(task)
+            except ValueError as exc:
+                raise SchedulerError(str(exc)) from None
             self.tasks[task["id"]] = {
                 "id": task["id"], "dependencies": list(task.get("dependencies", [])),
-                "paths": list(task.get("paths", [])), "heavy": bool(task.get("heavy")),
+                "allowedPaths": paths, "heavy": bool(task.get("heavy")),
                 "state": QUEUED, "token": 0, "stale": False}
         for task in self.tasks.values():
             for dep in task["dependencies"]:
@@ -68,7 +76,12 @@ class Scheduler:
     def from_dict(cls, data):
         scheduler = cls([], data["lanes"], data["heavySlots"])
         scheduler.counter = data["counter"]
-        scheduler.tasks = {t["id"]: dict(t) for t in data["tasks"]}
+        scheduler.tasks = {}
+        for saved in data["tasks"]:
+            task = dict(saved)
+            # A state saved before the field was renamed holds `paths`.
+            task["allowedPaths"] = list(task.pop("paths", task.get("allowedPaths", [])))
+            scheduler.tasks[task["id"]] = task
         return scheduler
 
     def _running(self):
@@ -86,7 +99,7 @@ class Scheduler:
         running = self._running()
         lanes = self.lanes - sum(not t["heavy"] for t in running)
         heavy = self.heavy_slots - sum(t["heavy"] for t in running)
-        leased = [p for t in running for p in t["paths"]]
+        leased = [p for t in running for p in t["allowedPaths"]]
         chosen = []
         for task_id in sorted(self.tasks):
             task = self.tasks[task_id]
@@ -96,10 +109,10 @@ class Scheduler:
                 continue
             if task["heavy"] and heavy <= 0 or not task["heavy"] and lanes <= 0:
                 continue
-            if _paths_overlap(task["paths"], leased):
+            if _paths_overlap(task["allowedPaths"], leased):
                 continue
             chosen.append(task_id)
-            leased += task["paths"]
+            leased += task["allowedPaths"]
             if task["heavy"]:
                 heavy -= 1
             else:
@@ -166,7 +179,7 @@ class Scheduler:
     def owner_of(self, path):
         """The task owning `path`, the most specific owner first, or the lead."""
         owners = [(len(p.rstrip("/")), t["id"]) for t in self.tasks.values()
-                  for p in t["paths"] if _overlap(path, p)]
+                  for p in t["allowedPaths"] if _overlap(path, p)]
         return max(owners)[1] if owners else LEAD
 
     def route_regression(self, failing_paths):
@@ -176,7 +189,7 @@ class Scheduler:
 
     def invalidate_paths(self, changed_paths):
         """Re-queue tasks owning a changed path and everything that depends on them."""
-        hit = {t["id"] for t in self.tasks.values() if _paths_overlap(t["paths"], changed_paths)}
+        hit = {t["id"] for t in self.tasks.values() if _paths_overlap(t["allowedPaths"], changed_paths)}
         grew = True
         while grew:
             grew = False

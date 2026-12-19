@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import aat  # noqa: E402
+import contracts  # noqa: E402
 import intake  # noqa: E402
 import runstore  # noqa: E402
 
@@ -57,6 +58,13 @@ class IntakeCase(unittest.TestCase):
 
     def test_scope_hash_follows_the_criteria(self):
         self.assertNotEqual(item()["scopeHash"], item(STORY + "- fourth\n")["scopeHash"])
+
+    def test_scope_hash_has_one_implementation(self):
+        self.assertIs(intake.scope_hash, contracts.scope_hash)
+        got = item()
+        self.assertEqual(got["scopeHash"], contracts.scope_hash(got["title"], got["criteria"]))
+        criteria = [{"id": "C1", "text": "a", "verification": "test"}]
+        self.assertEqual(intake.scope_hash("T", criteria), contracts.scope_hash("T", criteria))
 
     def test_id_defaults_to_the_name(self):
         self.assertEqual(intake.parse("# T\n## Acceptance criteria\n- a\n", "name")["id"], "name")
@@ -320,6 +328,39 @@ class CommandCase(Base):
         self.assertEqual((code, err), (0, ""))
         self.assertTrue((self.root / ".aat" / "runs.sqlite").is_file())
         self.assertEqual(list(outside.iterdir()), [])
+
+    def test_aat_file_instead_of_a_directory_exits_2(self):
+        self.root = self.tmp / "project"
+        self.root.mkdir()
+        blocker = self.root / ".aat"
+        blocker.write_text("not a directory\n", encoding="utf-8")
+        commands = [("run", "--fixture", str(self.story), "--dry-run"),
+                    ("status", "RUN-x"), ("pause", "RUN-x"), ("resume", "RUN-x"),
+                    ("cancel", "RUN-x")]
+        for command in commands:
+            for fmt in ("text", "json"):
+                with self.subTest(command=command[0], format=fmt):
+                    code, out, err = self.run_aat(command[0], "--root", str(self.root),
+                                                  "--format", fmt, *command[1:])
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertEqual(err, "aat: ROOT/.aat exists and is not a directory\n")
+                    self.assertNotIn("internal error", err)
+        self.assertEqual(blocker.read_text(encoding="utf-8"), "not a directory\n")
+        self.assertEqual(aat.aat_dir_problem(self.tmp), None)
+
+    def test_store_below_a_file_exits_2(self):
+        blocker = self.tmp / "file"
+        blocker.write_text("x", encoding="utf-8")
+        code, out, err = self.run_aat("status", "--root", str(self.tmp), "--store",
+                                      str(blocker / "sub" / "runs.sqlite"), "RUN-x")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("not a directory", err)
+        directory = self.tmp / "dir.sqlite"
+        directory.mkdir()
+        code, _, err = self.run_aat("status", "--root", str(self.tmp), "--store",
+                                    str(directory), "RUN-x")
+        self.assertEqual(code, 2, err)
+        self.assertIn("not a regular file", err)
 
     def test_real_run_is_refused_until_a_worker_exists(self):
         code, out, err = self.run_aat(*self.base("run", "--fixture", str(self.story)))
