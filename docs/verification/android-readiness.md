@@ -24,7 +24,7 @@ satisfied by a simulated or fixture run.
 | Device and emulator evidence | No device or emulator; mandatory hardware rows would be blocked by the device matrix gate |
 | Visual comparison on approved screens | Nothing was rendered; tolerances are uncalibrated |
 | Background, sync and migration behaviour in an app | Scenarios run against a model only |
-| Verifier invoked by the Gradle path of a real app | The verifier has only run with a fake runner and result files |
+| Verifier invoked by the Gradle path of a real app | `aat verify` reaches the verifier and runs a real process in `scripts/test_aat_wiring.py`, but the wrapper there is a shell script, not Gradle |
 | Live Claude Code session for each new asset | Not run; live runs are behind an explicit flag and are off by default |
 | Clean installation and upgrade in a consumer | Only the earlier skeleton install is recorded in [epic-1-release-candidate.md](epic-1-release-candidate.md) |
 | Measured evaluation (completion rate, cost, autonomy level) | No held-out tasks have been run, so no class has earned autonomy |
@@ -35,7 +35,7 @@ satisfied by a simulated or fixture run.
 - Work sources, review providers and release stores are optional and were tested
   only with mock servers or fake providers.
 - The command line has entries for the validator, doctor and inspector. Most of
-  the newer modules are libraries without a command line entry yet.
+  the newer modules are libraries without a command line entry yet, except `aat refine`, `aat verify` and the run commands.
 
 ## Future extraction checklist
 

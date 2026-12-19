@@ -50,4 +50,4 @@ contradicting it.
 
 Fixture tests only (`scripts/test_verifier.py`): a fake runner writes result
 files, and one test runs a real child process for the exit code and timeout.
-No Gradle build has been run, and no command line entry exists yet.
+No Gradle build has been run. `aat verify` (see [cli.md](cli.md)) reaches the verifier; `scripts/test_aat_wiring.py` runs it against a real git repository whose wrapper is a small shell script, so it shows the command line, the verifier, a real process and real result files work together, but not an Android build.

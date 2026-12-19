@@ -154,7 +154,10 @@ def build_parser():
                "  aat doctor --root PATH [--format text|json]\n"
                "  aat inspect --root PATH [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
-               "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n")
+               "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
+               "  aat refine --root PATH --story FILE [--format text|json]\n"
+               "  aat verify --root PATH --task TASK --criterion ID --expect-sha SHA\n"
+               "             [--timeout SECONDS] [--allow-dirty] [--prefix ARG ...]\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND",
@@ -194,6 +197,31 @@ def build_parser():
         else:
             command.add_argument("run_id", metavar="RUN_ID")
         command.set_defaults(handler=handler)
+    refine = commands.add_parser("refine", help="check a local story and say if it is ready",
+                                 description="check a local story and say if it is ready")
+    refine.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    refine.add_argument("--story", required=True, metavar="FILE", help="local Markdown story")
+    refine.add_argument("--format", choices=FORMATS, default="text",
+                        help="output format (default: text)")
+    refine.set_defaults(handler=run_refine)
+    verify = commands.add_parser(
+        "verify", help="run one allowed Gradle task and print a verdict",
+        description="run one allowed Gradle task through the project wrapper and decide "
+                    "the verdict from the exit code, result files and tested revision")
+    verify.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    verify.add_argument("--task", required=True, metavar="TASK", help="Gradle task, such as :app:testDebugUnitTest")
+    verify.add_argument("--criterion", required=True, metavar="ID", help="criterion the check covers")
+    verify.add_argument("--expect-sha", required=True, metavar="SHA", dest="expect_sha",
+                        help="full commit id that must be the checked out head")
+    verify.add_argument("--timeout", type=int, default=1800, metavar="SECONDS",
+                        help="time limit in seconds (default: 1800)")
+    verify.add_argument("--allow-dirty", action="store_true", dest="allow_dirty",
+                        help="allow uncommitted changes in the tree")
+    verify.add_argument("--prefix", action="append", default=[], metavar="ARG",
+                        help="command to put before the wrapper, one argument per option")
+    verify.add_argument("--format", choices=FORMATS, default="text",
+                        help="output format (default: text)")
+    verify.set_defaults(handler=run_verify)
     return parser
 
 
@@ -399,6 +427,51 @@ def run_resume(args):
 
 def run_cancel(args):
     return _with_store(args, lambda store: store.cancel(args.run_id))
+
+
+MAX_STORY_BYTES = 256 * 1024
+
+
+def run_refine(args):
+    refiner = _sibling("refine")
+    try:
+        story = Path(args.story)
+        if story.stat().st_size > MAX_STORY_BYTES:
+            raise ValueError("story is too large")
+        text = story.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        print("aat: story cannot be read", file=sys.stderr)
+        return 2
+    result = refiner.refine(text)
+    if args.format == "json":
+        print(json.dumps(dict(result, tool="aat refine"), indent=2, sort_keys=True,
+                         ensure_ascii=True))
+    else:
+        print("status %s" % result["status"])
+        for problem in result["problems"]:
+            print("problem %s" % problem)
+        if result["question"]:
+            print("question %s" % result["question"])
+    return 0 if result["status"] == "ready" else 1
+
+
+def run_verify(args):
+    verifier = _sibling("verifier")
+    if args.timeout < 1:
+        print("aat: --timeout must be positive", file=sys.stderr)
+        return 2
+    result = verifier.verify(args.root, args.task, args.criterion, args.expect_sha,
+                             timeout=args.timeout, prefix=tuple(args.prefix),
+                             allow_dirty=args.allow_dirty)
+    if args.format == "json":
+        print(verifier.render(dict(result, tool="aat verify")))
+    else:
+        evidence = result["evidence"]
+        print("verdict %s%s" % (result["verdict"],
+                                " (%s)" % result["failureClass"] if result["failureClass"] else ""))
+        print("revision %s" % evidence["revision"])
+        print("executed-tests %d" % evidence["executedTests"])
+    return 0 if result["verdict"] == "passed" else 1
 
 
 # Entry point

@@ -38,7 +38,7 @@ from test_validate_toolkit import (  # noqa: E402
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 UNTESTED = "0.0.1"
 COMMANDS = ("validate", "doctor", "inspect")
-RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
+RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel", "refine", "verify")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 

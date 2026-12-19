@@ -14,6 +14,8 @@ library. There is nothing to install. In this page `aat` means
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
+| `aat refine --root PATH --story FILE [--format text\|json]` | Checks a local story and says whether it is ready |
+| `aat verify --root PATH --task TASK --criterion ID --expect-sha SHA [--timeout SECONDS] [--allow-dirty] [--prefix ARG ...]` | Runs one allowed Gradle task and prints a verdict |
 
 | Option | Meaning |
 |---|---|
@@ -88,6 +90,34 @@ take effect after the current task. `--cost-ceiling N` (default 100) fails the
 run when the next task would pass N; each task costs 1. Exit 2 reports a
 refusal such as an unknown run or an unreadable story. Text output is five
 lines; `--format json` prints one document with `tool` set to `aat run`.
+
+## refine
+
+`aat refine --story FILE` checks a Markdown story with the rules in
+[refinement.md](refinement.md) and prints its status, problems and one grouped
+question for the unclear points. It reads one file (at most 256 KiB), runs
+nothing and writes nothing. Exit 0 when the story is ready, 1 when it needs
+input, 2 when the story cannot be read. `--format json` adds `tool` set to
+`aat refine`.
+
+## verify
+
+`aat verify` runs one Gradle task through the project's wrapper and prints a
+verdict decided by the independent verifier in [verifier.md](verifier.md):
+the exit code, the result files the run wrote, and the tested revision. `--task`
+must match an allowed pattern (unit test, lint, assemble or connected Android
+test tasks). `--expect-sha` is the full commit id that must be the checked out
+head, and the tree must be clean unless `--allow-dirty` is given.
+`--timeout` (default 1800 seconds) bounds the run. Each `--prefix ARG` adds one
+argument before the wrapper, for a resource guard; the prefix is taken from the
+command line only and is never read from the project. The command starts the
+wrapper without a shell. Exit 0 only for a `passed` verdict; any other verdict
+(failed, blocked, skipped, unavailable) exits 1, and 2 is a usage error.
+`--format json` prints the verdict, failure class and evidence record.
+
+Only a project with a Gradle wrapper, a JDK and an Android SDK can produce a
+`passed` verdict. Without them the verdict is `unavailable` or `blocked`, never
+`passed`.
 
 ## inspect
 
