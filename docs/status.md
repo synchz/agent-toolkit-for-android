@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 13 December 2026
+Last updated: 19 December 2026
 
 **Toolkit implemented; Android generation not yet verified.**
 
@@ -17,18 +17,19 @@ Last updated: 13 December 2026
 | Static project discovery (`scripts/inspect_project.py`, `aat inspect`) | Fixture tests only: `scripts/test_inspect_project.py` and the discovery test modules, with golden profiles for ten fixture trees; see [cli.md](cli.md) | Not exercised in Claude | Not verified on an Android project |
 | Delivery records (`scripts/contracts.py`, `schemas/records/`) | Fixture tests in `scripts/test_contracts.py`, see [contracts.md](contracts.md) | Not applicable | Not applicable |
 | Local run loop (`aat run`, `status`, `pause`, `resume`, `cancel`; `scripts/runstore.py`, `scripts/intake.py`) | Fixture tests in `scripts/test_runstore.py`, including crash and restart at every checkpoint and a killed child process; dry run only, no worker connected, see [cli.md](cli.md) | Not applicable | Not applicable |
-| Independent verifier (`scripts/verifier.py`) | Fixture tests in `scripts/test_verifier.py`: fake runner and result files, a rejected false success claim; see [verifier.md](verifier.md) | Not applicable | No Gradle run |
+| Independent verifier (`scripts/verifier.py`) | Fixture tests in `scripts/test_verifier.py`: fake runner and result files, a rejected false success claim; see [verifier.md](verifier.md) | Not applicable | Emulator only: a connected Gradle test on a consumer app through the device runner, see [verification/device-runner-emulator.md](verification/device-runner-emulator.md). Physical device pending |
 | Refinement, sizing, decision records and task graph checks (`scripts/refine.py`) | Fixture tests in `scripts/test_refine.py`, see [refinement.md](refinement.md); command line: see [cli.md](cli.md) | Not applicable | Not applicable |
-| Isolated worker (`scripts/worker.py`) | Fixture tests in `scripts/test_worker.py` with a real temporary git repository and fake proposer and verifier; see [worker.md](worker.md) | Not applicable | No app, no Gradle run |
+| Isolated worker (`scripts/worker.py`) | Fixture tests in `scripts/test_worker.py` with a real temporary git repository and fake proposer and verifier; see [worker.md](worker.md) | Not applicable | Emulator only: a scripted edit on a consumer app through the device runner, verified by a connected Gradle test, see [verification/device-runner-emulator.md](verification/device-runner-emulator.md). Physical device pending |
 | Scheduler and task packets (`scripts/scheduler.py`, `scripts/packets.py`) | Fixture tests in `scripts/test_scheduler.py`, see [scheduling.md](scheduling.md); command line: see [cli.md](cli.md) | Not applicable | Not applicable |
 | Optional work sources (`scripts/worksource.py`, `scripts/mcpclient.py`) | Fixture tests in `scripts/test_worksource.py`, including two mock servers over the stdio protocol; see [work-sources.md](work-sources.md). No real tracker; command line: see [cli.md](cli.md) | Not applicable | Not applicable |
 | Review bundle and optional remote request (`scripts/review.py`) | Fixture tests in `scripts/test_review.py` with a real temporary git repository and a fake provider; see [review.md](review.md). No hosting provider; command line: see [cli.md](cli.md) | Not applicable | Not applicable |
 | Design catalog, visual input and screenshot review checks (`scripts/designcheck.py`) | Fixture tests in `scripts/test_designcheck.py` on plain data and generated PNG files; see [design-checks.md](design-checks.md). No render, no emulator, tolerances not calibrated | Not applicable | Not verified |
 | Background decision, offline sync scenarios and migration chain checks (`scripts/background.py`, `scripts/syncscenarios.py`) | Fixture tests in `scripts/test_background.py` against a reference model, with four broken variants as negative controls; see [background-sync.md](background-sync.md). Not run against an app or device | Not applicable | Not verified |
-| Device matrix, privacy and performance checks (`scripts/devicematrix.py`) | Fixture tests in `scripts/test_devicematrix.py`: missing mandatory hardware proof is blocked; see [device-matrix.md](device-matrix.md). No device evidence exists | Not applicable | Not verified |
+| Device matrix, privacy and performance checks (`scripts/devicematrix.py`) | Fixture tests in `scripts/test_devicematrix.py`: missing mandatory hardware proof is blocked; see [device-matrix.md](device-matrix.md). No physical-device evidence exists; the emulator run of the device runner does not count as hardware proof | Not applicable | Not verified |
 | Maintenance helpers (`scripts/maintenance.py`) | Fixture tests in `scripts/test_maintenance.py`: two review provider mappings, version table check, deprecation scan, bisection; see [maintenance.md](maintenance.md). No provider, no build | Not applicable | Not verified |
 | Release plan, rollout and production watch (`scripts/release.py`) | Fixture tests in `scripts/test_release.py` including a seeded regression drill with made-up numbers; see [release-watch.md](release-watch.md). Nothing built, signed or published | Not applicable | Not verified |
 | Evaluation scorecard and autonomy rules (`scripts/evaluation.py`) | Fixture tests in `scripts/test_evaluation.py` on made-up results; see [evaluation.md](evaluation.md). No scorecard published, no real data | Not applicable | Not verified |
+| Device runner (`scripts/devicerunner.py`, `.github/workflows/device-runner.yml`) | Fixture tests in `scripts/test_devicerunner.py`; see [device-runner.md](device-runner.md). Workflow runs on an Android emulator at `b7d1efc` and `29e850e`, accepted, see [verification/device-runner-emulator.md](verification/device-runner-emulator.md) | Not applicable: no model is used, the worker edit is scripted | Emulator only: 36 connected tests passed on the Focus Garden consumer app, API 34 emulator. Physical device pending |
 | Import boundaries (`scripts/boundaries.py`) | Fixture tests in `scripts/test_boundaries.py` on the real scripts directory and negative fixtures; see [architecture/module-boundaries.md](architecture/module-boundaries.md) and [verification/android-readiness.md](verification/android-readiness.md) | Not applicable | Not applicable |
 | Test suite and CI (`.github/workflows/ci.yml`) | One suite command, see [development.md](development.md); no GitHub Actions run recorded yet, see [ci.md](ci.md) | Not applicable | Not applicable |
 | Live smoke runner (`scripts/live_smoke.py`) | Deterministic tests in `scripts/test_live_smoke.py`, with a stub `claude` | Live run at `c6dcbb5` on 5 December 2026, overall PASS; see [verification/epic-1-release-candidate.md](verification/epic-1-release-candidate.md). No live run recorded at a later revision | No |
@@ -47,7 +48,10 @@ Last updated: 13 December 2026
   The agent was invoked on 2 December 2026 (see
   [verification/agent-architect-readonly.md](verification/agent-architect-readonly.md)).
 - **Verified in Android** means a consumer project produced with the asset
-  built and ran with recorded results. No consumer project exists yet.
+  built and ran with recorded results. No build of a consumer project
+  produced with a skill or agent is recorded yet. The device runner rows
+  above record an emulator run on an existing consumer app with a scripted
+  edit; that is not generation by the toolkit.
 
 The suite command and the other local checks are in
 [development.md](development.md). CI is described in [ci.md](ci.md).

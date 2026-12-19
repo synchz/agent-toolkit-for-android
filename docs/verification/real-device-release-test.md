@@ -9,6 +9,9 @@ The live checks in
 are earlier evidence. They covered install, discovery and invocation in a
 consumer skeleton, with no Android build. They feed this test; they are not
 this test.
+The emulator runs of the device runner in
+[device-runner-emulator.md](device-runner-emulator.md) do not replace this
+test either.
 
 | Item | Value |
 |---|---|

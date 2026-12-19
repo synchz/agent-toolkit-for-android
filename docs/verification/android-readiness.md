@@ -15,16 +15,17 @@ in Android. Nothing here reports a higher level than the evidence supports.
 
 ## Not available, so not checked
 
-These are required for a release and have not been run. None of them can be
-satisfied by a simulated or fixture run.
+These are required for a release and have not been run in full. None of
+them can be satisfied by a simulated or fixture run. Where an emulator run
+now gives partial evidence, the row says so.
 
 | Check | Why it is not available |
 |---|---|
-| Build and tests of a real Android consumer app | No consumer app, JDK or Android SDK was available where this work was done |
-| Device and emulator evidence | No device or emulator; mandatory hardware rows would be blocked by the device matrix gate |
+| Build and tests of a real Android consumer app | Emulator only: the device runner built the Focus Garden consumer app and ran its connected tests on GitHub Actions, see [device-runner-emulator.md](device-runner-emulator.md). No build of an app generated with the toolkit's skills or agents is recorded, and nothing ran on a physical device |
+| Device and emulator evidence | Emulator evidence exists: the device runner passed on an API 34 emulator on GitHub Actions, see [device-runner-emulator.md](device-runner-emulator.md). Physical-device evidence is still missing, so mandatory hardware rows would be blocked by the device matrix gate |
 | Visual comparison on approved screens | Nothing was rendered; tolerances are uncalibrated |
 | Background, sync and migration behaviour in an app | Scenarios run against a model only |
-| Verifier invoked by the Gradle path of a real app | The verifier has only run with a fake runner and result files |
+| Verifier invoked by the Gradle path of a real app | Run on an emulator only: through the device runner, the verifier ran `./gradlew :app:connectedDebugAndroidTest` on a checkout of the Focus Garden consumer app, 36 tests, exit code 0, verdict `passed`; see [device-runner-emulator.md](device-runner-emulator.md). The worker edit was scripted, not generated, and no physical device was used |
 | Live Claude Code session for each new asset | Not run; live runs are behind an explicit flag and are off by default |
 | Clean installation and upgrade in a consumer | Only the earlier skeleton install is recorded in [epic-1-release-candidate.md](epic-1-release-candidate.md) |
 | Measured evaluation (completion rate, cost, autonomy level) | No held-out tasks have been run, so no class has earned autonomy |
