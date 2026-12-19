@@ -101,3 +101,11 @@ Where the table lists both tags, the finding itself shows which one applies.
 | AAT-STRUCT-097 | error | toolkit | Every file a consumer copies is in the publishable file set. | Add the file to git or remove it. |
 | AAT-STRUCT-098 | error | toolkit | An allowlist entry is for a secret rule and has a reason. | Correct or remove the entry. |
 | AAT-STRUCT-099 | error | toolkit | An allowlist entry for a fully scanned file suppresses a current finding. | Remove the entry. |
+| AAT-STRUCT-100 | error | toolkit | The capability inventory, when present, is strict JSON: no duplicate key and no NaN or Infinity. | Correct the JSON. |
+| AAT-STRUCT-101 | error | toolkit | The capability inventory matches its schema: every field present with the right type and value, an ID that matches its kind, and a relative asset path. | Correct the field that the message names. |
+| AAT-STRUCT-102 | error | toolkit | Every capability ID appears once. | Remove the duplicate entry. |
+| AAT-STRUCT-103 | error | toolkit | No capability name or alias equals another name or alias, ignoring case. | Rename or remove the alias. |
+| AAT-STRUCT-104 | error | toolkit | Every pack is a known pack and is declared in `packs`. | Use a known pack and declare it. |
+| AAT-STRUCT-105 | error | toolkit | Every capability has complete provenance: a known origin, a license and a notice flag, and not `planned` for an implemented entry. | Add or correct the provenance. |
+| AAT-STRUCT-106 | error | toolkit | Every implemented, partially implemented or verified capability names an asset file that exists. | Set `asset_path` to the asset or correct the status. |
+| AAT-STRUCT-107 | error | toolkit | Status, evidence and asset path agree: a missing entry has no evidence or asset, an implemented one is structurally valid, and `verified_on_target` is true exactly for `verified`. | Correct the status or the evidence. |

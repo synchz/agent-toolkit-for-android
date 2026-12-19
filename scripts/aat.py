@@ -9,8 +9,11 @@ Usage:
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
     python scripts/aat.py evaluate|device-matrix|boundaries ...
+    python scripts/aat.py inventory [--root PATH] [--format text|json | --json]
+        [--pack PACK] [--status STATUS]
 
-Nothing is installed or fetched. validate, doctor and inspect write nothing;
+Nothing is installed or fetched. validate, doctor, inspect and inventory
+write nothing;
 the run commands write their store, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
 described in docs/cli.md.
@@ -173,6 +176,7 @@ def build_parser():
                "  aat evaluate --root PATH --results FILE --incoming N [--arm NAME]\n"
                "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
                "  aat boundaries --root PATH\n"
+               "  aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -222,7 +226,26 @@ def build_parser():
         for option, kwargs in extra:
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
+    _add_inventory(commands)
     return parser
+
+
+def _add_inventory(commands):
+    inventory = _sibling("inventory")
+    summary = "check and summarize the capability inventory"
+    command = commands.add_parser("inventory", help=summary, description=summary)
+    command.add_argument("--root", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root (default: the toolkit holding this script)")
+    output = command.add_mutually_exclusive_group()
+    output.add_argument("--format", choices=FORMATS, default="text",
+                        help="output format (default: text)")
+    output.add_argument("--json", action="store_const", const="json", dest="format",
+                        help="same as --format json")
+    command.add_argument("--pack", choices=inventory.PACKS, metavar="PACK",
+                         help="count only this pack (%s)" % ", ".join(inventory.PACKS))
+    command.add_argument("--status", choices=inventory.STATUSES, metavar="STATUS",
+                         help="count only this status (%s)" % ", ".join(inventory.STATUSES))
+    command.set_defaults(handler=run_inventory)
 
 
 # Commands
@@ -739,6 +762,25 @@ def _boundaries(args):
                                       "skipped": skipped}, lines)
 
 
+def _inventory(args):
+    inventory = _sibling("inventory")
+    try:
+        document, problems = inventory.validate_root(args.root)
+    except inventory.InventoryError as exc:
+        raise InputError(str(exc)) from None
+    filters = {"pack": args.pack, "status": args.status}
+    summary = inventory.summarize(document, **filters)
+    ok = not problems
+    lines = ["inventory %s" % ("valid" if ok else "invalid"), "total %d" % summary["total"]]
+    for group in ("kind", "pack", "status", "evidence", "origin"):
+        lines += ["%s %s %d" % (group, name, count) for name, count in summary[group].items()]
+    lines += ["problem %s %s: %s" % p for p in problems]
+    return _emit(args, ok, {
+        "catalog": inventory.CATALOG_PATH, "filters": filters, "summary": summary,
+        "capabilities": inventory.listing(document, **filters),
+        "problems": [p._asdict() for p in problems]}, lines)
+
+
 run_verify = _guarded(_verify)
 run_gate = _guarded(_gate)
 run_work = _guarded(_work)
@@ -749,6 +791,7 @@ run_bindings = _guarded(_bindings)
 run_evaluate = _guarded(_evaluate)
 run_device_matrix = _guarded(_device_matrix)
 run_boundaries = _guarded(_boundaries)
+run_inventory = _guarded(_inventory)
 
 # (name, handler, summary, [(option, keyword arguments)]). Every command also
 # takes --root and --format.

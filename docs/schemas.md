@@ -168,6 +168,36 @@ Reason codes, rule ids, finding codes and indicator ids may grow without a
 version change, as long as they match their pattern. A consumer must accept a
 code it does not know.
 
+## Capability inventory
+
+Schema: `schemas/capability-inventory.v1.schema.json`. Unlike the documents
+above it describes an input, not command output: the catalog
+`catalog/capability-inventory.v1.json`, which lists every planned agent
+(`AG-NNN`), skill (`SK-NNN`) and reference document (`REF-NNN`), implemented
+or not. `scripts/inventory.py` checks the same constraints and those a schema
+cannot express (unique IDs, name and alias collisions, declared packs, asset
+files on disk, agreement of status, evidence and provenance). The validator
+applies them as AAT-STRUCT-100 to AAT-STRUCT-107 whenever the catalog exists,
+and `python scripts/aat.py inventory --json` prints a summary; see
+[cli.md](cli.md).
+
+| Field | Type | Value |
+|---|---|---|
+| `schema_version` | integer | `1` |
+| `tool` | string | `android-agent-toolkit` |
+| `generated_from` | string | The requirements source the list was taken from |
+| `packs` | array | Declared packs, each one of `core-android`, `pack-kmp`, `pack-apple`, `pack-backend` or `pack-specialist-devices` |
+| `capabilities` | array | One entry per capability, in ID order |
+
+Each capability has `id`, `kind` (`agent`, `skill` or `reference_doc`),
+`canonical_name`, `aliases` (a list, empty unless an unambiguous alias
+applies), `summary`, `pack`, `status` (`implemented`, `partially_implemented`,
+`missing`, `blocked` or `verified`), `evidence`, `asset_path` (relative to the
+toolkit root, or null) and `provenance`. `evidence` keeps the three evidence
+levels apart: `structural_valid`, `exercised_in_claude` and
+`verified_on_target`. `provenance` has `origin` (`original`, `adapted` or
+`planned`), `license` and `notice_required`.
+
 ## Versioning
 
 `schemaVersion` is one integer for each document type. It is independent of
