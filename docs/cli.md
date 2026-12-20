@@ -155,6 +155,17 @@ id, so repeating the command does not duplicate tasks. Without `--dry-run`
 the command exits 2: no worker is connected yet. A dry run starts no
 process and opens no network connection.
 
+Before anything is written, the run store checks the work item: the id must
+be a usable identifier, the title must not be blank, there must be at least
+one criterion, no criterion may be blank or repeat another (criteria that
+differ only in whitespace count as repeats), and `scopeHash` must equal the
+hash of the title and criteria. A `scopeHash` left over from before the title
+or criteria changed is therefore refused. Any refusal exits 2 and leaves the
+store unchanged; the message never quotes the story. A changed scope gives a
+new run id, and the run store's `status`, `execute` and `verify_scope` accept
+an expected scope hash and refuse, without changing state, a run recorded
+for a different scope.
+
 Every state change is one transaction. If the process is killed, `aat resume
 RUN_ID` continues: a finished task is never repeated, and a lease whose
 holder is gone is reclaimed with a higher fencing token. `pause` and `cancel`
