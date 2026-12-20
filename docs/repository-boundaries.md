@@ -22,6 +22,15 @@ separate is recorded in
 - Skills under `.claude/skills/<name>/` and agents under
   `.claude/agents/<name>.md` that a consumer installs.
 - Text under `templates/` that a consumer merges into their own files.
+- Plugin commands under `commands/<name>.md`, listed as `commands` in the
+  plugin manifest. They run read-only `aat` subcommands from
+  `${CLAUDE_PLUGIN_ROOT}`, so they work only through a plugin install and are
+  not part of a manual copy. They live at the repository root rather than in
+  `.claude/commands/`, where Claude Code would also load them as project
+  commands for maintainers of this repository and they could shadow built-in
+  commands such as `/help` and `/doctor`.
+- The capability catalog, discovery routing metadata and discovery benchmark
+  under `catalog/`.
 - The validator and its tests under `scripts/`.
 - The opt-in live smoke runner `scripts/live_smoke.py` and its deterministic
   tests. The runner is public so that its classification and redaction are

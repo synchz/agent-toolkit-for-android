@@ -59,12 +59,15 @@ first run as a trial and check its output. If something does not work, see
 | [`android-architect`](.claude/agents/android-architect.md) | Agent (read-only) | A recommend or review request, project path, feature names | Recommended boundaries or review findings, trade-offs, checks for the caller to run | Structural validation; invoked through the local plugin, read-only, no application file changed in the tested workspaces ([record](docs/verification/agent-architect-readonly.md)). Not a sandbox |
 | [`validate_toolkit.py`](scripts/validate_toolkit.py) | Maintainer script | Toolkit root | Exit 0 or a list of structural errors | Fixture tests ([record](docs/verification/structural-validator.md)) |
 | [`aat.py`](scripts/aat.py) | Command line | Toolkit root, or an Android project for `inspect` | Validator result, a prerequisite report, or a static project profile | Fixture tests with a stub `claude` ([docs/cli.md](docs/cli.md)) |
+| [Plugin commands](commands/) | `/agent-toolkit-for-android:start`, `doctor`, `help`, `find`, `agents`, `skills`, `inspect` | A problem statement, name or project path | The output of the matching read-only `aat` command | Structural validation and a clean-workspace smoke test without Claude; not exercised in a Claude session ([docs/cli.md](docs/cli.md#discovery)) |
+| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 40-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
 | [`inspect_project.py`](scripts/inspect_project.py) | Static discovery | Android project directory | One project profile, JSON or text; nothing is run or written | Fixture tests with golden profiles; not exercised in Claude, not verified on an Android project ([docs/cli.md](docs/cli.md)) |
 | JSON schemas (`schemas/`) | Output contracts | Validator, `aat doctor` and `aat inspect` JSON output | Draft 2020-12 schemas with examples | Contract tests ([docs/schemas.md](docs/schemas.md)) |
 | [`live_smoke.py`](scripts/live_smoke.py) | Maintainer script, opt-in | A toolkit clone and revision, `--live` | Pass or fail per check, redacted private evidence | Stub tests only; no live run recorded ([docs/development.md](docs/development.md)) |
 
 Use `--format json` for machine-readable validator output; see [docs/validator-rules.md](docs/validator-rules.md).
 Run `python scripts/aat.py validate --root .` or `doctor --root .` from a terminal, or `inspect --root PATH` on an Android project; see [docs/cli.md](docs/cli.md).
+Run `python scripts/aat.py find <problem>` to search the capability catalog, or `start --root PATH` for a read-only first step.
 
 ## Workflow
 

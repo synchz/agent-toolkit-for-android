@@ -25,18 +25,29 @@ library. There is nothing to install. In this page `aat` means
 | `aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA` | Judges a device matrix for one revision |
 | `aat boundaries --root PATH` | Checks the import boundaries of `ROOT/scripts` |
 | `aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]` | Checks and summarizes the capability inventory |
+| `aat start --root PATH` | Read-only onboarding: installed packs, tools, project facts and a first step |
+| `aat help [TOPIC]` | Explains the commands, discovery, aliases, evidence levels and safety |
+| `aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME] [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]` | Ranked capability search with short routing summaries |
+| `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
+| `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
+| `aat discovery-benchmark` | Runs the 40-prompt discovery benchmark and prints its accuracy |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, whose default is the toolkit holding the script. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills` and `discovery-benchmark`, whose default is the toolkit holding the script. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` only: the same as `--format json` |
+| `--tools` | `doctor` only: add the tool version and operating system checks |
+| `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
+| `--limit N`, `--all`, `--select NAME` | `find` only; see [Discovery](#discovery) |
 | `--version` | Print the version and exit |
 | `--help`, `-h` | Print help and exit |
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
-by the CLI itself. `validate`, `doctor`, `inspect` and `inventory` write no file; the run
+by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
+discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
+`discovery-benchmark`) write no file and never run Gradle; the run
 commands write their store; `verify`, `work` and `review` write only to an
 `--out` path that is given.
 
@@ -78,6 +89,22 @@ executable is first on PATH is the one that runs. `validate` never runs it.
 
 UNSUPPORTED is not used for `claude`. A required check that is MISSING,
 UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
+
+`doctor --tools` adds five checks after `claude` for tool versions and
+operating system support. None is required, so they never change the exit
+code, and each one that is not OK names the fallback that remains. Without
+`--tools` the output is exactly the seven checks above.
+
+| Check | Statuses |
+|---|---|
+| `os` | OK on Linux and macOS, otherwise UNVERIFIED. The detail gives the system, kernel release and machine |
+| `git-version` | Runs `git --version` once, with no shell and a time limit. OK at 2.45 or newer (the validator's git read options), UNVERIFIED below it, UNKNOWN when the version cannot be read, MISSING when `git` is not on PATH |
+| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK |
+| `adb` | OK when `platform-tools/adb` is in the SDK named by `ANDROID_HOME` or `ANDROID_SDK_ROOT`, or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
+| `emulator` | As `adb`, for `emulator/emulator`. MISSING: emulator runs stay blocked |
+
+The `claude` probe is unchanged. With `--tools`, `doctor` starts at most two
+processes, `claude --version` and `git --version`.
 
 ## Runs
 
@@ -224,12 +251,74 @@ whole catalog. Text output starts with `inventory valid` or
 (including invalid JSON), 2 when it does not exist or cannot be read. It reads
 files only.
 
+## Discovery
+
+The discovery commands read the toolkit catalog
+(`catalog/capability-inventory.v1.json`), the routing metadata
+(`catalog/discovery-routing.v1.json`) and, for the benchmark,
+`catalog/discovery-benchmark.v1.json`, through `scripts/registry.py`. They are
+the terminal side of the plugin commands `/agent-toolkit-for-android:start`,
+`doctor`, `help`, `find`, `agents`, `skills` and `inspect` in `commands/`.
+They read files only: no Gradle, no wrapper, no project script, no network
+and no file written.
+
+- **Progressive disclosure.** `find`, `agents` and `skills` print short
+  routing summaries only: `id`, `canonical_name`, `kind`, `pack`, `status`,
+  `installed`, `summary`, `platforms`, `invocation` (installed entries only),
+  `notice`, and for a search `score` and `reasons`. No instruction file is
+  opened. The instructions of one capability are read only after an explicit
+  choice, with `aat show NAME` or `aat find --select NAME`: the SKILL.md or
+  agent file and the paths of a skill's supporting files. A planned
+  capability, whose `asset_path` is null, prints its catalog entry and says
+  that it is not implemented.
+- **Ranking.** A field-weighted BM25 score over the canonical name, aliases,
+  summary, search terms, categories and platforms of each entry, with synonym
+  expansion of the query (for example screenshot, mockup and UI diff reach the
+  image-to-UI and visual test capabilities). A query that is exactly a name,
+  alias or ID ranks that entry first. Ties are broken by ID, so the output is
+  stable. `--limit N` (default 10) caps the list; `--all` shows every match,
+  and `aat find --all` without a query browses the whole catalog.
+- **Filters.** `--kind` (`agent`, `skill`, `reference_doc`), `--pack`,
+  `--status`, `--platform` (from the routing metadata, for example `android`,
+  `ios`, `kmp`, `wear`) and `--category` (a routing category such as `visual`,
+  `testing` or `security`).
+- **Aliases and migration notices.** A catalog alias, such as
+  `android-inspector`, resolves to its canonical entry with a notice that
+  names the canonical name. A consolidated entry resolves to the entry that
+  replaced it: `android-architecture` (SK-007) gives
+  `android-select-architecture` (SK-021) and says so. The former plugin name
+  `android-agent-toolkit` is accepted, as a whole query or as a
+  `android-agent-toolkit:` prefix, with a notice that the plugin is now
+  `agent-toolkit-for-android`. Nothing is replaced silently.
+- **`agents` and `skills`** list one kind in catalog order; with QUERY words
+  they rank instead.
+- **`start --root PATH`** reports the toolkit version, each pack with its
+  installed and planned counts, the `python`, `platform`, `git`, `java`,
+  `android-sdk` and `claude` checks (`claude` is looked up on PATH, not run),
+  the project facts from the same static discovery as `inspect`, and two
+  suggested first capabilities: `android-inspect-project` then
+  `android-architect` for a Gradle project, `android-select-architecture`
+  then `android-architect` otherwise. Exit 0 whenever it prints.
+- **`help [TOPIC]`** prints the topics `commands`, `discovery`, `aliases`,
+  `evidence` and `safety`, or one of them.
+- **`discovery-benchmark`** runs every labeled prompt through `find` with its
+  filters and prints the top-1 and top-3 accuracy and the rank of each
+  prompt. Exit 0 when the top-3 accuracy reaches the dataset threshold
+  (0.90), 1 otherwise. `python scripts/registry.py benchmark` prints the same.
+
+Exit codes: 0 when a result is printed (an empty search included); 1 for
+`show` or `find --select` with no matching name, after suggestions, and for a
+benchmark below its threshold; 2 for a usage error, an unknown help topic, a
+`--limit` below 1, `find` with neither a query nor `--all`, or a catalog that
+is missing, unreadable or invalid. JSON output adds `schemaVersion`, `tool`
+(for example `aat find`) and `ok` to the result.
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the workflow commands when their result is good |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, the workflow commands |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow commands when their result is good |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
@@ -253,4 +342,13 @@ python scripts/aat.py inspect --root PATH --format json
 python scripts/inspect_project.py --root PATH --format json
 python scripts/aat.py inventory --json
 python scripts/aat.py inventory --status implemented
+python scripts/aat.py start --root PATH
+python scripts/aat.py doctor --root PATH --tools
+python scripts/aat.py find make this screenshot interactive
+python scripts/aat.py find android-inspector --format json
+python scripts/aat.py find --select android-architecture
+python scripts/aat.py agents --status implemented
+python scripts/aat.py skills --pack pack-kmp
+python scripts/aat.py help aliases
+python scripts/aat.py discovery-benchmark
 ```

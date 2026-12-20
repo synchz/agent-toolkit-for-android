@@ -28,7 +28,7 @@ ANDROID = frozenset({
     "release", "maintenance"})
 WIRING = frozenset({"aat", "live_smoke", "devicerunner"})
 TOOLKIT = frozenset({"validate_toolkit", "check_claude_code", "stdio_guard", "boundaries",
-                     "inventory"})
+                     "inventory", "registry"})
 CLASSES = {"workflow": WORKFLOW, "android": ANDROID, "wiring": WIRING, "toolkit": TOOLKIT}
 DYNAMIC = ("importlib", "__import__")
 STDLIB = frozenset(sys.stdlib_module_names)

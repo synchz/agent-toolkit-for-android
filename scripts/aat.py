@@ -11,9 +11,18 @@ Usage:
     python scripts/aat.py evaluate|device-matrix|boundaries ...
     python scripts/aat.py inventory [--root PATH] [--format text|json | --json]
         [--pack PACK] [--status STATUS]
+    python scripts/aat.py start --root PATH [--format text|json]
+    python scripts/aat.py help [TOPIC]
+    python scripts/aat.py find [QUERY...] [--kind KIND] [--pack PACK]
+        [--platform NAME] [--status STATUS] [--category NAME] [--limit N]
+        [--all] [--select NAME]
+    python scripts/aat.py show NAME
+    python scripts/aat.py agents|skills [QUERY...] [--pack PACK] [--status STATUS]
+    python scripts/aat.py discovery-benchmark
 
-Nothing is installed or fetched. validate, doctor, inspect and inventory
-write nothing;
+Nothing is installed or fetched. validate, doctor, inspect, inventory and the
+discovery commands (start, help, find, show, agents, skills,
+discovery-benchmark) write nothing and never run Gradle;
 the run commands write their store, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
 described in docs/cli.md.
@@ -160,7 +169,7 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="usage of each command:\n"
                "  aat validate --root PATH [--format text|json]\n"
-               "  aat doctor --root PATH [--format text|json]\n"
+               "  aat doctor --root PATH [--format text|json] [--tools]\n"
                "  aat inspect --root PATH [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
                "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
@@ -177,6 +186,13 @@ def build_parser():
                "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
                "  aat boundaries --root PATH\n"
                "  aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]\n"
+               "  aat start --root PATH\n"
+               "  aat help [TOPIC]\n"
+               "  aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME]\n"
+               "      [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]\n"
+               "  aat show NAME\n"
+               "  aat agents|skills [QUERY...] [--pack PACK] [--status STATUS]\n"
+               "  aat discovery-benchmark\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -193,6 +209,9 @@ def build_parser():
         command.add_argument("--root", required=True, metavar="PATH", help=root_help)
         command.add_argument("--format", choices=FORMATS, default="text",
                              help="output format (default: text)")
+        if name == "doctor":
+            command.add_argument("--tools", action="store_true",
+                                 help="add tool version and operating system checks")
         command.set_defaults(handler=handler)
     for name, handler, summary in (
             ("run", run_run, "record a run from a local story and work through it"),
@@ -227,7 +246,79 @@ def build_parser():
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
     _add_inventory(commands)
+    _add_discovery(commands)
     return parser
+
+
+def _toolkit_root_options(command):
+    command.add_argument("--root", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root (default: the toolkit holding this script)")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+
+
+def _add_discovery(commands):
+    inventory = _sibling("inventory")
+    summary = "read-only onboarding: packs, tools, project facts and a first step"
+    command = commands.add_parser("start", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory to start in")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_start)
+
+    summary = "explain the toolkit commands, discovery and aliases"
+    command = commands.add_parser("help", help=summary, description=summary)
+    command.add_argument("topic", nargs="?", metavar="TOPIC",
+                         help="one of: %s" % ", ".join(HELP_TOPICS))
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_help)
+
+    summary = "ranked capability search with short routing summaries"
+    command = commands.add_parser("find", help=summary, description=summary)
+    command.add_argument("query", nargs="*", metavar="QUERY",
+                         help="problem statement, synonym, category, name or alias")
+    _add_filters(command, inventory)
+    command.add_argument("--kind", choices=inventory.KINDS, metavar="KIND",
+                         help="only this kind (%s)" % ", ".join(inventory.KINDS))
+    command.add_argument("--platform", metavar="NAME",
+                         help="only capabilities for this platform, such as android or ios")
+    command.add_argument("--category", metavar="NAME", help="only this category")
+    command.add_argument("--limit", type=int, default=10, metavar="N",
+                         help="results to show (default: 10)")
+    command.add_argument("--all", action="store_true", dest="show_all",
+                         help="show every match (browse all when there is no query)")
+    command.add_argument("--select", metavar="NAME",
+                         help="load the full instructions of one capability")
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_find)
+
+    summary = "load the full instructions of one capability by name, alias or ID"
+    command = commands.add_parser("show", help=summary, description=summary)
+    command.add_argument("name", metavar="NAME", help="canonical name, alias or ID")
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_show)
+
+    for name, kind in (("agents", "agent"), ("skills", "skill")):
+        summary = "list %ss with short routing summaries" % kind
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("query", nargs="*", metavar="QUERY",
+                             help="optional search words; rank instead of listing")
+        _add_filters(command, inventory)
+        _toolkit_root_options(command)
+        command.set_defaults(handler=run_listing, kind=kind)
+
+    summary = "run the labeled discovery benchmark and print its accuracy"
+    command = commands.add_parser("discovery-benchmark", help=summary, description=summary)
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_discovery_benchmark)
+
+
+def _add_filters(command, inventory):
+    command.add_argument("--pack", choices=inventory.PACKS, metavar="PACK",
+                         help="only this pack (%s)" % ", ".join(inventory.PACKS))
+    command.add_argument("--status", choices=inventory.STATUSES, metavar="STATUS",
+                         help="only this status (%s)" % ", ".join(inventory.STATUSES))
 
 
 def _add_inventory(commands):
@@ -333,9 +424,10 @@ def _java_check():
     return OK, "java found"
 
 
-def doctor_checks():
-    """The ordered checks. A bad root has already exited 2."""
-    results = (
+def doctor_checks(tools=False):
+    """The ordered checks. A bad root has already exited 2. With tools, the
+    tool version and operating system checks follow; none is required."""
+    results = [
         ("python", True, _python_check()),
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
@@ -343,13 +435,141 @@ def doctor_checks():
         ("android-sdk", False, _android_sdk_check()),
         ("java", False, _java_check()),
         ("claude", True, _claude_check()),
-    )
+    ]
+    if tools:
+        results += [
+            ("os", False, _os_check()),
+            ("git-version", False, _git_version_check()),
+            ("jdk", False, _jdk_check()),
+            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb")),
+            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator")),
+        ]
     return [{"id": name, "required": required, "status": status, "detail": detail}
             for name, required, (status, detail) in results]
 
 
+# Tool versions (doctor --tools). Versions are read from files where the tool
+# records them; only git is asked for its version. Nothing else is started.
+GIT_MINIMUM = (2, 45)   # the validator's read options need it
+JDK_MINIMUM = 17        # Android Gradle Plugin 8 and newer need it
+FALLBACKS = {
+    "jdk": "fallback: no Android build or JVM test can run; static inspection, "
+           "discovery and planning still work",
+    "adb": "fallback: device tests stay blocked; source changes and JVM tests remain possible",
+    "emulator": "fallback: emulator runs stay blocked; a connected device or JVM tests "
+                "remain possible",
+    "git-version": "fallback: the validator audits a plain tree instead of a git checkout",
+}
+
+
+def _os_check():
+    system = platform.system() or "unknown"
+    detail = "%s %s %s" % (system, platform.release() or "unknown",
+                           platform.machine() or "unknown")
+    detail = "".join(c for c in detail if c.isascii() and c.isprintable())
+    if system in SUPPORTED_PLATFORMS:
+        return OK, "%s, a verified platform" % detail
+    return UNVERIFIED, "%s, not a verified platform (verified: %s)" % (
+        detail, ", ".join(SUPPORTED_PLATFORMS))
+
+
+def _version_tuple(text):
+    match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", text or "")
+    if not match:
+        return None
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def _git_version_check():
+    git = shutil.which("git")
+    if git is None:
+        return MISSING, "not found on PATH; " + FALLBACKS["git-version"]
+    try:
+        result = subprocess.run([git, "--version"], shell=False, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return UNKNOWN, "found on PATH, version could not be determined"
+    version = _version_tuple(result.stdout) if result.returncode == 0 else None
+    if version is None:
+        return UNKNOWN, "found on PATH, version could not be determined"
+    shown = "%d.%d.%d" % version
+    if version[:2] >= GIT_MINIMUM:
+        return OK, "version %s, minimum %d.%d" % ((shown,) + GIT_MINIMUM)
+    return UNVERIFIED, "version %s is older than %d.%d; %s" % (
+        (shown,) + GIT_MINIMUM + (FALLBACKS["git-version"],))
+
+
+def _read_small(path, limit=65536):
+    """Text of a small regular file, or None."""
+    try:
+        if not path.is_file() or path.stat().st_size > limit:
+            return None
+        return path.read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def _jdk_check():
+    """The JDK version from the release file of JAVA_HOME, or of the JDK that
+    holds the java on PATH. java itself is not run."""
+    homes = []
+    if os.environ.get("JAVA_HOME"):
+        homes.append(Path(os.environ["JAVA_HOME"]))
+    java = shutil.which("java")
+    if java is not None:
+        try:
+            homes.append(Path(java).resolve().parent.parent)
+        except (OSError, RuntimeError):
+            pass
+    if not homes:
+        return MISSING, "no java on PATH and JAVA_HOME is not set; " + FALLBACKS["jdk"]
+    for home in homes:
+        text = _read_small(home / "release")
+        match = re.search(r'^JAVA_VERSION="?([0-9][0-9._+a-z-]*)', text or "", re.MULTILINE)
+        if match:
+            raw = match.group(1)
+            major = int(raw.split(".")[1] if raw.startswith("1.") and "." in raw
+                        else re.match(r"\d+", raw).group(0))
+            if major >= JDK_MINIMUM:
+                return OK, "version %s, minimum %d" % (raw, JDK_MINIMUM)
+            return UNSUPPORTED, "version %s is older than %d; %s" % (
+                raw, JDK_MINIMUM, FALLBACKS["jdk"])
+    return UNKNOWN, "a JDK is configured but its release file gives no version"
+
+
+def _sdk_dir():
+    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        value = os.environ.get(name)
+        if value and os.path.isdir(value):
+            return Path(value)
+    return None
+
+
+def _sdk_tool_check(tool, folder, executable):
+    """Whether an SDK tool is installed, with the version its package records."""
+    sdk = _sdk_dir()
+    found = None
+    if sdk is not None:
+        for name in (executable, executable + ".exe"):
+            if (sdk / folder / name).is_file():
+                found = sdk / folder
+                break
+    on_path = shutil.which(executable)
+    if found is None and on_path is None:
+        return MISSING, "not found in the Android SDK or on PATH; " + FALLBACKS[tool]
+    version = None
+    if found is not None:
+        text = _read_small(found / "source.properties")
+        match = re.search(r"^Pkg\.Revision\s*=\s*([0-9][0-9.]*)", text or "", re.MULTILINE)
+        version = match.group(1) if match else None
+    where = "in the Android SDK" if found is not None else "on PATH"
+    if version:
+        return OK, "found %s, version %s" % (where, version)
+    return OK, "found %s, version not recorded" % where
+
+
 def run_doctor(args):
-    checks = doctor_checks()
+    checks = doctor_checks(getattr(args, "tools", False))
     failed = [c for c in checks if c["required"] and c["status"] in FAILING]
     if args.format == "json":
         print(json.dumps({"schemaVersion": 1, "tool": "aat doctor",
@@ -781,6 +1001,212 @@ def _inventory(args):
         "problems": [p._asdict() for p in problems]}, lines)
 
 
+HELP_TOPICS = ("commands", "discovery", "aliases", "evidence", "safety")
+HELP_TEXT = {
+    "commands": [
+        "Plugin commands (type them in Claude Code):",
+        "  /agent-toolkit-for-android:start    onboarding: packs, tools, project facts, first step",
+        "  /agent-toolkit-for-android:doctor   prerequisites, tool versions and OS support",
+        "  /agent-toolkit-for-android:help     this help",
+        "  /agent-toolkit-for-android:find     ranked search by problem, name, alias or platform",
+        "  /agent-toolkit-for-android:agents   list agents",
+        "  /agent-toolkit-for-android:skills   list skills",
+        "  /agent-toolkit-for-android:inspect  static profile of an Android project",
+        "Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect.",
+    ],
+    "discovery": [
+        "aat find ranks capabilities by problem statement, synonym, category, canonical",
+        "name, alias, pack, kind and platform. Results are short routing summaries: ID,",
+        "name, kind, pack, status, whether it is installed, the reasons and the invocation.",
+        "Full instructions are loaded only for a selected capability:",
+        "aat find --select NAME or aat show NAME. A planned capability shows its catalog",
+        "entry only. aat find --all with no query browses every capability.",
+    ],
+    "aliases": [
+        "A legacy name or alias resolves to its canonical capability with a notice that",
+        "names the canonical name. A consolidated capability resolves to the one that",
+        "replaced it. The former plugin name android-agent-toolkit is accepted with a",
+        "notice; the plugin is now agent-toolkit-for-android.",
+    ],
+    "evidence": [
+        "Three evidence levels are kept apart: structurally valid (the validator passes),",
+        "exercised in Claude (a real session invoked the asset) and verified on target",
+        "(a consumer project built and ran). A planned capability has none of them.",
+    ],
+    "safety": [
+        "start, doctor, help, find, show, agents, skills and inspect are read-only. They",
+        "never run Gradle, the wrapper or a project script, and write no file. doctor asks",
+        "claude, and with --tools git, for their version; nothing else is started.",
+    ],
+}
+
+
+def _registry(args):
+    registry = _sibling("registry")
+    try:
+        return registry, registry.Registry.from_root(args.root)
+    except registry.RegistryError as exc:
+        raise InputError(str(exc)) from None
+
+
+def _help(args):
+    registry = _sibling("registry")
+    if args.topic is not None and args.topic not in HELP_TOPICS:
+        raise InputError("unknown help topic (choose from %s)" % ", ".join(HELP_TOPICS))
+    topics = [args.topic] if args.topic else list(HELP_TOPICS)
+    lines = ["Agent Toolkit for Android %s" % toolkit_version(), ""]
+    for topic in topics:
+        lines.append("[%s]" % topic)
+        lines += HELP_TEXT[topic]
+        lines.append("")
+    commands = registry.plugin_commands(args.root)
+    return _emit(args, True, {"topics": topics,
+                              "text": {topic: HELP_TEXT[topic] for topic in topics},
+                              "commands": commands}, lines[:-1])
+
+
+def _selection(args, registry_module, registry, name):
+    try:
+        detail = registry.select(name)
+    except KeyError:
+        suggestions = registry.search(name, limit=3)["results"]
+        lines = ["no capability has that name, alias or ID"]
+        lines += ["did you mean %s %s" % (r["id"], r["canonical_name"]) for r in suggestions]
+        return _emit(args, False, {"selected": None, "suggestions": suggestions}, lines)
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, True, {"selected": detail}, registry_module.render_detail(detail))
+
+
+def _find(args):
+    registry_module, registry = _registry(args)
+    if args.select is not None:
+        return _selection(args, registry_module, registry, args.select)
+    if args.limit < 1:
+        raise InputError("--limit must be at least 1")
+    query = " ".join(args.query).strip()
+    filters = {"kind": args.kind, "pack": args.pack, "platform": args.platform,
+               "status": args.status, "category": args.category}
+    if not query:
+        if not args.show_all:
+            raise InputError("give a QUERY, or --all to browse every capability")
+        rows = registry.browse(**filters)
+        return _emit(args, True, {"query": "", "filters": filters, "notices": [],
+                                  "total": len(rows), "results": rows},
+                     registry_module.render_listing(rows))
+    result = registry.search(query, limit=10 ** 6 if args.show_all else args.limit, **filters)
+    return _emit(args, True, result, registry_module.render_results(result))
+
+
+def _show(args):
+    registry_module, registry = _registry(args)
+    return _selection(args, registry_module, registry, args.name)
+
+
+def _listing(args):
+    registry_module, registry = _registry(args)
+    query = " ".join(args.query).strip()
+    if query:
+        result = registry.search(query, kind=args.kind, pack=args.pack, status=args.status,
+                                 limit=10 ** 6)
+        return _emit(args, True, result, registry_module.render_results(result))
+    rows = registry.browse(kind=args.kind, pack=args.pack, status=args.status)
+    filters = {"kind": args.kind, "pack": args.pack, "status": args.status}
+    return _emit(args, True, {"query": "", "filters": filters, "notices": [],
+                              "total": len(rows), "results": rows},
+                 registry_module.render_listing(rows))
+
+
+def _discovery_benchmark(args):
+    registry_module, registry = _registry(args)
+    try:
+        dataset = registry_module.load_benchmark(args.root)
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    problems = registry_module.check_benchmark(dataset, {"capabilities": registry.entries})
+    if problems:
+        raise InputError("the benchmark dataset is invalid: %s" % problems[0].message)
+    result = registry.benchmark(dataset)
+    return _emit(args, result["passed"], result, registry_module.render_benchmark(result))
+
+
+START_FIRST_STEPS = {
+    True: (("android-inspect-project", "this directory holds a Gradle project; read its "
+            "structure first"),
+           ("android-architect", "then review its module boundaries before changing it")),
+    False: (("android-select-architecture", "no Gradle project was found; choose and record "
+             "an architecture before scaffolding"),
+            ("android-architect", "or ask for a read-only recommendation first")),
+}
+
+
+def _start(args):
+    _, registry = _registry_for_toolkit()
+    inspector = _sibling("inspect_project")
+    implemented = _sibling("inventory").ASSET_STATUSES
+    packs = []
+    for pack in registry.routing["pack_platforms"]:
+        members = [e for e in registry.entries if e["pack"] == pack]
+        installed = sum(1 for e in members if e["status"] in implemented)
+        packs.append({"pack": pack, "installed": installed, "planned": len(members) - installed,
+                      "state": "installed" if installed else "planned"})
+    tools = [{"id": name, "status": status, "detail": detail}
+             for name, (status, detail) in (
+                 ("python", _python_check()), ("platform", _platform_check()),
+                 ("git", _git_check()), ("java", _java_check()),
+                 ("android-sdk", _android_sdk_check()),
+                 ("claude", (OK, "found on PATH (not run)") if shutil.which("claude")
+                  else (MISSING, "not found on PATH; needed for plugin use")))]
+    profile = inspector.inspect(args.root)
+    gradle = profile["workspace"]["gradleRoot"]
+    android = gradle.get("status") == "detected"
+    project = {"gradleProject": android, "supportStatus": profile["support"]["status"],
+               "supportReasons": list(profile["support"]["reasons"]),
+               "modules": len(profile.get("modules") or []),
+               "findings": len(profile.get("findings") or [])}
+    steps = []
+    for name, reason in START_FIRST_STEPS[android]:
+        resolution = registry.resolve(name)
+        if resolution is None:
+            continue
+        row = registry.summary(resolution.entry)
+        row["reason"] = reason
+        steps.append(row)
+    lines = ["toolkit %s %s" % (registry.plugin, toolkit_version())]
+    lines += ["pack %s %s (%d installed, %d planned)" % (p["pack"], p["state"], p["installed"],
+                                                         p["planned"]) for p in packs]
+    lines += ["tool %s %s %s" % (t["id"], t["status"], t["detail"]) for t in tools]
+    lines.append("project gradle %s, support %s, %d module(s), %d finding(s)"
+                 % ("found" if android else "not found", project["supportStatus"],
+                    project["modules"], project["findings"]))
+    for step in steps:
+        lines.append("next %s: %s" % (step["invocation"] or step["canonical_name"],
+                                      step["reason"]))
+    lines.append("search /%s:find <problem>, or aat find <problem> in a terminal"
+                 % registry.plugin)
+    lines.append("nothing was changed and no build was run")
+    return _emit(args, True, {"toolkit": {"name": registry.plugin,
+                                          "version": toolkit_version()},
+                              "packs": packs, "tools": tools, "project": project,
+                              "nextSteps": steps}, lines)
+
+
+def _registry_for_toolkit():
+    """The registry of the toolkit holding this script (start takes a project
+    root, not a toolkit root)."""
+    registry = _sibling("registry")
+    try:
+        return registry, registry.Registry.from_root(SCRIPTS.parent)
+    except registry.RegistryError as exc:
+        raise InputError(str(exc)) from None
+
+
+run_start = _guarded(_start)
+run_help = _guarded(_help)
+run_find = _guarded(_find)
+run_show = _guarded(_show)
+run_listing = _guarded(_listing)
+run_discovery_benchmark = _guarded(_discovery_benchmark)
 run_verify = _guarded(_verify)
 run_gate = _guarded(_gate)
 run_work = _guarded(_work)
