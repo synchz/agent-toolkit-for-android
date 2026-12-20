@@ -213,17 +213,20 @@ def build_parser():
                "  aat visual-diff --root PATH --input FILE\n"
                "  aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime NAME]\n"
                "      [--live] [--stub-script FILE] [--claude PATH] [--store DIR]\n"
-               "      [--worktree DIR] [--pattern NAME] [--require-approval] [--max-calls N]\n"
-               "      [--max-seconds N] [--max-cost-usd X] [--max-tokens N]\n"
+               "      [--worktree DIR] [--stream-events] [--pattern NAME] [--require-approval]\n"
+               "      [--max-calls N] [--max-seconds N] [--max-cost-usd X] [--max-tokens N]\n"
                "      [--concurrency N] [--max-attempts N]\n"
                "  aat orchestrate-status|orchestrate-pause|orchestrate-cancel --root PATH\n"
                "      [--store DIR] RUN_ID\n"
                "  aat orchestrate-resume --root PATH [--store DIR] [--runtime NAME] [--live]\n"
                "      [--stub-script FILE]\n"
-               "      [--claude PATH] [--worktree DIR] [budget options] RUN_ID\n"
+               "      [--claude PATH] [--worktree DIR] [--stream-events] [budget options] RUN_ID\n"
                "  aat orchestrate-approve --root PATH [--store DIR] --digest SHA RUN_ID\n"
                "  aat baseline-compare --root PATH [--store DIR] --baseline RUN_ID\n"
                "      --candidate RUN_ID\n"
+               "  aat export-run --out DIR [--store DIR] [--root PATH] [--username NAME]\n"
+               "      [--redact-value TEXT] [--redact-pattern REGEX] [--refresh-summary]\n"
+               "      RUN_ID\n"
                "  aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]\n"
                "  aat start --root PATH\n"
                "  aat help [TOPIC]\n"
@@ -427,6 +430,9 @@ def _budget_options(command):
 def _runtime_options(command):
     command.add_argument("--live", action="store_true",
                          help="allow the claude runtime to start real sessions")
+    command.add_argument("--stream-events", action="store_true", dest="stream_events",
+                         help="with the claude runtime, read the verbose stream-json output "
+                              "so each session's tool calls are recorded (default: off)")
     command.add_argument("--stub-script", metavar="FILE",
                          help="answers of the stub runtime, JSON")
     command.add_argument("--claude", metavar="PATH",
@@ -493,6 +499,31 @@ def _add_orchestration(commands):
                          help="the single-agent run")
     command.add_argument("--candidate", required=True, metavar="RUN_ID",
                          help="the multi-agent run")
+    summary = ("write a public-safe, redacted export of a run recording to a local directory; "
+               "never uploads")
+    command = commands.add_parser("export-run", help=summary, description=summary)
+    command.add_argument("run_id", metavar="RUN_ID")
+    command.add_argument("--root", default=".", metavar="PATH",
+                         help="project the run belongs to; its absolute path is redacted "
+                              "(default: .)")
+    command.add_argument("--out", required=True, metavar="DIR",
+                         help="new or empty local directory for the export bundle")
+    for option, kwargs in common:
+        command.add_argument(option, **kwargs)
+    command.add_argument("--username", action="append", default=[], metavar="NAME",
+                         help="also redact this user name (repeatable); the current OS user "
+                              "name is always redacted")
+    command.add_argument("--redact-value", action="append", default=[], metavar="TEXT",
+                         dest="redact_value",
+                         help="also redact this literal text, such as a customer or host name "
+                              "(repeatable)")
+    command.add_argument("--redact-pattern", action="append", default=[], metavar="REGEX",
+                         dest="redact_pattern",
+                         help="also redact text matching this regular expression (repeatable)")
+    command.add_argument("--refresh-summary", action="store_true", dest="refresh_summary",
+                         help="rewrite the run summary first, for a run whose process stopped "
+                              "before writing it; the log is verified before")
+    command.set_defaults(handler=run_export_run)
 
 
 def _toolkit_root_options(command):
@@ -1902,7 +1933,8 @@ def _runtime_for(args, name):
         raise _Unavailable("claude is not installed or not on PATH")
     redactor = runtime.Redactor([(str(Path(args.root).resolve()), "<project>"),
                                  (str(args.worktree or ""), "<worktrees>")])
-    return runtime.ClaudeCodeRuntime(executable, redactor=redactor)
+    return runtime.ClaudeCodeRuntime(executable, redactor=redactor,
+                                     stream_events=bool(getattr(args, "stream_events", False)))
 
 
 def _orchestrator(args, runtime_impl, store):
@@ -2018,6 +2050,60 @@ run_orchestrate_pause = _orchestration(_orchestrate_control("pause"))
 run_orchestrate_cancel = _orchestration(_orchestrate_control("cancel"))
 run_orchestrate_approve = _orchestration(_orchestrate_approve)
 run_baseline_compare = _orchestration(_baseline_compare)
+
+
+def _local_identity():
+    """User names and literal values of this machine that an export must not hold."""
+    names, values = set(), set()
+    for variable in ("USER", "USERNAME", "LOGNAME"):
+        if os.environ.get(variable):
+            names.add(os.environ[variable])
+    home = os.path.expanduser("~")
+    if home and home not in ("~", "/"):
+        values.add(home)
+        names.add(Path(home).name)
+    node = platform.node()
+    if node:
+        values.add(node)
+    return sorted(n for n in names if n), sorted(v for v in values if v)
+
+
+def run_export_run(args):
+    """Export a run recording; a refusal exits 2 and a failed redaction scan exits 1."""
+    exporter = _sibling("exporter")
+    checkpoint = _sibling("checkpoint")
+    refusals = (InputError, exporter.ExportError, exporter.recorder.RecorderError)
+    try:
+        if not checkpoint.RUN_ID.match(args.run_id or ""):
+            raise InputError("RUN_ID is not a run id")
+        store = Path(args.store) if args.store else default_store()
+        directory = store / "runs" / args.run_id / exporter.recorder.DIRECTORY
+        if not (directory / exporter.recorder.EVENTS).is_file():
+            raise InputError("the run has no recording in that store")
+        if args.refresh_summary:
+            exporter.recorder.refresh_summary(directory)
+        names, values = _local_identity()
+        values += [str(store.resolve()), str(Path(args.root).resolve())]
+        manifest = exporter.export_run(
+            directory, args.out, usernames=names + list(args.username),
+            private_values=values + list(args.redact_value),
+            custom_patterns=list(args.redact_pattern), env=dict(os.environ))
+    except exporter.ExportRedactionError as exc:
+        print("aat: %s; see %s in the output directory" % (exc, exporter.REPORT),
+              file=sys.stderr)
+        return 1
+    except refusals as exc:
+        print("aat: %s" % exc, file=sys.stderr)
+        return 2
+    except OSError:
+        print("aat: the export could not be written", file=sys.stderr)
+        return 2
+    files = manifest["files"]
+    return _emit(args, True, {"manifest": manifest},
+                 ["exported run %s: %d files, redaction verification %s"
+                  % (manifest["source_run_id"], len(files) + 1, manifest["verification"])]
+                 + ["  %s  %s" % (f["sha256"], f["name"]) for f in files]
+                 + ["  (export-manifest.json lists the checksums above)"])
 
 # (name, handler, summary, [(option, keyword arguments)]). Every command also
 # takes --root and --format.

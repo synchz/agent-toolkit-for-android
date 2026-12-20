@@ -565,7 +565,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "7640916b3f363388cd9d4a835b06fb5c8473bfba7bd9b14dfc1744afb1845285",
+      "sha256": "e6c06e0333249cac71f0c004479fb00ecc2062ab774ed40cb5cd9ef3d8a5999a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -608,7 +608,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "d9d5a7db807794d3f36cc128243dd58038df0999d1641617a788041eb6449368",
+      "sha256": "c77bd4845ac1e3cc47dfd5fb049061a9c7ad921f2f37cbf97088f3d7d3bfbbe2",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -703,7 +703,7 @@
       "path": "scripts/contracts.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "41f15d6a836a7499fc82a7749185c32d8a4a829f4d0b28d9dcb9223dae386c4a",
+      "sha256": "a1bdd894c42f5efd647955f3a96c94f50e5d50f002610c4bc68e685f173cb328",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1006,6 +1006,32 @@
     },
     {
       "declaresTools": true,
+      "executes": "none",
+      "id": "script:exporter",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "writes a redacted export bundle only to the new or empty local output directory it is given; nothing is uploaded"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/exporter.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "1a470712459c42c1379918b5de1aece74002f095813a4edf69d04473a2360461",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "path.mkdir",
+        "shutil.rmtree",
+        "tempfile.mkdtemp"
+      ],
+      "writes": true
+    },
+    {
+      "declaresTools": true,
       "executes": "process",
       "id": "script:gitenv",
       "inheritsAllTools": false,
@@ -1216,7 +1242,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "e184e2d0c484f24a49c40121def82862e64f310d6c874372b1d6e5a597717ba9",
+      "sha256": "bb16d7e69e0c66f232f153258646e14164750b1044bca15432c131e98b87ace2",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1302,6 +1328,31 @@
     {
       "declaresTools": true,
       "executes": "none",
+      "id": "script:recorder",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "appends the run recording under the run directory of a store outside the project"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/recorder.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "42403788ab65353a277eab12eb62b1a755cee4c826b16739b433d1c49117c825",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "open:ab",
+        "path.mkdir"
+      ],
+      "writes": true
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
       "id": "script:redaction",
       "inheritsAllTools": false,
       "justification": null,
@@ -1312,7 +1363,7 @@
       "path": "scripts/redaction.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a7003fa76adc5825e18f813879f3454d313938ae9d6d136d2f407cd540f7d73a",
+      "sha256": "970c190aa2f271dad54e7ca40971b67609e55f2a83e668ee88b5ce64d98224ae",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1479,7 +1530,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "e355c2287e8e0665efed4fd6b5c137e30a2829230b97a1e4a86cc4ac8b5bdbb8",
+      "sha256": "caf5006027c5c776803f6fc6ea8f4b0c2195f068dd7849a914f27c1e9cf616b6",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1525,7 +1576,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "10ea22e0ca24d1236513a06f1ae985012c7e6ef1d3d84ba3143eb10b33a0104e",
+      "sha256": "326794622a9bc96f57e89ff4ea62727b300a4ba9a2c54c2c693db938128af222",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2660,13 +2711,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "490718ff1b390a9213d593e3559ef963693c70c3e193957e5d0a00b0e8548de7",
+  "contentSha256": "d85d9f978863d7164ec9424da1ffdae799007c1b4ea00c1a23b91431cbab16bb",
   "counts": {
     "agent": 17,
     "command": 10,
-    "script": 51,
+    "script": 53,
     "skill": 45,
-    "total": 123
+    "total": 125
   },
   "kind": "permission-manifest",
   "policy": {

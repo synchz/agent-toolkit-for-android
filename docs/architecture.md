@@ -58,6 +58,10 @@ scripts/
   checkpoint.py                    atomic checkpoints, run store, profile cache
   clarification.py                 business questions, answers and requirement
                                    revision binding (clarification.md)
+  recorder.py                      append-only structured run recording and
+                                   its integrity checks (recording-and-export.md)
+  exporter.py                      public-safe, redacted export of a recording
+                                   (recording-and-export.md)
   orchestrator.py                  wires the control plane to the runtimes
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
@@ -73,6 +77,7 @@ docs/
   development.md                   setup, tests and first task for contributors
   ci.md, cli.md, schemas.md        CI, command line and JSON schemas
   orchestration.md                 live orchestration: modes, invariants
+  recording-and-export.md          run recording and public-safe export
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read

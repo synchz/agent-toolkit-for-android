@@ -14,6 +14,8 @@ guarantees. What has been run, and at which evidence level, is in
 |---|---|---|
 | `scripts/runtime.py` | workflow | Runtime contract (`make_request`, `response_problems`, `stale_reasons`), `StubRuntime`, `ClaudeCodeRuntime`, modes, `Budget`, `allocate`, `Redactor` |
 | `scripts/checkpoint.py` | workflow | Atomic checkpoints, control requests, the driver lock, artifacts, `ProfileCache` |
+| `scripts/recorder.py` | workflow | The append-only structured recording of a run: events, streams, summary, watermark and integrity checks |
+| `scripts/exporter.py` | workflow | The public-safe export of a recording, used by `aat export-run` |
 | `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review`, `evaluation` and `orchestration_patterns` (`run_pattern`, adaptive model routing) |
 | `scripts/orchestration_patterns.py` | workflow | The six P1 and P2 pattern engines, `route_model`, `select_pattern` and scripted runs (`run_spec`) |
 
@@ -164,6 +166,18 @@ checkpoint. While a blocking question is open it stops in `waiting_for_input`
 and dispatches no dependent task; a change that invalidates accepted work
 moves it to `replan_required`. `record.json` holds only question ids,
 respondents and roles. See [clarification.md](clarification.md).
+
+Every run also writes a structured recording in `recording/` of its run
+directory: transitions, clarifications, specialist dispatches and
+completions, observed tool calls, verification runs, failures, repair
+attempts and a run summary, each event in an append-only log with a sequence
+number and a hash chain. The checkpoint saves the recording's watermark, so a
+resumed run continues the same log without duplicating an event and records a
+gap when a transition was saved but not recorded. Usage the runtime does not
+report and tool calls that are not observable are marked as unavailable, never
+filled in. A recording failure is noted in `recordingProblems` and never stops
+the run. `aat export-run` writes a redacted, public-safe bundle of it. See
+[recording-and-export.md](recording-and-export.md).
 
 ## Profile cache
 

@@ -1,6 +1,7 @@
 """Versioned records of the delivery loop and the rules that bind them.
 
-The records are WorkItem, TaskSpec, Run, Evidence, Policy and Clarification.
+The records are WorkItem, TaskSpec, Run, Evidence, Policy, Clarification and
+RunEvent (one line of a run recording; see docs/recording-and-export.md).
 They are plain dictionaries. This module reads and writes nothing and imports only the
 standard library, so any caller can use it: a command line, a CI job or a
 service.
@@ -21,7 +22,7 @@ import posixpath
 import re
 
 SCHEMA_VERSION = 1
-KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification")
+KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification", "run-event")
 
 VERDICTS = ("passed", "failed", "blocked", "skipped", "unavailable")
 VERIFICATIONS = ("test", "manual")
@@ -71,6 +72,27 @@ RESPONDENT_ROLES = ("owner", "delegated_architect")
 # always attributed to the person who gave it, in the role they hold.
 ANSWERED_REQUIRED = ("answer", "answered_by", "respondent_role", "answer_timestamp",
                      "answer_revision")
+# Run recording events. See docs/recording-and-export.md. Each event type
+# names the stream file it is copied to besides the master log, or None.
+RUN_EVENT_STREAMS = {
+    "run_started": None, "run_resumed": None, "run_transition": None,
+    "run_finished": None, "checkpoint_recovered": None, "recording_gap": None,
+    "clarification_opened": "clarifications", "clarification_asked": "clarifications",
+    "clarification_answered": "clarifications",
+    "clarification_answer_superseded": "clarifications",
+    "clarification_question_invalidated": "clarifications",
+    "clarification_question_superseded": "clarifications",
+    "clarification_answer_refused": "clarifications",
+    "requirements_revised": "clarifications", "engineering_decision": "clarifications",
+    "agent_dispatched": "agent_runs", "agent_completed": "agent_runs",
+    "tool_call": "agent_runs",
+    "verification_run": "verification_runs",
+    "issue_raised": "issues_raised", "repair_attempt": "issues_raised",
+}
+RUN_EVENT_TYPES = tuple(RUN_EVENT_STREAMS)
+EVENT_ID = re.compile(r"^EV-[0-9a-f]{24}$")
+# A short lowercase outcome word such as `completed`, `failed` or `passed`.
+OUTCOME = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 # Field names of a requirement binding on packets, tasks and evidence.
 BINDING_KEYS = ("requirementRevision", "requirementDigest")
 
@@ -173,6 +195,27 @@ FIELDS["clarification"] = {
     "affected_tasks": {"type": "list", "item": _ident()},
     "affected_verification_criteria": {"type": "list", "item": {"type": _STR}},
 }
+FIELDS["run-event"] = {
+    "event_id": {"type": _STR, "pattern": EVENT_ID.pattern},
+    "seq": {"type": _INT, "min": 1},
+    "timestamp": {"type": _STR, "pattern": UTC_TIMESTAMP.pattern},
+    "run_id": _ident(), "event_type": {"type": _STR, "enum": RUN_EVENT_TYPES},
+    "actor": {"type": _STR, "pattern": RESPONDENT.pattern},
+    "correlation_id": _ident(),
+    "requirement_revision": {"type": _INT, "min": 1, "nullable": True},
+    "task_id": dict(_ident(), nullable=True),
+    "status": {"type": _STR, "pattern": OUTCOME.pattern, "nullable": True},
+    "payload": {"type": "object",
+                "description": "Structured detail of the event; open by design."},
+    "artifact_refs": {"type": "list", "item": {"type": "object", "fields": {
+        "name": {"type": _STR}, "sha256": {"type": _STR, "pattern": SHA256.pattern}}}},
+    "availability_notes": {"type": "list", "item": {"type": "object", "fields": {
+        "field": {"type": _STR}, "reason": {"type": _STR}}}},
+    "prev_event_sha256": {"type": _STR, "pattern": SHA256.pattern, "nullable": True},
+}
+# The name of the version field of each kind. Run events use snake case
+# throughout, like the clarification fields, including their version.
+VERSION_KEYS = {"run-event": "schema_version"}
 FIELDS["policy"]["version"]["required"] = True
 # Rules between fields of one record: when `field` has `value`, each of
 # `require` must hold a value (not null). Shape checks and schemas use them.
@@ -222,7 +265,7 @@ def _value_problems(spec, value, at):
     if spec["type"] == "list":
         for index, item in enumerate(value):
             found += _value_problems(spec["item"], item, "%s[%d]" % (at, index))
-    if spec["type"] == "object":
+    if spec["type"] == "object" and "fields" in spec:
         found += _object_problems(spec["fields"], value, at)
     return found
 
@@ -250,10 +293,12 @@ def shape_problems(kind, record):
         return ["unknown record kind"]
     if not isinstance(record, dict):
         return ["record is not an object"]
-    body = {k: v for k, v in record.items() if k != "schemaVersion"}
+    version_key = VERSION_KEYS.get(kind, "schemaVersion")
+    body = {k: v for k, v in record.items() if k != version_key}
     found = []
-    if record.get("schemaVersion") != SCHEMA_VERSION:
-        found.append("schemaVersion: expected %d" % SCHEMA_VERSION)
+    version = record.get(version_key)
+    if version != SCHEMA_VERSION:
+        found.append("%s: expected %d" % (version_key, SCHEMA_VERSION))
     found += _object_problems(FIELDS[kind], body, kind)
     for rule in CONDITIONS.get(kind, ()):
         if body.get(rule["field"]) == rule["value"]:
@@ -285,7 +330,7 @@ def json_schema(kind):
             out["pattern"] = spec["pattern"]
         if spec["type"] == "list":
             out["items"] = node(spec["item"])
-        if spec["type"] == "object":
+        if spec["type"] == "object" and "fields" in spec:
             out.update(body(spec["fields"]))
         return out
 
@@ -297,9 +342,10 @@ def json_schema(kind):
               "title": "Agent Toolkit for Android %s record, version %d"
                        % (kind, SCHEMA_VERSION),
               "type": "object"}
-    schema.update(body(dict(FIELDS[kind], schemaVersion={
-        "type": _INT, "min": SCHEMA_VERSION})))
-    schema["properties"]["schemaVersion"]["const"] = SCHEMA_VERSION
+    version_key = VERSION_KEYS.get(kind, "schemaVersion")
+    schema.update(body(dict(FIELDS[kind], **{version_key: {
+        "type": _INT, "min": SCHEMA_VERSION}})))
+    schema["properties"][version_key]["const"] = SCHEMA_VERSION
     rules = CONDITIONS.get(kind)
     if rules:
         schema["allOf"] = [

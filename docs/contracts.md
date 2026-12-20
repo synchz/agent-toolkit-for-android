@@ -14,10 +14,14 @@ from the generated one. Example records are in `scripts/fixtures/contracts/`.
 | Evidence | Criterion, command, environment, times, exit code, executed tests, artifact hash, tested revision and verdict |
 | Policy | Forbidden paths, allowed tools, attempt limit and actions that need approval |
 | Clarification | One business question: requirement ids, requirement revision and digest, category, source, options, recommendation, blocking, status, authorized respondent, answer with respondent and role, and affected tasks and criteria; see [clarification.md](clarification.md) |
+| RunEvent | One line of a run recording: event id, sequence number, UTC timestamp, run, event type, actor, correlation id, requirement revision, task, outcome, structured payload, artifact references, notes on unavailable fields and the digest of the previous event; see [recording-and-export.md](recording-and-export.md) |
 
-Every record has `schemaVersion` 1. Unknown fields are errors. Clarification
-fields use snake_case and some may be null; an answered question must carry
-its answer, respondent, role, time and answer revision.
+Every record has `schemaVersion` 1, except RunEvent, whose fields are all
+snake_case and whose version field is `schema_version` 1. Unknown fields are
+errors. Clarification fields use snake_case and some may be null; an answered
+question must carry its answer, respondent, role, time and answer revision.
+The RunEvent `payload` is the one open object: it holds the detail of each
+event type, and `scripts/recorder.py` writes it.
 
 ## Rules
 
@@ -36,6 +40,8 @@ its answer, respondent, role, time and answer revision.
   refuses any change out of a final state.
 - `requirement_binding_problems` refuses a packet, task or evidence record
   bound to an older requirement revision or another requirement digest.
+- `RUN_EVENT_STREAMS` names, for each run event type, the stream file the
+  recorder copies it to besides the master log, or none.
 - `migrate` brings a version 0 work item (plain string criteria, no scope hash)
   to version 1 and refuses unknown versions.
 
