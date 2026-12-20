@@ -1026,7 +1026,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8370f6d4dc77732c256e68694015da2da47fe61f13670014224ed4fadaad5711"
+          "content": "d9d5a7db807794d3f36cc128243dd58038df0999d1641617a788041eb6449368"
         }
       ],
       "licenses": [
@@ -1094,7 +1094,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f4ef9f5b583dd9667c87e05df809630a2f5d81a16dc0d50118cbe09234aaab15"
+          "content": "80a8847ff769b6ed0e79599bab981d75b3da0b80cb9550b7d849a993eb311738"
         }
       ],
       "licenses": [
@@ -1124,11 +1124,45 @@
       "version": "0.1.0-alpha.1"
     },
     {
+      "bom-ref": "script:clarification",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "45e65c0803f23a62191271171a0842580d62f56a6fe7c482855114cb7ba25b7f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/clarification.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
       "bom-ref": "script:contracts",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2097d50bed0f88517a1f613c0328b319e7231acca3460805fefe1e848e4c5f67"
+          "content": "41f15d6a836a7499fc82a7749185c32d8a4a829f4d0b28d9dcb9223dae386c4a"
         }
       ],
       "licenses": [
@@ -1604,7 +1638,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c59645a60ebefad0a32bb681b56345f489366b4996a234299544ce14c2ccb37e"
+          "content": "038bb9ecc43e948bef86934bef17acd66df5cae782339284636e2b28bebe9fda"
         }
       ],
       "licenses": [
@@ -1910,7 +1944,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d093a8968068d6ee26e0418249b60d8a0f8138061154858867d5182367e0009e"
+          "content": "e184e2d0c484f24a49c40121def82862e64f310d6c874372b1d6e5a597717ba9"
         }
       ],
       "licenses": [
@@ -1944,7 +1978,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a7796fb6d9e20404365022c25ed339052735c5a740ef1f2d01caab384f57fd3c"
+          "content": "f3839cdd9bb76890f150daa56fed04347375880515ed83d6241ccb6603487463"
         }
       ],
       "licenses": [
@@ -4220,6 +4254,7 @@
         "script:boundaries",
         "script:check_claude_code",
         "script:checkpoint",
+        "script:clarification",
         "script:contracts",
         "script:designcheck",
         "script:devicematrix",
@@ -4372,7 +4407,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:74bbb043-605e-54d2-a29d-dc08d6a04500",
+  "serialNumber": "urn:uuid:077effa3-fb0a-5c44-8bf9-91f497ede5b2",
   "specVersion": "1.5",
   "version": 1
 }

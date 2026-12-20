@@ -14,13 +14,21 @@ The digest proves integrity, not origin: anyone who can write the record can
 also recompute the digest. It catches a record edited by hand or by a tool that
 does not know the rule, and a record damaged in transit.
 
-Only the standard library is used. Nothing is read or written.
+When the work is bound to business requirements, `bind` adds the requirement
+revision and digest to a record and seals it again, and `acceptance_problems`
+given the expected binding refuses a record for an older revision or another
+digest: evidence gathered before a requirement or an answer changed cannot
+satisfy the gate.
+
+Only the standard library and `contracts` are used. Nothing is read or written.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+
+import contracts
 
 DIGEST_FIELD = "evidenceSha256"
 PASSED = "passed"
@@ -70,13 +78,26 @@ def _digest_text(value):
         c in "0123456789abcdef" for c in value)
 
 
-def acceptance_problems(evidence, expected_sha):
+def bind(evidence, requirement):
+    """A sealed copy of the record bound to `requirement` (see `contracts.requirement_binding`)."""
+    bound = {k: v for k, v in evidence.items() if k != DIGEST_FIELD}
+    bound.update(requirement)
+    return seal(bound)
+
+
+def requirement_problems(evidence, requirement):
+    """Why the record is not bound to the `requirement` binding. Empty means it is."""
+    return contracts.requirement_binding_problems(evidence, requirement)
+
+
+def acceptance_problems(evidence, expected_sha, requirement=None):
     """Why the record does not satisfy a required automatic gate at `expected_sha`.
 
     An empty list means it does. The record must be intact, passed, for the
     expected revision, with exit code 0, at least one executed test, and the
     same tracked-file state before and after the run, each recorded as a non
-    empty lowercase hex digest.
+    empty lowercase hex digest. With a `requirement` binding the record must
+    also carry that requirement revision and digest.
     """
     if not isinstance(evidence, dict):
         return ["evidence is missing"]
@@ -96,4 +117,6 @@ def acceptance_problems(evidence, expected_sha):
         reasons.append("tracked-file state was not recorded")
     elif state["before"] != state["after"]:
         reasons.append("tracked files changed during the run")
+    if requirement is not None:
+        reasons += requirement_problems(evidence, requirement)
     return reasons

@@ -1,0 +1,45 @@
+{
+  "affected_tasks": [
+    "T2"
+  ],
+  "affected_verification_criteria": [],
+  "allow_custom_answer": true,
+  "answer": "queue-last-write-wins",
+  "answer_revision": 1,
+  "answer_timestamp": "2026-01-02T00:00:00Z",
+  "answered_by": "delegate:architect-review",
+  "authorized_respondent": "owner:example",
+  "blocking": true,
+  "category": "offline_and_sync",
+  "epic_id": null,
+  "impact": "The conflict rule decides the local schema, the sync protocol and whether people lose edits.",
+  "options": [
+    {
+      "label": "Offline changes are queued; the most recent change wins",
+      "option_id": "queue-last-write-wins"
+    },
+    {
+      "label": "Offline changes are queued; the server copy wins on conflict",
+      "option_id": "queue-server-wins"
+    },
+    {
+      "label": "Offline use is read-only; changes need a connection",
+      "option_id": "read-only-offline"
+    }
+  ],
+  "question_id": "CQ-e8081b73c4f0",
+  "question_text": "What may people change while offline, and when two changes to the same item meet, which one wins?",
+  "reason": "R2 mentions across devices, offline, syncs, but no requirement or decision states the rule that governs it.",
+  "recommended_option": null,
+  "requirement_digest": "0728ab7bb07f70f5914332de57e729d409e7f41c08e9fcb0fc3af38cb62238af",
+  "requirement_ids": [
+    "R2"
+  ],
+  "requirement_revision": 2,
+  "respondent_role": "delegated_architect",
+  "run_id": "RUN-1",
+  "schemaVersion": 1,
+  "source_of_ambiguity": "missing_requirement",
+  "status": "answered",
+  "story_id": null
+}

@@ -159,6 +159,12 @@ attempts, bounded redacted summaries, digests, usage, metrics and artifact
 names. Summaries pass through `Redactor`, which replaces the project and home
 paths and removes text shaped like keys and tokens.
 
+A run started with a business scope keeps its clarification ledger in the
+checkpoint. While a blocking question is open it stops in `waiting_for_input`
+and dispatches no dependent task; a change that invalidates accepted work
+moves it to `replan_required`. `record.json` holds only question ids,
+respondents and roles. See [clarification.md](clarification.md).
+
 ## Profile cache
 
 The project profile from `inspect_project` is cached in the run store under a

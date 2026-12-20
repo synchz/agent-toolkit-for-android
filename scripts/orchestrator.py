@@ -24,7 +24,14 @@ The orchestrator wires the control plane together:
   quarantined and the previous sealed one is used;
 - `redaction` fails closed on a summary artifact that still holds
   secret-like text. Patch artifacts are the project's own diff and are kept
-  as they are; the audit of the run store reports what they hold.
+  as they are; the audit of the run store reports what they hold;
+- `clarification` keeps the business questions of a run that was started
+  with a scope. While a blocking question is open no dependent task is
+  dispatched and the run waits durably in `waiting_for_input`; packets,
+  task acceptances and evidence are bound to the requirement revision and
+  digest, and an answer or a requirement change that invalidates accepted
+  work moves the run to `replan_required`. Only `answer`, called by a person's
+  tooling, records answers; no specialist can answer.
 
 A specialist works in an isolated worktree of the project, never in the
 project checkout. Read-only roles get read-only tools; the implementer may
@@ -53,6 +60,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import checkpoint  # noqa: E402
+import clarification  # noqa: E402
 import contracts  # noqa: E402
 import evaluation  # noqa: E402
 import evidencecheck  # noqa: E402
@@ -73,8 +81,12 @@ PATTERNS = ("multi-agent", "single-agent")
 RUNNING, PAUSED, HALTED, BLOCKED = "running", "paused", "halted", "blocked"
 COMPLETED, FAILED, CANCELLED = "completed", "failed", "cancelled"
 WAITING_APPROVAL = "waiting_approval"
-RESUMABLE = (RUNNING, PAUSED, HALTED, BLOCKED)
-TERMINAL = (COMPLETED, FAILED, CANCELLED)
+# A blocking business question is open; answers are recorded with `answer`.
+WAITING_FOR_INPUT = "waiting_for_input"
+# An answer or a requirement change invalidated accepted work of this run.
+REPLAN_REQUIRED = "replan_required"
+RESUMABLE = (RUNNING, PAUSED, HALTED, BLOCKED, WAITING_FOR_INPUT)
+TERMINAL = (COMPLETED, FAILED, CANCELLED, REPLAN_REQUIRED)
 # Task states in the run record.
 T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
 T_FAILED, T_CANCELLED = "failed", "cancelled"
@@ -348,8 +360,14 @@ class Orchestrator:
     # Creation
 
     def start(self, root, plan, mode="standard", overrides=None, pattern="multi-agent",
-              require_approval=False, run_id=None):
-        """Create a run for `plan` on the project at `root` and drive it."""
+              require_approval=False, run_id=None, clarification=None):
+        """Create a run for `plan` on the project at `root` and drive it.
+
+        `clarification`, when given, holds the business `scope`, the
+        `respondents` allowlist, an optional `policy` and an optional
+        `analyzer` callback (see `clarification.open_ledger`). The run then
+        asks its business questions first and waits for blocking ones.
+        """
         if pattern not in PATTERNS:
             raise OrchestratorError("unknown pattern")
         try:
@@ -419,10 +437,26 @@ class Orchestrator:
             "final": None, "startedAt": _now(), "finishedAt": "", "seq": 0,
         }
         state["execution"]["parallel"] = self._parallel_possible(state)
+        if clarification is not None:
+            state["clarification"] = self._open_ledger(run_id, clarification)
         self.store.run_dir(run_id).mkdir(parents=True, exist_ok=True)
         self.store.save(state, record_of(state))
         self.store.event(run_id, "created")
         return self._drive(root, state)
+
+    @staticmethod
+    def _open_ledger(run_id, config):
+        if not isinstance(config, dict) or set(config) - {"scope", "respondents", "policy",
+                                                          "analyzer"}:
+            raise OrchestratorError("clarification needs scope, respondents and optionally "
+                                    "policy and analyzer")
+        try:
+            return clarification.open_ledger(run_id, config.get("scope"),
+                                             config.get("respondents"), now=_now(),
+                                             policy=config.get("policy"),
+                                             analyzer=config.get("analyzer"))
+        except clarification.ClarificationError as exc:
+            raise OrchestratorError("clarification refused: %s" % exc) from None
 
     def _profile(self, root):
         if self.inspector is None:
@@ -500,6 +534,7 @@ class Orchestrator:
             raise OrchestratorError("the run is not waiting for approval")
         final = state["final"] or {}
         problems = review.check_bundle(str(root), final.get("bundle") or {})
+        problems += self._requirement_problems(state, final)
         if problems:
             raise OrchestratorError("the verified patch is no longer current: %s"
                                     % "; ".join(problems))
@@ -516,6 +551,92 @@ class Orchestrator:
         self.store.save(state, record_of(state))
         self.store.event(run_id, "approved")
         return state
+
+    # Business clarification
+
+    def _clarifiable(self, root, run_id):
+        state = self._load_recovering(run_id)
+        if state["rootDigest"] != root_digest(root):
+            raise OrchestratorError("the run belongs to another project root")
+        if "clarification" not in state:
+            raise OrchestratorError("the run was started without a business scope")
+        if state["state"] in TERMINAL:
+            raise OrchestratorError("the run is %s" % state["state"])
+        if self.store.holder(run_id) is not None:
+            raise OrchestratorError("the run is driven by a live process; pause it first")
+        return state
+
+    def answer(self, root, run_id, answers):
+        """Record answers to business questions, all or none, and save the run.
+
+        Each answer names the question, the respondent and their role, and the
+        requirement revision and digest it was given for (see
+        `clarification.apply_answers`). The run is not driven; call `resume`
+        once no blocking question is open.
+        """
+        state = self._clarifiable(root, run_id)
+        try:
+            ledger, invalidation = clarification.apply_answers(state["clarification"], answers,
+                                                               now=_now())
+        except clarification.ClarificationError as exc:
+            self.store.event(run_id, "answer-refused", reasons=exc.problems)
+            raise OrchestratorError("answer refused: %s" % exc) from None
+        return self._after_change(state, ledger, invalidation, "answered")
+
+    def revise_requirements(self, root, run_id, scope, analyzer=None):
+        """Replace the business scope; stale work is invalidated, new questions asked."""
+        state = self._clarifiable(root, run_id)
+        try:
+            ledger, invalidation = clarification.revise_requirements(
+                state["clarification"], scope, now=_now(), analyzer=analyzer)
+        except clarification.ClarificationError as exc:
+            raise OrchestratorError("requirement revision refused: %s" % exc) from None
+        if invalidation is None:
+            return state
+        return self._after_change(state, ledger, invalidation, "requirements-revised")
+
+    def record_engineering_decision(self, root, run_id, decision):
+        """Record a technical default that does not alter product behaviour."""
+        state = self._clarifiable(root, run_id)
+        try:
+            state["clarification"] = clarification.record_engineering_decision(
+                state["clarification"], decision, now=_now())
+        except clarification.ClarificationError as exc:
+            raise OrchestratorError("engineering decision refused: %s" % exc) from None
+        self.store.save(state, record_of(state))
+        self.store.event(run_id, "engineering-decision")
+        return state
+
+    def _after_change(self, state, ledger, invalidation, label):
+        state["clarification"] = ledger
+        stale = apply_invalidation(state, invalidation)
+        if stale:
+            state["state"], state["finishedAt"] = REPLAN_REQUIRED, _now()
+            state["stopReason"] = ("requirements changed at revision %d: plans, task packets, "
+                                   "approvals and evidence of %s are invalidated; plan and "
+                                   "verify again in a new run"
+                                   % (ledger["requirementRevision"], ", ".join(stale)))
+        elif state["state"] == WAITING_FOR_INPUT:
+            state["stopReason"] = waiting_reason(ledger) or (
+                "the blocking questions are answered; resume the run")
+        self.store.save(state, record_of(state))
+        self.store.event(state["runId"], label, revision=ledger["requirementRevision"],
+                         invalidated=stale)
+        return state
+
+    @staticmethod
+    def _requirement_problems(state, final):
+        """Why the final result does not stand for the current business requirements."""
+        ledger = state.get("clarification")
+        if ledger is None:
+            return []
+        found = ["clarification question %s is open" % q["question_id"]
+                 for q in clarification.open_questions(ledger, blocking_only=True)]
+        found += ["final result: %s" % p for p in contracts.requirement_binding_problems(
+            final.get("requirement"), clarification.binding(ledger))]
+        found += clarification.verification_problems(
+            ledger, (final.get("bundle") or {}).get("evidence") or [])
+        return found
 
     def status(self, run_id, root=None):
         state = self.store.load(run_id)
@@ -609,6 +730,11 @@ class Orchestrator:
     def _loop(self, state, ctx, pool):
         flow = runtime.WORKFLOWS[state["workflow"]]
         tasks = {t["id"]: t for t in state["plan"]["tasks"]}
+        ledger = state.get("clarification")
+        if ledger is not None and clarification.scope_blocked(ledger):
+            ctx.stop = "input"
+            state["stopReason"] = waiting_reason(ledger)
+            return
         if state["allocation"]["runRoles"] and state["architect"] is None:
             self._control(state, ctx)
             if ctx.stop is None:
@@ -617,7 +743,7 @@ class Orchestrator:
         while True:
             self._control(state, ctx)
             if ctx.stop is None:
-                ready = ctx.sched.ready()
+                ready = [t for t in ctx.sched.ready() if not self._held(state, t)]
                 room = state["settings"]["concurrency"] - len(ctx.inflight)
                 for task_id in ready[:max(room, 0)]:
                     # Calls of in-flight tasks are charged when they return, so
@@ -643,6 +769,23 @@ class Orchestrator:
                 request, cwd = ctx.inflight.pop(future)
                 self._complete(state, ctx, tasks[request["taskId"]], request, cwd,
                                future.result(), flow)
+
+    def _held(self, state, task_id):
+        """Whether an open blocking question holds the task back; the reason is noted."""
+        ledger = state.get("clarification")
+        if ledger is None:
+            return False
+        blockers = clarification.task_blockers(ledger, task_id)
+        record = state["tasks"][task_id]
+        if blockers:
+            reason = "waiting for clarification %s" % ", ".join(blockers)
+            if record["reason"] != reason:
+                record["reason"] = reason
+                self.store.event(state["runId"], "held-for-input", task_id, questions=blockers)
+            return True
+        if record["reason"].startswith("waiting for clarification"):
+            record["reason"] = ""
+        return False
 
     def _note_serialization(self, state, ctx, noted):
         running = [t for t in ctx.sched.tasks.values() if t["state"] == sched.RUNNING]
@@ -702,7 +845,10 @@ class Orchestrator:
             records.append({"id": "feedback", "project": state["runId"], "kind": "note",
                             "text": feedback, "tasks": [task["id"]]})
         records += list(extra)
-        context = packets.build(task, state["runId"], records, budget_chars=PACKET_CHARS)
+        ledger = state.get("clarification")
+        requirement = clarification.binding(ledger) if ledger is not None else None
+        context = packets.build(task, state["runId"], records, budget_chars=PACKET_CHARS,
+                                requirement=requirement)
         return {"task": {"id": task["id"], "title": task["title"], "goal": task["goal"],
                          "allowedPaths": task["allowedPaths"],
                          "checks": [c["criterionId"] for c in task["checks"]]},
@@ -721,12 +867,14 @@ class Orchestrator:
                                      "refused", "rationale")}
         return decision["model"]
 
-    def _request(self, state, ctx, task, role, attempt, token, base, cwd, extra=()):
+    def _request(self, state, ctx, task, role, attempt, token, base, cwd, extra=(),
+                 packet=None):
         timeout, budget_usd = self._session_limits(state, ctx)
+        if packet is None:
+            packet = self._packet(state, task, role, extra)
         return runtime.make_request(
             run_id=state["runId"], task_id=task["id"], role=role, attempt=attempt,
-            lease_token=token, base_revision=base,
-            packet=self._packet(state, task, role, extra), cwd=cwd,
+            lease_token=token, base_revision=base, packet=packet, cwd=cwd,
             allowed_paths=task["allowedPaths"], timeout_seconds=timeout,
             budget_usd=budget_usd, model=self._model_for(state, ctx, task, role))
 
@@ -759,10 +907,8 @@ class Orchestrator:
 
     def _dispatch(self, state, ctx, pool, task, flow):
         record = state["tasks"][task["id"]]
-        token = ctx.sched.start(task["id"])
-        record["attempt"] += 1
-        record.update(status=T_RUNNING, leaseToken=token, base=state["integrationHead"])
-        base = record["base"]
+        ledger = state.get("clarification")
+        base = state["integrationHead"]
         revision = base
         if state["workflow"] == "pr-review" and "review" in state["plan"]:
             revision = state["plan"]["review"]["head"]
@@ -772,9 +918,23 @@ class Orchestrator:
             extra.append({"id": "diff", "project": state["runId"], "kind": "code",
                           "tasks": [task["id"]],
                           "text": diff.decode("utf-8", "replace")[:PACKET_CHARS // 2]})
+        packet = self._packet(state, task, flow["taskRole"], extra)
+        if ledger is not None:
+            # The gate and the packet binding are checked here as well as in
+            # the loop, and before the task is started, so a blocked dispatch
+            # leaves no running task, attempt or worktree behind.
+            try:
+                clarification.assert_dispatchable(ledger, task["id"], packet["context"])
+            except clarification.ClarificationBlocked as exc:
+                raise OrchestratorError(str(exc)) from None
+        token = ctx.sched.start(task["id"])
+        record["attempt"] += 1
+        record.update(status=T_RUNNING, leaseToken=token, base=base)
+        if ledger is not None:
+            record["requirement"] = clarification.binding(ledger)
         cwd = self._add_worktree(ctx, revision, "task-%s" % task["id"])
         request = self._request(state, ctx, task, flow["taskRole"], record["attempt"], token,
-                                base, cwd, extra)
+                                base, cwd, extra, packet=packet)
         record["attempts"].append({"attempt": record["attempt"], "leaseToken": token,
                                    "base": base, "role": flow["taskRole"],
                                    "status": "dispatched", "reason": "",
@@ -917,8 +1077,19 @@ class Orchestrator:
             reason, record["failures"], limit)
         return self._save(state, ctx, "task-failed", task_id)
 
+    def _stale_requirement(self, state, record):
+        ledger = state.get("clarification")
+        if ledger is None:
+            return []
+        return contracts.requirement_binding_problems(record.get("requirement"),
+                                                      clarification.binding(ledger))
+
     def _accept_reading(self, state, ctx, task, response):
         record = state["tasks"][task["id"]]
+        stale = self._stale_requirement(state, record)
+        if stale:
+            return self._fail(state, ctx, task, "stale requirement: %s" % "; ".join(stale),
+                              retry=False)
         summary = redaction.redact_secrets(self.redactor.text(response.get("summary", "")))
         record["summary"] = summary
         record["artifact"] = self.store.write_artifact(state["runId"], "summary", summary,
@@ -956,10 +1127,17 @@ class Orchestrator:
         path = self._add_worktree(ctx, head, "verify")
         results = []
         try:
+            ledger = state.get("clarification")
             for check in checks:
                 result = verifier.verify(path, check["task"], check["criterionId"], head,
                                          **options)
+                if ledger is not None:
+                    result["evidence"] = clarification.bind_evidence(result["evidence"], ledger)
                 accepted, reasons = verifier.gate(result["evidence"], head, claim)
+                if ledger is not None:
+                    reasons = reasons + clarification.evidence_problems(result["evidence"],
+                                                                        ledger)
+                    accepted = accepted and not reasons
                 results.append({"criterionId": check["criterionId"], "accepted": accepted,
                                 "reasons": reasons, "verdict": result["verdict"],
                                 "failureClass": result["failureClass"],
@@ -1005,6 +1183,10 @@ class Orchestrator:
     def _accept_writing(self, state, ctx, task, response, patch):
         task_id = task["id"]
         record = state["tasks"][task_id]
+        stale = self._stale_requirement(state, record)
+        if stale:
+            return self._fail(state, ctx, task, "stale requirement: %s" % "; ".join(stale),
+                              retry=False)
         if not patch.strip():
             return self._fail(state, ctx, task, "the specialist changed nothing")
         collected = {}
@@ -1110,6 +1292,9 @@ class Orchestrator:
             state["state"] = HALTED
         elif ctx.stop == "blocked":
             state["state"] = BLOCKED
+        elif ctx.stop == "input" or self._waiting_tasks(state):
+            state["state"] = WAITING_FOR_INPUT
+            state["stopReason"] = waiting_reason(state["clarification"])
         elif all(t["status"] == T_ACCEPTED for t in tasks.values()):
             self._final(state, ctx)
         else:
@@ -1120,6 +1305,14 @@ class Orchestrator:
                 ", ".join(failed) or "none",
                 "; not started: %s" % ", ".join(waiting) if waiting else "")
         self._save(state, ctx, state["state"])
+
+    @staticmethod
+    def _waiting_tasks(state):
+        ledger = state.get("clarification")
+        if ledger is None:
+            return []
+        return sorted(k for k, t in state["tasks"].items() if t["status"] == T_QUEUED
+                      and clarification.task_blockers(ledger, k))
 
     def _final(self, state, ctx):
         """All tasks accepted: verify the integrated result once more and bind it."""
@@ -1136,6 +1329,16 @@ class Orchestrator:
                     seen.add(key)
                     checks.append(check)
         head = state["integrationHead"]
+        ledger = state.get("clarification")
+        if ledger is not None:
+            stale = sorted(k for k, t in state["tasks"].items()
+                           if self._stale_requirement(state, t))
+            if stale:
+                state["final"] = None
+                state["state"], state["finishedAt"] = FAILED, _now()
+                state["stopReason"] = ("tasks %s were accepted for older requirements"
+                                       % ", ".join(stale))
+                return
         results = self.independent_verification(state, ctx, checks, head)
         bundle = review.build_bundle(str(ctx.root), state["baseRevision"], head,
                                      [r["evidence"] for r in results],
@@ -1150,6 +1353,8 @@ class Orchestrator:
             "bundle": {k: bundle[k] for k in ("base", "head", "patchSha256", "evidence",
                                               "ready")} | {"staleEvidence": []},
             "approval": None}
+        if ledger is not None:
+            state["final"]["requirement"] = clarification.binding(ledger)
         if not verified:
             state["state"], state["finishedAt"] = FAILED, _now()
             state["stopReason"] = "the integrated result failed independent verification"
@@ -1206,7 +1411,65 @@ def record_of(state):
     final = record.get("final")
     if isinstance(final, dict) and "bundle" in final:
         record["final"] = {k: v for k, v in final.items() if k != "bundle"}
+    if isinstance(record.get("clarification"), dict):
+        record["clarification"] = clarification.summary(record["clarification"])
     return record
+
+
+def waiting_reason(ledger):
+    """The stop reason of a run that waits for business answers, or an empty string."""
+    waiting = clarification.open_questions(ledger, blocking_only=True)
+    if not waiting:
+        return ""
+    return "waiting for input: clarification %s at requirement revision %d" % (
+        ", ".join(q["question_id"] for q in waiting), ledger["requirementRevision"])
+
+
+def apply_invalidation(state, invalidation):
+    """Carry unaffected work to the new requirement revision; return the invalidated tasks.
+
+    An accepted task, its approval and its evidence are carried forward only
+    when the change touches neither the task nor any of its criteria. Anything
+    else is marked stale: its approval moves to `invalidatedApproval` and it can
+    no longer satisfy verification. A final result carried forward has its
+    evidence rebound and sealed again; one that is not loses its approval.
+    """
+    stale = []
+    tasks = {t["id"]: t for t in state["plan"]["tasks"]}
+    for task_id in sorted(state["tasks"]):
+        record = state["tasks"][task_id]
+        if record["status"] != T_ACCEPTED:
+            continue
+        criteria = [c["criterionId"] for c in tasks[task_id]["checks"]]
+        carried = clarification.carry_forward(record.get("requirement") or {}, invalidation,
+                                              task_id=task_id)
+        if carried is not None and any(clarification.invalidates(invalidation, criterion_id=c)
+                                       for c in criteria):
+            carried = None
+        if carried is None:
+            stale.append(task_id)
+            record.update(requirementStale=True, invalidatedApproval=record.get("approval"),
+                          approval=None)
+            state["metrics"]["invalidatedApprovals"] += 1
+        else:
+            record["requirement"] = carried
+    final = state.get("final")
+    if isinstance(final, dict) and final.get("requirement"):
+        carried = None if stale else clarification.carry_forward(final["requirement"],
+                                                                 invalidation)
+        bundle = final.get("bundle") or {}
+        evidence = [clarification.carry_forward(e, invalidation,
+                                                criterion_id=e.get("criterionId"))
+                    for e in bundle.get("evidence") or []]
+        if carried is None or any(e is None for e in evidence):
+            final.update(requirementStale=True, invalidatedApproval=final.get("approval"),
+                         approval=None)
+            if not stale:
+                stale.append("final")
+        else:
+            final["requirement"] = carried
+            bundle["evidence"] = evidence
+    return stale
 
 
 def metrics_of(record):
@@ -1292,6 +1555,10 @@ def render(state, fmt, tool="aat orchestrate"):
             final["patchSha256"], "yes" if final.get("verified") else "no"))
     if final.get("approval"):
         lines.append("approved by %s" % final["approval"]["by"])
+    waiting = (record.get("clarification") or {})
+    if waiting:
+        lines.append("requirements revision %d, waiting for %s" % (
+            waiting["requirementRevision"], ", ".join(waiting["openBlocking"]) or "nothing"))
     if record.get("uncommittedChangesIgnored"):
         lines.append("note uncommitted changes in the project are not part of the run")
     return "\n".join(lines)
