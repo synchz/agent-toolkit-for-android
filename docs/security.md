@@ -3,6 +3,40 @@
 What the toolkit does and does not protect against. Each point links to the
 page or record that states it. This page adds no new guarantees.
 
+- How to report a vulnerability, response times, supported versions and
+  non-goals: [SECURITY.md](../SECURITY.md).
+- Assets, trust boundaries and the controls for SEC-01 to SEC-14:
+  [security/threat-model.md](security/threat-model.md).
+
+## Permission manifest, SBOM and `aat security-audit`
+
+[catalog/permission-manifest.v1.json](../catalog/permission-manifest.v1.json)
+lists every core and pack agent, skill, plugin command and script with its
+SHA-256 digest, declared tools, whether it writes, starts processes or reaches
+the network, and the written justification for anything that is not
+read-only. [catalog/sbom.cdx.json](../catalog/sbom.cdx.json) is a CycloneDX
+1.5 SBOM of the same components, with the license and the statement that the
+Python runtime dependencies are the standard library only. Both are generated
+deterministically by `scripts/security_audit.py`.
+
+`python scripts/aat.py security-audit --root .` fails when either file differs
+from the repository, when a component leaves the read-only default without a
+justification, when a repository file holds secret-like text, when a script
+could reach the network or CI could read a secret, when a read-only component
+is allowed a restricted action, or when this page, `SECURITY.md` or the threat
+model is missing. `--write-manifests` regenerates the two files first. CI runs
+the audit; see [ci.md](ci.md) and [cli.md](cli.md#security-audit).
+
+Checkpoint state, records and event lines are redacted before they are
+written, and checkpoints are sealed with a digest. A summary artifact is
+redacted and written only when a scan finds no secret-like text left; a patch
+artifact is the project's own diff and is stored as it is, so
+`RunStore.audit_clean` is the check for it. Resume and approval load a run
+with recovery: a damaged checkpoint is quarantined and the previous sealed one
+is used. `aat reliability-drills` shows that damaged, tampered and interrupted
+state is refused rather than accepted. See
+[verification/release-readiness-report.md](verification/release-readiness-report.md).
+
 ## The architect agent is read-only by allowlist, not by isolation
 
 The `android-architect` agent's `tools` field allows only `Read`, `Glob` and

@@ -455,6 +455,27 @@ class SafetyCase(Base):
                 self.assertNotIn(b"sk-ant", path.read_bytes(), path.name)
         self.assert_project_untouched()
 
+    def test_a_summary_artifact_is_redacted_and_written_only_when_clean(self):
+        plan = self.plan(task("T1", ["app/"], checks=False), workflow="explain")
+        slack = "xox" + "b-" + "1234567890-abcdefghij"
+        runtime_impl = rt.StubRuntime({"T1": {"summary": "posted with " + slack}})
+        state = self.orchestrator(runtime_impl).start(self.repo, plan, "enterprise")
+        self.assertEqual(state["state"], orch.COMPLETED)
+        self.assertEqual(state["tasks"]["T1"]["summary"], "posted with [redacted:slack-token]")
+        run_dir = self.store.run_dir(state["runId"])
+        for path in run_dir.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(slack.encode(), path.read_bytes(), path.name)
+        self.assertEqual(self.store.audit_clean(state["runId"]), [])
+        with mock.patch.object(orch.redaction, "redact_secrets", lambda text, env=None: text):
+            with self.assertRaises(orch.redaction.SecretLeakError):
+                self.orchestrator(rt.StubRuntime({"T1": {"summary": "again " + slack}})).start(
+                    self.repo, plan, "enterprise")
+        for run_id in self.store.list_runs():
+            artifacts = self.store.run_dir(run_id) / "artifacts"
+            for path in (artifacts.iterdir() if artifacts.is_dir() else ()):
+                self.assertNotIn(slack.encode(), path.read_bytes(), path.name)
+
     def test_pr_review_reads_the_range(self):
         (self.repo / "app/src/main/A.kt").write_text("reviewed\n", encoding="utf-8")
         git(self.repo, "commit", "-q", "-am", "change")
@@ -499,6 +520,22 @@ class DurableCase(Base):
         self.assertEqual(len(self.implementer_calls(stub, "T1")), 1)
         self.assertEqual(len(self.implementer_calls(stub, "T2")), 1)
         self.assertEqual(resumed["resumedFromSeq"], saved["seq"])
+        self.assert_project_untouched()
+
+    def test_resume_recovers_a_damaged_checkpoint_from_the_previous_one(self):
+        stub = rt.StubRuntime(self.SCRIPT)
+        engine = self.orchestrator(stub, self.crash_at("accepted:T1"))
+        with self.assertRaises(Crash):
+            engine.start(self.repo, self.plan(*self.tasks()), "standard",
+                         {"concurrency": 1})
+        run_id = self.store.list_runs()[0]
+        (self.store.run_dir(run_id) / "checkpoint.json").write_bytes(b"{")
+        resumed = self.orchestrator(stub).resume(self.repo, run_id)
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        recovered = [e for e in self.store.events(run_id) if e["kind"] == "checkpoint-recovered"]
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0]["source"], "checkpoint.prev.json")
+        self.assertEqual(len(list((self.store.run_dir(run_id) / "quarantine").iterdir())), 1)
         self.assert_project_untouched()
 
     def test_an_interrupted_lease_is_reclaimed_and_its_late_answer_is_stale(self):

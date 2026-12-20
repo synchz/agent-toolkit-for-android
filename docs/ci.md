@@ -11,9 +11,10 @@ Run from the repository root, with Python 3.11 and with Python 3.13:
 ```
 ruff check --no-cache .
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
+python scripts/aat.py security-audit --root . --format text
 ```
 
 Use `py` in place of `python` on Windows if that is how Python is installed.
@@ -25,6 +26,13 @@ Each command must exit 0.
 - The **git check** is the second command. Without a git that accepts the
   validator's read options (2.45 or newer), the git-backed tests skip instead
   of running, so CI fails first.
+- The **security audit** is the last command. It checks that
+  `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` match the
+  repository, that no file holds secret-like text, that no script reaches the
+  network, that agents, skills and commands stay read-only and that the
+  security policy pages exist. It writes nothing. After changing an agent,
+  skill, command or script, run it with `--write-manifests` and commit the two
+  catalog files. See [cli.md](cli.md#security-audit).
 - **Ruff** is version 0.17.6. Install it outside this repository, for example
   in a virtual environment: `pip install ruff==0.17.6`. `ruff.toml` refuses any
   other version. It is not a dependency of the toolkit and `scripts/*.py` never

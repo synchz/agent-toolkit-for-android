@@ -49,6 +49,8 @@ DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
                       "discovery-benchmark")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")
 SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern")
+ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
+                      "release-readiness")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -213,7 +215,8 @@ class VersionAndHelpCase(CliBase):
         self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
                          | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS)
                          | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS)
-                         | set(UI_COMMANDS) | set(SPECIALIST_COMMANDS))
+                         | set(UI_COMMANDS) | set(SPECIALIST_COMMANDS)
+                         | set(ASSURANCE_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")
@@ -826,6 +829,14 @@ class DocsCase(unittest.TestCase):
                      "`aat workflow-plan W08|W09|W10|W14 --root PATH",
                      "`aat pattern list|route|run"):
             self.assertIn(line.replace("|", "\\|"), text)
+
+    def test_assurance_commands_are_documented(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        for line in ("`aat security-audit [--root PATH] [--write-manifests]",
+                     "`aat reliability-drills [--root PATH]", "`aat eval-scorecard [--root PATH]",
+                     "`aat release-readiness [--root PATH]"):
+            self.assertIn(line, text)
+        self.assertIn("never publishes", text)
 
     def test_readme_links_the_page(self):
         self.assertIn("(docs/cli.md)", (ROOT / "README.md").read_text(encoding="utf-8"))

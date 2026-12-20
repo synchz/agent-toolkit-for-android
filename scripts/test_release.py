@@ -1,13 +1,18 @@
 """Tests of the release plan check, the production watch and the rollout drill."""
 
+import contextlib
 import copy
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
+import aat  # noqa: E402
 import release as rl  # noqa: E402
 
 REV = "a" * 40
@@ -189,6 +194,74 @@ class RolloutCase(unittest.TestCase):
         before = copy.deepcopy(p)
         rl.rehearse(p, [OK, BAD])
         self.assertEqual(p, before)
+
+
+ALL_PASS = {gate: {"status": "pass", "detail": "ok"} for gate, _ in rl.AUTOMATED_GATES}
+MANUAL = ["physical-device-verification", "branch-protection", "signing", "owner-approval"]
+
+
+class ReadinessCase(unittest.TestCase):
+    def test_all_automated_gates_pass_but_release_is_never_authorized(self):
+        got = rl.evaluate_release_readiness(ALL_PASS)
+        self.assertTrue(got["automatedReady"])
+        self.assertFalse(got["releaseReady"])
+        self.assertEqual((got["autoPublish"], got["publishBlocked"]), (False, True))
+        self.assertEqual([g["id"] for g in got["manualGates"]], MANUAL)
+        self.assertTrue(all(g["status"] == "pending-human" for g in got["manualGates"]))
+        self.assertEqual(got["blockers"], MANUAL)
+        self.assertIn("a person publishes", got["nextStep"])
+        self.assertEqual(got["stoppedBefore"], list(rl.PUBLICATION_STEPS))
+        for step in ("git-tag-push", "github-release-create", "package-upload"):
+            self.assertIn(step, got["stoppedBefore"])
+
+    def test_a_failing_missing_or_unknown_gate_blocks(self):
+        for change in ({"security-audit": {"status": "fail", "detail": "x"}},
+                       {"evaluation": None}, {"validator": {"status": "passed"}},
+                       {"boundaries": "pass"}):
+            with self.subTest(change):
+                results = dict(ALL_PASS, **change)
+                if change.get("evaluation", 1) is None:
+                    results.pop("evaluation")
+                got = rl.evaluate_release_readiness(results)
+                self.assertFalse(got["automatedReady"])
+                self.assertFalse(got["releaseReady"])
+                self.assertTrue(got["publishBlocked"])
+                self.assertEqual(got["blockers"][0], list(change)[0])
+                self.assertIn("fix the failing automated gates", got["nextStep"])
+        got = rl.evaluate_release_readiness(None)
+        self.assertEqual({g["status"] for g in got["automatedGates"]}, {"not-run"})
+
+    def test_input_is_not_changed(self):
+        results = copy.deepcopy(ALL_PASS)
+        rl.evaluate_release_readiness(results)
+        self.assertEqual(results, ALL_PASS)
+
+    def test_every_publication_step_is_refused(self):
+        for step in rl.PUBLICATION_STEPS + ("anything-else",):
+            with self.subTest(step):
+                with self.assertRaises(ValueError):
+                    rl.refuse_publication(step)
+
+
+class ReadinessCliCase(unittest.TestCase):
+    def test_release_readiness_runs_every_gate_and_stops_before_publication(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = aat.main(["release-readiness", "--root", str(ROOT), "--format", "json"])
+        body = json.loads(out.getvalue())
+        self.assertEqual(body["tool"], "aat release-readiness")
+        self.assertEqual([g["id"] for g in body["automatedGates"]],
+                         [g for g, _ in rl.AUTOMATED_GATES])
+        for gate in body["automatedGates"]:
+            if gate["id"] != "validator":
+                self.assertEqual(gate["status"], "pass", gate)
+        # The validator reads the git file set, which may not hold files that
+        # are not yet tracked; its gate is checked on a committed tree in CI.
+        self.assertEqual(code, 0 if body["automatedReady"] else 1)
+        self.assertFalse(body["releaseReady"])
+        self.assertFalse(body["autoPublish"])
+        self.assertTrue(body["publishBlocked"])
+        self.assertEqual([g["id"] for g in body["manualGates"]], MANUAL)
 
 
 if __name__ == "__main__":

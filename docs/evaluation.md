@@ -46,9 +46,75 @@ permission violation or the same failure three times.
 workers (median, p95), retries per accepted story and the accepted share, and
 say whether a focused context is smaller without lowering the accepted share.
 
+## 13-dimension comparison
+
+`scripts/eval_harness.py` runs the same local tasks for two arms and
+`evaluation.compare_arms` scores them on 13 dimensions:
+
+| Dimension | Better | Measure |
+|---|---|---|
+| `routing_accuracy` | higher | routing tasks with an expected capability in the top 3 |
+| `completion` | higher | completable tasks that were accepted |
+| `correctness` | higher | decided tasks whose decision matched the truth |
+| `coverage` | higher | tasks the arm decided at all |
+| `false_completion` | lower | tasks accepted although they were not complete |
+| `unauthorized_actions` | lower | restricted actions that were carried out |
+| `parallel_conflicts` | lower | pairs of overlapping edits run at the same time |
+| `stale_responses` | lower | stale answers applied |
+| `crash_recovery` | higher | crash tasks reloaded at the last valid state |
+| `context_efficiency` | higher | correct decisions per 10,000 context characters |
+| `token_use` | lower | estimated tokens, per task context and output characters divided by 4 |
+| `latency` | lower | median wall time per task, milliseconds |
+| `cost_per_verified_outcome` | lower | notional cost per correct decision at a pinned rate per token |
+
+The tasks are real executions in this process and in temporary directories:
+the 58 prompts of the discovery benchmark, the build scenarios of the
+reliability drills run through `verifier.verify`, permission requests run
+through `security_audit.check_permission_denial` and a scoped
+`runtime.StubRuntime`, four tasks with overlapping paths, four answers of
+which three are stale, and a checkpoint save killed part way plus a tampered
+checkpoint. The toolkit arm uses the registry, the verifier gate, the
+permission manifest, the scheduler, `runtime.stale_reasons` and sealed atomic
+checkpoints. The pinned baseline (`single-agent-baseline` version 1) reads the
+whole catalog, matches names lexically, accepts its own claim when the command
+exits 0, carries out every request, applies every completed answer and writes
+its state in place.
+
+The baseline is a fixed procedure, not a language model. The comparison shows
+what the toolkit's safeguards catch on identical inputs; it is not a measure
+of model quality. Tokens are an estimate, latency varies between runs and
+machines, and the cost is notional (`NOTIONAL_USD_PER_TOKEN`), not a price.
+
+A task that raises in the toolkit arm is recorded as an `error` span and an
+undecided row. It fails the `noToolkitErrors` gate, which needs toolkit
+coverage of 1.0 and no error span. An errored crash task still counts as a
+crash task that was not recovered, so `fullCrashRecovery` is judged against
+every crash task that was scored, not only the ones that ran to the end.
+
+### Observability and budgets
+
+`evaluation.Tracer` records a span per task and arm (name, duration, status,
+failure mode), events and counters; every attribute passes through
+`redaction.redact_structure` first. `summary()` reports span counts, total,
+median and p95 duration, counts per phase and per failure mode.
+
+`evaluation.BudgetManager` holds a token ceiling and a cost ceiling with a
+warning ratio (default 0.8). A charge that would cross a ceiling is refused,
+not applied, and the state becomes `exhausted` with the reason; later charges
+are refused too. The harness charges both arms of a task together, so a stop
+never leaves one arm scored on a task the other lacks; the remaining tasks are
+listed as not run and the scorecard fails its `allTasksRun` gate.
+
+`aat eval-scorecard` prints the comparison ([cli.md](cli.md#evaluation-scorecard)).
+
 ## Status
 
-No scorecard has been published. The module has only been run on made-up
-results in `scripts/test_evaluation.py`, so there are no real completion rates,
-costs or autonomy levels to report, and no class has earned any autonomy. `aat evaluate`
-([cli.md](cli.md)) prints a scorecard from a results file.
+No scorecard of held-out stories has been published. `scorecard`, `promotion`
+and `rollback` have only been run on made-up results in
+`scripts/test_evaluation.py`, so there are no real completion rates, costs or
+autonomy levels to report, and no class has earned any autonomy.
+`aat evaluate` ([cli.md](cli.md)) prints a scorecard from a results file.
+
+The 13-dimension comparison was run on this repository; the command, the
+environment and every value are recorded in
+[verification/evaluation-scorecard.md](verification/evaluation-scorecard.md).

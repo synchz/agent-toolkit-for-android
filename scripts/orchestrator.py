@@ -19,7 +19,12 @@ The orchestrator wires the control plane together:
 - `review` binds the verified patch and its evidence to one digest, and an
   approval counts only for that digest;
 - `checkpoint` saves the whole state atomically after every transition, in
-  a run store outside the project.
+  a run store outside the project. `resume`, `approve` and `aat orchestrate
+  resume` load it with `load_recovering`, so a damaged checkpoint is
+  quarantined and the previous sealed one is used;
+- `redaction` fails closed on a summary artifact that still holds
+  secret-like text. Patch artifacts are the project's own diff and are kept
+  as they are; the audit of the run store reports what they hold.
 
 A specialist works in an isolated worktree of the project, never in the
 project checkout. Read-only roles get read-only tools; the implementer may
@@ -54,6 +59,7 @@ import evidencecheck  # noqa: E402
 import gitenv  # noqa: E402
 import orchestration_patterns  # noqa: E402
 import packets  # noqa: E402
+import redaction  # noqa: E402
 import review  # noqa: E402
 import runtime  # noqa: E402
 import scheduler as sched  # noqa: E402
@@ -433,8 +439,16 @@ class Orchestrator:
 
     # Control
 
+    def _load_recovering(self, run_id):
+        """The run state; a damaged checkpoint is quarantined and the previous one used."""
+        state, info = self.store.load_recovering(run_id)
+        if info["recovered"]:
+            self.store.event(run_id, "checkpoint-recovered", source=info["source"],
+                             quarantined=info["quarantined"], reasons=info["reasons"])
+        return state
+
     def resume(self, root, run_id, overrides=None):
-        state = self.store.load(run_id)
+        state = self._load_recovering(run_id)
         if state["rootDigest"] != root_digest(root):
             raise OrchestratorError("the run belongs to another project root")
         if state["state"] not in RESUMABLE:
@@ -479,7 +493,7 @@ class Orchestrator:
 
     def approve(self, root, run_id, digest):
         """Approve the final patch. The digest must be the verified patch digest."""
-        state = self.store.load(run_id)
+        state = self._load_recovering(run_id)
         if state["rootDigest"] != root_digest(root):
             raise OrchestratorError("the run belongs to another project root")
         if state["state"] != WAITING_APPROVAL:
@@ -905,9 +919,10 @@ class Orchestrator:
 
     def _accept_reading(self, state, ctx, task, response):
         record = state["tasks"][task["id"]]
-        summary = self.redactor.text(response.get("summary", ""))
+        summary = redaction.redact_secrets(self.redactor.text(response.get("summary", "")))
         record["summary"] = summary
-        record["artifact"] = self.store.write_artifact(state["runId"], "summary", summary)
+        record["artifact"] = self.store.write_artifact(state["runId"], "summary", summary,
+                                                       require_clean=True)
         record["verdict"] = response.get("verdict")
         ctx.sched.finish(task["id"], record["leaseToken"], ok=True)
         ctx.sched.integrate(task["id"])
