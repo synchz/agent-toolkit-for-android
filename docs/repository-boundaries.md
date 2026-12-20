@@ -8,7 +8,7 @@ usable on its own.
 
 | Repository | Visibility | Contains |
 |---|---|---|
-| android-agent-toolkit (this one) | Public | Product-facing skills, agents and templates, the validator and its tests, public documentation and verification records |
+| agent-toolkit-for-android (this one) | Public | Product-facing skills, agents and templates, the validator and its tests, public documentation and verification records |
 | A maintainer's private development workspace | Private, one per maintainer | Planning, roadmaps, internal prompts and agent workflows, personal hooks and settings, session transcripts, working notes |
 | Consumer Android apps, including the demonstration app | Separate, each with its own owner | Android code, the app's own `CLAUDE.md`, Gradle build, tests and application evidence |
 
@@ -22,6 +22,21 @@ separate is recorded in
 - Skills under `.claude/skills/<name>/` and agents under
   `.claude/agents/<name>.md` that a consumer installs.
 - Text under `templates/` that a consumer merges into their own files.
+- Plugin commands under `commands/<name>.md`, listed as `commands` in the
+  plugin manifest. They run read-only `aat` subcommands from
+  `${CLAUDE_PLUGIN_ROOT}`, so they work only through a plugin install and are
+  not part of a manual copy. They live at the repository root rather than in
+  `.claude/commands/`, where Claude Code would also load them as project
+  commands for maintainers of this repository and they could shadow built-in
+  commands such as `/help` and `/doctor`.
+- The capability catalog, discovery routing metadata and discovery benchmark
+  under `catalog/`.
+- Optional packs under `packs/<pack-id>/`: a `pack.json` manifest and the
+  pack's own agents and skills. They are public but outside the plugin's
+  `skills` and `agents` paths, so the core install never loads them; a
+  consumer gets one only by running `aat packs enable`, which copies that
+  pack's files into the consumer's `.claude/`. They follow the same rules as
+  the core assets (no private file, no secret, portable text).
 - The validator and its tests under `scripts/`.
 - The opt-in live smoke runner `scripts/live_smoke.py` and its deterministic
   tests. The runner is public so that its classification and redaction are

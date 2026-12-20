@@ -19,7 +19,7 @@ this toolkit were not involved.
 |---|---|
 | Toolkit revision | `beta` at `29e850e687472a6c75b597d5092a6ce8e2aa0a1c` (`29e850e`), the merge of PR #42 |
 | Trigger | `workflow_dispatch` |
-| Run | https://github.com/synchz/android-agent-toolkit/actions/runs/50514524579 |
+| Run | https://github.com/synchz/agent-toolkit-for-android/actions/runs/50514524579 |
 | Job | `device runner (API 34)`, conclusion success |
 | Date and times | 19 December 2026, 17:01:19Z to 17:06:45Z (22:31 to 22:36 IST) |
 | Consumer repository | `synchz/focus-garden-android` at `fb59e9e5d0525649a818fa169248990f8c302dc9` (`fb59e9e`) |
@@ -99,7 +99,7 @@ The evidence seal was recomputed from `evidence.json` as described in
 
 The same workflow ran on the PR #42 `pull_request` event, on the head
 `b7d1efca73adef75b53957b70d2d6983c00779c1` (`b7d1efc`) before the merge:
-https://github.com/synchz/android-agent-toolkit/actions/runs/50512682772.
+https://github.com/synchz/agent-toolkit-for-android/actions/runs/50512682772.
 It used the same consumer base `fb59e9e` and had the same outcome: report
 `status` `accepted`, worker `verified`, gate `C1` accepted with no reasons,
 `unprovenCriteria` empty, 36 executed tests, exit code 0, verdict `passed`,

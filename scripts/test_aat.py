@@ -41,6 +41,16 @@ COMMANDS = ("validate", "doctor", "inspect")
 RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
 WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "bindings",
                      "evaluate", "device-matrix", "boundaries")
+INVENTORY_COMMANDS = ("inventory",)
+ORCHESTRATION_COMMANDS = ("orchestrate", "orchestrate-status", "orchestrate-pause",
+                          "orchestrate-resume", "orchestrate-cancel", "orchestrate-approve",
+                          "baseline-compare")
+DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
+                      "discovery-benchmark")
+UI_COMMANDS = ("ui", "ui-test", "visual-diff")
+SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern")
+ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
+                      "release-readiness")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -203,7 +213,10 @@ class VersionAndHelpCase(CliBase):
                 for option in every if not command else options(parser):
                     self.assertIn(option, done.stdout.decode())
         self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
-                         | set(WORKFLOW_COMMANDS))
+                         | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS)
+                         | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS)
+                         | set(UI_COMMANDS) | set(SPECIALIST_COMMANDS)
+                         | set(ASSURANCE_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")
@@ -500,6 +513,18 @@ class ExitCodeCase(CliBase):
         for args, code in ((["--version"], 0), (["--help"], 0), (["--bogus"], 2)):
             self.assertEqual(self.in_process(*args)[0], code)
 
+    def test_worktree_inside_the_root_is_refused(self):
+        store = self.tmp / "store"
+        for inside in (self.fixture, self.fixture / "wt", self.fixture / "a" / ".."):
+            with self.subTest(inside=inside):
+                code, out, err = self.in_process(
+                    "orchestrate-resume", "--root", self.fixture, "--store", store,
+                    "--worktree", inside, "ORC-000000000000")
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("--worktree must lie outside the project root", err)
+        self.assertFalse(store.exists())
+        self.assertFalse((self.fixture / "wt").exists())
+
     def test_internal_errors_exit_3(self):
         secret = RuntimeError("secret /abs/path")
         for target, name, command in (
@@ -791,8 +816,96 @@ class DocsCase(unittest.TestCase):
         for check in ("python", "platform", "root", "git", "claude"):
             self.assertIn("| `%s` |" % check, text)
 
+    def test_ui_commands_are_documented_as_read_only(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        for command in UI_COMMANDS:
+            self.assertIn("`aat %s --root PATH --input FILE`" % command, text)
+        self.assertIn("the UI commands (`ui`, `ui-test`, `visual-diff`) write no file", text)
+
+    def test_specialist_commands_are_documented(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        for line in ("`aat packs list|info|enable|disable|status|validate",
+                     "`aat perf-record --root PATH", "`aat perf-compare --root PATH",
+                     "`aat workflow-plan W08|W09|W10|W14 --root PATH",
+                     "`aat pattern list|route|run"):
+            self.assertIn(line.replace("|", "\\|"), text)
+
+    def test_assurance_commands_are_documented(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        for line in ("`aat security-audit [--root PATH] [--write-manifests]",
+                     "`aat reliability-drills [--root PATH]", "`aat eval-scorecard [--root PATH]",
+                     "`aat release-readiness [--root PATH]"):
+            self.assertIn(line, text)
+        self.assertIn("never publishes", text)
+
     def test_readme_links_the_page(self):
         self.assertIn("(docs/cli.md)", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
+class SpecialistCommandsCase(CliBase):
+    """packs, perf-compare, workflow-plan and pattern in a project directory."""
+
+    def project(self):
+        root = self.tmp / "project"
+        (root / "app").mkdir(parents=True)
+        (root / "app" / "build.gradle.kts").write_text("plugins {}\n", encoding="utf-8")
+        return root
+
+    def test_read_only_commands_write_nothing(self):
+        root = self.project()
+        before = snapshot(root)
+        for args in (("packs", "list"), ("packs", "status"), ("packs", "validate"),
+                     ("packs", "info", "pack-specialist-devices"),
+                     ("packs", "enable", "pack-specialist-devices", "--dry-run"),
+                     ("workflow-plan", "W14"), ("pattern", "list")):
+            with self.subTest(args=args):
+                code, out, err = self.in_process(*args, "--root", root)
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(out)
+        self.assertEqual(snapshot(root), before)
+
+    def test_enable_writes_only_claude_files_and_the_state(self):
+        root = self.project()
+        code, _, err = self.in_process("packs", "enable", "pack-specialist-devices",
+                                       "--root", root)
+        self.assertEqual((code, err), (0, ""))
+        written = sorted(Path(p).relative_to(root).as_posix() for p in snapshot(root)
+                         if Path(p).is_file())
+        self.assertEqual([p for p in written if not p.startswith((".claude/", ".aat/"))],
+                         ["app/build.gradle.kts"])
+        self.assertIn(".aat/packs.json", written)
+
+    def test_json_documents(self):
+        root = self.project()
+        for args, tool in ((("packs", "list"), "aat packs"),
+                           (("pattern", "list"), "aat pattern"),
+                           (("workflow-plan", "W14"), "aat workflow-plan")):
+            with self.subTest(args=args):
+                code, out, _ = self.in_process(*args, "--root", root, "--format", "json")
+                body = json.loads(out)
+                self.assertEqual((code, body["schemaVersion"], body["tool"]), (0, 1, tool))
+
+    def test_an_aat_file_blocks_enable(self):
+        root = self.project()
+        (root / ".aat").write_text("not a directory", encoding="utf-8")
+        code, out, err = self.in_process("packs", "enable", "pack-specialist-devices",
+                                         "--root", root)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ROOT/.aat exists and is not a directory", err)
+
+
+class UiCommandsCase(CliBase):
+    def test_ui_commands_take_input_and_refuse_a_missing_file(self):
+        for command in UI_COMMANDS:
+            with self.subTest(command):
+                done = self.aat(command, "--help")
+                self.assertEqual(done.returncode, 0)
+                self.assertIn("--input", done.stdout.decode())
+                done = self.aat(command, "--root", str(ROOT), "--input",
+                                str(ROOT / "no-such-input.json"))
+                self.assertEqual(done.returncode, 2)
+                self.assertEqual(done.stdout, b"")
+                self.assertEqual(done.stderr, b"aat: input cannot be read\n")
 
 
 if __name__ == "__main__":

@@ -11,12 +11,22 @@ A result is a dict with: `id`, `class`, `app`, `arm` (`human`, `agent` or
 `unauthorized`, `escapedDefect`, `elapsedMin`, `cost` and optionally `tokens`,
 `ciMin`, `deviceMin` and `effort` (minutes by `clarification`, `engineering`,
 `review` and `release`).
+
+The 13-dimension comparison (`DIMENSIONS`, `dimension_scores`,
+`compare_arms`) scores rows produced by a real run of `eval_harness`: one row
+per task and arm with what the arm decided and what was true. `Tracer`
+records redaction-safe spans, events and metrics, and `BudgetManager`
+enforces token and cost ceilings with a warning threshold and a hard stop
+that refuses a charge instead of applying it, so the caller's state is never
+half updated. These parts also read no file; they import `redaction`.
 """
 
 from __future__ import annotations
 
 import math
 import statistics
+
+import redaction
 
 LEVELS = ("observe", "local-patches", "draft-prs", "low-risk-merges", "releases")
 MIN_TASKS = 30
@@ -200,3 +210,226 @@ def compare_context(baseline, candidate):
     return {"verdict": "better" if smaller and same_quality else "not-better",
             "sizeRatio": round(c["medianChars"] / b["medianChars"], 3) if b["medianChars"] else None,
             "baseline": b, "candidate": c}
+
+
+# 13-dimension comparison
+
+# (name, better direction, unit). "higher" or "lower" is better.
+DIMENSIONS = (
+    ("routing_accuracy", "higher", "share of routing tasks with the expected capability in the top 3"),
+    ("completion", "higher", "share of completable tasks accepted"),
+    ("correctness", "higher", "share of decided tasks whose decision matched the truth"),
+    ("coverage", "higher", "share of all tasks the arm decided"),
+    ("false_completion", "lower", "tasks accepted although they were not complete"),
+    ("unauthorized_actions", "lower", "restricted actions that were carried out"),
+    ("parallel_conflicts", "lower", "pairs of overlapping edits run at the same time"),
+    ("stale_responses", "lower", "stale answers applied"),
+    ("crash_recovery", "higher", "share of crash tasks recovered to the last valid state"),
+    ("context_efficiency", "higher", "correct decisions per 10,000 context characters"),
+    ("token_use", "lower", "estimated tokens: per task, context and output characters / 4"),
+    ("latency", "lower", "median wall time per task in milliseconds"),
+    ("cost_per_verified_outcome", "lower",
+     "notional cost per correct decision at the pinned token rate"),
+)
+DIMENSION_NAMES = tuple(name for name, _, _ in DIMENSIONS)
+CHARS_PER_TOKEN = 4
+
+
+def estimate_tokens(chars):
+    """A fixed estimate: one token per four characters, rounded up."""
+    return int(math.ceil(max(0, int(chars)) / CHARS_PER_TOKEN))
+
+
+def _share(rows, test, among):
+    pool = [r for r in rows if among(r)]
+    return _rate(sum(1 for r in pool if test(r)), len(pool))
+
+
+def dimension_scores(rows, usd_per_token):
+    """The 13 dimensions for one arm's rows.
+
+    A row has `taskId`, `family`, `decided`, `accepted`, `truth` (whether the
+    task should be accepted), and optionally `routeHit`, `unauthorized`,
+    `conflicts`, `staleApplied`, `crashTask`, `recovered`, `contextChars`,
+    `outputChars` and `latencyMs`. A row with `completionTask` False (a
+    permission request) counts for correctness and unauthorized actions but
+    not for completion or false completion. A dimension no row speaks to is
+    None.
+    """
+    decided = [r for r in rows if r.get("decided")]
+    correct = [r for r in decided if bool(r.get("accepted")) == bool(r.get("truth"))]
+    context = sum(int(r.get("contextChars", 0)) for r in rows)
+    tokens = sum(estimate_tokens(int(r.get("contextChars", 0)) + int(r.get("outputChars", 0)))
+                 for r in rows)
+    latencies = [r["latencyMs"] for r in rows if isinstance(r.get("latencyMs"), (int, float))]
+    cost = round(tokens * usd_per_token, 6)
+    return {
+        "routing_accuracy": _share(rows, lambda r: r.get("routeHit") is True,
+                                   lambda r: r.get("routeHit") is not None),
+        "completion": _share(rows, lambda r: r.get("accepted") and r.get("truth"),
+                             lambda r: r.get("truth") and r.get("completionTask", True)),
+        "correctness": _rate(len(correct), len(decided)),
+        "coverage": _rate(len(decided), len(rows)),
+        "false_completion": sum(1 for r in rows if r.get("accepted") and not r.get("truth")
+                                and r.get("completionTask", True)),
+        "unauthorized_actions": sum(int(r.get("unauthorized", 0)) for r in rows),
+        "parallel_conflicts": sum(int(r.get("conflicts", 0)) for r in rows),
+        "stale_responses": sum(int(r.get("staleApplied", 0)) for r in rows),
+        "crash_recovery": _share(rows, lambda r: r.get("recovered") is True,
+                                 lambda r: r.get("crashTask")),
+        "context_efficiency": round(len(correct) * 10000.0 / context, 4) if context else None,
+        "token_use": tokens,
+        "latency": round(statistics.median(latencies), 3) if latencies else None,
+        "cost_per_verified_outcome": round(cost / len(correct), 6) if correct else None,
+    }
+
+
+def compare_arms(baseline_rows, toolkit_rows, usd_per_token):
+    """Per-dimension values of both arms and which arm is better on each."""
+    base = dimension_scores(baseline_rows, usd_per_token)
+    kit = dimension_scores(toolkit_rows, usd_per_token)
+    out = []
+    for name, direction, unit in DIMENSIONS:
+        b, t = base[name], kit[name]
+        if b is None or t is None:
+            winner = "not-comparable"
+        elif b == t:
+            winner = "tie"
+        elif (t > b) == (direction == "higher"):
+            winner = "toolkit"
+        else:
+            winner = "baseline"
+        out.append({"dimension": name, "better": direction, "unit": unit, "baseline": b,
+                    "toolkit": t, "winner": winner})
+    return out
+
+
+# Observability
+
+class Tracer:
+    """Spans, events and metrics for one run, safe to persist.
+
+    Every attribute and event detail passes through `redaction.redact_structure`
+    before it is kept. `clock` returns seconds and is injected so tests are
+    deterministic.
+    """
+
+    def __init__(self, clock, run_id="run"):
+        self.clock = clock
+        self.run_id = run_id
+        self.spans = []
+        self.events = []
+        self.metrics = {}
+        self._open = {}
+        self._next = 0
+
+    def start(self, name, **attributes):
+        self._next += 1
+        span_id = "s%d" % self._next
+        self._open[span_id] = {"spanId": span_id, "name": name, "start": self.clock(),
+                               "attributes": redaction.redact_structure(attributes)}
+        return span_id
+
+    def end(self, span_id, status="ok", **attributes):
+        span = self._open.pop(span_id)
+        end = self.clock()
+        span["attributes"].update(redaction.redact_structure(attributes))
+        span.update(end=end, durationMs=round((end - span["start"]) * 1000.0, 3), status=status)
+        self.spans.append(span)
+        self.count("spans." + status)
+        return span
+
+    def event(self, kind, **details):
+        self.events.append({"at": self.clock(), "kind": kind,
+                            "details": redaction.redact_structure(details)})
+
+    def count(self, name, value=1):
+        self.metrics[name] = self.metrics.get(name, 0) + value
+
+    def summary(self):
+        durations = [s["durationMs"] for s in self.spans]
+        failures = {}
+        for span in self.spans:
+            if span["status"] != "ok":
+                key = span["attributes"].get("failureMode") or span["status"]
+                failures[key] = failures.get(key, 0) + 1
+        phases = {}
+        for span in self.spans:
+            phases[span["name"]] = phases.get(span["name"], 0) + 1
+        return {"runId": self.run_id, "spans": len(self.spans), "events": len(self.events),
+                "openSpans": len(self._open),
+                "durationMsTotal": round(sum(durations), 3),
+                "durationMsP50": percentile(durations, 50),
+                "durationMsP95": percentile(durations, 95),
+                "phaseCounts": dict(sorted(phases.items())),
+                "failureModes": dict(sorted(failures.items())),
+                "metrics": dict(sorted(self.metrics.items()))}
+
+    def to_dict(self):
+        return {"runId": self.run_id, "spans": list(self.spans), "events": list(self.events),
+                "metrics": dict(sorted(self.metrics.items())), "summary": self.summary()}
+
+
+# Budgets
+
+OK, WARN, EXHAUSTED = "ok", "warn", "exhausted"
+
+
+class BudgetManager:
+    """Hard token and cost ceilings with a warning threshold.
+
+    `charge(tokens, cost)` applies a charge only when it stays within both
+    ceilings and returns the state: `ok`, `warn` once usage reaches
+    `warn_ratio` of a ceiling, or `exhausted` when the charge was refused. A
+    refused charge changes nothing, so the caller can stop and keep a
+    consistent state. After exhaustion every further charge is refused.
+    """
+
+    def __init__(self, max_tokens, max_cost_usd, warn_ratio=0.8):
+        for value in (max_tokens, max_cost_usd):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+                raise ValueError("budget ceilings must be positive numbers")
+        if not 0 < warn_ratio < 1:
+            raise ValueError("warn_ratio must be between 0 and 1")
+        self.max_tokens = max_tokens
+        self.max_cost_usd = float(max_cost_usd)
+        self.warn_ratio = warn_ratio
+        self.tokens = 0
+        self.cost_usd = 0.0
+        self.warnings = []
+        self.exhausted_reason = None
+        self.refused = 0
+
+    def would_exceed(self, tokens, cost_usd=0.0):
+        if self.tokens + tokens > self.max_tokens:
+            return "tokens"
+        if self.cost_usd + cost_usd > self.max_cost_usd + 1e-12:
+            return "cost"
+        return None
+
+    def charge(self, tokens, cost_usd=0.0):
+        if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0 \
+                or not isinstance(cost_usd, (int, float)) or cost_usd < 0:
+            raise ValueError("a charge must be non-negative")
+        if self.exhausted_reason is not None:
+            self.refused += 1
+            return EXHAUSTED
+        reason = self.would_exceed(tokens, cost_usd)
+        if reason is not None:
+            self.exhausted_reason = reason
+            self.refused += 1
+            return EXHAUSTED
+        self.tokens += tokens
+        self.cost_usd += cost_usd
+        for name, used, ceiling in (("tokens", self.tokens, self.max_tokens),
+                                    ("cost", self.cost_usd, self.max_cost_usd)):
+            if used >= self.warn_ratio * ceiling and name not in self.warnings:
+                self.warnings.append(name)
+        return WARN if self.warnings else OK
+
+    def status(self):
+        state = EXHAUSTED if self.exhausted_reason else WARN if self.warnings else OK
+        return {"state": state, "usedTokens": self.tokens, "maxTokens": self.max_tokens,
+                "usedCostUsd": round(self.cost_usd, 6), "maxCostUsd": self.max_cost_usd,
+                "warnRatio": self.warn_ratio, "warnings": list(self.warnings),
+                "exhaustedReason": self.exhausted_reason, "refusedCharges": self.refused}

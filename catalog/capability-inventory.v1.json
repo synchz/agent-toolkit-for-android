@@ -1,0 +1,4379 @@
+{
+  "schema_version": 1,
+  "tool": "android-agent-toolkit",
+  "generated_from": "Master requirements specification, capability list AG-001 to AG-050, SK-001 to SK-186 and REF-001 to REF-003, limited to Android; AG-052 added for the optional pack-specialist-devices pack",
+  "packs": [
+    "core-android",
+    "pack-specialist-devices"
+  ],
+  "capabilities": [
+    {
+      "id": "AG-001",
+      "kind": "agent",
+      "canonical_name": "01-android-fundamentals",
+      "aliases": [],
+      "summary": "Explain core Android components and app structure.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-developer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-002",
+      "kind": "agent",
+      "canonical_name": "02-platform",
+      "aliases": [],
+      "summary": "Guide Android OS integration and platform APIs.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-developer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-003",
+      "kind": "agent",
+      "canonical_name": "03-ui-development",
+      "aliases": [],
+      "summary": "Build screens and interactions using Android UI patterns.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/ui-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-004",
+      "kind": "agent",
+      "canonical_name": "04-data-management",
+      "aliases": [],
+      "summary": "Organize local storage and application data.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/data-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-005",
+      "kind": "agent",
+      "canonical_name": "05-networking",
+      "aliases": [],
+      "summary": "Connect apps to remote APIs and handle failures.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/data-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-006",
+      "kind": "agent",
+      "canonical_name": "06-architecture",
+      "aliases": [],
+      "summary": "Choose architectural patterns and separate responsibilities.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-architect.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-007",
+      "kind": "agent",
+      "canonical_name": "07-production",
+      "aliases": [],
+      "summary": "Prepare the app for performance, quality and release checks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-release-engineer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-008",
+      "kind": "agent",
+      "canonical_name": "android-code-fixer",
+      "aliases": [
+        "and-code-fixer"
+      ],
+      "summary": "Diagnose and fix Android code defects.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-code-fixer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-009",
+      "kind": "agent",
+      "canonical_name": "and-dependency-manager",
+      "aliases": [],
+      "summary": "Manage dependency versions and compatibility.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-build-resolver.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-010",
+      "kind": "agent",
+      "canonical_name": "android-release-engineer",
+      "aliases": [
+        "and-release-engineer"
+      ],
+      "summary": "Prepare Android builds for release.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-release-engineer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-011",
+      "kind": "agent",
+      "canonical_name": "and-security-auditor",
+      "aliases": [],
+      "summary": "Audit Android implementation for security concerns.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-security-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-012",
+      "kind": "agent",
+      "canonical_name": "and-test-generator",
+      "aliases": [],
+      "summary": "Generate tests for Android behavior.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/unit-test-writer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-013",
+      "kind": "agent",
+      "canonical_name": "android-architect",
+      "aliases": [],
+      "summary": "Recommend Android architecture, boundaries and trade-offs. This toolkit's version is read-only.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": true,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-architect.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-014",
+      "kind": "agent",
+      "canonical_name": "android-build-resolver",
+      "aliases": [],
+      "summary": "Diagnose Android compilation failures and suggest focused fixes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-build-resolver.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-015",
+      "kind": "agent",
+      "canonical_name": "android-developer",
+      "aliases": [],
+      "summary": "Implement Android features using platform conventions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-developer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-016",
+      "kind": "agent",
+      "canonical_name": "android-phone-developer",
+      "aliases": [],
+      "summary": "Implement Kotlin and Compose features for phones and tablets.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-developer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-017",
+      "kind": "agent",
+      "canonical_name": "android-reviewer",
+      "aliases": [],
+      "summary": "Review Android changes for correctness and platform conventions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-018",
+      "kind": "agent",
+      "canonical_name": "android-security-reviewer",
+      "aliases": [],
+      "summary": "Review Android code for unsafe data handling and platform security risks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-security-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-019",
+      "kind": "agent",
+      "canonical_name": "architecture-impl",
+      "aliases": [],
+      "summary": "Implement feature architecture and state management.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-developer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-020",
+      "kind": "agent",
+      "canonical_name": "code-reviewer",
+      "aliases": [],
+      "summary": "Review changes for defects and maintainability.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-021",
+      "kind": "agent",
+      "canonical_name": "compose-guide",
+      "aliases": [],
+      "summary": "Guide composable structure, state and UI patterns.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/ui-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-022",
+      "kind": "agent",
+      "canonical_name": "compose-reviewer",
+      "aliases": [],
+      "summary": "Check composables for state, recomposition and lifecycle mistakes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-023",
+      "kind": "agent",
+      "canonical_name": "data-impl",
+      "aliases": [],
+      "summary": "Implement repositories and local data sources.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/data-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-024",
+      "kind": "agent",
+      "canonical_name": "feature-planner",
+      "aliases": [],
+      "summary": "Break a mobile feature into ordered implementation tasks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/feature-planner.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-025",
+      "kind": "agent",
+      "canonical_name": "gradle-expert",
+      "aliases": [],
+      "summary": "Advise on build scripts, dependencies and Gradle setup.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-build-resolver.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-026",
+      "kind": "agent",
+      "canonical_name": "gradle-resolver",
+      "aliases": [],
+      "summary": "Resolve Gradle configuration and dependency failures.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-build-resolver.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-030",
+      "kind": "agent",
+      "canonical_name": "kotlin-architector",
+      "aliases": [],
+      "summary": "Design Kotlin application structure and module responsibilities.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-architect.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-031",
+      "kind": "agent",
+      "canonical_name": "kotlin-reviewer",
+      "aliases": [],
+      "summary": "Review Kotlin idioms, nullability and coroutine usage.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-033",
+      "kind": "agent",
+      "canonical_name": "m3-expressive-guide",
+      "aliases": [],
+      "summary": "Apply Material 3 Expressive design to Android screens.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/ui-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-034",
+      "kind": "agent",
+      "canonical_name": "mobile-architect",
+      "aliases": [],
+      "summary": "Design boundaries across mobile platforms and shared code.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-architect.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-035",
+      "kind": "agent",
+      "canonical_name": "mobile-e2e-runner",
+      "aliases": [],
+      "summary": "Run end-to-end mobile journeys and report failures.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/test-engineer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-036",
+      "kind": "agent",
+      "canonical_name": "mobile-performance-reviewer",
+      "aliases": [],
+      "summary": "Find rendering, memory and execution bottlenecks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/mobile-performance-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-037",
+      "kind": "agent",
+      "canonical_name": "mobile-security-reviewer",
+      "aliases": [],
+      "summary": "Review platform-specific security and data handling.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-security-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-038",
+      "kind": "agent",
+      "canonical_name": "mobile-tdd-guide",
+      "aliases": [],
+      "summary": "Guide mobile implementation through test-first iterations.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/unit-test-writer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-039",
+      "kind": "agent",
+      "canonical_name": "network-impl",
+      "aliases": [],
+      "summary": "Implement API clients and remote data sources.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/data-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-040",
+      "kind": "agent",
+      "canonical_name": "openspec-sdd-planner",
+      "aliases": [
+        "OpenSpec SDD Planner"
+      ],
+      "summary": "Turn a feature proposal into specs, design decisions and implementation tasks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/feature-planner.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-041",
+      "kind": "agent",
+      "canonical_name": "room-migration-planner",
+      "aliases": [],
+      "summary": "Plan Room schema changes while preserving existing data.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/room-migration-planner.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-042",
+      "kind": "agent",
+      "canonical_name": "security-auditor",
+      "aliases": [],
+      "summary": "Identify security risks and recommend safeguards.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/android-security-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-043",
+      "kind": "agent",
+      "canonical_name": "shared-model-designer",
+      "aliases": [],
+      "summary": "Design models shared across mobile targets.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/data-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-045",
+      "kind": "agent",
+      "canonical_name": "test-engineer",
+      "aliases": [],
+      "summary": "Design test coverage and verify behavior. This toolkit's version is a read-only UI verification reviewer.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/test-engineer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-046",
+      "kind": "agent",
+      "canonical_name": "ui-impl",
+      "aliases": [],
+      "summary": "Implement screens and UI state for a feature. This toolkit's version plans and proposes code read-only.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/ui-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-047",
+      "kind": "agent",
+      "canonical_name": "ui-test-writer",
+      "aliases": [],
+      "summary": "Write automated tests for user interactions. This toolkit's version proposes tests read-only.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/ui-test-writer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-048",
+      "kind": "agent",
+      "canonical_name": "unit-test-writer",
+      "aliases": [],
+      "summary": "Write isolated tests for application logic.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/unit-test-writer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-049",
+      "kind": "agent",
+      "canonical_name": "wiring-impl",
+      "aliases": [],
+      "summary": "Connect implemented layers through dependency injection and configuration.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/agents/wiring-impl.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-052",
+      "kind": "agent",
+      "canonical_name": "device-form-factor-reviewer",
+      "aliases": [],
+      "summary": "Review Wear OS, TV, Auto, XR, widget and large-screen form factor support.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-001",
+      "kind": "skill",
+      "canonical_name": "accessibility",
+      "aliases": [],
+      "summary": "Improve semantics, navigation and accessibility.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-002",
+      "kind": "skill",
+      "canonical_name": "accessibility-patterns",
+      "aliases": [],
+      "summary": "Design mobile interfaces for assistive technology.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-003",
+      "kind": "skill",
+      "canonical_name": "adaptive",
+      "aliases": [],
+      "summary": "Adapt layouts to window size and device posture.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/adaptive/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-004",
+      "kind": "skill",
+      "canonical_name": "agp-9-upgrade",
+      "aliases": [],
+      "summary": "Upgrade Android builds to Android Gradle Plugin 9.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-005",
+      "kind": "skill",
+      "canonical_name": "analytics-patterns",
+      "aliases": [],
+      "summary": "Define analytics events and consistent tracking.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-006",
+      "kind": "skill",
+      "canonical_name": "android-accessibility",
+      "aliases": [],
+      "summary": "Check Android accessibility and assistive interactions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-007",
+      "kind": "skill",
+      "canonical_name": "android-architecture",
+      "aliases": [],
+      "summary": "Define Android layers, state and dependency boundaries.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-008",
+      "kind": "skill",
+      "canonical_name": "android-background-work",
+      "aliases": [],
+      "summary": "Choose scheduling mechanisms for background tasks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-background-work/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-009",
+      "kind": "skill",
+      "canonical_name": "android-benchmark-comparison",
+      "aliases": [],
+      "summary": "Compare Android benchmark runs for performance changes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-010",
+      "kind": "skill",
+      "canonical_name": "android-cli",
+      "aliases": [],
+      "summary": "Use the Android CLI to build, deploy and inspect apps.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-011",
+      "kind": "skill",
+      "canonical_name": "android-data-persistence",
+      "aliases": [],
+      "summary": "Select storage options and implement durable data access.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/room/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-012",
+      "kind": "skill",
+      "canonical_name": "android-device-testing",
+      "aliases": [],
+      "summary": "Exercise app behavior on devices or emulators.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-013",
+      "kind": "skill",
+      "canonical_name": "android-e2e-verification",
+      "aliases": [],
+      "summary": "Verify a complete user journey in a running app.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-014",
+      "kind": "skill",
+      "canonical_name": "android-for-cars-parked-apps",
+      "aliases": [],
+      "summary": "Adapt apps for use in parked cars.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-015",
+      "kind": "skill",
+      "canonical_name": "android-inspect-project",
+      "aliases": [
+        "android-inspector"
+      ],
+      "summary": "Inspect project files for existing Android architecture and conventions without running the build.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-inspect-project/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-016",
+      "kind": "skill",
+      "canonical_name": "android-intent-security",
+      "aliases": [],
+      "summary": "Check intents for unsafe routing and data exposure.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-017",
+      "kind": "skill",
+      "canonical_name": "android-jni-security",
+      "aliases": [],
+      "summary": "Review native code boundaries and JNI safety.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-018",
+      "kind": "skill",
+      "canonical_name": "android-patterns",
+      "aliases": [],
+      "summary": "Apply common Android implementation conventions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-019",
+      "kind": "skill",
+      "canonical_name": "android-permissions-security",
+      "aliases": [],
+      "summary": "Check permission requests and minimize unnecessary access.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-020",
+      "kind": "skill",
+      "canonical_name": "android-profiler",
+      "aliases": [],
+      "summary": "Collect and interpret Android profiling data.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-021",
+      "kind": "skill",
+      "canonical_name": "android-select-architecture",
+      "aliases": [],
+      "summary": "Choose an architecture based on app requirements and constraints.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": true,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-022",
+      "kind": "skill",
+      "canonical_name": "android-ui-engineering",
+      "aliases": [],
+      "summary": "Implement Android screens and interaction behavior.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-023",
+      "kind": "skill",
+      "canonical_name": "anr-audit-and-fix",
+      "aliases": [],
+      "summary": "Investigate app freezes and fix unresponsive execution paths.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-024",
+      "kind": "skill",
+      "canonical_name": "api-and-interface-design",
+      "aliases": [],
+      "summary": "Define clear interfaces and stable API contracts.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-025",
+      "kind": "skill",
+      "canonical_name": "app-lifecycle",
+      "aliases": [],
+      "summary": "Handle foreground, background and component lifecycle transitions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-026",
+      "kind": "skill",
+      "canonical_name": "appfunctions",
+      "aliases": [],
+      "summary": "Expose application actions through AppFunctions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-027",
+      "kind": "skill",
+      "canonical_name": "architecture",
+      "aliases": [],
+      "summary": "Choose app layers, state ownership and dependency boundaries.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-028",
+      "kind": "skill",
+      "canonical_name": "camerax",
+      "aliases": [],
+      "summary": "Implement camera preview and capture with CameraX.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-029",
+      "kind": "skill",
+      "canonical_name": "changelog",
+      "aliases": [],
+      "summary": "Summarize changes for a release.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-030",
+      "kind": "skill",
+      "canonical_name": "ci-cd-and-automation",
+      "aliases": [],
+      "summary": "Automate build, test and deployment workflows.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-031",
+      "kind": "skill",
+      "canonical_name": "ci-cd-patterns",
+      "aliases": [],
+      "summary": "Automate mobile builds, tests and delivery.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-032",
+      "kind": "skill",
+      "canonical_name": "clean-architecture",
+      "aliases": [],
+      "summary": "Separate domain, data and presentation responsibilities.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-033",
+      "kind": "skill",
+      "canonical_name": "code-review-and-quality",
+      "aliases": [],
+      "summary": "Review code against correctness and quality criteria.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-034",
+      "kind": "skill",
+      "canonical_name": "code-simplification",
+      "aliases": [],
+      "summary": "Remove unnecessary abstractions while preserving behavior.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-036",
+      "kind": "skill",
+      "canonical_name": "compose-animations",
+      "aliases": [],
+      "summary": "Choose and implement Compose motion and transitions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-037",
+      "kind": "skill",
+      "canonical_name": "compose-best-practices",
+      "aliases": [],
+      "summary": "Structure maintainable composables and state.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-038",
+      "kind": "skill",
+      "canonical_name": "compose-component-design",
+      "aliases": [],
+      "summary": "Design reusable composables and their public APIs.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-039",
+      "kind": "skill",
+      "canonical_name": "compose-focus-navigation",
+      "aliases": [],
+      "summary": "Control keyboard and directional focus in Compose.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-040",
+      "kind": "skill",
+      "canonical_name": "compose-performance",
+      "aliases": [],
+      "summary": "Identify avoidable work and slow rendering in Compose.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-041",
+      "kind": "skill",
+      "canonical_name": "compose-state-and-effects",
+      "aliases": [],
+      "summary": "Manage remembered state, side effects and lifetimes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-042",
+      "kind": "skill",
+      "canonical_name": "compose-ui",
+      "aliases": [],
+      "summary": "Select guidance for Compose UI work.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-043",
+      "kind": "skill",
+      "canonical_name": "compose-ui-testing-patterns",
+      "aliases": [],
+      "summary": "Write reliable Compose tests using semantics and synchronization.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/compose-ui-testing-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-044",
+      "kind": "skill",
+      "canonical_name": "concurrency-networking",
+      "aliases": [],
+      "summary": "Select guidance for asynchronous work and networking.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-045",
+      "kind": "skill",
+      "canonical_name": "constraint-driven-development",
+      "aliases": [],
+      "summary": "Identify engineering constraints before choosing a solution.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-046",
+      "kind": "skill",
+      "canonical_name": "context-engineering",
+      "aliases": [],
+      "summary": "Select relevant context for a coding task.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-047",
+      "kind": "skill",
+      "canonical_name": "continuous-learning",
+      "aliases": [],
+      "summary": "Turn recurring development patterns into reusable skills.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-048",
+      "kind": "skill",
+      "canonical_name": "continuous-learning-v2",
+      "aliases": [],
+      "summary": "Score confidence in patterns learned from repeated work.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-050",
+      "kind": "skill",
+      "canonical_name": "coroutines-flow",
+      "aliases": [],
+      "summary": "Handle coroutine lifecycles and reactive Flow streams.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-051",
+      "kind": "skill",
+      "canonical_name": "coroutines-patterns",
+      "aliases": [],
+      "summary": "Manage asynchronous Kotlin work, cancellation and scopes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-052",
+      "kind": "skill",
+      "canonical_name": "credential-holder",
+      "aliases": [],
+      "summary": "Store and present digital credentials in a wallet.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-053",
+      "kind": "skill",
+      "canonical_name": "credential-issuer",
+      "aliases": [],
+      "summary": "Issue digital credentials for a wallet.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-054",
+      "kind": "skill",
+      "canonical_name": "credential-verifier",
+      "aliases": [],
+      "summary": "Request and verify digital credentials.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-055",
+      "kind": "skill",
+      "canonical_name": "data",
+      "aliases": [],
+      "summary": "Design persistence and repository data flows.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/room/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-056",
+      "kind": "skill",
+      "canonical_name": "debugging-and-error-recovery",
+      "aliases": [],
+      "summary": "Reproduce failures, isolate causes and verify fixes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/debugging-and-error-recovery/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-057",
+      "kind": "skill",
+      "canonical_name": "deep-linking",
+      "aliases": [],
+      "summary": "Route incoming links to the right app destination.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/navigation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-058",
+      "kind": "skill",
+      "canonical_name": "delegation",
+      "aliases": [],
+      "summary": "Decide which tasks to delegate and define their boundaries.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-059",
+      "kind": "skill",
+      "canonical_name": "deprecation-and-migration",
+      "aliases": [],
+      "summary": "Replace deprecated APIs through staged migration.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-060",
+      "kind": "skill",
+      "canonical_name": "display-glasses-with-jetpack-compose-glimmer",
+      "aliases": [],
+      "summary": "Build display glasses interfaces using Compose Glimmer.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-061",
+      "kind": "skill",
+      "canonical_name": "documentation-and-adrs",
+      "aliases": [],
+      "summary": "Document decisions and their rationale in architecture records.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-062",
+      "kind": "skill",
+      "canonical_name": "doubt-driven-development",
+      "aliases": [],
+      "summary": "Stress-test a proposed decision before committing to it.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-063",
+      "kind": "skill",
+      "canonical_name": "edge-to-edge",
+      "aliases": [],
+      "summary": "Render behind system bars and handle window insets.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/adaptive/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-064",
+      "kind": "skill",
+      "canonical_name": "engage-sdk-integration",
+      "aliases": [],
+      "summary": "Surface app content through the Engage SDK.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-065",
+      "kind": "skill",
+      "canonical_name": "expect-actual",
+      "aliases": [],
+      "summary": "Bridge common Kotlin declarations to platform implementations.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/expect-actual/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-066",
+      "kind": "skill",
+      "canonical_name": "feature-builder",
+      "aliases": [],
+      "summary": "Coordinate feature development across multiple layers.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-067",
+      "kind": "skill",
+      "canonical_name": "feature-flags",
+      "aliases": [],
+      "summary": "Roll out behavior selectively with feature toggles.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-068",
+      "kind": "skill",
+      "canonical_name": "feature-vertical-slice",
+      "aliases": [],
+      "summary": "Build one feature across UI, domain and data layers.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-069",
+      "kind": "skill",
+      "canonical_name": "fundamentals",
+      "aliases": [],
+      "summary": "Apply Android component and lifecycle basics.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-070",
+      "kind": "skill",
+      "canonical_name": "git-workflow-and-versioning",
+      "aliases": [],
+      "summary": "Manage branches, commits and versioning.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-071",
+      "kind": "skill",
+      "canonical_name": "glance-appwidget-updates-and-memory",
+      "aliases": [],
+      "summary": "Manage widget refreshes and memory use in Glance.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-072",
+      "kind": "skill",
+      "canonical_name": "glance-canonical-layouts",
+      "aliases": [],
+      "summary": "Build Glance widgets with standard layout patterns.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-073",
+      "kind": "skill",
+      "canonical_name": "gradle-build",
+      "aliases": [],
+      "summary": "Configure Gradle for Android builds.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-074",
+      "kind": "skill",
+      "canonical_name": "gradle-patterns",
+      "aliases": [],
+      "summary": "Structure Gradle builds and dependencies.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-075",
+      "kind": "skill",
+      "canonical_name": "gradle-run",
+      "aliases": [],
+      "summary": "Run Gradle tasks and interpret their results.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-076",
+      "kind": "skill",
+      "canonical_name": "gradle-troubleshooting",
+      "aliases": [],
+      "summary": "Trace Gradle errors to their configuration or dependency causes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-077",
+      "kind": "skill",
+      "canonical_name": "grounded-writing",
+      "aliases": [],
+      "summary": "Write developer documentation backed by source evidence.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-078",
+      "kind": "skill",
+      "canonical_name": "hilt-di",
+      "aliases": [],
+      "summary": "Wire Android dependencies and scopes with Hilt.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/hilt-di/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-079",
+      "kind": "skill",
+      "canonical_name": "idea-refine",
+      "aliases": [],
+      "summary": "Refine an early idea into a concrete proposal.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-080",
+      "kind": "skill",
+      "canonical_name": "image-loading",
+      "aliases": [],
+      "summary": "Load, cache and display images efficiently.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/networking/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-081",
+      "kind": "skill",
+      "canonical_name": "implement-with-subagents",
+      "aliases": [],
+      "summary": "Divide implementation among subagents and integrate their changes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-082",
+      "kind": "skill",
+      "canonical_name": "incremental-implementation",
+      "aliases": [],
+      "summary": "Deliver a change in small verifiable steps.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-083",
+      "kind": "skill",
+      "canonical_name": "ink-app-builder",
+      "aliases": [],
+      "summary": "Build a drawing or handwriting experience with Ink.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-084",
+      "kind": "skill",
+      "canonical_name": "ink-custom-brush-builder",
+      "aliases": [],
+      "summary": "Define custom strokes and brushes with Ink.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-085",
+      "kind": "skill",
+      "canonical_name": "interview-me",
+      "aliases": [],
+      "summary": "Ask targeted questions to clarify requirements.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-088",
+      "kind": "skill",
+      "canonical_name": "jetpack-compose",
+      "aliases": [],
+      "summary": "Build declarative Android screens with Compose.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-089",
+      "kind": "skill",
+      "canonical_name": "jetpack-compose-performance",
+      "aliases": [],
+      "summary": "Diagnose and improve Jetpack Compose rendering performance.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-094",
+      "kind": "skill",
+      "canonical_name": "koin-patterns",
+      "aliases": [],
+      "summary": "Configure Koin modules and dependency scopes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/hilt-di/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-095",
+      "kind": "skill",
+      "canonical_name": "kotlin-api-design",
+      "aliases": [],
+      "summary": "Design Kotlin APIs for clarity and safe use.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-097",
+      "kind": "skill",
+      "canonical_name": "kotlin-concurrency-and-flow",
+      "aliases": [],
+      "summary": "Review coroutine concurrency and Flow behavior.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-098",
+      "kind": "skill",
+      "canonical_name": "kotlin-control-flow",
+      "aliases": [],
+      "summary": "Simplify Kotlin branches and control flow.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-100",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-agp9-migration",
+      "aliases": [],
+      "summary": "Adapt Kotlin build configuration for AGP 9.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-102",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-gradle-to-kotlin-toolchain-plugin",
+      "aliases": [],
+      "summary": "Port an individual Gradle plugin to Kotlin Toolchain.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-103",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-gradle-to-kotlin-toolchain-project",
+      "aliases": [],
+      "summary": "Migrate an entire Gradle project to Kotlin Toolchain.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-104",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-immutable-collections-0-5-x-migration",
+      "aliases": [],
+      "summary": "Update immutable collection code for the 0.5.x API.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-105",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-java-to-kotlin",
+      "aliases": [],
+      "summary": "Convert Java code into idiomatic Kotlin.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-106",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-kotlin-toolchain",
+      "aliases": [],
+      "summary": "Configure, build, test and package Kotlin Toolchain projects.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-107",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-kotlin-toolchain-plugin-authoring",
+      "aliases": [],
+      "summary": "Create custom Kotlin Toolchain plugins.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-108",
+      "kind": "skill",
+      "canonical_name": "kotlin-tooling-native-build-performance",
+      "aliases": [],
+      "summary": "Diagnose slow Kotlin/Native builds and improve build times.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-110",
+      "kind": "skill",
+      "canonical_name": "lead-task",
+      "aliases": [],
+      "summary": "Lead one assigned task within a larger coordinated effort.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-111",
+      "kind": "skill",
+      "canonical_name": "leanback-to-compose-tv-migration",
+      "aliases": [],
+      "summary": "Migrate Leanback screens to Compose for TV.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-113",
+      "kind": "skill",
+      "canonical_name": "litert-lm",
+      "aliases": [],
+      "summary": "Run language models locally with LiteRT-LM.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-114",
+      "kind": "skill",
+      "canonical_name": "litert-runtime",
+      "aliases": [],
+      "summary": "Integrate on-device inference with LiteRT.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-115",
+      "kind": "skill",
+      "canonical_name": "localization-patterns",
+      "aliases": [],
+      "summary": "Adapt strings, formats and layouts for different locales.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/localization-patterns/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-116",
+      "kind": "skill",
+      "canonical_name": "m3-expressive",
+      "aliases": [],
+      "summary": "Apply expressive Material components, shapes and motion.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/material3/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-117",
+      "kind": "skill",
+      "canonical_name": "material3",
+      "aliases": [],
+      "summary": "Apply Material 3 components, colors and typography.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/material3/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-118",
+      "kind": "skill",
+      "canonical_name": "material3-expressive",
+      "aliases": [],
+      "summary": "Use Material 3 Expressive components and themes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/material3/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-119",
+      "kind": "skill",
+      "canonical_name": "media3-cast-integration",
+      "aliases": [],
+      "summary": "Add Cast playback to a Media3 app.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-120",
+      "kind": "skill",
+      "canonical_name": "migrate-xml-views-to-jetpack-compose",
+      "aliases": [],
+      "summary": "Move XML layouts and Views to Compose incrementally.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-121",
+      "kind": "skill",
+      "canonical_name": "ml-kit-genai-decision",
+      "aliases": [],
+      "summary": "Choose the appropriate ML Kit generative AI API.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-122",
+      "kind": "skill",
+      "canonical_name": "ml-kit-genai-embedding",
+      "aliases": [],
+      "summary": "Generate embeddings on device using ML Kit.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-123",
+      "kind": "skill",
+      "canonical_name": "ml-kit-genai-prompt-api",
+      "aliases": [],
+      "summary": "Send prompts to an on-device model via ML Kit.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-124",
+      "kind": "skill",
+      "canonical_name": "mlkit-agent-api",
+      "aliases": [],
+      "summary": "Build on-device agent workflows with ML Kit.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-125",
+      "kind": "skill",
+      "canonical_name": "mobile-checkpoint",
+      "aliases": [],
+      "summary": "Save and restore project checkpoints during changes.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-126",
+      "kind": "skill",
+      "canonical_name": "mobile-compaction",
+      "aliases": [],
+      "summary": "Reduce session context while keeping important Android details.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-127",
+      "kind": "skill",
+      "canonical_name": "mobile-instinct-v1",
+      "aliases": [],
+      "summary": "Record recurring mobile coding habits as reusable rules.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-128",
+      "kind": "skill",
+      "canonical_name": "mobile-instinct-v2",
+      "aliases": [],
+      "summary": "Infer patterns from observations across sessions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-129",
+      "kind": "skill",
+      "canonical_name": "mobile-memory",
+      "aliases": [],
+      "summary": "Carry project context between development sessions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-130",
+      "kind": "skill",
+      "canonical_name": "mobile-security",
+      "aliases": [],
+      "summary": "Protect mobile data and sensitive operations.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-131",
+      "kind": "skill",
+      "canonical_name": "mobile-testing",
+      "aliases": [],
+      "summary": "Plan mobile test coverage across layers.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-132",
+      "kind": "skill",
+      "canonical_name": "mobile-verification",
+      "aliases": [],
+      "summary": "Check builds, tests and quality before delivery.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-verification/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-133",
+      "kind": "skill",
+      "canonical_name": "modularization",
+      "aliases": [],
+      "summary": "Split the application into modules with clear dependencies.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/modularization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-134",
+      "kind": "skill",
+      "canonical_name": "mvi-architecture",
+      "aliases": [],
+      "summary": "Model user intents, state changes and effects.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-135",
+      "kind": "skill",
+      "canonical_name": "navigation",
+      "aliases": [],
+      "summary": "Configure screen transitions and destination arguments.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/navigation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-136",
+      "kind": "skill",
+      "canonical_name": "navigation-3",
+      "aliases": [],
+      "summary": "Model destinations and back stacks with Navigation 3.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/navigation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-137",
+      "kind": "skill",
+      "canonical_name": "navigation-compose",
+      "aliases": [],
+      "summary": "Manage Compose destinations and back stacks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/navigation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-138",
+      "kind": "skill",
+      "canonical_name": "navigation-event",
+      "aliases": [],
+      "summary": "Handle navigation events and back gestures.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/navigation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-139",
+      "kind": "skill",
+      "canonical_name": "networking",
+      "aliases": [],
+      "summary": "Implement API clients and network error handling.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/networking/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-140",
+      "kind": "skill",
+      "canonical_name": "new-project-android",
+      "aliases": [],
+      "summary": "Scaffold a native Android project.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-141",
+      "kind": "skill",
+      "canonical_name": "new-project-kmm",
+      "aliases": [],
+      "summary": "Set up shared Kotlin code and mobile platform targets.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-142",
+      "kind": "skill",
+      "canonical_name": "observability-and-instrumentation",
+      "aliases": [],
+      "summary": "Add logs, metrics and diagnostic signals.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-143",
+      "kind": "skill",
+      "canonical_name": "offline-first",
+      "aliases": [],
+      "summary": "Use local data as the primary source and synchronize remote updates.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/offline-first/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-144",
+      "kind": "skill",
+      "canonical_name": "orchestrate",
+      "aliases": [],
+      "summary": "Coordinate repository work across multiple task leads.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-145",
+      "kind": "skill",
+      "canonical_name": "pagination-patterns",
+      "aliases": [],
+      "summary": "Load large datasets in pages.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/offline-first/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-146",
+      "kind": "skill",
+      "canonical_name": "performance-optimization",
+      "aliases": [],
+      "summary": "Measure bottlenecks and validate optimizations.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-147",
+      "kind": "skill",
+      "canonical_name": "phone-number-verification",
+      "aliases": [],
+      "summary": "Implement phone number verification.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-148",
+      "kind": "skill",
+      "canonical_name": "planning-and-task-breakdown",
+      "aliases": [],
+      "summary": "Break a project into ordered tasks and checkpoints.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-149",
+      "kind": "skill",
+      "canonical_name": "platform",
+      "aliases": [],
+      "summary": "Integrate OS services and device features.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-150",
+      "kind": "skill",
+      "canonical_name": "play-billing-library-version-upgrade",
+      "aliases": [],
+      "summary": "Migrate purchases to a newer Play Billing Library.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-151",
+      "kind": "skill",
+      "canonical_name": "play-policy-insights",
+      "aliases": [],
+      "summary": "Check app behavior against relevant Google Play policies.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-152",
+      "kind": "skill",
+      "canonical_name": "production",
+      "aliases": [],
+      "summary": "Check production readiness and release concerns.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-153",
+      "kind": "skill",
+      "canonical_name": "projected-hardware",
+      "aliases": [],
+      "summary": "Access cameras, microphones and permissions on connected XR glasses.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/projected-hardware/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-154",
+      "kind": "skill",
+      "canonical_name": "push-notifications",
+      "aliases": [],
+      "summary": "Handle push delivery, notifications and routing.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/platform/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-155",
+      "kind": "skill",
+      "canonical_name": "quality",
+      "aliases": [],
+      "summary": "Find guidance for Android quality checks.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/mobile-verification/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-156",
+      "kind": "skill",
+      "canonical_name": "r8-analyzer",
+      "aliases": [],
+      "summary": "Analyze shrinking, optimization and R8 keep rules.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-157",
+      "kind": "skill",
+      "canonical_name": "release-kotlin-library",
+      "aliases": [],
+      "summary": "Prepare and publish a Kotlin library release.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-158",
+      "kind": "skill",
+      "canonical_name": "restore-credentials",
+      "aliases": [],
+      "summary": "Restore account access when users move devices.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-159",
+      "kind": "skill",
+      "canonical_name": "retrofit-networking",
+      "aliases": [],
+      "summary": "Define Retrofit services and handle responses.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/networking/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-160",
+      "kind": "skill",
+      "canonical_name": "room",
+      "aliases": [],
+      "summary": "Implement local persistence with Room.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/room/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-161",
+      "kind": "skill",
+      "canonical_name": "room-patterns",
+      "aliases": [],
+      "summary": "Design Room entities, queries and migrations.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/room/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-162",
+      "kind": "skill",
+      "canonical_name": "security-and-hardening",
+      "aliases": [],
+      "summary": "Review risks and strengthen application safeguards.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-164",
+      "kind": "skill",
+      "canonical_name": "shared-models",
+      "aliases": [],
+      "summary": "Define portable data models for multiple platforms.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/expect-actual/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-165",
+      "kind": "skill",
+      "canonical_name": "sharpen",
+      "aliases": [],
+      "summary": "Challenge assumptions and improve the task before execution.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-166",
+      "kind": "skill",
+      "canonical_name": "shepherd",
+      "aliases": [],
+      "summary": "Monitor open pull requests and follow up on blockers.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-167",
+      "kind": "skill",
+      "canonical_name": "shipping-and-launch",
+      "aliases": [],
+      "summary": "Prepare launch checks and release plans.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-168",
+      "kind": "skill",
+      "canonical_name": "simplify-changes",
+      "aliases": [],
+      "summary": "Reduce unnecessary complexity in a proposed change.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-169",
+      "kind": "skill",
+      "canonical_name": "skills",
+      "aliases": [],
+      "summary": "Route Android tasks to the relevant specialist guidance.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-170",
+      "kind": "skill",
+      "canonical_name": "source-driven-development",
+      "aliases": [],
+      "summary": "Verify implementation choices against primary sources.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-171",
+      "kind": "skill",
+      "canonical_name": "spec-driven-development",
+      "aliases": [],
+      "summary": "Define expected behavior and acceptance criteria before coding.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-172",
+      "kind": "skill",
+      "canonical_name": "sqldelight-patterns",
+      "aliases": [],
+      "summary": "Write typed SQL and database operations using SQLDelight.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/room/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-175",
+      "kind": "skill",
+      "canonical_name": "test-driven-development",
+      "aliases": [],
+      "summary": "Drive implementation through failing and passing tests.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-176",
+      "kind": "skill",
+      "canonical_name": "testing",
+      "aliases": [],
+      "summary": "Choose and implement Android tests.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-177",
+      "kind": "skill",
+      "canonical_name": "testing-setup",
+      "aliases": [],
+      "summary": "Configure an Android test environment and dependencies.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/testing/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-178",
+      "kind": "skill",
+      "canonical_name": "to-plan",
+      "aliases": [],
+      "summary": "Turn a request into an actionable implementation plan.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-179",
+      "kind": "skill",
+      "canonical_name": "tooling",
+      "aliases": [],
+      "summary": "Find build and development tooling guidance.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-180",
+      "kind": "skill",
+      "canonical_name": "ui",
+      "aliases": [],
+      "summary": "Implement Android layouts and UI interactions.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-181",
+      "kind": "skill",
+      "canonical_name": "ui-from-image",
+      "aliases": [],
+      "summary": "Turn a reference screenshot into an Android UI.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/ui-from-image/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-182",
+      "kind": "skill",
+      "canonical_name": "using-agent-skills",
+      "aliases": [],
+      "summary": "Choose applicable skills and sequence their use.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-183",
+      "kind": "skill",
+      "canonical_name": "verified-email",
+      "aliases": [],
+      "summary": "Integrate verified email into account flows.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-184",
+      "kind": "skill",
+      "canonical_name": "viewmodel-stateflow",
+      "aliases": [],
+      "summary": "Expose screen state from ViewModels using StateFlow.",
+      "pack": "core-android",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-185",
+      "kind": "skill",
+      "canonical_name": "wear-compose-m3",
+      "aliases": [],
+      "summary": "Build Wear OS interfaces with Compose Material 3.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "SK-186",
+      "kind": "skill",
+      "canonical_name": "wear-widgets",
+      "aliases": [],
+      "summary": "Develop widgets for Wear OS.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "REF-001",
+      "kind": "reference_doc",
+      "canonical_name": "mobile-compactor",
+      "aliases": [],
+      "summary": "Summarize long mobile sessions while preserving key decisions.",
+      "pack": "core-android",
+      "status": "missing",
+      "evidence": {
+        "structural_valid": false,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": null,
+      "provenance": {
+        "origin": "planned",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "REF-002",
+      "kind": "reference_doc",
+      "canonical_name": "mobile-pattern-extractor",
+      "aliases": [],
+      "summary": "Extract reusable development patterns from sessions.",
+      "pack": "core-android",
+      "status": "missing",
+      "evidence": {
+        "structural_valid": false,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": null,
+      "provenance": {
+        "origin": "planned",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "REF-003",
+      "kind": "reference_doc",
+      "canonical_name": "mobile-verifier",
+      "aliases": [],
+      "summary": "Coordinate build, test and quality checks.",
+      "pack": "core-android",
+      "status": "missing",
+      "evidence": {
+        "structural_valid": false,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": null,
+      "provenance": {
+        "origin": "planned",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    }
+  ]
+}

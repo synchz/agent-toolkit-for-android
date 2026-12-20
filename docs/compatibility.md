@@ -169,7 +169,7 @@ ship nothing the toolkit does not yet need.
 Consequences to settle in F01.04 and F01.05:
 
 - **Names.** Plugin skills are namespaced, for example
-  `/android-agent-toolkit:android-select-architecture`. The manual install
+  `/agent-toolkit-for-android:android-select-architecture`. The manual install
   keeps the plain name. The guidance in
   [templates/consumer-claude-guidance.md](../templates/consumer-claude-guidance.md)
   covers both; see also [installation.md](installation.md).

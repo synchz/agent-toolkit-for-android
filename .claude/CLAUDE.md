@@ -1,4 +1,4 @@
-# Maintaining android-agent-toolkit
+# Maintaining Agent Toolkit for Android
 
 These are instructions for working on the toolkit itself. They are not
 instructions for an Android app that uses the toolkit; that guidance lives in
@@ -24,6 +24,20 @@ Never copy this file into a consumer project.
 - `.claude/skills/<name>/` - canonical skills. Anything a skill needs must be
   inside its own directory, because consumers copy that directory alone.
 - `.claude/agents/<name>.md` - canonical agents.
+- `commands/<name>.md` - plugin commands (`/agent-toolkit-for-android:<name>`).
+  They live at the repository root, not in `.claude/commands/`, so they are
+  not loaded as project commands of this repository and never shadow
+  built-in commands such as `/help`. Each one runs a read-only `aat`
+  subcommand; the manifest `commands` value is `./commands/`.
+- `packs/<pack-id>/` - optional capability packs. The toolkit is Android
+  only; the one pack is `pack-specialist-devices` (Wear OS, Glance widgets,
+  Android TV, Android Auto, Android XR and foldables): a `pack.json` manifest
+  and the pack's own `agents/` and `skills/`. It is not part of the plugin;
+  the manifest never names it and it is `default_enabled: false`.
+  `aat packs enable` copies it into a consumer project on request.
+  `scripts/packs.py` holds the rules; see [docs/packs.md](../docs/packs.md).
+- `catalog/` - the capability inventory, the discovery routing metadata and
+  the discovery benchmark; `scripts/registry.py` searches them.
 - `templates/` - text consumers merge into their own files.
 - `docs/` - how the toolkit works, how to install it, current status, sources,
   decisions and verification records.
@@ -31,8 +45,9 @@ Never copy this file into a consumer project.
 - `schemas/` - versioned schemas of the JSON output, with examples; see
   [docs/schemas.md](../docs/schemas.md).
 - `.claude-plugin/plugin.json` - plugin manifest. The repository root is the
-  plugin root; the manifest points at the `.claude/` paths above, so each
-  asset has one copy. Its `agents` list must name every agent file.
+  plugin root; the manifest points at the `.claude/` paths and `commands/`
+  above, so each asset has one copy. Its `agents` list must name every agent
+  file.
 - `.claude-plugin/marketplace.json` - local marketplace. It lists one plugin
   whose `source` is `./`, the repository root, so a local install uses the
   same files. Keep its plugin `name` equal to the manifest `name`.
@@ -75,10 +90,16 @@ The scripts and tests require Python 3.11 or newer, standard library only. Run
 from the repository root before proposing a commit:
 
 ```
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
+python scripts/aat.py security-audit --root . --format text
 ```
+
+After changing an agent, skill, plugin command or script, regenerate the
+permission manifest and SBOM with
+`python scripts/aat.py security-audit --root . --write-manifests` and commit
+them with the change.
 
 [docs/ci.md](../docs/ci.md) lists these with the pinned Ruff check and the CI
 workflow. Keep that page and `.github/workflows/ci.yml` in step. Ruff is a

@@ -670,7 +670,7 @@ class EvidenceDirTests(unittest.TestCase):
 
 STUB = r'''
 import json, os, sys, time
-PLUGIN = "android-agent-toolkit"
+PLUGIN = "agent-toolkit-for-android"
 PLUGIN_ID = PLUGIN + "@" + PLUGIN
 SKILL = PLUGIN + ":android-select-architecture"
 AGENT = PLUGIN + ":android-architect"

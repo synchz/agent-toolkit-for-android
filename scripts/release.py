@@ -7,6 +7,12 @@ time and only on a healthy report. The watch compares a release cohort with a
 comparable earlier cohort and says `pending` when there is too little traffic.
 Nothing here builds, signs, uploads or contacts a store. Only the standard
 library is used.
+
+`evaluate_release_readiness` combines the results of the automated gates
+with the manual gates a person must complete. It never authorizes
+publication: `autoPublish` is always False and `publishBlocked` always True,
+and `refuse_publication` rejects every publication step (tag push, release
+creation, package upload).
 """
 
 from __future__ import annotations
@@ -198,3 +204,72 @@ def rehearse(plan, reports, may_pause=True, flag_available=False):
             rollout.advance(report)
     return {"log": rollout.log, "stage": rollout.stage, "paused": rollout.paused,
             "lastActions": last["actions"], "notes": last["notes"]}
+
+
+# Release readiness
+
+AUTOMATED_GATES = (
+    ("validator", "structural validator: 0 errors, 0 warnings"),
+    ("boundaries", "import boundaries of scripts/ respected"),
+    ("security-audit", "permission manifest, SBOM, secret scan, privacy, read-only defaults"),
+    ("reliability-drills", "process death, interrupted builds, corrupt checkpoints, permission "
+                           "denial, install, upgrade and rollback with zero false passes"),
+    ("evaluation", "13-dimension evaluation harness run locally"),
+)
+MANUAL_GATES = (
+    ("physical-device-verification", "run the release candidate on real Android hardware and "
+                                     "record the device, build and result"),
+    ("branch-protection", "confirm branch protection and required checks on the target release "
+                          "branches in the repository settings"),
+    ("signing", "sign the release tag and artifacts with the owner's key; no key is in this "
+                "repository or available to automation"),
+    ("owner-approval", "the repository owner approves the release in writing"),
+)
+PUBLICATION_STEPS = ("git-tag-push", "github-release-create", "package-upload",
+                     "store-upload", "marketplace-publish")
+GATE_STATUSES = ("pass", "fail", "not-run")
+
+
+def evaluate_release_readiness(results):
+    """Readiness from automated gate results. Never authorizes publication.
+
+    `results` maps an automated gate id to `{"status": "pass"|"fail"|"not-run",
+    "detail": text}`. A gate that is missing or has another status counts as
+    not run. Manual gates are always `pending-human`: no automated evidence can
+    complete them. Returns `automatedReady` (every automated gate passed),
+    `releaseReady` (always False while a manual gate is pending), the gates,
+    `autoPublish` False, `publishBlocked` True and the stop point.
+    """
+    automated = []
+    for gate_id, title in AUTOMATED_GATES:
+        result = results.get(gate_id) if isinstance(results, dict) else None
+        status = result.get("status") if isinstance(result, dict) else None
+        if status not in GATE_STATUSES:
+            status = "not-run"
+        automated.append({"id": gate_id, "title": title, "status": status,
+                          "detail": str(result.get("detail", "")) if isinstance(result, dict)
+                          else "no result"})
+    manual = [{"id": gate_id, "title": title, "status": "pending-human"}
+              for gate_id, title in MANUAL_GATES]
+    automated_ready = all(g["status"] == "pass" for g in automated)
+    failing = [g["id"] for g in automated if g["status"] != "pass"]
+    return {
+        "automatedReady": automated_ready,
+        "releaseReady": False,
+        "automatedGates": automated,
+        "manualGates": manual,
+        "blockers": failing + [g["id"] for g in manual],
+        "autoPublish": False,
+        "publishBlocked": True,
+        "stoppedBefore": list(PUBLICATION_STEPS),
+        "nextStep": ("complete the manual gates; a person publishes the release"
+                     if automated_ready else "fix the failing automated gates: "
+                     + ", ".join(failing)),
+    }
+
+
+def refuse_publication(step):
+    """Every publication step is refused here. Raises ValueError, always."""
+    raise ValueError("publication step %s is not performed by the toolkit; a person "
+                     "publishes after the manual gates" % (step if step in PUBLICATION_STEPS
+                                                          else "unknown"))

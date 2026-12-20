@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal command line for android-agent-toolkit. No Claude session needed.
+"""Minimal command line for Agent Toolkit for Android. No Claude session needed.
 
 Usage:
     python scripts/aat.py --version
@@ -9,9 +9,44 @@ Usage:
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
     python scripts/aat.py evaluate|device-matrix|boundaries ...
+    python scripts/aat.py orchestrate|orchestrate-status|orchestrate-pause ...
+    python scripts/aat.py orchestrate-resume|orchestrate-cancel|orchestrate-approve ...
+    python scripts/aat.py baseline-compare ...
+    python scripts/aat.py ui|ui-test|visual-diff --root PATH --input FILE
+        [--format text|json]
+    python scripts/aat.py inventory [--root PATH] [--format text|json | --json]
+        [--pack PACK] [--status STATUS]
+    python scripts/aat.py start --root PATH [--format text|json]
+    python scripts/aat.py help [TOPIC]
+    python scripts/aat.py find [QUERY...] [--kind KIND] [--pack PACK]
+        [--platform NAME] [--status STATUS] [--category NAME] [--limit N]
+        [--all] [--select NAME]
+    python scripts/aat.py show NAME
+    python scripts/aat.py agents|skills [QUERY...] [--pack PACK] [--status STATUS]
+    python scripts/aat.py discovery-benchmark
+    python scripts/aat.py packs list|info|enable|disable|status|validate [PACK]
+        --root PATH [--state-dir DIR] [--dry-run]
+    python scripts/aat.py perf-record --root PATH (--input FILE | --macrobenchmark FILE)
+        --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME]
+    python scripts/aat.py perf-compare --root PATH --baseline FILE --candidate FILE
+        [--thresholds FILE] [--strict-environment] [--fail-on-warn]
+    python scripts/aat.py workflow-plan W08|W09|W10|W14 --root PATH [--input FILE]
+        [--log FILE] [--state-dir DIR]
+    python scripts/aat.py pattern list|route|run [NAME] [--input FILE]
+    python scripts/aat.py security-audit [--root PATH] [--write-manifests]
+    python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
 
-Nothing is installed or fetched. validate, doctor and inspect write nothing;
-the run commands write their store, and verify, work and review write only
+Nothing is installed or fetched. validate, doctor, inspect, inventory and the
+discovery commands (start, help, find, show, agents, skills,
+discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
+perf-compare, workflow-plan, pattern and packs list|info|status|validate
+write nothing and never run Gradle; packs enable and disable write only
+ROOT/.claude/ and the pack state file, and perf-record writes only --out;
+security-audit writes only its two catalog files and only with
+--write-manifests; reliability-drills, eval-scorecard and release-readiness
+write only temporary directories they remove and never publish anything;
+the run commands write their store, the orchestration commands write only
+their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
 described in docs/cli.md.
 
@@ -153,11 +188,11 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     parser = _Parser(
         prog="aat",
-        description="Check the android-agent-toolkit from a terminal.",
+        description="Check Agent Toolkit for Android from a terminal.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="usage of each command:\n"
                "  aat validate --root PATH [--format text|json]\n"
-               "  aat doctor --root PATH [--format text|json]\n"
+               "  aat doctor --root PATH [--format text|json] [--tools]\n"
                "  aat inspect --root PATH [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
                "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
@@ -173,6 +208,44 @@ def build_parser():
                "  aat evaluate --root PATH --results FILE --incoming N [--arm NAME]\n"
                "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
                "  aat boundaries --root PATH\n"
+               "  aat ui --root PATH --input FILE\n"
+               "  aat ui-test --root PATH --input FILE\n"
+               "  aat visual-diff --root PATH --input FILE\n"
+               "  aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime NAME]\n"
+               "      [--live] [--stub-script FILE] [--claude PATH] [--store DIR]\n"
+               "      [--worktree DIR] [--pattern NAME] [--require-approval] [--max-calls N]\n"
+               "      [--max-seconds N] [--max-cost-usd X] [--max-tokens N]\n"
+               "      [--concurrency N] [--max-attempts N]\n"
+               "  aat orchestrate-status|orchestrate-pause|orchestrate-cancel --root PATH\n"
+               "      [--store DIR] RUN_ID\n"
+               "  aat orchestrate-resume --root PATH [--store DIR] [--runtime NAME] [--live]\n"
+               "      [--stub-script FILE]\n"
+               "      [--claude PATH] [--worktree DIR] [budget options] RUN_ID\n"
+               "  aat orchestrate-approve --root PATH [--store DIR] --digest SHA RUN_ID\n"
+               "  aat baseline-compare --root PATH [--store DIR] --baseline RUN_ID\n"
+               "      --candidate RUN_ID\n"
+               "  aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]\n"
+               "  aat start --root PATH\n"
+               "  aat help [TOPIC]\n"
+               "  aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME]\n"
+               "      [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]\n"
+               "  aat show NAME\n"
+               "  aat agents|skills [QUERY...] [--pack PACK] [--status STATUS]\n"
+               "  aat discovery-benchmark\n"
+               "  aat packs list|info|enable|disable|status|validate [PACK] --root PATH\n"
+               "      [--toolkit PATH] [--state-dir DIR] [--dry-run]\n"
+               "  aat perf-record --root PATH (--input FILE | --macrobenchmark FILE)\n"
+               "      --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME]\n"
+               "      [--git-sha SHA]\n"
+               "  aat perf-compare --root PATH --baseline FILE --candidate FILE\n"
+               "      [--thresholds FILE] [--strict-environment] [--fail-on-warn]\n"
+               "  aat workflow-plan W08|W09|W10|W14 --root PATH [--input FILE] [--log FILE]\n"
+               "      [--toolkit PATH] [--state-dir DIR]\n"
+               "  aat pattern list|route|run [NAME] [--root PATH] [--input FILE]\n"
+               "  aat security-audit [--root PATH] [--write-manifests]\n"
+               "  aat reliability-drills [--root PATH]\n"
+               "  aat eval-scorecard [--root PATH]\n"
+               "  aat release-readiness [--root PATH]\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -189,6 +262,9 @@ def build_parser():
         command.add_argument("--root", required=True, metavar="PATH", help=root_help)
         command.add_argument("--format", choices=FORMATS, default="text",
                              help="output format (default: text)")
+        if name == "doctor":
+            command.add_argument("--tools", action="store_true",
+                                 help="add tool version and operating system checks")
         command.set_defaults(handler=handler)
     for name, handler, summary in (
             ("run", run_run, "record a run from a local story and work through it"),
@@ -222,7 +298,290 @@ def build_parser():
         for option, kwargs in extra:
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
+    _add_orchestration(commands)
+    _add_inventory(commands)
+    _add_discovery(commands)
+    _add_specialists(commands)
+    _add_assurance(commands)
     return parser
+
+
+def _add_assurance(commands):
+    """Security audit, reliability drills, evaluation scorecard and release readiness."""
+    summary = ("check the permission manifest, SBOM, secrets, privacy, read-only defaults and "
+               "security policy")
+    command = commands.add_parser("security-audit", help=summary, description=summary)
+    _toolkit_root_options(command)
+    command.add_argument("--write-manifests", action="store_true", dest="write_manifests",
+                         help="regenerate catalog/permission-manifest.v1.json and "
+                              "catalog/sbom.cdx.json before checking")
+    command.set_defaults(handler=run_security_audit)
+    for name, handler, summary in (
+            ("reliability-drills", run_reliability_drills,
+             "run the process death, interrupted build, corrupt checkpoint, permission denial "
+             "and install, upgrade and rollback drills"),
+            ("eval-scorecard", run_eval_scorecard,
+             "run the 13-dimension baseline and toolkit comparison on local tasks"),
+            ("release-readiness", run_release_readiness,
+             "run every automated release gate and list the manual gates; never publishes")):
+        command = commands.add_parser(name, help=summary, description=summary)
+        _toolkit_root_options(command)
+        command.set_defaults(handler=handler)
+
+
+PACK_ACTIONS = ("list", "info", "enable", "disable", "status", "validate")
+PATTERN_ACTIONS = ("list", "route", "run")
+WORKFLOW_IDS = ("W08", "W09", "W10", "W14")
+
+
+def _add_specialists(commands):
+    """Optional packs, the T09 performance comparison, the W08, W09, W10 and
+    W14 planners and the orchestration patterns."""
+    fmt = {"choices": FORMATS, "default": "text", "help": "output format (default: text)"}
+    summary = "list, inspect, enable, disable and validate the optional capability packs"
+    command = commands.add_parser("packs", help=summary, description=summary)
+    command.add_argument("action", choices=PACK_ACTIONS, metavar="ACTION",
+                         help="one of: %s" % ", ".join(PACK_ACTIONS))
+    command.add_argument("pack", nargs="?", metavar="PACK",
+                         help="pack id (required by info, enable and disable)")
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory that receives an enabled pack")
+    command.add_argument("--toolkit", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root holding packs/ (default: this toolkit)")
+    command.add_argument("--state-dir", metavar="DIR",
+                         help="directory of packs.json (default: ROOT/.aat)")
+    command.add_argument("--dry-run", action="store_true",
+                         help="show what enable or disable would change, change nothing")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_packs)
+
+    summary = "record performance measurements with environment metadata (T09)"
+    command = commands.add_parser("perf-record", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", metavar="FILE",
+                        help="samples, JSON: {\"metrics\": [{name, unit, direction, samples}]}")
+    source.add_argument("--macrobenchmark", metavar="FILE",
+                        help="a Jetpack Macrobenchmark result JSON")
+    command.add_argument("--label", required=True, metavar="NAME", help="baseline, after, ...")
+    command.add_argument("--out", required=True, metavar="FILE", help="measurement set to write")
+    command.add_argument("--device", metavar="NAME", help="device model or emulator image")
+    command.add_argument("--abi", metavar="ABI", help="for example arm64-v8a")
+    command.add_argument("--variant", metavar="NAME", help="build variant, such as benchmark")
+    command.add_argument("--git-sha", metavar="SHA",
+                         help="revision measured (default: HEAD of --root when it is git)")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_perf_record)
+
+    summary = "compare a baseline and a post-change measurement set (T09)"
+    command = commands.add_parser("perf-compare", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    command.add_argument("--baseline", required=True, metavar="FILE", help="measurement set")
+    command.add_argument("--candidate", required=True, metavar="FILE", help="measurement set")
+    command.add_argument("--thresholds", metavar="FILE", help="thresholds, JSON")
+    command.add_argument("--strict-environment", action="store_true",
+                         help="fail, not warn, when the environments differ")
+    command.add_argument("--fail-on-warn", action="store_true",
+                         help="exit 1 on a warn verdict too")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_perf_compare)
+
+    summary = "plan W08 build recovery, W09 migration, W10 performance or W14 isolation"
+    command = commands.add_parser("workflow-plan", help=summary, description=summary)
+    command.add_argument("workflow", choices=WORKFLOW_IDS, metavar="WORKFLOW",
+                         help="one of: %s" % ", ".join(WORKFLOW_IDS))
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    command.add_argument("--input", metavar="FILE", help="workflow input, JSON")
+    command.add_argument("--log", metavar="FILE", help="W08: the failing build output")
+    command.add_argument("--toolkit", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="W14: toolkit root holding packs/ (default: this toolkit)")
+    command.add_argument("--state-dir", metavar="DIR",
+                         help="W14: directory of packs.json (default: ROOT/.aat)")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_workflow_plan)
+
+    summary = "list, route or run the orchestration patterns with scripted specialists"
+    command = commands.add_parser("pattern", help=summary, description=summary)
+    command.add_argument("action", choices=PATTERN_ACTIONS, metavar="ACTION",
+                         help="one of: %s" % ", ".join(PATTERN_ACTIONS))
+    command.add_argument("name", nargs="?", metavar="NAME", help="pattern to run")
+    command.add_argument("--root", default=".", metavar="PATH",
+                         help="project directory (default: the current directory)")
+    command.add_argument("--input", metavar="FILE",
+                         help="route: a task, JSON; run: a pattern spec, JSON")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_pattern)
+
+
+def _budget_options(command):
+    command.add_argument("--max-calls", type=int, metavar="N",
+                         help="ceiling on specialist sessions (default: the mode's)")
+    command.add_argument("--max-seconds", type=int, metavar="N",
+                         help="ceiling on wall-clock seconds (default: the mode's)")
+    command.add_argument("--max-cost-usd", type=float, metavar="X",
+                         help="ceiling on reported cost in US dollars (default: the mode's)")
+    command.add_argument("--max-tokens", type=int, metavar="N",
+                         help="ceiling on reported tokens (default: the mode's)")
+
+
+def _runtime_options(command):
+    command.add_argument("--live", action="store_true",
+                         help="allow the claude runtime to start real sessions")
+    command.add_argument("--stub-script", metavar="FILE",
+                         help="answers of the stub runtime, JSON")
+    command.add_argument("--claude", metavar="PATH",
+                         help="claude executable (default: claude on PATH)")
+    command.add_argument("--worktree", metavar="DIR",
+                         help="directory for the isolated worktrees "
+                              "(default: inside the run store)")
+
+
+def _add_orchestration(commands):
+    common = (("--store", {"metavar": "DIR",
+                           "help": "run store directory outside the project "
+                                   "(default: the user state directory)"}),
+              ("--format", {"choices": FORMATS, "default": "text",
+                            "help": "output format (default: text)"}))
+
+    def add(name, handler, summary):
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+        for option, kwargs in common:
+            command.add_argument(option, **kwargs)
+        command.set_defaults(handler=handler)
+        return command
+
+    command = add("orchestrate", run_orchestrate,
+                  "run a plan of tasks through specialists in isolated worktrees")
+    command.add_argument("--plan", required=True, metavar="FILE", help="plan, JSON")
+    command.add_argument("--mode", choices=ORCHESTRATION_MODES, default="standard",
+                         help="operating mode (default: standard)")
+    command.add_argument("--runtime", choices=("stub", "claude"), default="stub",
+                         help="execution runtime (default: stub)")
+    command.add_argument("--pattern", choices=("multi-agent", "single-agent"),
+                         default="multi-agent",
+                         help="multi-agent, or the single-agent baseline (default: multi-agent)")
+    command.add_argument("--require-approval", action="store_true",
+                         help="stop for a person's approval of the final patch digest")
+    command.add_argument("--concurrency", type=int, metavar="N",
+                         help="tasks at once (default: the mode's)")
+    command.add_argument("--max-attempts", type=int, metavar="N",
+                         help="attempts per task (default: the mode's)")
+    _runtime_options(command)
+    _budget_options(command)
+    for name, handler, summary in (
+            ("orchestrate-status", run_orchestrate_status, "print the state of an orchestrated run"),
+            ("orchestrate-pause", run_orchestrate_pause,
+             "pause an orchestrated run after its tasks in flight"),
+            ("orchestrate-cancel", run_orchestrate_cancel, "cancel an orchestrated run")):
+        add(name, handler, summary).add_argument("run_id", metavar="RUN_ID")
+    command = add("orchestrate-resume", run_orchestrate_resume,
+                  "continue an orchestrated run from its last checkpoint")
+    command.add_argument("--runtime", choices=("stub", "claude"),
+                         help="must match the runtime the run started with (default: that one)")
+    _runtime_options(command)
+    _budget_options(command)
+    command.add_argument("run_id", metavar="RUN_ID")
+    command = add("orchestrate-approve", run_orchestrate_approve,
+                  "approve the final patch of a run by its digest")
+    command.add_argument("--digest", required=True, metavar="SHA",
+                         help="SHA-256 of the verified final patch")
+    command.add_argument("run_id", metavar="RUN_ID")
+    command = add("baseline-compare", run_baseline_compare,
+                  "compare a single-agent baseline run with a multi-agent run")
+    command.add_argument("--baseline", required=True, metavar="RUN_ID",
+                         help="the single-agent run")
+    command.add_argument("--candidate", required=True, metavar="RUN_ID",
+                         help="the multi-agent run")
+
+
+def _toolkit_root_options(command):
+    command.add_argument("--root", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root (default: the toolkit holding this script)")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+
+
+def _add_discovery(commands):
+    inventory = _sibling("inventory")
+    summary = "read-only onboarding: packs, tools, project facts and a first step"
+    command = commands.add_parser("start", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory to start in")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_start)
+
+    summary = "explain the toolkit commands, discovery and aliases"
+    command = commands.add_parser("help", help=summary, description=summary)
+    command.add_argument("topic", nargs="?", metavar="TOPIC",
+                         help="one of: %s" % ", ".join(HELP_TOPICS))
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_help)
+
+    summary = "ranked capability search with short routing summaries"
+    command = commands.add_parser("find", help=summary, description=summary)
+    command.add_argument("query", nargs="*", metavar="QUERY",
+                         help="problem statement, synonym, category, name or alias")
+    _add_filters(command, inventory)
+    command.add_argument("--kind", choices=inventory.KINDS, metavar="KIND",
+                         help="only this kind (%s)" % ", ".join(inventory.KINDS))
+    command.add_argument("--platform", metavar="NAME",
+                         help="only capabilities for this platform, such as android or wear")
+    command.add_argument("--category", metavar="NAME", help="only this category")
+    command.add_argument("--limit", type=int, default=10, metavar="N",
+                         help="results to show (default: 10)")
+    command.add_argument("--all", action="store_true", dest="show_all",
+                         help="show every match (browse all when there is no query)")
+    command.add_argument("--select", metavar="NAME",
+                         help="load the full instructions of one capability")
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_find)
+
+    summary = "load the full instructions of one capability by name, alias or ID"
+    command = commands.add_parser("show", help=summary, description=summary)
+    command.add_argument("name", metavar="NAME", help="canonical name, alias or ID")
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_show)
+
+    for name, kind in (("agents", "agent"), ("skills", "skill")):
+        summary = "list %ss with short routing summaries" % kind
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("query", nargs="*", metavar="QUERY",
+                             help="optional search words; rank instead of listing")
+        _add_filters(command, inventory)
+        _toolkit_root_options(command)
+        command.set_defaults(handler=run_listing, kind=kind)
+
+    summary = "run the labeled discovery benchmark and print its accuracy"
+    command = commands.add_parser("discovery-benchmark", help=summary, description=summary)
+    _toolkit_root_options(command)
+    command.set_defaults(handler=run_discovery_benchmark)
+
+
+def _add_filters(command, inventory):
+    command.add_argument("--pack", choices=inventory.PACKS, metavar="PACK",
+                         help="only this pack (%s)" % ", ".join(inventory.PACKS))
+    command.add_argument("--status", choices=inventory.STATUSES, metavar="STATUS",
+                         help="only this status (%s)" % ", ".join(inventory.STATUSES))
+
+
+def _add_inventory(commands):
+    inventory = _sibling("inventory")
+    summary = "check and summarize the capability inventory"
+    command = commands.add_parser("inventory", help=summary, description=summary)
+    command.add_argument("--root", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root (default: the toolkit holding this script)")
+    output = command.add_mutually_exclusive_group()
+    output.add_argument("--format", choices=FORMATS, default="text",
+                        help="output format (default: text)")
+    output.add_argument("--json", action="store_const", const="json", dest="format",
+                        help="same as --format json")
+    command.add_argument("--pack", choices=inventory.PACKS, metavar="PACK",
+                         help="count only this pack (%s)" % ", ".join(inventory.PACKS))
+    command.add_argument("--status", choices=inventory.STATUSES, metavar="STATUS",
+                         help="count only this status (%s)" % ", ".join(inventory.STATUSES))
+    command.set_defaults(handler=run_inventory)
 
 
 # Commands
@@ -310,9 +669,10 @@ def _java_check():
     return OK, "java found"
 
 
-def doctor_checks():
-    """The ordered checks. A bad root has already exited 2."""
-    results = (
+def doctor_checks(tools=False):
+    """The ordered checks. A bad root has already exited 2. With tools, the
+    tool version and operating system checks follow; none is required."""
+    results = [
         ("python", True, _python_check()),
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
@@ -320,13 +680,141 @@ def doctor_checks():
         ("android-sdk", False, _android_sdk_check()),
         ("java", False, _java_check()),
         ("claude", True, _claude_check()),
-    )
+    ]
+    if tools:
+        results += [
+            ("os", False, _os_check()),
+            ("git-version", False, _git_version_check()),
+            ("jdk", False, _jdk_check()),
+            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb")),
+            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator")),
+        ]
     return [{"id": name, "required": required, "status": status, "detail": detail}
             for name, required, (status, detail) in results]
 
 
+# Tool versions (doctor --tools). Versions are read from files where the tool
+# records them; only git is asked for its version. Nothing else is started.
+GIT_MINIMUM = (2, 45)   # the validator's read options need it
+JDK_MINIMUM = 17        # Android Gradle Plugin 8 and newer need it
+FALLBACKS = {
+    "jdk": "fallback: no Android build or JVM test can run; static inspection, "
+           "discovery and planning still work",
+    "adb": "fallback: device tests stay blocked; source changes and JVM tests remain possible",
+    "emulator": "fallback: emulator runs stay blocked; a connected device or JVM tests "
+                "remain possible",
+    "git-version": "fallback: the validator audits a plain tree instead of a git checkout",
+}
+
+
+def _os_check():
+    system = platform.system() or "unknown"
+    detail = "%s %s %s" % (system, platform.release() or "unknown",
+                           platform.machine() or "unknown")
+    detail = "".join(c for c in detail if c.isascii() and c.isprintable())
+    if system in SUPPORTED_PLATFORMS:
+        return OK, "%s, a verified platform" % detail
+    return UNVERIFIED, "%s, not a verified platform (verified: %s)" % (
+        detail, ", ".join(SUPPORTED_PLATFORMS))
+
+
+def _version_tuple(text):
+    match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", text or "")
+    if not match:
+        return None
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def _git_version_check():
+    git = shutil.which("git")
+    if git is None:
+        return MISSING, "not found on PATH; " + FALLBACKS["git-version"]
+    try:
+        result = subprocess.run([git, "--version"], shell=False, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return UNKNOWN, "found on PATH, version could not be determined"
+    version = _version_tuple(result.stdout) if result.returncode == 0 else None
+    if version is None:
+        return UNKNOWN, "found on PATH, version could not be determined"
+    shown = "%d.%d.%d" % version
+    if version[:2] >= GIT_MINIMUM:
+        return OK, "version %s, minimum %d.%d" % ((shown,) + GIT_MINIMUM)
+    return UNVERIFIED, "version %s is older than %d.%d; %s" % (
+        (shown,) + GIT_MINIMUM + (FALLBACKS["git-version"],))
+
+
+def _read_small(path, limit=65536):
+    """Text of a small regular file, or None."""
+    try:
+        if not path.is_file() or path.stat().st_size > limit:
+            return None
+        return path.read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def _jdk_check():
+    """The JDK version from the release file of JAVA_HOME, or of the JDK that
+    holds the java on PATH. java itself is not run."""
+    homes = []
+    if os.environ.get("JAVA_HOME"):
+        homes.append(Path(os.environ["JAVA_HOME"]))
+    java = shutil.which("java")
+    if java is not None:
+        try:
+            homes.append(Path(java).resolve().parent.parent)
+        except (OSError, RuntimeError):
+            pass
+    if not homes:
+        return MISSING, "no java on PATH and JAVA_HOME is not set; " + FALLBACKS["jdk"]
+    for home in homes:
+        text = _read_small(home / "release")
+        match = re.search(r'^JAVA_VERSION="?([0-9][0-9._+a-z-]*)', text or "", re.MULTILINE)
+        if match:
+            raw = match.group(1)
+            major = int(raw.split(".")[1] if raw.startswith("1.") and "." in raw
+                        else re.match(r"\d+", raw).group(0))
+            if major >= JDK_MINIMUM:
+                return OK, "version %s, minimum %d" % (raw, JDK_MINIMUM)
+            return UNSUPPORTED, "version %s is older than %d; %s" % (
+                raw, JDK_MINIMUM, FALLBACKS["jdk"])
+    return UNKNOWN, "a JDK is configured but its release file gives no version"
+
+
+def _sdk_dir():
+    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        value = os.environ.get(name)
+        if value and os.path.isdir(value):
+            return Path(value)
+    return None
+
+
+def _sdk_tool_check(tool, folder, executable):
+    """Whether an SDK tool is installed, with the version its package records."""
+    sdk = _sdk_dir()
+    found = None
+    if sdk is not None:
+        for name in (executable, executable + ".exe"):
+            if (sdk / folder / name).is_file():
+                found = sdk / folder
+                break
+    on_path = shutil.which(executable)
+    if found is None and on_path is None:
+        return MISSING, "not found in the Android SDK or on PATH; " + FALLBACKS[tool]
+    version = None
+    if found is not None:
+        text = _read_small(found / "source.properties")
+        match = re.search(r"^Pkg\.Revision\s*=\s*([0-9][0-9.]*)", text or "", re.MULTILINE)
+        version = match.group(1) if match else None
+    where = "in the Android SDK" if found is not None else "on PATH"
+    if version:
+        return OK, "found %s, version %s" % (where, version)
+    return OK, "found %s, version not recorded" % where
+
+
 def run_doctor(args):
-    checks = doctor_checks()
+    checks = doctor_checks(getattr(args, "tools", False))
     failed = [c for c in checks if c["required"] and c["status"] in FAILING]
     if args.format == "json":
         print(json.dumps({"schemaVersion": 1, "tool": "aat doctor",
@@ -517,7 +1005,8 @@ def _guarded(action):
     def handler(args):
         refusals = (InputError, _sibling("devicerunner").RunnerError,
                     _sibling("review").ReviewError, _sibling("scheduler").SchedulerError,
-                    _sibling("worksource").WorkSourceError)
+                    _sibling("worksource").WorkSourceError,
+                    _sibling("ui_pipeline").UiInputError)
         try:
             return action(args)
         except refusals as exc:
@@ -739,6 +1228,487 @@ def _boundaries(args):
                                       "skipped": skipped}, lines)
 
 
+class _ProjectReader:
+    """Reads files named by a UI input, relative to --root and never outside it."""
+
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+
+    def _path(self, relative):
+        problem = _sibling("ui_pipeline").relative_path_problem(relative)
+        if problem:
+            raise InputError("an input path %s" % problem)
+        path = (self.root / relative).resolve()
+        if path != self.root and self.root not in path.parents:
+            raise InputError("an input path leaves the project")
+        return path
+
+    def exists(self, relative):
+        return self._path(relative).is_file()
+
+    def read(self, relative):
+        path = self._path(relative)
+        try:
+            if path.stat().st_size > MAX_INPUT_BYTES:
+                raise InputError("an image is too large")
+            return path.read_bytes()
+        except OSError:
+            raise InputError("an image cannot be read") from None
+
+
+def _ui(args):
+    ui = _sibling("ui_pipeline")
+    contract = ui.build_contract(_read_json(args.input, "input", dict), _ProjectReader(args.root))
+    return _emit(args, contract["status"] == ui.READY, {"contract": contract},
+                 ui.render_contract(contract))
+
+
+def _ui_test(args):
+    ui = _sibling("ui_pipeline")
+    result = ui.ui_test_gate(_read_json(args.input, "input", dict))
+    return _emit(args, result["ok"], {"result": result}, ui.render_ui_test(result))
+
+
+def _visual_diff(args):
+    ui = _sibling("ui_pipeline")
+    result = ui.visual_diff(_read_json(args.input, "input", dict), _ProjectReader(args.root))
+    return _emit(args, result["ok"], {"result": result}, ui.render_visual(result))
+
+
+def _inventory(args):
+    inventory = _sibling("inventory")
+    try:
+        document, problems = inventory.validate_root(args.root)
+    except inventory.InventoryError as exc:
+        raise InputError(str(exc)) from None
+    filters = {"pack": args.pack, "status": args.status}
+    summary = inventory.summarize(document, **filters)
+    ok = not problems
+    lines = ["inventory %s" % ("valid" if ok else "invalid"), "total %d" % summary["total"]]
+    for group in ("kind", "pack", "status", "evidence", "origin"):
+        lines += ["%s %s %d" % (group, name, count) for name, count in summary[group].items()]
+    lines += ["problem %s %s: %s" % p for p in problems]
+    return _emit(args, ok, {
+        "catalog": inventory.CATALOG_PATH, "filters": filters, "summary": summary,
+        "capabilities": inventory.listing(document, **filters),
+        "problems": [p._asdict() for p in problems]}, lines)
+
+
+HELP_TOPICS = ("commands", "discovery", "aliases", "evidence", "safety")
+HELP_TEXT = {
+    "commands": [
+        "Plugin commands (type them in Claude Code):",
+        "  /agent-toolkit-for-android:start    onboarding: packs, tools, project facts, first step",
+        "  /agent-toolkit-for-android:doctor   prerequisites, tool versions and OS support",
+        "  /agent-toolkit-for-android:help     this help",
+        "  /agent-toolkit-for-android:find     ranked search by problem, name, alias or platform",
+        "  /agent-toolkit-for-android:agents   list agents",
+        "  /agent-toolkit-for-android:skills   list skills",
+        "  /agent-toolkit-for-android:inspect  static profile of an Android project",
+        "  /agent-toolkit-for-android:ui       screen contract from six kinds of UI input",
+        "  /agent-toolkit-for-android:ui-test  UI interaction, accessibility and device gates",
+        "  /agent-toolkit-for-android:visual-diff  screenshots against immutable references",
+        "Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect,",
+        "ui, ui-test, visual-diff.",
+    ],
+    "discovery": [
+        "aat find ranks capabilities by problem statement, synonym, category, canonical",
+        "name, alias, pack, kind and platform. Results are short routing summaries: ID,",
+        "name, kind, pack, status, whether it is installed, the reasons and the invocation.",
+        "Full instructions are loaded only for a selected capability:",
+        "aat find --select NAME or aat show NAME. A planned capability shows its catalog",
+        "entry only. aat find --all with no query browses every capability.",
+    ],
+    "aliases": [
+        "A legacy name or alias resolves to its canonical capability with a notice that",
+        "names the canonical name. A consolidated capability resolves to the one that",
+        "replaced it. The former plugin name android-agent-toolkit is accepted with a",
+        "notice; the plugin is now agent-toolkit-for-android.",
+    ],
+    "evidence": [
+        "Three evidence levels are kept apart: structurally valid (the validator passes),",
+        "exercised in Claude (a real session invoked the asset) and verified on target",
+        "(a consumer project built and ran). A planned capability has none of them.",
+    ],
+    "safety": [
+        "start, doctor, help, find, show, agents, skills, inspect, ui, ui-test and",
+        "visual-diff are read-only. They never run Gradle, the wrapper or a project script,",
+        "and write no file. doctor asks claude, and with --tools git, for their version;",
+        "nothing else is started. ui, ui-test and visual-diff open no network connection",
+        "and treat text from designs as data.",
+    ],
+}
+
+
+def _registry(args):
+    registry = _sibling("registry")
+    try:
+        return registry, registry.Registry.from_root(args.root)
+    except registry.RegistryError as exc:
+        raise InputError(str(exc)) from None
+
+
+def _help(args):
+    registry = _sibling("registry")
+    if args.topic is not None and args.topic not in HELP_TOPICS:
+        raise InputError("unknown help topic (choose from %s)" % ", ".join(HELP_TOPICS))
+    topics = [args.topic] if args.topic else list(HELP_TOPICS)
+    lines = ["Agent Toolkit for Android %s" % toolkit_version(), ""]
+    for topic in topics:
+        lines.append("[%s]" % topic)
+        lines += HELP_TEXT[topic]
+        lines.append("")
+    commands = registry.plugin_commands(args.root)
+    return _emit(args, True, {"topics": topics,
+                              "text": {topic: HELP_TEXT[topic] for topic in topics},
+                              "commands": commands}, lines[:-1])
+
+
+def _selection(args, registry_module, registry, name):
+    try:
+        detail = registry.select(name)
+    except KeyError:
+        suggestions = registry.search(name, limit=3)["results"]
+        lines = ["no capability has that name, alias or ID"]
+        lines += ["did you mean %s %s" % (r["id"], r["canonical_name"]) for r in suggestions]
+        return _emit(args, False, {"selected": None, "suggestions": suggestions}, lines)
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, True, {"selected": detail}, registry_module.render_detail(detail))
+
+
+def _find(args):
+    registry_module, registry = _registry(args)
+    if args.select is not None:
+        return _selection(args, registry_module, registry, args.select)
+    if args.limit < 1:
+        raise InputError("--limit must be at least 1")
+    query = " ".join(args.query).strip()
+    filters = {"kind": args.kind, "pack": args.pack, "platform": args.platform,
+               "status": args.status, "category": args.category}
+    if not query:
+        if not args.show_all:
+            raise InputError("give a QUERY, or --all to browse every capability")
+        rows = registry.browse(**filters)
+        return _emit(args, True, {"query": "", "filters": filters, "notices": [],
+                                  "total": len(rows), "results": rows},
+                     registry_module.render_listing(rows))
+    result = registry.search(query, limit=10 ** 6 if args.show_all else args.limit, **filters)
+    return _emit(args, True, result, registry_module.render_results(result))
+
+
+def _show(args):
+    registry_module, registry = _registry(args)
+    return _selection(args, registry_module, registry, args.name)
+
+
+def _listing(args):
+    registry_module, registry = _registry(args)
+    query = " ".join(args.query).strip()
+    if query:
+        result = registry.search(query, kind=args.kind, pack=args.pack, status=args.status,
+                                 limit=10 ** 6)
+        return _emit(args, True, result, registry_module.render_results(result))
+    rows = registry.browse(kind=args.kind, pack=args.pack, status=args.status)
+    filters = {"kind": args.kind, "pack": args.pack, "status": args.status}
+    return _emit(args, True, {"query": "", "filters": filters, "notices": [],
+                              "total": len(rows), "results": rows},
+                 registry_module.render_listing(rows))
+
+
+def _discovery_benchmark(args):
+    registry_module, registry = _registry(args)
+    try:
+        dataset = registry_module.load_benchmark(args.root)
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    problems = registry_module.check_benchmark(dataset, {"capabilities": registry.entries})
+    if problems:
+        raise InputError("the benchmark dataset is invalid: %s" % problems[0].message)
+    result = registry.benchmark(dataset)
+    return _emit(args, result["passed"], result, registry_module.render_benchmark(result))
+
+
+START_FIRST_STEPS = {
+    True: (("android-inspect-project", "this directory holds a Gradle project; read its "
+            "structure first"),
+           ("android-architect", "then review its module boundaries before changing it")),
+    False: (("android-select-architecture", "no Gradle project was found; choose and record "
+             "an architecture before scaffolding"),
+            ("android-architect", "or ask for a read-only recommendation first")),
+}
+
+
+def _start(args):
+    _, registry = _registry_for_toolkit()
+    inspector = _sibling("inspect_project")
+    implemented = _sibling("inventory").ASSET_STATUSES
+    packs = []
+    for pack in registry.routing["pack_platforms"]:
+        members = [e for e in registry.entries if e["pack"] == pack]
+        installed = sum(1 for e in members if e["status"] in implemented)
+        # An optional pack is never part of the core install: its assets are
+        # available after `aat packs enable`, so its state is "optional".
+        state = ("installed" if pack == "core-android" else "optional") if installed \
+            else "planned"
+        packs.append({"pack": pack, "installed": installed, "planned": len(members) - installed,
+                      "state": state})
+    tools = [{"id": name, "status": status, "detail": detail}
+             for name, (status, detail) in (
+                 ("python", _python_check()), ("platform", _platform_check()),
+                 ("git", _git_check()), ("java", _java_check()),
+                 ("android-sdk", _android_sdk_check()),
+                 ("claude", (OK, "found on PATH (not run)") if shutil.which("claude")
+                  else (MISSING, "not found on PATH; needed for plugin use")))]
+    profile = inspector.inspect(args.root)
+    gradle = profile["workspace"]["gradleRoot"]
+    android = gradle.get("status") == "detected"
+    project = {"gradleProject": android, "supportStatus": profile["support"]["status"],
+               "supportReasons": list(profile["support"]["reasons"]),
+               "modules": len(profile.get("modules") or []),
+               "findings": len(profile.get("findings") or [])}
+    steps = []
+    for name, reason in START_FIRST_STEPS[android]:
+        resolution = registry.resolve(name)
+        if resolution is None:
+            continue
+        row = registry.summary(resolution.entry)
+        row["reason"] = reason
+        steps.append(row)
+    lines = ["toolkit %s %s" % (registry.plugin, toolkit_version())]
+    for p in packs:
+        if p["state"] == "optional":
+            lines.append("pack %s optional (%d available, %d planned); off by default, enable "
+                         "with aat packs enable %s --root <project>"
+                         % (p["pack"], p["installed"], p["planned"], p["pack"]))
+        else:
+            lines.append("pack %s %s (%d installed, %d planned)"
+                         % (p["pack"], p["state"], p["installed"], p["planned"]))
+    lines += ["tool %s %s %s" % (t["id"], t["status"], t["detail"]) for t in tools]
+    lines.append("project gradle %s, support %s, %d module(s), %d finding(s)"
+                 % ("found" if android else "not found", project["supportStatus"],
+                    project["modules"], project["findings"]))
+    for step in steps:
+        lines.append("next %s: %s" % (step["invocation"] or step["canonical_name"],
+                                      step["reason"]))
+    lines.append("search /%s:find <problem>, or aat find <problem> in a terminal"
+                 % registry.plugin)
+    lines.append("nothing was changed and no build was run")
+    return _emit(args, True, {"toolkit": {"name": registry.plugin,
+                                          "version": toolkit_version()},
+                              "packs": packs, "tools": tools, "project": project,
+                              "nextSteps": steps}, lines)
+
+
+def _registry_for_toolkit():
+    """The registry of the toolkit holding this script (start takes a project
+    root, not a toolkit root)."""
+    registry = _sibling("registry")
+    try:
+        return registry, registry.Registry.from_root(SCRIPTS.parent)
+    except registry.RegistryError as exc:
+        raise InputError(str(exc)) from None
+
+
+
+# Optional packs, performance comparison, workflow plans and patterns
+
+def _pack_state(args, packs):
+    return packs.state_path(args.root, args.state_dir)
+
+
+def _packs(args):
+    packs = _sibling("packs")
+    state_file = _pack_state(args, packs)
+    try:
+        if args.action in ("info", "enable", "disable") and not args.pack:
+            raise InputError("packs %s needs a PACK (one of %s)"
+                             % (args.action, ", ".join(packs.PACK_IDS)))
+        if args.pack is not None and args.pack not in packs.PACK_IDS:
+            raise InputError("unknown pack (choose from %s)" % ", ".join(packs.PACK_IDS))
+        if args.dry_run and args.action not in ("enable", "disable"):
+            raise InputError("--dry-run applies to enable and disable only")
+        if args.action in ("enable", "disable") and not args.state_dir:
+            problem = aat_dir_problem(args.root)
+            if problem:
+                raise InputError(problem)
+        if args.action == "list":
+            manifests, problems = packs.load_all(args.toolkit)
+            enabled = packs.enabled_packs(packs.load_state(state_file))
+            rows = [packs.summary(m, pid, pid in enabled) for pid, m in sorted(manifests.items())]
+            lines = ["pack %s %s %s (%s, default %s) agents %d skills %d platforms %s"
+                     % (r["id"], r["version"], "enabled" if r["enabled"] else "disabled",
+                        r["name"], "on" if r["defaultEnabled"] else "off", len(r["agents"]),
+                        len(r["skills"]), ", ".join(r["platforms"])) for r in rows]
+            lines.append("%d pack(s); the core install includes none of them" % len(rows))
+            return _emit(args, not problems, {"packs": rows,
+                                              "problems": [p._asdict() for p in problems]},
+                         lines)
+        if args.action == "info":
+            manifest, problems = packs.load_manifest(args.toolkit, args.pack)
+            if manifest is None:
+                raise InputError("pack %s has no usable manifest" % args.pack)
+            enabled = args.pack in packs.enabled_packs(packs.load_state(state_file))
+            row = packs.summary(manifest, args.pack, enabled)
+            row.update({"description": manifest.get("description"),
+                        "toolPermissions": manifest.get("tool_permissions"),
+                        "provenance": manifest.get("provenance"),
+                        "isolation": manifest.get("isolation"),
+                        "capabilities": packs.capabilities_of(manifest)})
+            lines = ["pack %s %s (%s)" % (row["id"], row["version"], row["name"]),
+                     row["description"] or "",
+                     "enabled %s, default %s" % ("yes" if enabled else "no",
+                                                 "on" if row["defaultEnabled"] else "off"),
+                     "platforms %s; targets %s" % (", ".join(row["platforms"]),
+                                                   ", ".join(row["targets"])),
+                     "agents %s" % (", ".join(row["agents"]) or "none"),
+                     "skills %s" % ", ".join(row["skills"]),
+                     "workflows %s" % ", ".join(row["workflows"]),
+                     "tools allowed %s; denied %s"
+                     % (", ".join(row["toolPermissions"]["allowed"]),
+                        ", ".join(row["toolPermissions"]["denied"])),
+                     "license %s, notice required %s"
+                     % (row["provenance"]["license"],
+                        "yes" if row["provenance"]["notice_required"] else "no")]
+            return _emit(args, True, {"pack": row}, lines)
+        if args.action == "enable":
+            report = packs.enable(args.toolkit, args.root, args.pack, state_file, args.dry_run)
+        elif args.action == "disable":
+            report = packs.disable(args.root, args.pack, state_file, args.dry_run)
+        elif args.action == "status":
+            rows = packs.status(args.toolkit, args.root, state_file)
+            lines = []
+            for row in rows:
+                lines.append("pack %s %s" % (row["pack"], "enabled" if row["enabled"]
+                                             else "disabled"))
+                lines += ["  %s %s" % (f["state"], f["path"]) for f in row["files"]]
+            ok = all(f["state"] == "ok" for r in rows if r["enabled"] for f in r["files"])
+            return _emit(args, ok, {"packs": rows}, lines)
+        else:
+            routing = _sibling("registry").load_routing(args.toolkit)
+            problems = packs.validate(args.toolkit, args.pack, routing.get("pack_platforms"))
+            lines = ["packs %s" % ("valid" if not problems else "invalid")]
+            lines += ["problem %s %s: %s" % (p.code, p.where, p.message) for p in problems]
+            return _emit(args, not problems, {"problems": [p._asdict() for p in problems]},
+                         lines)
+    except packs.PackError as exc:
+        raise InputError(str(exc)) from None
+    except OSError:
+        raise InputError("the pack files or the project cannot be written") from None
+    lines = ["%s %s%s" % (args.action, args.pack, " (dry run)" if args.dry_run else "")]
+    lines += ["  %s %s" % (c["action"], c["path"]) for c in report["changes"]]
+    if report.get("note"):
+        lines.append(report["note"])
+    return _emit(args, True, report, lines)
+
+
+def _perf_record(args):
+    perf = _sibling("perfcompare")
+    try:
+        if args.macrobenchmark:
+            metrics = perf.from_macrobenchmark(_read_json(args.macrobenchmark, "benchmark result",
+                                                          dict))
+        else:
+            metrics = _read_json(args.input, "samples", dict).get("metrics") or []
+        if args.git_sha is not None and not SHA.match(args.git_sha):
+            raise InputError("--git-sha must be a full commit id")
+        environment = perf.capture_environment(args.device, args.abi, args.variant,
+                                               args.git_sha, args.root)
+        measurement = perf.record(args.label, metrics, environment)
+    except perf.PerfError as exc:
+        raise InputError(str(exc)) from None
+    _write_json(args.out, measurement)
+    lines = ["recorded %s: %d metric(s) at %s" % (measurement["label"],
+                                                   len(measurement["metrics"]),
+                                                   environment["gitSha"] or "unknown revision")]
+    for metric in measurement["metrics"]:
+        stats = perf.summarize(metric["samples"])
+        lines.append("%s %s median %s p95 %s n %d" % (metric["name"], metric["unit"],
+                                                      stats["median"], stats["p95"], stats["n"]))
+    return _emit(args, True, {"measurement": measurement}, lines)
+
+
+def _perf_compare(args):
+    perf = _sibling("perfcompare")
+    try:
+        baseline = perf.load_set(_read_json(args.baseline, "baseline", dict), "baseline")
+        candidate = perf.load_set(_read_json(args.candidate, "candidate", dict), "candidate")
+        settings = _read_json(args.thresholds, "thresholds", dict) if args.thresholds else {}
+        if args.strict_environment:
+            settings = dict(settings, strictEnvironment=True)
+        result = perf.compare(baseline, candidate, perf.thresholds_from(settings))
+    except perf.PerfError as exc:
+        raise InputError(str(exc)) from None
+    ok = result["verdict"] == perf.PASS or (result["verdict"] == perf.WARN
+                                            and not args.fail_on_warn)
+    return _emit(args, ok, {"comparison": result}, perf.render(result))
+
+
+def _workflow_plan(args):
+    flows = _sibling("specialist_workflows")
+    try:
+        if args.workflow == "W08":
+            if not args.log and not args.input:
+                raise InputError("W08 needs --log FILE (and optionally --input facts)")
+            text = _read_text(args.log, "build log") if args.log else ""
+            facts = _read_json(args.input, "input", dict) if args.input else {}
+            if not args.log:
+                text = str(facts.pop("log", ""))
+            plan = flows.plan_w08(text, facts)
+        elif args.workflow in ("W09", "W10"):
+            if not args.input:
+                raise InputError("%s needs --input FILE" % args.workflow)
+            spec = _read_json(args.input, "input", dict)
+            plan = flows.plan_w09(spec) if args.workflow == "W09" else flows.plan_w10(spec)
+        else:
+            packs = _sibling("packs")
+            state = packs.load_state(packs.state_path(args.root, args.state_dir))
+            plan = flows.plan_w14(args.toolkit, packs.enabled_packs(state), dict(os.environ),
+                                  args.root)
+    except (flows.WorkflowError, _sibling("packs").PackError) as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, plan["ok"], {"plan": plan}, flows.render(plan))
+
+
+def _pattern(args):
+    patterns = _sibling("orchestration_patterns")
+    orchestrator = _sibling("orchestrator")
+    if args.action == "list":
+        rows = [dict(meta, name=name) for name, meta in sorted(patterns.PATTERNS.items())]
+        lines = ["%s %s: %s; stop when %s" % (r["priority"], r["name"], r["summary"], r["stop"])
+                 for r in rows]
+        return _emit(args, True, {"patterns": rows}, lines)
+    if not args.input:
+        raise InputError("pattern %s needs --input FILE" % args.action)
+    spec = _read_json(args.input, "input", dict)
+    try:
+        if args.action == "route":
+            chosen, reason = patterns.select_pattern(spec)
+            decision = patterns.route_model(spec.get("task", spec), spec.get("budgetUnits"))
+            result = {"pattern": chosen, "reason": reason, "modelRoute": decision}
+            lines = ["pattern %s: %s" % (chosen, reason)] + patterns.render(decision)[1:]
+            return _emit(args, not decision["refused"], result, lines)
+        if args.name not in patterns.PATTERNS:
+            raise InputError("pattern run needs NAME (one of %s)"
+                             % ", ".join(sorted(patterns.PATTERNS)))
+        result = orchestrator.run_pattern(args.name, spec)
+    except (patterns.PatternError, orchestrator.OrchestratorError) as exc:
+        raise InputError(str(exc)) from None
+    ok = {"evaluator_optimizer": lambda r: r["accepted"],
+          "generator_critic": lambda r: r["approved"],
+          "mapreduce": lambda r: r["complete"],
+          "blackboard": lambda r: r["converged"],
+          "hierarchical_team": lambda r: True,
+          "adaptive_model_routing": lambda r: not r["refused"]}[args.name](result)
+    return _emit(args, ok, {"result": result}, patterns.render(result))
+
+
+run_start = _guarded(_start)
+run_help = _guarded(_help)
+run_find = _guarded(_find)
+run_show = _guarded(_show)
+run_listing = _guarded(_listing)
+run_discovery_benchmark = _guarded(_discovery_benchmark)
 run_verify = _guarded(_verify)
 run_gate = _guarded(_gate)
 run_work = _guarded(_work)
@@ -749,6 +1719,305 @@ run_bindings = _guarded(_bindings)
 run_evaluate = _guarded(_evaluate)
 run_device_matrix = _guarded(_device_matrix)
 run_boundaries = _guarded(_boundaries)
+run_ui = _guarded(_ui)
+run_ui_test = _guarded(_ui_test)
+run_visual_diff = _guarded(_visual_diff)
+run_inventory = _guarded(_inventory)
+run_packs = _guarded(_packs)
+run_perf_record = _guarded(_perf_record)
+run_perf_compare = _guarded(_perf_compare)
+run_workflow_plan = _guarded(_workflow_plan)
+run_pattern = _guarded(_pattern)
+
+
+# Security, reliability, evaluation and release readiness
+
+def _toolkit_root(args):
+    root = Path(args.root)
+    for required in (".claude-plugin/plugin.json", "scripts", "catalog"):
+        if not (root / required).exists():
+            raise InputError("ROOT is not a toolkit root: %s is missing" % required)
+    return root
+
+
+def _security_audit(args):
+    audit = _sibling("security_audit")
+    report = audit.run_security_audit(_toolkit_root(args), write=args.write_manifests)
+    return _emit(args, report["ok"], report, audit.render_text(report))
+
+
+def _reliability_drills(args):
+    reliability = _sibling("reliability")
+    report = reliability.run_drills(_toolkit_root(args))
+    return _emit(args, report["ok"], report, reliability.render_text(report))
+
+
+def _eval_scorecard(args):
+    harness = _sibling("eval_harness")
+    registry_module = _sibling("registry")
+    try:
+        report = harness.run_harness(_toolkit_root(args))
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, report["ok"], report, harness.render_text(report))
+
+
+def _validator_gate(root):
+    argv = [sys.executable, "-I", str(SCRIPTS / "validate_toolkit.py"), "--root=" + str(root),
+            "--format", "json"]
+    try:
+        done = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=600, check=False)
+        body = json.loads(done.stdout.decode("utf-8"))
+        summary = body.get("summary") or {}
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+        return {"status": "fail", "detail": "the validator did not produce a report"}
+    errors, warnings = summary.get("errors"), summary.get("warnings")
+    passed = done.returncode == 0 and body.get("ok") is True and errors == 0 and warnings == 0
+    return {"status": "pass" if passed else "fail",
+            "detail": "%s error(s), %s warning(s), file set %s"
+                      % (errors, warnings, body.get("fileSet"))}
+
+
+def _release_readiness(args):
+    root = _toolkit_root(args)
+    release = _sibling("release")
+    results = {"validator": _validator_gate(root)}
+    problems, checked, _ = _sibling("boundaries").check_tree(root / "scripts")
+    results["boundaries"] = {"status": "fail" if problems else "pass",
+                             "detail": "%d script(s) checked, %d problem(s)"
+                                       % (len(checked), len(problems))}
+    audit = _sibling("security_audit").run_security_audit(root)
+    results["security-audit"] = {
+        "status": "pass" if audit["ok"] else "fail",
+        "detail": "%d of %d checks passed" % (audit["summary"]["passed"],
+                                              audit["summary"]["total"])}
+    drills = _sibling("reliability").run_drills(root)
+    results["reliability-drills"] = {
+        "status": "pass" if drills["ok"] and drills["falsePasses"] == 0 else "fail",
+        "detail": "%d drill(s), %d case(s), %d false pass(es)"
+                  % (len(drills["drills"]), drills["cases"], drills["falsePasses"])}
+    try:
+        scorecard = _sibling("eval_harness").run_harness(root)
+    except _sibling("registry").RegistryError as exc:
+        raise InputError(str(exc)) from None
+    results["evaluation"] = {
+        "status": "pass" if scorecard["ok"] else "fail",
+        "detail": "%d task(s) per arm, gates %s" % (
+            scorecard["tasks"] - len(scorecard["notRun"]),
+            ", ".join("%s=%s" % (k, "pass" if v else "fail")
+                      for k, v in sorted(scorecard["gates"].items())))}
+    report = release.evaluate_release_readiness(results)
+    report["toolkitVersion"] = toolkit_version()
+    lines = ["release readiness: automated gates %s; release NOT authorized"
+             % ("passed" if report["automatedReady"] else "failed"),
+             "toolkit version %s" % report["toolkitVersion"]]
+    lines += ["automated %s %s: %s" % (g["status"].upper(), g["id"], g["detail"])
+              for g in report["automatedGates"]]
+    lines += ["manual PENDING %s: %s" % (g["id"], g["title"]) for g in report["manualGates"]]
+    lines += ["autoPublish false; publishBlocked true; stopped before: %s"
+              % ", ".join(report["stoppedBefore"]),
+              "next step: %s" % report["nextStep"]]
+    return _emit(args, report["automatedReady"], report, lines)
+
+
+run_security_audit = _guarded(_security_audit)
+run_reliability_drills = _guarded(_reliability_drills)
+run_eval_scorecard = _guarded(_eval_scorecard)
+run_release_readiness = _guarded(_release_readiness)
+
+# Orchestration. The run store lies outside the project; see docs/cli.md.
+
+ORCHESTRATION_MODES = ("quick", "standard", "thorough", "enterprise")
+STORE_DIR_NAME = "agent-toolkit-for-android"
+
+
+class _Unavailable(Exception):
+    """A missing prerequisite: exit 3."""
+
+
+def default_store():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "state")
+    return Path(base) / STORE_DIR_NAME / "orchestrator"
+
+
+def _orchestration_store(args):
+    checkpoint = _sibling("checkpoint")
+    path = Path(args.store) if args.store else default_store()
+    try:
+        resolved, root = path.resolve(), Path(args.root).resolve()
+    except (OSError, RuntimeError):
+        raise InputError("--store cannot be resolved") from None
+    if resolved == root or resolved.is_relative_to(root):
+        raise InputError("--store must lie outside the project root")
+    worktree = getattr(args, "worktree", None)
+    if worktree:
+        try:
+            work = Path(worktree).resolve()
+        except (OSError, RuntimeError):
+            raise InputError("--worktree cannot be resolved") from None
+        if work == root or work.is_relative_to(root):
+            raise InputError("--worktree must lie outside the project root")
+    if path.exists() and not path.is_dir():
+        raise InputError("--store exists and is not a directory")
+    try:
+        return checkpoint.RunStore(path)
+    except OSError:
+        raise InputError("--store cannot be created") from None
+
+
+def _capabilities():
+    runtime = _sibling("runtime")
+    try:
+        registry = _sibling("registry").Registry.from_root(SCRIPTS.parent)
+    except Exception:  # noqa: BLE001 - the catalog is optional context here
+        registry = None
+
+    def resolve(role):
+        name = runtime.ROLES[role]["capability"]
+        found = registry.resolve(name) if registry else None
+        if found is None:
+            return {"name": name, "status": "not in the catalog",
+                    "note": "the role uses its built-in instructions"}
+        entry = found.entry
+        note = "" if entry["status"] == "implemented" else \
+            "the catalog entry is missing; the role uses its built-in instructions"
+        return {"id": entry["id"], "name": entry["canonical_name"], "status": entry["status"],
+                "note": note}
+    return resolve
+
+
+def _runtime_for(args, name):
+    runtime = _sibling("runtime")
+    if name == "stub":
+        script = _read_json(args.stub_script, "stub script", dict) if args.stub_script else {}
+        return runtime.StubRuntime(script)
+    if not args.live:
+        raise InputError("the claude runtime starts real sessions; add --live to allow it")
+    if os.environ.get("CI"):
+        raise InputError("live sessions are refused when CI is set")
+    executable = args.claude or shutil.which("claude")
+    if not executable or not Path(executable).is_file():
+        raise _Unavailable("claude is not installed or not on PATH")
+    redactor = runtime.Redactor([(str(Path(args.root).resolve()), "<project>"),
+                                 (str(args.worktree or ""), "<worktrees>")])
+    return runtime.ClaudeCodeRuntime(executable, redactor=redactor)
+
+
+def _orchestrator(args, runtime_impl, store):
+    orchestrator = _sibling("orchestrator")
+    redactor = getattr(runtime_impl, "redactor", None) or _sibling("runtime").Redactor(
+        [(str(Path(args.root).resolve()), "<project>")])
+    return orchestrator.Orchestrator(
+        store, runtime_impl, inspector=_sibling("inspect_project").inspect,
+        capabilities=_capabilities(), workroot=getattr(args, "worktree", None),
+        redactor=redactor)
+
+
+def _budget_overrides(args):
+    return {"maxCalls": args.max_calls, "maxSeconds": args.max_seconds,
+            "maxCostUsd": args.max_cost_usd, "maxTokens": args.max_tokens}
+
+
+def _run_exit(state):
+    if state["state"] in ("completed", "waiting_approval", "paused"):
+        return 0
+    if state["state"] == "blocked":
+        return 3
+    return 1
+
+
+def _orchestration(action):
+    """Run an orchestration command; refusals exit 2, a missing prerequisite 3."""
+    def handler(args):
+        orchestrator = _sibling("orchestrator")
+        refusals = (InputError, orchestrator.OrchestratorError,
+                    _sibling("checkpoint").CheckpointError)
+        try:
+            return action(args)
+        except refusals as exc:
+            print("aat: %s" % exc, file=sys.stderr)
+            return 2
+        except _Unavailable as exc:
+            print("aat: %s" % exc, file=sys.stderr)
+            return 3
+    return handler
+
+
+def _print_state(args, state, exit_code=None):
+    print(_sibling("orchestrator").render(state, args.format, tool="aat " + args.command))
+    return _run_exit(state) if exit_code is None else exit_code
+
+
+def _orchestrate(args):
+    orchestrator = _sibling("orchestrator")
+    plan, problems = orchestrator.load_plan(_read_json(args.plan, "plan", dict))
+    if problems:
+        for problem in problems:
+            print("aat: plan: %s" % problem, file=sys.stderr)
+        raise InputError("the plan has %d problem(s)" % len(problems))
+    store = _orchestration_store(args)
+    runner = _orchestrator(args, _runtime_for(args, args.runtime), store)
+    overrides = dict(_budget_overrides(args), concurrency=args.concurrency,
+                     maxAttempts=args.max_attempts)
+    state = runner.start(args.root, plan, args.mode, overrides, pattern=args.pattern,
+                         require_approval=args.require_approval)
+    return _print_state(args, state)
+
+
+def _orchestrate_resume(args):
+    store = _orchestration_store(args)
+    name = store.load_recovering(args.run_id)[0]["runtime"]
+    if args.runtime and args.runtime != name:
+        raise InputError("the run was started with the %s runtime" % name)
+    runner = _orchestrator(args, _runtime_for(args, name), store)
+    return _print_state(args, runner.resume(args.root, args.run_id, _budget_overrides(args)))
+
+
+def _orchestrate_status(args):
+    store = _orchestration_store(args)
+    runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+    return _print_state(args, runner.status(args.run_id, args.root), 0)
+
+
+def _orchestrate_control(action):
+    def run(args):
+        store = _orchestration_store(args)
+        runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+        return _print_state(args, runner.control(args.run_id, action), 0)
+    return run
+
+
+def _orchestrate_approve(args):
+    if not re.fullmatch(r"[0-9a-f]{64}", args.digest or ""):
+        raise InputError("--digest must be a SHA-256 in lowercase hex")
+    store = _orchestration_store(args)
+    runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+    return _print_state(args, runner.approve(args.root, args.run_id, args.digest))
+
+
+def _baseline_compare(args):
+    orchestrator = _sibling("orchestrator")
+    store = _orchestration_store(args)
+    records = []
+    for run_id in (args.baseline, args.candidate):
+        record = store.record(run_id)
+        if not isinstance(record, dict):
+            raise InputError("no record for run %s" % run_id)
+        records.append(record)
+    result = orchestrator.compare(*records)
+    print(orchestrator.render_comparison(result, args.format))
+    return 0 if result["comparable"] else 1
+
+
+run_orchestrate = _orchestration(_orchestrate)
+run_orchestrate_resume = _orchestration(_orchestrate_resume)
+run_orchestrate_status = _orchestration(_orchestrate_status)
+run_orchestrate_pause = _orchestration(_orchestrate_control("pause"))
+run_orchestrate_cancel = _orchestration(_orchestrate_control("cancel"))
+run_orchestrate_approve = _orchestration(_orchestrate_approve)
+run_baseline_compare = _orchestration(_baseline_compare)
 
 # (name, handler, summary, [(option, keyword arguments)]). Every command also
 # takes --root and --format.
@@ -802,6 +2071,14 @@ WORKFLOW_COMMANDS = (
         ("--evidence", {"required": True, "metavar": "FILE", "help": "device evidence, JSON"}),
         ("--revision", {"required": True, "metavar": "SHA", "help": "commit judged"})]),
     ("boundaries", run_boundaries, "check the import boundaries of ROOT/scripts", []),
+    ("ui", run_ui, "normalize a screen request from up to six UI sources into a contract", [
+        ("--input", {"required": True, "metavar": "FILE",
+                     "help": "screen request, JSON; its paths are relative to --root"})]),
+    ("ui-test", run_ui_test, "judge the UI interaction, accessibility and device gates", [
+        ("--input", {"required": True, "metavar": "FILE", "help": "UI test request, JSON"})]),
+    ("visual-diff", run_visual_diff, "compare renders with immutable reference images", [
+        ("--input", {"required": True, "metavar": "FILE",
+                     "help": "visual diff spec, JSON; its paths are relative to --root"})]),
 )
 
 

@@ -69,3 +69,14 @@ Return exactly these sections, in this order.
 
 Keep the report concise. Do not restate the reference. If the evidence is
 insufficient to recommend safely, say what is missing instead of guessing.
+
+## Related requirement names
+
+Covers: 06-architecture, kotlin-architector, mobile-architect.
+
+The same read-only analysis applies when the request is phrased as choosing
+architectural patterns and separating responsibilities, designing a Kotlin
+application's structure and module responsibilities, or drawing boundaries
+across mobile platforms and shared code. For shared code, judge which
+modules would be shared and which stay Android-only, and design only the
+Android side; the modules of other targets are outside this toolkit.

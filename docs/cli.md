@@ -24,19 +24,62 @@ library. There is nothing to install. In this page `aat` means
 | `aat evaluate --root PATH --results FILE --incoming N [--arm NAME]` | Prints the scorecard of held-out task results |
 | `aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA` | Judges a device matrix for one revision |
 | `aat boundaries --root PATH` | Checks the import boundaries of `ROOT/scripts` |
+| `aat ui --root PATH --input FILE` | Normalizes a screen request from up to six UI sources into one screen contract; see [UI pipeline](#ui-pipeline) |
+| `aat ui-test --root PATH --input FILE` | Judges the UI interaction, accessibility and motion, and device gates of a screen |
+| `aat visual-diff --root PATH --input FILE` | Compares rendered PNG files with immutable reference images and holds baseline updates |
+| `aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]` | Checks and summarizes the capability inventory |
+| `aat start --root PATH` | Read-only onboarding: installed packs, tools, project facts and a first step |
+| `aat help [TOPIC]` | Explains the commands, discovery, aliases, evidence levels and safety |
+| `aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME] [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]` | Ranked capability search with short routing summaries |
+| `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
+| `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
+| `aat discovery-benchmark` | Runs the 54-prompt discovery benchmark and prints its accuracy |
+| `aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime stub\|claude] [--live] [--store DIR]` | Runs a plan of tasks through specialists in isolated worktrees; see [Orchestration](#orchestration) |
+| `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
+| `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |
+| `aat baseline-compare --root PATH --baseline RUN_ID --candidate RUN_ID` | Compares a single-agent baseline run with a multi-agent run |
+| `aat packs list\|info\|enable\|disable\|status\|validate [PACK] --root PATH [--toolkit PATH] [--state-dir DIR] [--dry-run]` | Lists, describes, enables, disables, reports or validates the optional packs; see [Optional packs](#optional-packs) |
+| `aat perf-record --root PATH (--input FILE \| --macrobenchmark FILE) --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME] [--git-sha SHA]` | Records a measurement set with its environment (T09); see [Performance comparison](#performance-comparison) |
+| `aat perf-compare --root PATH --baseline FILE --candidate FILE [--thresholds FILE] [--strict-environment] [--fail-on-warn]` | Compares a baseline and a post-change measurement set and prints a pass, warn or fail verdict |
+| `aat workflow-plan W08\|W09\|W10\|W14 --root PATH [--input FILE] [--log FILE] [--toolkit PATH] [--state-dir DIR]` | Plans build recovery, a staged migration, a performance optimization or the pack isolation check; see [Workflow plans](#workflow-plans) |
+| `aat pattern list\|route\|run [NAME] [--root PATH] [--input FILE]` | Lists, routes or runs the orchestration patterns with scripted specialists; see [Orchestration patterns](#orchestration-patterns) |
+| `aat security-audit [--root PATH] [--write-manifests]` | Checks the permission manifest, the SBOM, secrets, local-first privacy, read-only defaults, permission denial and the security policy; see [Security audit](#security-audit) |
+| `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
+| `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
+| `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command; there is no default. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern`, whose default is the current directory. For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
+| `--json` | `inventory` only: the same as `--format json` |
+| `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
+| `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
+| `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
+| `--dry-run` | `packs enable` and `packs disable` only: print the changes, change nothing |
+| `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
+| `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
+| `--log FILE` | `workflow-plan W08` only: the failing build output |
+| `--write-manifests` | `security-audit` only: regenerate `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` before checking |
+| `--tools` | `doctor` only: add the tool version and operating system checks |
+| `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
+| `--limit N`, `--all`, `--select NAME` | `find` only; see [Discovery](#discovery) |
 | `--version` | Print the version and exit |
 | `--help`, `-h` | Print help and exit |
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
-by the CLI itself. `validate`, `doctor` and `inspect` write no file; the run
-commands write their store; `verify`, `work` and `review` write only to an
-`--out` path that is given.
+by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
+discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
+`discovery-benchmark`) and the UI commands (`ui`, `ui-test`, `visual-diff`)
+write no file and never run Gradle; the run
+commands write their store; the orchestration commands write only their run
+store outside the project and its worktrees; `verify`, `work` and `review`
+write only to an `--out` path that is given. `security-audit` writes nothing
+unless `--write-manifests` is given, and then only its two catalog files;
+`reliability-drills`, `eval-scorecard` and `release-readiness` write only
+temporary directories that they remove, and `release-readiness` never
+publishes anything.
 
 ## validate
 
@@ -76,6 +119,22 @@ executable is first on PATH is the one that runs. `validate` never runs it.
 
 UNSUPPORTED is not used for `claude`. A required check that is MISSING,
 UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
+
+`doctor --tools` adds five checks after `claude` for tool versions and
+operating system support. None is required, so they never change the exit
+code, and each one that is not OK names the fallback that remains. Without
+`--tools` the output is exactly the seven checks above.
+
+| Check | Statuses |
+|---|---|
+| `os` | OK on Linux and macOS, otherwise UNVERIFIED. The detail gives the system, kernel release and machine |
+| `git-version` | Runs `git --version` once, with no shell and a time limit. OK at 2.45 or newer (the validator's git read options), UNVERIFIED below it, UNKNOWN when the version cannot be read, MISSING when `git` is not on PATH |
+| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK |
+| `adb` | OK when `platform-tools/adb` is in the SDK named by `ANDROID_HOME` or `ANDROID_SDK_ROOT`, or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
+| `emulator` | As `adb`, for `emulator/emulator`. MISSING: emulator runs stay blocked |
+
+The `claude` probe is unchanged. With `--tools`, `doctor` starts at most two
+processes, `claude --version` and `git --version`.
 
 ## Runs
 
@@ -206,14 +265,400 @@ names no path.
   `--revision`. A malformed matrix exits 2.
 - `boundaries` checks `ROOT/scripts`; a root without it exits 2.
 
+## UI pipeline
+
+`ui`, `ui-test` and `visual-diff` are thin layers over
+`scripts/ui_pipeline.py`, which reuses `designcheck` and `devicematrix`. Each
+reads one JSON file given with `--input`. Paths inside it are relative to
+`--root`, the Android project; a path with `..`, an absolute path or a link
+that leads outside the project is refused with exit 2. They open no network
+connection, upload nothing, run no build, test or device tool and write no
+file. With `--format json` the document is `{"contract": ...}` for `ui` and
+`{"result": ...}` for the other two, with `schemaVersion`, `tool` and `ok`
+added. Exit 0 when the result is good, 1 when it is not, 2 for an unusable
+input, with one line on stderr that names no path.
+
+| Command | Function | Exit 0 when |
+|---|---|---|
+| `ui` | `ui_pipeline.build_contract` | The contract status is `ready` |
+| `ui-test` | `ui_pipeline.ui_test_gate` | Every required layer passed |
+| `visual-diff` | `ui_pipeline.visual_diff` | Every pair passed and no baseline update is held |
+
+- `ui` takes one of six modes: `figma` (U01), `screenshot` (U02),
+  `plain_english` (U03), `existing_screen` (U04), `wireframe` (U05) and
+  `mixed` (U06). Sources are merged by a fixed precedence: `figma`,
+  `screenshot`, `existing_screen`, `wireframe`, `plain_english`, with an
+  explicit value always above an inferred one. A color or token conflict
+  between explicit sources blocks the contract until `resolutions` names the
+  source to follow (A03). A Figma node that is not accessible needs an
+  explicit local export; nothing is fetched (A02). Wireframe visuals are
+  labeled inferred (A04). A request with no visual reference carries a
+  fidelity disclaimer (A05). An existing XML screen stays XML unless
+  `migrateToCompose` is set (A06). Every string read from a source is
+  returned as untrusted data; text with an embedded instruction is
+  quarantined until listed in `acceptedText`. Transfers of design assets are
+  refused unless `policy.localOnly` is false and the https endpoint is listed
+  in `policy.allowedEndpoints`. The status is `ready`, `needs_decision` or
+  `blocked`.
+- `ui-test` reports T03 to T08. The T05 interaction gate fails on an unbound
+  handler, a primary action disabled without an enabling condition, a dead
+  navigation target, a wrong state after an interaction, an interactive
+  control never exercised, or a test framework that cannot drive the
+  screen's toolkit (Espresso for XML, Compose UI tests for Compose), even when
+  `staticRender.match` is true (A09). T07 checks content descriptions, 48 dp
+  touch targets, WCAG contrast (4.5:1, or 3:1 for large text and non-text
+  components) and reduced motion. T08 passes on API 34 emulator evidence, or
+  on real-device evidence with `requirePhysicalDevice`; the device report
+  keeps the two apart and prints a physical-device verification gap until a
+  real device passed (A14). `requiredLayers` defaults to T05 and T07.
+- `visual-diff` compares each pair with the `strict`, `standard` (default) or
+  `relaxed` profile, an explicit tolerance, or a tolerance calibrated on at
+  least two approved pairs; `masks` exclude rectangles. A baseline update is
+  held, and the command exits 1, until a reviewer other than `author`
+  approves the SHA-256 of the exact candidate image (A10). The command never
+  writes a reference image.
+
+The request formats are described in the `ui-from-image`,
+`compose-ui-testing-patterns` and `mobile-verification` skills. See
+[verification/ui-pipeline.md](verification/ui-pipeline.md) for what has been
+verified.
+
+## Orchestration
+
+`orchestrate`, `orchestrate-status`, `orchestrate-pause`, `orchestrate-resume`,
+`orchestrate-cancel`, `orchestrate-approve` and `baseline-compare` drive a
+plan of tasks through specialists with `scripts/orchestrator.py`. The design,
+the modes and the invariants are in [orchestration.md](orchestration.md).
+
+Every one of them takes `--root PATH` (the project, a git checkout with a
+commit), `--store DIR` and `--format text|json`. The run store holds the
+checkpoints, the redacted run records, patches and the profile cache. It must
+lie outside the project: a `--store` inside `--root` exits 2. The default is
+`$XDG_STATE_HOME/agent-toolkit-for-android/orchestrator`, or
+`~/.local/state/agent-toolkit-for-android/orchestrator` without
+`XDG_STATE_HOME`. Nothing is written in the project checkout: every
+specialist works in an isolated git worktree, kept below the run directory or
+below `--worktree DIR`, and removed afterwards.
+
+- `aat orchestrate --plan FILE` starts a run. The plan is JSON:
+
+  ```
+  {"version": 1, "workflow": "feature", "title": "Greeting",
+   "tasks": [{"id": "T1", "title": "...", "goal": "...",
+              "allowedPaths": ["app/src/main/java/<feature>/"],
+              "dependencies": [],
+              "checks": [{"criterionId": "C1", "task": ":app:testDebugUnitTest"}]}],
+   "resultGlob": "**/build/test-results/**/TEST-*.xml"}
+  ```
+
+  `workflow` is `feature`, `defect-fix` or `start-app` (writing: an
+  implementer per task, verified patches) or `explain` or `pr-review`
+  (reading: one read-only specialist per task; `pr-review` takes
+  `"review": {"base": SHA, "head": SHA}`). A writing task without an
+  automatic check is refused unless it sets `"requiresTests": false`, so no
+  task can pass on zero executed tests. A Gradle task outside the verifier's
+  allowed tasks (or the plan's `allowedTasks`) is refused.
+- `--mode quick|standard|thorough|enterprise` (default `standard`) picks the
+  roster, the concurrency, the attempts per task and the budget ceilings.
+  `--concurrency N`, `--max-attempts N`, `--max-calls N`, `--max-seconds N`,
+  `--max-cost-usd X` and `--max-tokens N` override them.
+- `--runtime stub|claude` (default `stub`). The stub answers from
+  `--stub-script FILE` and needs no model. `claude` starts real `claude -p`
+  sessions and is refused with exit 2 unless `--live` is given, and refused
+  when the `CI` variable is set. `--claude PATH` names the executable;
+  without it and without `claude` on PATH the command exits 3.
+- `--pattern single-agent` runs the whole plan as one task for one agent, the
+  baseline for `baseline-compare`. The default is `multi-agent`.
+- `--require-approval` stops a verified run in `waiting_approval` until
+  `aat orchestrate-approve --digest SHA RUN_ID` names the SHA-256 of the
+  verified final patch. Any other digest is refused as a stale approval.
+- `aat orchestrate-status RUN_ID` prints the run and, when the final patch is
+  bound, whether it is still current and its approval still valid.
+- `aat orchestrate-pause RUN_ID` and `aat orchestrate-cancel RUN_ID` ask a
+  live driver to stop after the sessions in flight (a cancel discards their
+  answers), or change the state at once when no driver is alive.
+- `aat orchestrate-resume RUN_ID` continues a `running` (interrupted),
+  `paused`, `halted` or `blocked` run from its last checkpoint, with the
+  runtime the run started with. A damaged checkpoint is quarantined and the
+  previous sealed one is used; a checkpoint from before integrity seals is
+  refused (see [maintenance.md](maintenance.md#upgrading-over-existing-run-stores)); a different `--runtime` exits 2. It takes the
+  other runtime options above and the budget options, which raise the
+  ceilings.
+  Accepted tasks are never run again.
+- `aat baseline-compare --baseline RUN_ID --candidate RUN_ID` compares a
+  single-agent run with a multi-agent run of the same plan, at the same base
+  commit, with the same runtime: completion, verification, latency, calls,
+  cost, tokens, conflicts, retries and the final patch digest.
+
+Text output starts with `run`, `state`, the workflow line and the
+`execution` line; every sequential fallback is printed as `fallback <reason>:
+<detail>`. `--format json` prints the redacted run record with `tool` set,
+for example `aat orchestrate`.
+
+Exit codes: 0 when the run is `completed`, `waiting_approval` or `paused`, and
+for status, pause, cancel and a comparable `baseline-compare`; 1 when the run
+is `failed`, `halted` (a budget ceiling) or `cancelled`, or the two runs are
+not comparable; 2 for a refused input (an invalid plan, an unknown run, a
+store inside the project, `claude` without `--live`, a stale approval); 3
+when `claude` is missing or the runtime is `blocked` (sign-in or usage limit).
+
+## inventory
+
+Reads `ROOT/catalog/capability-inventory.v1.json`, checks it with
+`scripts/inventory.py` (the rules behind AAT-STRUCT-100 to AAT-STRUCT-107 of
+the validator; see [schemas.md](schemas.md)) and prints counts by kind, pack,
+status, evidence level and provenance origin. `--pack PACK` and
+`--status STATUS` count only the matching entries; the checks always cover the
+whole catalog. Text output starts with `inventory valid` or
+`inventory invalid`, then one `<group> <value> <count>` line per count and one
+`problem <code> <id>: <message>` line per problem. JSON output has
+`schemaVersion`, `tool` (`aat inventory`), `ok`, `catalog`, `filters`,
+`summary`, `capabilities` (the matching entries, in catalog order) and
+`problems`. Exit 0 when the catalog is valid, 1 when it has a problem
+(including invalid JSON), 2 when it does not exist or cannot be read. It reads
+files only.
+
+## Discovery
+
+The discovery commands read the toolkit catalog
+(`catalog/capability-inventory.v1.json`), the routing metadata
+(`catalog/discovery-routing.v1.json`) and, for the benchmark,
+`catalog/discovery-benchmark.v1.json`, through `scripts/registry.py`. They are
+the terminal side of the plugin commands `/agent-toolkit-for-android:start`,
+`doctor`, `help`, `find`, `agents`, `skills` and `inspect` in `commands/`.
+They read files only: no Gradle, no wrapper, no project script, no network
+and no file written.
+
+- **Progressive disclosure.** `find`, `agents` and `skills` print short
+  routing summaries only: `id`, `canonical_name`, `kind`, `pack`, `status`,
+  `installed`, `summary`, `platforms`, `invocation` (installed entries only),
+  `notice`, and for a search `score` and `reasons`. No instruction file is
+  opened. The instructions of one capability are read only after an explicit
+  choice, with `aat show NAME` or `aat find --select NAME`: the SKILL.md or
+  agent file and the paths of a skill's supporting files. A planned
+  capability, whose `asset_path` is null, prints its catalog entry and says
+  that it is not implemented.
+- **Ranking.** A field-weighted BM25 score over the canonical name, aliases,
+  summary, search terms, categories and platforms of each entry, with synonym
+  expansion of the query (for example screenshot, mockup and UI diff reach the
+  image-to-UI and visual test capabilities). A query that is exactly a name,
+  alias or ID ranks that entry first. Ties are broken by ID, so the output is
+  stable. `--limit N` (default 10) caps the list; `--all` shows every match,
+  and `aat find --all` without a query browses the whole catalog.
+- **Filters.** `--kind` (`agent`, `skill`, `reference_doc`), `--pack`,
+  `--status`, `--platform` (from the routing metadata, for example `android`,
+  `ios`, `kmp`, `wear`) and `--category` (a routing category such as `visual`,
+  `testing` or `security`).
+- **Aliases and migration notices.** A catalog alias, such as
+  `android-inspector`, resolves to its canonical entry with a notice that
+  names the canonical name. A consolidated entry resolves to the entry that
+  replaced it: `android-architecture` (SK-007) gives
+  `android-select-architecture` (SK-021) and says so. The former plugin name
+  `android-agent-toolkit` is accepted, as a whole query or as a
+  `android-agent-toolkit:` prefix, with a notice that the plugin is now
+  `agent-toolkit-for-android`. Nothing is replaced silently.
+- **Consolidated capabilities.** One asset can implement several requirement
+  IDs: `gradle-resolver` (AG-026) and `gradle-expert` (AG-025) are both
+  implemented by the `android-build-resolver` agent (AG-014). Such an entry is
+  `implemented`, shares its owner's `asset_path`, is consolidated into the
+  owner in the routing metadata and resolves to it with a notice; search and
+  the listings show only the owner. `show` of the owner lists them under
+  `consolidates`. The benchmark counts an expected consolidated ID as found
+  when its owner is found.
+- **Pack capabilities.** An entry of an optional pack is installed in
+  `packs/<pack-id>/`, outside the plugin. Its invocation reads
+  `aat packs enable <pack-id> --root <project>, then /<skill>` (or `ask for
+  the <agent> agent`); see [Optional packs](#optional-packs).
+- **`agents` and `skills`** list one kind in catalog order; with QUERY words
+  they rank instead.
+- **`start --root PATH`** reports the toolkit version, each pack with its
+  installed and planned counts (an optional pack is reported as `optional`,
+  off by default, with the command that enables it), the `python`, `platform`, `git`, `java`,
+  `android-sdk` and `claude` checks (`claude` is looked up on PATH, not run),
+  the project facts from the same static discovery as `inspect`, and two
+  suggested first capabilities: `android-inspect-project` then
+  `android-architect` for a Gradle project, `android-select-architecture`
+  then `android-architect` otherwise. Exit 0 whenever it prints.
+- **`help [TOPIC]`** prints the topics `commands`, `discovery`, `aliases`,
+  `evidence` and `safety`, or one of them.
+- **`discovery-benchmark`** runs every labeled prompt through `find` with its
+  filters and prints the top-1 and top-3 accuracy and the rank of each
+  prompt. Exit 0 when the top-3 accuracy reaches the dataset threshold
+  (0.90), 1 otherwise. `python scripts/registry.py benchmark` prints the same.
+
+Exit codes: 0 when a result is printed (an empty search included); 1 for
+`show` or `find --select` with no matching name, after suggestions, and for a
+benchmark below its threshold; 2 for a usage error, an unknown help topic, a
+`--limit` below 1, `find` with neither a query nor `--all`, or a catalog that
+is missing, unreadable or invalid. JSON output adds `schemaVersion`, `tool`
+(for example `aat find`) and `ok` to the result.
+
+## Optional packs
+
+`aat packs ACTION [PACK] --root PATH` manages the optional packs under the
+toolkit's `packs/` directory for the project at `PATH`. The packs, their
+manifest and the W14 isolation rules are described in [packs.md](packs.md).
+
+| Action | Result | Writes |
+|---|---|---|
+| `list` | Every pack with its version, whether it is enabled, its default (always off), agents, skills and platforms | Nothing |
+| `info PACK` | The manifest: description, platforms, targets, agents, skills, workflows, tool permissions, license provenance, isolation and the capability IDs it implements | Nothing |
+| `enable PACK` | Copies the pack's agents to `ROOT/.claude/agents/` and skills to `ROOT/.claude/skills/`, and records each file with its SHA-256. With `--dry-run`, prints the changes only | `ROOT/.claude/` and the state file |
+| `disable PACK` | Removes the recorded files that are unchanged; keeps edited ones as `kept-modified`. With `--dry-run`, prints the changes only | `ROOT/.claude/` and the state file |
+| `status` | Each pack, enabled or not, and each installed file as `ok`, `modified` or `missing` | Nothing |
+| `validate [PACK]` | The manifest, asset, permission, provenance, isolation and core exclusion checks of `scripts/packs.py` | Nothing |
+
+The state file is `ROOT/.aat/packs.json`, or `DIR/packs.json` with
+`--state-dir DIR`. `enable` refuses, with exit 2 and no change, an unknown or
+invalid pack, a destination file that exists and was not installed by that
+pack, a destination through a link and a `ROOT/.aat` that is not a directory.
+Exit 0 when the action succeeded (for `status`, when every file of an enabled
+pack is `ok`; for `validate`, when there is no problem), 1 otherwise.
+
+## Performance comparison
+
+T09 compares a baseline run with a post-change run of the same benchmarks,
+with `scripts/perfcompare.py`.
+
+`aat perf-record` writes a measurement set to `--out`: the label, the
+environment (operating system, Python version, `--device`, `--abi`,
+`--variant`, the git revision from `--git-sha` or `git rev-parse HEAD` in
+`--root`, and the time) and the metrics. `--input FILE` reads
+`{"metrics": [{"name", "unit", "direction", "samples"}]}`; unit and direction
+(`lower_is_better` or `higher_is_better`) are inferred from the name when
+absent. `--macrobenchmark FILE` reads a Jetpack Macrobenchmark result
+(`benchmarks[].metrics` and `sampledMetrics` runs) instead.
+
+`aat perf-compare` reports for each metric the sample count, mean, median,
+p95 and standard deviation on both sides, the absolute and percentage delta of
+the chosen statistic, and a status: `improved`, `unchanged`, `regressed`
+(warning threshold reached), `failed` (failure threshold reached),
+`insufficient` (too few samples, unit or direction differ, or a coefficient
+of variation above `maxCvPct` on either side when the metric has not failed),
+`missing` or `added`. The default thresholds are a 5 % warning, a 10 % failure, a 2 %
+improvement margin, the median, at least 3 samples and a 20 % coefficient of
+variation; `--thresholds FILE` overrides them, per metric if needed:
+
+```
+{"default": {"warnPct": 5, "failPct": 10, "improvePct": 2, "absolute": 0,
+             "minSamples": 3, "statistic": "median", "maxCvPct": 20},
+ "metrics": {"timeToInitialDisplayMs": {"failPct": 8, "absolute": 15}},
+ "compareFields": ["device", "abi", "buildVariant", "os"],
+ "strictEnvironment": false}
+```
+
+The device, ABI, build variant and operating system of both runs are
+compared; a difference is reported as an environment mismatch and makes the
+verdict at least `warn` (`fail` with `--strict-environment`). The same
+revision on both sides, or an unknown revision, is noted. The verdict is
+`fail` when a metric failed, `warn` when one regressed, was insufficient or
+missing, or the environments differ, and `pass` otherwise. Exit 0 for `pass`
+and `warn` (1 for `warn` with `--fail-on-warn`), 1 for `fail`, 2 for an input
+that is not a measurement set. The result is deterministic: the same two
+files always give the same output.
+
+## Workflow plans
+
+`aat workflow-plan WORKFLOW --root PATH` prints a deterministic plan with
+`scripts/specialist_workflows.py`. Nothing is built or run; each step names
+the command that proves it.
+
+| Workflow | Input | Plan |
+|---|---|---|
+| `W08` build recovery | `--log FILE`, the failing build output; optionally `--input FILE` with `{"agp", "gradle", "jdk"}` | The failure classes found (dependency resolution, version conflict, AGP and Gradle mismatch, JDK mismatch, Kotlin metadata, KSP or kapt, manifest merger, R8 missing class, configuration cache, daemon memory, cache corruption, offline, compilation), each with the first line that shows it, AGP, Gradle and JDK compatibility findings, and recovery steps ordered least invasive first; routed to `android-build-resolver`, `gradle-troubleshooting` and `gradle-build` |
+| `W09` migration | `--input FILE`: `kind` (`agp`, `gradle`, `kotlin`, `compose`, `hilt`, `room`, `targetSdk`, `library`), `from`, `to`, `modules`; for `room` `supportedVersions`, `migrations` (`from`, `to`, `destructive`, `approved`) and optionally `exportSchema` | A baseline checkpoint and one stage per step, one major version (or one API level) at a time, each with its changes, a checkpoint commit, a rollback and the Gradle gates; targetSdk behavior changes per level; for Room, the migration chain from every supported version. Exit 1 when the chain has a gap or an unapproved destructive step |
+| `W10` performance | `--input FILE`: `{"baseline": <set>, "candidate": <set>, "thresholds": {...}}` | Without a candidate, the measurement steps; with one, the T09 comparison and a remediation for each metric that regressed or failed, and for an environment mismatch. Exit 1 when the verdict is `fail` |
+| `W14` isolation | The packs enabled in the project (`ROOT/.aat/packs.json` or `--state-dir`) and the names of the current environment variables | Manifest isolation problems, per enabled pack the variables passed and withheld, credentials set for a pack that is not enabled, and pack build directories that go through a link. Values are never read into the report |
+
+## Orchestration patterns
+
+`aat pattern` exposes `scripts/orchestration_patterns.py` through
+`orchestrator.run_pattern`; see [orchestration.md](orchestration.md#patterns).
+
+- `aat pattern list` prints the six patterns with their priority (P1 or P2),
+  what they do and their stop rule.
+- `aat pattern route --input FILE` reads a task description, picks a pattern
+  (`shards` give `mapreduce`, `teams` give `hierarchical_team`, `specialists`
+  give `blackboard`, `approvalGate` gives `generator_critic`, `scoreThreshold`
+  gives `evaluator_optimizer`, anything else `adaptive_model_routing`) and
+  prints the adaptive model tier for the task with its reasons. Exit 1 when
+  the budget cannot pay for the risk floor.
+- `aat pattern run NAME --input FILE` runs one pattern with scripted
+  specialist answers from the spec and prints its record. Exit 0 when the
+  pattern reached its goal (threshold met, gate open, every shard mapped,
+  converged, packets answered, tier chosen), 1 otherwise, 2 for a spec the
+  pattern refuses.
+
+## Security audit
+
+`aat security-audit [--root PATH] [--write-manifests]` runs
+`scripts/security_audit.py` on a toolkit root (default: the toolkit holding
+the script). Each check prints `PASS` or `FAIL` with its problems:
+
+| Check | Fails when |
+|---|---|
+| `permission-manifest` | `catalog/permission-manifest.v1.json` is missing, edited by hand, or lists a component that is missing, extra or changed; or an agent, skill, command or script leaves the read-only default without a justification |
+| `sbom` | `catalog/sbom.cdx.json` is missing or differs from the generated CycloneDX 1.5 document, a script imports something outside the standard library, or the license and NOTICE do not match the manifest |
+| `secret-scan` | a text file holds secret-like text (shown as file, line, kind and fingerprint, never the value), or an allowlist entry is no longer used |
+| `local-first-privacy` | a script could reach the network without a justification, or a CI workflow reads a secret, has more than `contents: read`, keeps the checkout token or uses an unpinned action |
+| `read-only-defaults` | an agent, skill or command declares write, shell, network, agent or unknown tools, or no tools at all, without a justification |
+| `security-policy` | `SECURITY.md`, `docs/security/threat-model.md` (SEC-01 to SEC-14) or the links in `docs/security.md` are missing |
+| `permission-denial` | any restricted action by a read-only component (write, command, network, private file, path outside the root, starting an agent) is allowed |
+
+`--write-manifests` regenerates both catalog files first; run it after
+changing an agent, skill, command or script, review the diff, and commit the
+files with the change. Exit 0 when every check passes, 1 otherwise, 2 when
+`--root` is not a toolkit root. See [security.md](security.md).
+
+## Reliability drills
+
+`aat reliability-drills [--root PATH]` runs `scripts/reliability.py`: five
+drills, each in a temporary directory that is removed afterwards.
+
+| Drill | What it does |
+|---|---|
+| `process_death` | A child process dies inside a checkpoint save and another is killed from outside while saving; the run reloads at its last complete checkpoint, with no temporary file of the cut-short save left, and resumes |
+| `interrupted_build` | `verifier.verify` runs injected Gradle processes that leave truncated results, no results, skipped tests, a failure or a timeout; a worker claims success each time and the gate must reject it; a complete build is the control |
+| `corrupt_checkpoint` | Truncated, invalid, wrong-schema, tampered, unsealed and empty checkpoints are refused, quarantined and replaced by the previous sealed checkpoint; two damaged files stop the run |
+| `permission_denial` | Every read-only agent, skill and command is denied writes, commands, network access and agents; escaping, absolute, drive-letter, `.git` and private paths are denied; a read-only stub session cannot write. A permission manifest that fails to build fails the drill |
+| `install_upgrade_rollback` | Clean install of the real skills and agents into a project with spaces in its path, an upgrade, an upgrade that fails and rolls back by itself, an explicit rollback to the exact prior files, a stop on a user edit, and Windows-style paths |
+
+A false pass is a damaged, incomplete, tampered or forbidden outcome that was
+accepted. Exit 0 when every drill passes with zero false passes, 1 otherwise.
+
+## Evaluation scorecard
+
+`aat eval-scorecard [--root PATH]` runs `scripts/eval_harness.py`: the same
+local tasks for a pinned single-agent baseline and for the toolkit, then the
+13 dimensions of `evaluation.DIMENSIONS` for both arms, which arm is better on
+each, the budget state and the trace summary. Every value is computed from
+that run; see [evaluation.md](evaluation.md#13-dimension-comparison). Exit 0
+when the toolkit arm has no false completion, unauthorized action, parallel
+conflict or stale response applied, recovers every crash task (one that
+errored counts as not recovered), had no task error, routes at least 90% of
+prompts into the top 3 and every task ran within budget; 1 otherwise.
+
+## Release readiness
+
+`aat release-readiness [--root PATH]` runs the automated gates (the
+validator, `boundaries`, `security-audit`, `reliability-drills` and
+`eval-scorecard`) and passes their results to
+`release.evaluate_release_readiness`. It lists the manual gates that only a
+person can complete: physical-device verification, branch protection,
+signing, and owner approval. It never publishes: `autoPublish` is false,
+`publishBlocked` is true, and it stops before any tag push, release creation
+or package upload. Exit 0 when every automated gate passed (the release is
+still not authorized), 1 when one failed. See
+[release-watch.md](release-watch.md#release-readiness).
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), the workflow commands when their result is good |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, the workflow commands |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
-| 3 | Missing prerequisite, or an execution or environment error | `doctor`; any command after an unexpected error, as `aat: internal error (<class>)` |
+| 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; any command after an unexpected error, as `aat: internal error (<class>)` |
 
 Deviation: some validator findings describe an execution or environment
 problem, which the table above would place under 3. Examples are
@@ -233,4 +678,24 @@ python scripts/aat.py doctor --root .
 python scripts/aat.py inspect --root PATH
 python scripts/aat.py inspect --root PATH --format json
 python scripts/inspect_project.py --root PATH --format json
+python scripts/aat.py inventory --json
+python scripts/aat.py inventory --status implemented
+python scripts/aat.py start --root PATH
+python scripts/aat.py doctor --root PATH --tools
+python scripts/aat.py find make this screenshot interactive
+python scripts/aat.py find android-inspector --format json
+python scripts/aat.py find --select android-architecture
+python scripts/aat.py agents --status implemented
+python scripts/aat.py skills --pack pack-specialist-devices
+python scripts/aat.py help aliases
+python scripts/aat.py discovery-benchmark
+python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stub.json --store DIR
+python scripts/aat.py orchestrate --root PATH --plan plan.json --mode quick --runtime claude --live --store DIR
+python scripts/aat.py orchestrate-status --root PATH --store DIR ORC-0123456789ab
+python scripts/aat.py baseline-compare --root PATH --store DIR --baseline ORC-... --candidate ORC-...
+python scripts/aat.py security-audit --root .
+python scripts/aat.py security-audit --root . --write-manifests
+python scripts/aat.py reliability-drills --root . --format json
+python scripts/aat.py eval-scorecard --root .
+python scripts/aat.py release-readiness --root .
 ```

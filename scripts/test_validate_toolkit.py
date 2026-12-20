@@ -39,7 +39,71 @@ SKILL_REF = ".claude/skills/android-select-architecture/references/clean-archite
 INSPECT_SKILL = ".claude/skills/android-inspect-project/SKILL.md"
 INSPECT_SKILL_REF = ".claude/skills/android-inspect-project/references/profile-fields.md"
 AGENT = ".claude/agents/android-architect.md"
+# Skills and agents of the UI pipeline (increment 4), as distributed.
+UI_PIPELINE_AGENTS = [".claude/agents/%s.md" % name
+                      for name in ("test-engineer", "ui-impl", "ui-test-writer")]
+UI_PIPELINE_ASSETS = UI_PIPELINE_AGENTS + [
+    ".claude/skills/android-accessibility/SKILL.md",
+    ".claude/skills/android-ui-engineering/SKILL.md",
+    ".claude/skills/compose-ui-testing-patterns/SKILL.md",
+    ".claude/skills/compose-ui-testing-patterns/references/ui-test-request.md",
+    ".claude/skills/jetpack-compose/SKILL.md",
+    ".claude/skills/mobile-verification/SKILL.md",
+    ".claude/skills/mobile-verification/references/visual-diff-spec.md",
+    ".claude/skills/ui-from-image/SKILL.md",
+    ".claude/skills/ui-from-image/references/screen-request.md",
+]
 
+# The core specialists of increment 5: one file each, no supporting file.
+SPECIALIST_AGENTS = [
+    ".claude/agents/android-build-resolver.md",
+    ".claude/agents/android-code-fixer.md",
+    ".claude/agents/android-developer.md",
+    ".claude/agents/android-release-engineer.md",
+    ".claude/agents/android-reviewer.md",
+    ".claude/agents/android-security-reviewer.md",
+    ".claude/agents/data-impl.md",
+    ".claude/agents/feature-planner.md",
+    ".claude/agents/mobile-performance-reviewer.md",
+    ".claude/agents/room-migration-planner.md",
+    ".claude/agents/unit-test-writer.md",
+    ".claude/agents/wiring-impl.md",
+]
+SPECIALIST_SKILLS = [
+    ".claude/skills/adaptive/SKILL.md",
+    ".claude/skills/android-background-work/SKILL.md",
+    ".claude/skills/ci-cd-and-automation/SKILL.md",
+    ".claude/skills/code-review-and-quality/SKILL.md",
+    ".claude/skills/coroutines-patterns/SKILL.md",
+    ".claude/skills/debugging-and-error-recovery/SKILL.md",
+    ".claude/skills/deprecation-and-migration/SKILL.md",
+    ".claude/skills/documentation-and-adrs/SKILL.md",
+    ".claude/skills/expect-actual/SKILL.md",
+    ".claude/skills/feature-vertical-slice/SKILL.md",
+    ".claude/skills/fundamentals/SKILL.md",
+    ".claude/skills/gradle-build/SKILL.md",
+    ".claude/skills/gradle-troubleshooting/SKILL.md",
+    ".claude/skills/hilt-di/SKILL.md",
+    ".claude/skills/kotlin-api-design/SKILL.md",
+    ".claude/skills/localization-patterns/SKILL.md",
+    ".claude/skills/material3/SKILL.md",
+    ".claude/skills/ml-kit-genai-decision/SKILL.md",
+    ".claude/skills/mobile-memory/SKILL.md",
+    ".claude/skills/modularization/SKILL.md",
+    ".claude/skills/navigation/SKILL.md",
+    ".claude/skills/networking/SKILL.md",
+    ".claude/skills/observability-and-instrumentation/SKILL.md",
+    ".claude/skills/offline-first/SKILL.md",
+    ".claude/skills/orchestrate/SKILL.md",
+    ".claude/skills/performance-optimization/SKILL.md",
+    ".claude/skills/planning-and-task-breakdown/SKILL.md",
+    ".claude/skills/platform/SKILL.md",
+    ".claude/skills/room/SKILL.md",
+    ".claude/skills/security-and-hardening/SKILL.md",
+    ".claude/skills/shipping-and-launch/SKILL.md",
+    ".claude/skills/testing/SKILL.md",
+    ".claude/skills/viewmodel-stateflow/SKILL.md",
+]
 
 def _git_supports_audit_options():
     """True when git is installed and accepts the validator's read options,
@@ -197,7 +261,7 @@ MANIFEST_FILES = (".gitattributes", ".gitignore", ".claude/CLAUDE.md",
                   ".claude-plugin/marketplace.json", "CONTRIBUTING.md",
                   "LICENSE", "NOTICE", "README.md")
 MANIFEST_DIRECTORIES = (".claude/skills", ".claude/agents", "docs", "scripts",
-                        "templates")
+                        "templates", "packs")
 
 
 def fixture_manifest(root):
@@ -1157,8 +1221,9 @@ class BoundaryCase(FixtureBase):
                 # The walk gives a reason in parentheses; check_skills does not.
                 self.assertTrue(any(".claude/skills: directory cannot be listed; "
                                     in e for e in errors), errors)
-                self.assertEqual(files, [AGENT,
-                                         "templates/consumer-claude-guidance.md"])
+                self.assertEqual(files, sorted([AGENT,
+                                                "templates/consumer-claude-guidance.md"]
+                                               + UI_PIPELINE_AGENTS + SPECIALIST_AGENTS))
 
     AGENT = ".claude/agents/android-architect.md"
     INSTALLED = "android-select-architecture"
@@ -2441,8 +2506,11 @@ class BoundaryCase(FixtureBase):
         files = validate_toolkit.distributable_files(ROOT)
         self.assertEqual(sorted(files), sorted([
             SKILL, SKILL_REF, INSPECT_SKILL, INSPECT_SKILL_REF, AGENT,
-            "templates/consumer-claude-guidance.md"]))
+            "templates/consumer-claude-guidance.md"] + UI_PIPELINE_ASSETS
+            + SPECIALIST_AGENTS + SPECIALIST_SKILLS))
         for relative in files:
+            # Optional packs are copied only by `aat packs enable`.
+            self.assertFalse(relative.startswith("packs/"), relative)
             self.assertFalse(relative.startswith(("docs/", "scripts/")), relative)
             self.assertNotIn(relative, ("CLAUDE.md", ".claude/CLAUDE.md", ".gitignore"))
 
@@ -2918,7 +2986,7 @@ class PluginManifestCase(FixtureBase):
         self.assert_rejected("[toolkit] " + MANIFEST + ": unknown key")
 
     def test_name_with_trailing_newline(self):
-        self.set_manifest(name="android-agent-toolkit\n")
+        self.set_manifest(name="agent-toolkit-for-android\n")
         self.assert_rejected("'name' must be lowercase")
 
     def test_fingerprint_unchanged_for_ordinary_text(self):
@@ -2959,7 +3027,7 @@ class PluginManifestCase(FixtureBase):
         self.assert_rejected("[toolkit] " + MANIFEST + ": unknown key")
 
     def test_unshipped_keys(self):
-        for key in ("hooks", "mcpServers", "commands"):
+        for key in ("hooks", "mcpServers"):
             with self.subTest(key=key):
                 self.fresh_fixture()
                 self.set_manifest(**{key: []})
@@ -3138,7 +3206,7 @@ class MarketplaceCase(FixtureBase):
         self.assert_tag("toolkit", "'name' must be lowercase")
 
     def test_name_with_trailing_newline(self):
-        self.set_marketplace(name="android-agent-toolkit\n")
+        self.set_marketplace(name="agent-toolkit-for-android\n")
         self.assert_tag("toolkit", "'name' must be lowercase")
 
     def test_missing_owner(self):
@@ -4712,6 +4780,108 @@ class LinkAndRootCase(FixtureBase):
         self.assertEqual(validator.diagnostics, [])
 
 
+class PackRulesCase(FixtureBase):
+    """Optional packs under packs/: AAT-STRUCT-120 to AAT-STRUCT-125 and the
+    shared skill and agent rules applied to pack assets."""
+
+    PACK = "packs/pack-specialist-devices"
+
+    def rules(self):
+        with scrubbed_git_environ():
+            found, _ = validate_toolkit.validate_diagnostics(self.fixture)
+        errors = [d for d in found if d["severity"] == "error"]
+        return ([d["ruleId"] for d in errors],
+                ["%s %s %s" % (d["ruleId"], d["path"], d["message"]) for d in errors])
+
+    def assert_rule(self, rule, text=None):
+        rules, errors = self.rules()
+        self.assertIn(rule, rules, errors)
+        if text is not None:
+            self.assertTrue(any(text in e for e in errors if e.startswith(rule)), errors)
+        return errors
+
+    def manifest(self, mutate):
+        path = self.fixture / self.PACK / "pack.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        mutate(data)
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def test_fixture_packs_are_clean(self):
+        self.assertTrue((self.fixture / self.PACK / "pack.json").is_file())
+        rules, errors = self.rules()
+        self.assertEqual(rules, [], errors)
+
+    def test_pack_skill_location_is_accepted_and_others_are_not(self):
+        self.write(self.PACK + "/other/SKILL.md", "---\nname: other\n---\nbody\n")
+        errors = self.assert_rule("AAT-STRUCT-029")
+        self.assertTrue(any(self.PACK + "/other/SKILL.md" in e for e in errors))
+        self.assert_rule("AAT-STRUCT-124", "a pack holds only pack.json")
+
+    def test_invalid_manifest_120(self):
+        self.manifest(lambda d: d.pop("targets"))
+        self.assert_rule("AAT-STRUCT-120", "missing field 'targets'")
+        self.write(self.PACK + "/pack.json",
+                   '{"id": "pack-specialist-devices", "id": "pack-specialist-devices"}')
+        self.assert_rule("AAT-STRUCT-120", "not strict JSON")
+
+    def test_tool_permissions_121(self):
+        self.manifest(lambda d: d["tool_permissions"]["allowed"].append("Bash"))
+        self.assert_rule("AAT-STRUCT-121", "read-only")
+        self.manifest(lambda d: d["tool_permissions"].update(
+            allowed=["Read", "Glob", "Grep"], denied=["Bash"]))
+        self.assert_rule("AAT-STRUCT-121", "denied tools must include")
+
+    def test_provenance_122(self):
+        self.manifest(lambda d: d["provenance"].pop("license"))
+        self.assert_rule("AAT-STRUCT-122", "provenance.license is missing")
+
+    def test_isolation_123(self):
+        self.manifest(lambda d: d["isolation"].update(build_dirs=["app/build"]))
+        self.assert_rule("AAT-STRUCT-123", "not below the pack's own directory")
+        self.manifest(lambda d: d["isolation"]["forbidden_env"].remove(
+            "ANDROID_KEYSTORE_PASSWORD"))
+        self.assert_rule("AAT-STRUCT-123", "ANDROID_KEYSTORE_PASSWORD")
+
+    def test_asset_124(self):
+        self.write(self.PACK + "/agents/unlisted.md",
+                   "---\nname: unlisted\ndescription: x\ntools: Read\n---\nbody\n")
+        self.assert_rule("AAT-STRUCT-124", "agents/unlisted.md is not listed")
+
+    def test_catalog_traceability_124(self):
+        path = self.fixture / "catalog" / "capability-inventory.v1.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        entry = next(e for e in data["capabilities"] if e["id"] == "SK-185")
+        entry["asset_path"] = self.PACK + "/skills/projected-hardware/SKILL.md"
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.assert_rule("AAT-STRUCT-124", "SK-185 has asset_path")
+
+    def test_core_install_125(self):
+        self.manifest(lambda d: d.update(default_enabled=True))
+        self.assert_rule("AAT-STRUCT-125", "default_enabled must be false")
+
+    def test_pack_asset_copied_into_core_125(self):
+        source = self.fixture / self.PACK / "skills" / "wear-compose-m3" / "SKILL.md"
+        self.write(".claude/skills/wear-compose-m3/SKILL.md", source.read_text(encoding="utf-8"))
+        self.assert_rule("AAT-STRUCT-125", "wear-compose-m3 is also a core asset name")
+
+    def test_shared_rules_apply_to_pack_assets(self):
+        skill = self.PACK + "/skills/wear-compose-m3/SKILL.md"
+        self.edit(skill, "allowed-tools: Read Glob Grep", "allowed-tools: Read Glob Grep Bash")
+        self.assert_rule("AAT-STRUCT-113")
+        self.edit(skill, "name: wear-compose-m3", "name: wear-other")
+        self.assert_rule("AAT-STRUCT-034")
+        agent = self.PACK + "/agents/device-form-factor-reviewer.md"
+        self.edit(agent, "tools: Read, Glob, Grep", "tools: Read, Glob, Grep, Write")
+        self.assert_rule("AAT-STRUCT-046")
+        self.edit(agent, "  - wear-compose-m3", "  - no-such-skill")
+        self.assert_rule("AAT-STRUCT-048", self.PACK + "/skills/ or .claude/skills/")
+
+    def test_pack_skill_link_must_stay_in_its_directory(self):
+        self.append(self.PACK + "/skills/wear-compose-m3/SKILL.md",
+                    "\nSee [other](../projected-hardware/SKILL.md).\n")
+        self.assert_rule("AAT-STRUCT-082")
+
+
 class RuleRegistryCase(unittest.TestCase):
     """RULES, the call sites and docs/validator-rules.md agree."""
 
@@ -5030,6 +5200,32 @@ class InternalErrorCase(FixtureBase):
                 self.fixture, allowlist={key: "reason"})
         self.assertEqual([(d["ruleId"], d["path"]) for d in found],
                          [("AAT-STRUCT-099", ".")])
+
+
+
+class UiPipelineAssetsCase(unittest.TestCase):
+    """The increment 4 assets follow the toolkit's permission conventions."""
+
+    def test_ui_commands_are_declared_read_only_subcommands(self):
+        for name in ("ui", "ui-test", "visual-diff"):
+            self.assertIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name,
+                          validate_toolkit.COMMAND_DECLARED_TOOLS)
+        for name in ("verify", "work", "review", "orchestrate", "run"):
+            self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+
+    def test_ui_agents_are_read_only_and_listed_in_the_manifest(self):
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json")
+                              .read_text(encoding="utf-8"))
+        self.assertEqual(validate_toolkit.AGENT_TOOL_EXCEPTIONS, {})
+        self.assertEqual(validate_toolkit.SKILL_TOOL_EXCEPTIONS, {})
+        for name in ("ui-impl", "ui-test-writer", "test-engineer"):
+            path = ROOT / ".claude" / "agents" / (name + ".md")
+            self.assertIn("./.claude/agents/%s.md" % name, manifest["agents"])
+            fm, _ = validate_toolkit.split_frontmatter(path.read_text(encoding="utf-8"))
+            data = validate_toolkit.parse_simple_yaml(fm)
+            self.assertEqual(set(validate_toolkit.tool_permission_entries(data["tools"])),
+                             {"Read", "Glob", "Grep"})
 
 
 if __name__ == "__main__":

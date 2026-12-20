@@ -1,0 +1,667 @@
+#!/usr/bin/env python3
+"""Tests for the capability registry: scripts/registry.py, the routing
+metadata in catalog/discovery-routing.v1.json, the 40-prompt discovery
+benchmark in catalog/discovery-benchmark.v1.json, the plugin command files
+and the validator rules AAT-STRUCT-108 and AAT-STRUCT-110 to AAT-STRUCT-113.
+
+Usage:
+    python -m unittest scripts.test_registry
+
+Standard library only. No network and no Claude session.
+"""
+
+import copy
+import json
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+
+import boundaries  # noqa: E402
+import inventory  # noqa: E402
+import registry  # noqa: E402
+import validate_toolkit  # noqa: E402
+from test_inventory import EXPECTED_IDS  # noqa: E402
+from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E402
+
+CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
+UI_COMMANDS = ("ui", "ui-test", "visual-diff")
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
+
+
+def documents():
+    return (inventory.load(ROOT / inventory.CATALOG_PATH), registry.load_routing(ROOT))
+
+
+def build(document=None, routing=None, root=ROOT):
+    real_document, real_routing = documents()
+    return registry.Registry(real_document if document is None else document,
+                             real_routing if routing is None else routing, root)
+
+
+def ids(result):
+    return [row["id"] for row in result["results"]]
+
+
+def resolved(registry_, expected):
+    """The expected IDs and the entries they were consolidated into: search
+    lists only the entry that replaced a consolidated one."""
+    return set(expected) | {registry_.consolidated[e]["into"] for e in expected
+                            if e in registry_.consolidated}
+
+
+class RoutingCase(unittest.TestCase):
+    def setUp(self):
+        self.document, self.routing = documents()
+
+    def problems(self):
+        return registry.check_routing(self.routing, self.document)
+
+    def codes(self):
+        return {p.code for p in self.problems()}
+
+    def test_real_routing_is_valid(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_dangling_references_are_rejected(self):
+        for mutate in (lambda r: r["terms"].update({"SK-999": "x"}),
+                       lambda r: r["categories"]["ui"]["members"].append("AG-999"),
+                       lambda r: r["capability_platforms"].update({"SK-998": ["android"]}),
+                       lambda r: r["pack_platforms"].update({"pack-unknown": ["x"]}),
+                       lambda r: r["consolidations"].append(
+                           {"from": "SK-001", "into": "SK-999", "reason": "x"})):
+            with self.subTest():
+                self.routing = documents()[1]
+                mutate(self.routing)
+                self.assertIn("dangling", self.codes())
+
+    def test_consolidation_chain_and_self_reference_are_cycles(self):
+        self.routing["consolidations"].append(
+            {"from": "SK-027", "into": "SK-007", "reason": "chain"})
+        self.assertIn("cycle", self.codes())
+        self.routing = documents()[1]
+        self.routing["consolidations"].append(
+            {"from": "SK-032", "into": "SK-032", "reason": "self"})
+        self.assertIn("cycle", self.codes())
+
+    def test_implemented_entry_cannot_be_consolidated(self):
+        self.routing["consolidations"].append(
+            {"from": "SK-015", "into": "SK-021", "reason": "x"})
+        self.assertIn("implemented", self.codes())
+
+    def test_an_entry_sharing_its_owners_asset_may_be_consolidated(self):
+        # SK-094 koin-patterns is implemented by the hilt-di asset (SK-078).
+        entry = next(e for e in self.document["capabilities"] if e["id"] == "SK-094")
+        self.assertEqual(entry["status"], "implemented")
+        self.assertEqual(entry["asset_path"], ".claude/skills/hilt-di/SKILL.md")
+        self.assertEqual(self.problems(), [])
+        # Into an entry with another asset, it is refused.
+        item = next(c for c in self.routing["consolidations"] if c["from"] == "SK-094")
+        item["into"] = "SK-015"
+        self.assertIn("implemented", self.codes())
+
+    def test_a_shared_asset_needs_a_consolidation_into_its_owner(self):
+        self.routing["consolidations"] = [c for c in self.routing["consolidations"]
+                                          if c["from"] != "SK-094"]
+        found = self.problems()
+        self.assertEqual([(p.code, p.where) for p in found], [("asset", "SK-094")])
+
+    def test_every_requirement_id_resolves_to_an_installed_asset(self):
+        registry_ = build()
+        for entry_id in EXPECTED_IDS:
+            if not entry_id.startswith("REF-"):
+                self.assert_resolves(registry_, entry_id)
+
+    def assert_resolves(self, registry_, entry_id):
+        with self.subTest(entry_id):
+            entry = registry_.by_id[entry_id]
+            resolution = registry_.resolve(entry["canonical_name"])
+            self.assertTrue(registry.Registry.invocation(registry_, resolution.entry))
+            self.assertEqual(resolution.entry["asset_path"], entry["asset_path"])
+
+    def test_legacy_plugin_name_must_differ(self):
+        self.routing["plugin"]["legacy_names"].append("Agent-Toolkit-For-Android")
+        self.assertIn("collision", self.codes())
+
+    def test_shape_problems(self):
+        for mutate in (lambda r: r.pop("synonyms"),
+                       lambda r: r.update(extra=1),
+                       lambda r: r.update(schema_version=2),
+                       lambda r: r.update(tool="other"),
+                       lambda r: r["synonyms"].update({"x": "not a list"}),
+                       lambda r: r["pack_platforms"].update({"core-android": []}),
+                       lambda r: r["pack_platforms"].pop("pack-specialist-devices"),
+                       lambda r: r["categories"].update({"Bad Name": {"terms": "", "members": []}}),
+                       lambda r: r["consolidations"].append({"from": "SK-001"})):
+            with self.subTest():
+                self.routing = documents()[1]
+                mutate(self.routing)
+                self.assertIn("schema", self.codes())
+
+    def test_registry_refuses_invalid_routing(self):
+        self.routing["terms"]["SK-999"] = "x"
+        with self.assertRaises(registry.RegistryError):
+            registry.Registry(self.document, self.routing, ROOT)
+
+    def test_every_declared_pack_has_platforms(self):
+        self.assertEqual(set(self.routing["pack_platforms"]), set(self.document["packs"]))
+
+
+class SearchCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.registry = build()
+
+    def search(self, query, **kwargs):
+        return self.registry.search(query, **kwargs)
+
+    def test_screenshot_routes_to_the_image_to_ui_capability(self):
+        # A01: "make this screenshot interactive".
+        result = self.search("make this screenshot interactive")
+        self.assertEqual(ids(result)[0], "SK-181")
+        self.assertTrue(any("screenshot" in reason for reason in result["results"][0]["reasons"]))
+
+    def test_visual_queries_reach_visual_capabilities(self):
+        visual = set(build().categories["visual"][1])
+        for query in ("ui diff of two renders", "compose preview against a mockup",
+                      "visual diff of the login screen", "recreate this UI from a png"):
+            with self.subTest(query=query):
+                self.assertTrue(set(ids(self.search(query, limit=3))) & visual, query)
+
+    def test_synonyms_expand_the_query(self):
+        result = self.search("inject dependencies with dagger")
+        self.assertEqual(ids(result)[0], "SK-078")
+        self.assertTrue(any("synonym of 'dagger'" in r for r in result["results"][0]["reasons"]))
+        self.assertIn(self.registry.consolidated["SK-156"]["into"],
+                      ids(self.search("obfuscate my release apk", limit=3)))
+        self.assertIn(self.registry.consolidated["SK-023"]["into"],
+                      ids(self.search("the app hangs", limit=3)))
+
+    def test_domain_routing(self):
+        cases = {
+            "crash on startup": {"AG-008", "SK-056"},
+            "memory leak": {"AG-036", "SK-020", "SK-146"},
+            "room database schema change": {"AG-041", "SK-161", "SK-160"},
+            "hilt": {"SK-078"},
+            "kotlin multiplatform shared code": {"SK-141", "SK-164", "SK-065"},
+            "workmanager periodic job": {"SK-008"},
+            "harden app security": {"SK-162", "SK-130", "AG-042"},
+            "gradle build fails": {"AG-026", "SK-076", "AG-014"},
+            "github actions ci": {"SK-030", "SK-031"},
+            "play store release checklist": {"SK-167", "AG-010", "SK-152"},
+            "compose recomposition performance": {"SK-089", "SK-040", "AG-022"},
+        }
+        for query, expected in cases.items():
+            with self.subTest(query=query):
+                self.assertTrue(set(ids(self.search(query, limit=3)))
+                                & resolved(self.registry, expected), query)
+
+    def test_held_out_paraphrases(self):
+        # Prompts written after the routing metadata and not in the benchmark.
+        held_out = [
+            ("convert a design screenshot to jetpack compose code", {"SK-181"}),
+            ("app is laggy when scrolling a list", {"SK-089", "SK-040", "AG-036"}),
+            ("ktor http client", {"SK-139"}),
+            ("paging library load more items", {"SK-145"}),
+            ("home screen widget with glance", {"SK-072", "SK-071"}),
+            ("take a photo with the camera", {"SK-028"}),
+            ("translate strings into spanish", {"SK-115"}),
+            ("run a small language model on the phone", {"SK-113"}),
+            ("android tv app leanback", {"SK-111"}),
+            ("encrypt sensitive user data", {"SK-130"}),
+            ("navigate between screens in compose", {"SK-137"}),
+            ("animations and transitions in compose", {"SK-036"}),
+            ("analytics events tracking", {"SK-005"}),
+            ("feature flags rollout", {"SK-067"}),
+            ("main thread blocked", {"SK-023"}),
+            ("what does this project contain", {"SK-015"}),
+        ]
+        hits = sum(bool(set(ids(self.search(q, limit=3))) & resolved(self.registry, e))
+                   for q, e in held_out)
+        self.assertGreaterEqual(hits / len(held_out), 0.85)
+
+    def test_filters(self):
+        for kwargs, check in (
+                ({"kind": "agent"}, lambda r: r["kind"] == "agent"),
+                ({"pack": "pack-specialist-devices"},
+                 lambda r: r["pack"] == "pack-specialist-devices"),
+                ({"platform": "wear"}, lambda r: "wear" in r["platforms"]),
+                ({"status": "implemented"}, lambda r: r["status"] == "implemented"),
+                ({"category": "testing"}, lambda r: r["id"] in self.registry.categories[
+                    "testing"][1])):
+            with self.subTest(kwargs=kwargs):
+                result = self.search("review test architecture screen", **kwargs)
+                self.assertTrue(result["results"])
+                self.assertTrue(all(check(row) for row in result["results"]))
+
+    def test_deterministic_and_tie_broken_by_id(self):
+        first = self.search("compose ui", limit=50)
+        self.assertEqual(first, build().search("compose ui", limit=50))
+        rows = first["results"]
+        for a, b in zip(rows, rows[1:]):
+            self.assertTrue((-a["score"], a["id"]) <= (-b["score"], b["id"]))
+
+    def test_limit_and_total(self):
+        result = self.search("compose", limit=2)
+        self.assertEqual(len(result["results"]), 2)
+        self.assertGreater(result["total"], 2)
+        self.assertEqual(self.search("compose", limit=0)["results"], [])
+
+    def test_no_match_and_stopwords_only(self):
+        self.assertEqual(self.search("zzqx")["results"], [])
+        self.assertEqual(self.search("how do I")["results"], [])
+
+    def test_consolidated_entries_are_not_listed_separately(self):
+        self.assertNotIn("SK-007", ids(self.search("android architecture layers", limit=50)))
+        self.assertNotIn("SK-007", [r["id"] for r in self.registry.browse()])
+
+    def test_summaries_are_short_routing_rows(self):
+        row = self.search("hilt")["results"][0]
+        self.assertEqual(set(row), {"id", "canonical_name", "kind", "pack", "status",
+                                    "installed", "summary", "platforms", "invocation",
+                                    "notice", "score", "reasons"})
+
+    def test_installed_entries_carry_an_invocation(self):
+        rows = {r["id"]: r for r in self.registry.browse()}
+        self.assertEqual(rows["SK-021"]["invocation"],
+                         "/agent-toolkit-for-android:android-select-architecture")
+        self.assertIn("agent-toolkit-for-android:android-architect", rows["AG-013"]["invocation"])
+        self.assertEqual(rows["SK-181"]["invocation"],
+                         "/agent-toolkit-for-android:ui-from-image")
+        self.assertTrue(rows["SK-181"]["installed"])
+        self.assertIn("agent-toolkit-for-android:test-engineer", rows["AG-045"]["invocation"])
+        self.assertIsNone(rows["REF-001"]["invocation"])
+        self.assertFalse(rows["REF-001"]["installed"])
+        self.assertEqual(rows["SK-076"]["invocation"],
+                         "/agent-toolkit-for-android:gradle-troubleshooting")
+        self.assertIn("agent-toolkit-for-android:android-build-resolver",
+                      rows["AG-014"]["invocation"])
+
+    def test_pack_entries_are_invoked_after_enabling_the_pack(self):
+        rows = {r["id"]: r for r in self.registry.browse()}
+        self.assertEqual(rows["SK-185"]["invocation"],
+                         "aat packs enable pack-specialist-devices --root <project>, "
+                         "then /wear-compose-m3")
+        self.assertEqual(rows["AG-052"]["invocation"],
+                         "aat packs enable pack-specialist-devices --root <project>, then ask "
+                         "for the device-form-factor-reviewer agent")
+        self.assertNotIn("agent-toolkit-for-android:", rows["AG-052"]["invocation"])
+
+
+class AliasCase(unittest.TestCase):
+    """A12: aliases and renamed or consolidated capabilities."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.registry = build()
+
+    def test_legacy_skill_alias_resolves_with_a_notice(self):
+        resolution = self.registry.resolve("android-inspector")
+        self.assertEqual(resolution.entry["id"], "SK-015")
+        self.assertEqual(resolution.matched_by, "alias")
+        self.assertIn("canonical name is 'android-inspect-project'", resolution.notice)
+
+    def test_consolidated_name_resolves_to_its_replacement(self):
+        resolution = self.registry.resolve("android-architecture")
+        self.assertEqual(resolution.entry["id"], "SK-021")
+        self.assertEqual(resolution.matched_by, "consolidation")
+        self.assertIn("'android-select-architecture'", resolution.notice)
+        self.assertIn("SK-007", resolution.notice)
+
+    def test_legacy_plugin_prefix_resolves_with_a_notice(self):
+        resolution = self.registry.resolve("/android-agent-toolkit:android-select-architecture")
+        self.assertEqual(resolution.entry["id"], "SK-021")
+        self.assertIn("'agent-toolkit-for-android'", resolution.notice)
+        current = self.registry.resolve("/agent-toolkit-for-android:android-select-architecture")
+        self.assertEqual((current.entry["id"], current.notice), ("SK-021", None))
+
+    def test_search_for_the_legacy_plugin_name_gives_a_notice(self):
+        result = self.registry.search("android-agent-toolkit")
+        self.assertEqual(len(result["notices"]), 1)
+        self.assertIn("now 'agent-toolkit-for-android'", result["notices"][0])
+
+    def test_search_for_an_alias_ranks_the_canonical_entry_first(self):
+        for query, expected in (("android-inspector", "SK-015"),
+                                ("Android Architecture", "SK-021"),
+                                ("OpenSpec SDD Planner", "AG-024"),
+                                ("and-code-fixer", "AG-008"),
+                                ("gradle-resolver", "AG-014")):
+            with self.subTest(query=query):
+                row = self.registry.search(query)["results"][0]
+                self.assertEqual(row["id"], expected)
+                self.assertIn(self.registry.by_id[expected]["canonical_name"], row["notice"])
+
+    def test_names_ids_and_case(self):
+        self.assertEqual(self.registry.resolve("SK-015").entry["id"], "SK-015")
+        self.assertEqual(self.registry.resolve("sk-015").matched_by, "id")
+        self.assertEqual(self.registry.resolve("ANDROID_ARCHITECT").entry["id"], "AG-013")
+        self.assertIsNone(self.registry.resolve("android-architect").notice)
+        self.assertIsNone(self.registry.resolve("no-such-capability"))
+        self.assertIsNone(self.registry.resolve("   "))
+
+    def test_catalog_aliases_resolve_to_their_owner(self):
+        for entry in self.registry.entries:
+            for alias in entry["aliases"]:
+                with self.subTest(alias=alias):
+                    resolution = self.registry.resolve(alias)
+                    target = self.registry.consolidated.get(entry["id"], {}).get("into",
+                                                                                 entry["id"])
+                    self.assertEqual(resolution.entry["id"], target)
+                    self.assertTrue(resolution.notice)
+
+
+class ProgressiveDisclosureCase(unittest.TestCase):
+    def setUp(self):
+        self.registry = build()
+
+    def test_discovery_reads_no_asset(self):
+        refuse = mock.patch.object(registry.Registry, "_read_asset",
+                                   side_effect=AssertionError("asset read"))
+        files = mock.patch.object(registry.Registry, "_supporting_files",
+                                  side_effect=AssertionError("supporting files listed"))
+        with refuse, files:
+            self.registry.search("architecture")
+            self.registry.search("android-inspector")
+            self.registry.browse(kind="skill")
+            self.registry.resolve("android-architect")
+            self.registry.benchmark(registry.load_benchmark(ROOT))
+
+    def test_summaries_hold_no_instructions(self):
+        for row in self.registry.search("architecture", limit=50)["results"]:
+            self.assertNotIn("instructions", row)
+            self.assertNotIn("supporting_files", row)
+
+    def test_select_loads_an_installed_skill(self):
+        detail = self.registry.select("android-inspector")
+        self.assertTrue(detail["available"])
+        self.assertEqual(detail["id"], "SK-015")
+        self.assertIn("name: android-inspect-project", detail["instructions"])
+        self.assertEqual(detail["supporting_files"],
+                         [".claude/skills/android-inspect-project/references/profile-fields.md"])
+        self.assertIn("alias", detail["notice"])
+
+    def test_select_loads_an_installed_agent(self):
+        detail = self.registry.select("AG-013")
+        self.assertTrue(detail["available"])
+        self.assertTrue(detail["instructions"].startswith("---\nname: android-architect"))
+        self.assertEqual(detail["supporting_files"], [])
+
+    def test_select_reports_a_planned_capability_from_the_catalog(self):
+        detail = self.registry.select("mobile-compactor")
+        self.assertFalse(detail["available"])
+        self.assertIsNone(detail["instructions"])
+        self.assertIsNone(detail["asset_path"])
+        self.assertIn("no implementation", detail["message"])
+        self.assertEqual(detail["evidence"], {"structural_valid": False,
+                                              "exercised_in_claude": False,
+                                              "verified_on_target": False})
+
+    def test_select_of_a_consolidated_name_loads_the_replacement(self):
+        detail = self.registry.select("android-architecture")
+        self.assertEqual((detail["id"], detail["matched_by"]), ("SK-021", "consolidation"))
+        self.assertEqual(detail["consolidates"],
+                         ["SK-007", "SK-027", "SK-032", "SK-140", "SK-141"])
+        self.assertTrue(detail["available"])
+
+    def test_select_unknown_raises(self):
+        with self.assertRaises(KeyError):
+            self.registry.select("no-such-capability")
+
+    def test_asset_through_a_link_is_not_read(self):
+        with mock.patch.object(Path, "is_symlink", return_value=True):
+            with self.assertRaises(registry.RegistryError):
+                self.registry._read_asset(".claude/agents/android-architect.md")
+        with self.assertRaises(registry.RegistryError):
+            self.registry._read_asset("../outside.md")
+        with self.assertRaises(registry.RegistryError):
+            build(root=None)._read_asset(".claude/agents/android-architect.md")
+
+
+class BenchmarkCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.document, cls.routing = documents()
+        cls.dataset = registry.load_benchmark(ROOT)
+        cls.registry = build()
+
+    def test_dataset_is_valid_and_has_fifty_four_prompts(self):
+        self.assertEqual(registry.check_benchmark(self.dataset, self.document), [])
+        self.assertEqual(len(self.dataset["prompts"]), 54)
+        self.assertEqual(self.dataset["top_k"], 3)
+        self.assertEqual(self.dataset["threshold"], 0.9)
+        scenarios = {p.get("scenario") for p in self.dataset["prompts"]}
+        self.assertLessEqual({"A01", "A12"}, scenarios)
+        topics = {p["topic"] for p in self.dataset["prompts"]}
+        for topic in ("visual", "alias", "architecture", "compose", "persistence",
+                      "networking", "testing", "build", "kmp", "security", "release",
+                      "performance", "accessibility", "ui"):
+            self.assertIn(topic, topics)
+
+    def test_top3_accuracy_meets_the_gate(self):
+        result = self.registry.benchmark(self.dataset)
+        self.assertEqual((result["prompts"], result["k"]), (54, 3))
+        misses = [(r["id"], r["top"]) for r in result["rows"] if r["rank"] is None]
+        self.assertGreaterEqual(result["topk"], 0.90, misses)
+        self.assertTrue(result["passed"])
+        self.assertGreaterEqual(result["top1"], 0.75)
+
+    def test_benchmark_is_deterministic(self):
+        self.assertEqual(self.registry.benchmark(self.dataset), build().benchmark(self.dataset))
+
+    def test_prompts_are_not_hardcoded(self):
+        # Ranking must come from general metadata, not from the labeled prompts.
+        source = (SCRIPTS / "registry.py").read_text(encoding="utf-8").casefold()
+        routing = json.dumps(self.routing).casefold()
+        for item in self.dataset["prompts"]:
+            if len(item["prompt"].split()) < 3:
+                continue  # a bare name or alias is meant to be found verbatim
+            with self.subTest(prompt=item["id"]):
+                self.assertNotIn(item["prompt"].casefold(), source)
+                self.assertNotIn(item["prompt"].casefold(), routing)
+
+    def test_dataset_problems_are_reported(self):
+        broken = copy.deepcopy(self.dataset)
+        broken["prompts"][0]["expected"] = ["SK-999"]
+        broken["prompts"][1]["filters"] = {"colour": "red"}
+        broken["prompts"].append(dict(broken["prompts"][2]))
+        codes = [p.code for p in registry.check_benchmark(broken, self.document)]
+        self.assertEqual(sorted(codes), ["dangling", "schema", "schema"])
+        self.assertTrue(registry.check_benchmark({"prompts": []}, self.document))
+
+    def test_command_line_entry_point(self):
+        with mock.patch("sys.stdout") as out:
+            code = registry.main(["--root", str(ROOT), "--format", "json", "benchmark"])
+        self.assertEqual(code, 0)
+        printed = "".join(call.args[0] for call in out.write.call_args_list)
+        document = json.loads(printed)
+        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 54))
+
+
+class PluginCommandsCase(unittest.TestCase):
+    def test_the_seven_core_commands_exist(self):
+        commands = {c["name"]: c for c in registry.plugin_commands(ROOT)}
+        self.assertEqual(set(commands), set(PLUGIN_COMMANDS))
+        for name in PLUGIN_COMMANDS:
+            self.assertEqual(commands[name]["invocation"], "/agent-toolkit-for-android:" + name)
+            self.assertTrue(commands[name]["description"])
+
+    def test_manifest_lists_the_commands_directory(self):
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text("utf-8"))
+        self.assertEqual(manifest["commands"], validate_toolkit.MANIFEST_COMMANDS_PATH)
+        self.assertEqual(manifest["name"], registry.PLUGIN_NAME)
+
+    def test_each_command_runs_only_its_own_read_only_subcommand(self):
+        for name in PLUGIN_COMMANDS:
+            text = (ROOT / "commands" / (name + ".md")).read_text(encoding="utf-8")
+            fm, body = validate_toolkit.split_frontmatter(text)
+            data = validate_toolkit.parse_simple_yaml(fm)
+            tools = validate_toolkit.tool_permission_entries(data["allowed-tools"])
+            self.assertEqual(tools, ['Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'
+                                     % name])
+            runs = re.findall(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (\S+)',
+                              body, re.MULTILINE)
+            self.assertEqual(set(runs), {name})
+            self.assertNotIn("gradlew", body.replace("never runs Gradle, the wrapper", ""))
+
+    def test_no_project_command_directory(self):
+        # Project commands there would shadow built-ins such as /help.
+        self.assertFalse((ROOT / ".claude" / "commands").exists())
+
+
+class BoundaryCase(unittest.TestCase):
+    def test_registry_is_a_classified_toolkit_module(self):
+        self.assertEqual(boundaries.classify("registry"), "toolkit")
+        source = (SCRIPTS / "registry.py").read_text(encoding="utf-8")
+        self.assertEqual(boundaries.check_module("registry", source), [])
+
+
+class ValidatorCase(FixtureBase):
+    """Plugin commands, tool permissions and routing metadata in the validator."""
+
+    def rules(self):
+        """(rule IDs of the errors, "rule message" strings) of the fixture."""
+        with scrubbed_git_environ():
+            found, _ = validate_toolkit.validate_diagnostics(self.fixture)
+        errors = [d for d in found if d["severity"] == "error"]
+        return ([d["ruleId"] for d in errors],
+                ["%s %s" % (d["ruleId"], d["message"]) for d in errors])
+
+    def assert_rule(self, rule, text=None):
+        rules, errors = self.rules()
+        self.assertIn(rule, rules, errors)
+        if text is not None:
+            self.assertTrue(any(text in e for e in errors if e.startswith(rule)), errors)
+
+    def manifest(self, **changes):
+        path = self.fixture / ".claude-plugin" / "plugin.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for key, value in changes.items():
+            if value is None:
+                data.pop(key, None)
+            else:
+                data[key] = value
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def test_fixture_is_clean(self):
+        self.assertEqual(self.rules()[0], [])
+
+    def test_undeclared_command_tool_is_rejected(self):
+        for tool in ("Write", "Bash", "Bash(rm -rf *)", "Bash(./gradlew assembleDebug)",
+                     'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" run *)',
+                     'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *) && rm'):
+            with self.subTest(tool=tool):
+                original = (self.fixture / "commands/find.md").read_text(encoding="utf-8")
+                self.edit("commands/find.md",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                          "  - '%s'" % tool)
+                try:
+                    self.assert_rule("AAT-STRUCT-113", "not a declared tool permission")
+                    _, errors = self.rules()
+                    self.assertFalse(any("rm -rf" in e for e in errors))  # fingerprint only
+                finally:
+                    self.write("commands/find.md", original)
+
+    def test_declared_command_tools_are_accepted(self):
+        self.edit("commands/find.md",
+                  """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                  "  - Read\n  - Grep")
+        self.assertEqual(self.rules()[0], [])
+
+    def test_ui_commands_may_pre_approve_only_their_read_only_subcommand(self):
+        for name in ("ui", "ui-test", "visual-diff"):
+            with self.subTest(name=name):
+                self.edit("commands/find.md",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                          % name)
+                try:
+                    self.assertEqual(self.rules()[0], [])
+                finally:
+                    self.edit("commands/find.md",
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                              % name,
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""")
+        for name in ("verify", "work", "orchestrate"):
+            with self.subTest(name=name):
+                self.edit("commands/find.md",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                          % name)
+                try:
+                    self.assert_rule("AAT-STRUCT-113", "not a declared tool permission")
+                finally:
+                    self.edit("commands/find.md",
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                              % name,
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""")
+
+    def test_undeclared_skill_tool_is_rejected(self):
+        skill = ".claude/skills/android-inspect-project/SKILL.md"
+        self.edit(skill, "allowed-tools: Read Glob Grep", "allowed-tools: Read Bash(gradle *)")
+        self.assert_rule("AAT-STRUCT-113")
+        exceptions = {"android-inspect-project": {"Bash(gradle *)": "a written reason"}}
+        with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", exceptions):
+            self.assertEqual(self.rules()[0], [])
+        blank = {"android-inspect-project": {"Bash(gradle *)": "  "}}
+        with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", blank):
+            self.assert_rule("AAT-STRUCT-113")
+
+    def test_plugin_wide_permission_keys_are_rejected(self):
+        for key in sorted(validate_toolkit.MANIFEST_PERMISSION_KEYS):
+            with self.subTest(key=key):
+                self.manifest(**{key: ["Bash"]})
+                self.assert_rule("AAT-STRUCT-113", "grant tool permissions")
+                self.manifest(**{key: None})
+
+    def test_command_entries_must_be_top_level_markdown(self):
+        self.write("commands/notes.txt", "x\n")
+        self.write("commands/nested/deep.md", "---\ndescription: x\n---\nbody\n")
+        rules, _ = self.rules()
+        self.assertEqual(rules.count("AAT-STRUCT-110"), 2)
+
+    def test_command_needs_a_description_and_a_body(self):
+        self.write("commands/extra.md", "---\nargument-hint: x\n---\n\n")
+        rules, _ = self.rules()
+        self.assertIn("AAT-STRUCT-111", rules)
+        self.assertIn("AAT-STRUCT-025", rules)
+
+    def test_command_frontmatter_is_checked(self):
+        self.write("commands/extra.md", "---\ndescription: x\nname: extra\n---\nbody\n")
+        self.assert_rule("AAT-STRUCT-024")
+        self.write("commands/extra.md", "no frontmatter\n")
+        self.assert_rule("AAT-STRUCT-020")
+
+    def test_command_name_format(self):
+        self.write("commands/Bad_Name.md", "---\ndescription: x\n---\nbody\n")
+        self.assert_rule("AAT-STRUCT-112")
+
+    def test_manifest_commands_path(self):
+        self.manifest(commands="./other/")
+        self.assert_rule("AAT-STRUCT-060", "'commands' must be './commands/'")
+        self.manifest(commands=None)
+        self.assert_rule("AAT-STRUCT-054", "'commands' is required")
+
+    def test_invalid_routing_is_reported(self):
+        path = self.fixture / registry.ROUTING_PATH
+        routing = json.loads(path.read_text(encoding="utf-8"))
+        routing["terms"]["SK-999"] = "dangling"
+        routing["consolidations"].append({"from": "REF-001", "into": "SK-007", "reason": "x"})
+        path.write_text(json.dumps(routing), encoding="utf-8")
+        rules, errors = self.rules()
+        self.assertEqual(rules.count("AAT-STRUCT-108"), 2, errors)
+        path.write_text('{"schema_version": 1, "schema_version": 1}', encoding="utf-8")
+        self.assert_rule("AAT-STRUCT-108", "duplicate JSON object key")
+
+    def test_missing_routing_is_not_an_error(self):
+        os.remove(self.fixture / registry.ROUTING_PATH)
+        self.assertEqual(self.rules()[0], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

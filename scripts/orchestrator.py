@@ -1,0 +1,1315 @@
+#!/usr/bin/env python3
+"""Drive a plan of tasks through live or stub specialists, durably.
+
+The orchestrator wires the control plane together:
+
+- `inspect_project` gives the project profile, cached by `checkpoint.ProfileCache`
+  under a fingerprint of the git revision and the Gradle build files;
+- `registry` names the catalog entry behind each specialist role;
+- `runtime` runs each specialist (the Claude Code adapter or the stub) and
+  sets the mode, the roster and the budget;
+- `scheduler` decides what may run at once: lanes, dependencies, and leases
+  over `allowedPaths`, so tasks that share a file run one after the other;
+- `packets` builds the context of each request;
+- `worker` applies a patch in its own worktree and refuses anything outside
+  the allowed paths or on a protected path;
+- `verifier` runs the checks again in a fresh worktree (independent
+  verification), and `verifier.gate` with `evidencecheck` refuses evidence
+  with no executed test;
+- `review` binds the verified patch and its evidence to one digest, and an
+  approval counts only for that digest;
+- `checkpoint` saves the whole state atomically after every transition, in
+  a run store outside the project. `resume`, `approve` and `aat orchestrate
+  resume` load it with `load_recovering`, so a damaged checkpoint is
+  quarantined and the previous sealed one is used;
+- `redaction` fails closed on a summary artifact that still holds
+  secret-like text. Patch artifacts are the project's own diff and are kept
+  as they are; the audit of the run store reports what they hold.
+
+A specialist works in an isolated worktree of the project, never in the
+project checkout. Read-only roles get read-only tools; the implementer may
+write only under the task's allowed paths. A resumed run starts from the last
+checkpoint: accepted tasks are never run again, and a lease that was in
+flight is reclaimed, so a late answer for it is refused as stale.
+
+This module is wiring: it is imported by `aat.py` and by its tests.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import checkpoint  # noqa: E402
+import contracts  # noqa: E402
+import evaluation  # noqa: E402
+import evidencecheck  # noqa: E402
+import gitenv  # noqa: E402
+import orchestration_patterns  # noqa: E402
+import packets  # noqa: E402
+import redaction  # noqa: E402
+import review  # noqa: E402
+import runtime  # noqa: E402
+import scheduler as sched  # noqa: E402
+import verifier  # noqa: E402
+import worker  # noqa: E402
+
+SCHEMA_VERSION = 1
+PATTERNS = ("multi-agent", "single-agent")
+# Run states. `paused`, `halted` (a budget ceiling) and `blocked` (the
+# runtime could not run) can be resumed.
+RUNNING, PAUSED, HALTED, BLOCKED = "running", "paused", "halted", "blocked"
+COMPLETED, FAILED, CANCELLED = "completed", "failed", "cancelled"
+WAITING_APPROVAL = "waiting_approval"
+RESUMABLE = (RUNNING, PAUSED, HALTED, BLOCKED)
+TERMINAL = (COMPLETED, FAILED, CANCELLED)
+# Task states in the run record.
+T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
+T_FAILED, T_CANCELLED = "failed", "cancelled"
+PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review",
+             "modelRouting"}
+# "fixed" sends every session to runtime.DEFAULT_MODEL; "adaptive" lets
+# orchestration_patterns.route_model pick a tier per task and role.
+MODEL_ROUTING = ("fixed", "adaptive")
+TASK_KEYS = {"id", "title", "goal", "allowedPaths", "dependencies", "checks",
+             "requiresTests", "protectedPaths", "heavy"}
+GIT_TIMEOUT = 120
+PACKET_CHARS = 6000
+METRIC_KEYS = ("retries", "conflicts", "serializations", "staleRejected",
+               "permissionDenied", "scopeRejected", "invalidatedApprovals",
+               "zeroTestRejected")
+
+
+class OrchestratorError(Exception):
+    """A request refused. The message names no path."""
+
+
+def _now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _sha(data):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _overlap(a, b):
+    a, b = a.rstrip("/"), b.rstrip("/")
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+# Plans
+
+def load_plan(data):
+    """`(plan, problems)`. The plan is normalised; problems are refusals.
+
+    A writing workflow needs at least one automatic check per task unless the
+    task sets `requiresTests` to false: a task that could pass with no
+    executed test is refused here (zero-test rejection).
+    """
+    if not isinstance(data, dict) or data.get("version") != 1:
+        return None, ["plan version must be 1"]
+    problems = ["plan has unknown key %s" % k for k in sorted(set(data) - PLAN_KEYS)]
+    workflow = data.get("workflow", "feature")
+    if workflow not in runtime.WORKFLOWS:
+        return None, problems + ["plan workflow is not one of %s"
+                                 % ", ".join(sorted(runtime.WORKFLOWS))]
+    writes = runtime.WORKFLOWS[workflow]["writes"]
+    allowed_tasks = data.get("allowedTasks", list(verifier.DEFAULT_ALLOWED_TASKS))
+    if not (isinstance(allowed_tasks, list) and all(isinstance(t, str) for t in allowed_tasks)):
+        problems.append("plan allowedTasks must be a list of strings")
+        allowed_tasks = list(verifier.DEFAULT_ALLOWED_TASKS)
+    result_glob = data.get("resultGlob", verifier.RESULT_GLOB)
+    if not isinstance(result_glob, str) or verifier.result_glob_problem(result_glob):
+        problems.append("plan resultGlob is not usable")
+    tasks = data.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        return None, problems + ["plan needs a non empty list of tasks"]
+    out, seen = [], set()
+    for index, task in enumerate(tasks):
+        where = "task %d" % index
+        if not isinstance(task, dict):
+            problems.append("%s is not an object" % where)
+            continue
+        problems += ["%s has unknown key %s" % (where, k) for k in sorted(set(task) - TASK_KEYS)]
+        task_id = task.get("id")
+        if not (isinstance(task_id, str) and contracts.IDENT.match(task_id)):
+            problems.append("%s needs an id" % where)
+            continue
+        where = "task %s" % task_id
+        if task_id in seen:
+            problems.append("%s is listed twice" % where)
+        seen.add(task_id)
+        paths = task.get("allowedPaths")
+        if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
+            problems.append("%s needs allowedPaths" % where)
+            paths = []
+        for path in paths:
+            problems += ["%s: %s" % (where, p) for p in contracts.path_problems(path)]
+        deps = task.get("dependencies", [])
+        if not (isinstance(deps, list) and all(isinstance(d, str) for d in deps)):
+            problems.append("%s dependencies must be a list of ids" % where)
+            deps = []
+        checks = []
+        for check in task.get("checks") or []:
+            if not (isinstance(check, dict) and isinstance(check.get("criterionId"), str)
+                    and contracts.IDENT.match(check["criterionId"])
+                    and isinstance(check.get("task"), str) and check["task"]):
+                problems.append("%s has a check without criterionId or task" % where)
+                continue
+            if not verifier.task_allowed(check["task"], allowed_tasks):
+                problems.append("%s check %s runs a Gradle task that is not allowed"
+                                % (where, check["criterionId"]))
+            checks.append({"criterionId": check["criterionId"], "task": check["task"]})
+        requires = task.get("requiresTests", writes)
+        if not isinstance(requires, bool):
+            problems.append("%s requiresTests must be true or false" % where)
+            requires = True
+        if writes and requires and not checks:
+            problems.append("%s requires tests but has no automatic check; a task cannot "
+                            "pass with zero executed tests" % where)
+        protected = task.get("protectedPaths", [])
+        if not (isinstance(protected, list) and all(isinstance(p, str) for p in protected)):
+            problems.append("%s protectedPaths must be a list of strings" % where)
+            protected = []
+        for key in ("title", "goal"):
+            if key in task and not isinstance(task[key], str):
+                problems.append("%s %s must be text" % (where, key))
+        out.append({"id": task_id, "title": str(task.get("title", task_id)),
+                    "goal": str(task.get("goal", task.get("title", ""))),
+                    "allowedPaths": list(paths), "dependencies": list(deps),
+                    "checks": checks, "requiresTests": requires,
+                    "protectedPaths": list(protected), "heavy": bool(task.get("heavy"))})
+    graph = contracts.check_graph([{"id": t["id"], "dependencies": t["dependencies"],
+                                    "allowedPaths": t["allowedPaths"]} for t in out])
+    problems += [p for p in graph if " both own " not in p]
+    routing = data.get("modelRouting", "fixed")
+    if routing not in MODEL_ROUTING:
+        problems.append("plan modelRouting must be one of %s" % ", ".join(MODEL_ROUTING))
+        routing = "fixed"
+    review_range = data.get("review")
+    if review_range is not None and not (
+            isinstance(review_range, dict)
+            and all(isinstance(review_range.get(k), str) and contracts.GIT_SHA.match(
+                review_range[k]) for k in ("base", "head"))):
+        problems.append("plan review needs full base and head commit ids")
+    plan = {"version": 1, "workflow": workflow, "title": str(data.get("title", "")),
+            "tasks": out, "resultGlob": result_glob if isinstance(result_glob, str)
+            else verifier.RESULT_GLOB, "allowedTasks": allowed_tasks}
+    if review_range is not None:
+        plan["review"] = review_range
+    if routing != "fixed":
+        plan["modelRouting"] = routing
+    return plan, problems
+
+
+def plan_digest(plan):
+    return _sha(json.dumps(plan, sort_keys=True, separators=(",", ":")))
+
+
+def shared_paths(tasks):
+    """Pairs of independent tasks that own a common path."""
+    by_id = {t["id"]: t for t in tasks}
+
+    def depends(a, b, seen=None):
+        seen = seen or set()
+        for dep in by_id[a]["dependencies"]:
+            if dep == b or (dep in by_id and dep not in seen
+                            and (seen.add(dep) or depends(dep, b, seen))):
+                return True
+        return False
+
+    pairs = []
+    ordered = sorted(by_id)
+    for i, first in enumerate(ordered):
+        for second in ordered[i + 1:]:
+            if depends(first, second) or depends(second, first):
+                continue
+            common = sorted({a for a in by_id[first]["allowedPaths"]
+                             for b in by_id[second]["allowedPaths"] if _overlap(a, b)})
+            if common:
+                pairs.append({"tasks": [first, second], "paths": common})
+    return pairs
+
+
+def single_agent_plan(plan):
+    """The whole plan as one task for one agent: the single-agent baseline."""
+    paths, checks, seen = [], [], set()
+    for task in plan["tasks"]:
+        paths += [p for p in task["allowedPaths"] if p not in paths]
+        for check in task["checks"]:
+            key = (check["criterionId"], check["task"])
+            if key not in seen:
+                seen.add(key)
+                checks.append(dict(check))
+    goal = "\n".join("- %s: %s" % (t["title"], t["goal"]) for t in plan["tasks"])
+    task = {"id": "BASELINE", "title": plan["title"] or "Single-agent baseline",
+            "goal": goal, "allowedPaths": paths, "dependencies": [], "checks": checks,
+            "requiresTests": any(t["requiresTests"] for t in plan["tasks"]),
+            "protectedPaths": sorted({p for t in plan["tasks"] for p in t["protectedPaths"]}),
+            "heavy": False}
+    return dict(plan, tasks=[task])
+
+
+# Git helpers
+
+def _git(cwd, *args, check=True, data=None, identity=None):
+    extra = {} if data is None else {"input": data}
+    done = gitenv.run(cwd, *args, identity=identity, capture_output=True,
+                      timeout=GIT_TIMEOUT, **extra)
+    if check and done.returncode != 0:
+        raise worker.GitError("git %s failed" % (args[0] if args else ""))
+    return done
+
+
+def git_head(root):
+    done = _git(root, "rev-parse", "HEAD", check=False)
+    sha = done.stdout.decode("ascii", "replace").strip()
+    return sha if done.returncode == 0 and contracts.GIT_SHA.match(sha) else None
+
+
+def git_dirty(root):
+    done = _git(root, "status", "--porcelain", "--untracked-files=no", check=False)
+    return done.returncode != 0 or bool(done.stdout.strip())
+
+
+def diff_bytes(root, base, head):
+    return _git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", base, head).stdout
+
+
+def root_digest(root):
+    return _sha(os.path.realpath(str(root)))
+
+
+# Profile summary for the packets
+
+def profile_summary(profile):
+    if not isinstance(profile, dict):
+        return {}
+    workspace = profile.get("workspace") or {}
+
+    def value(entry):
+        return entry.get("value") if isinstance(entry, dict) else None
+    modules = profile.get("modules")
+    names = []
+    if isinstance(modules, list):
+        for module in modules[:40]:
+            if isinstance(module, dict):
+                names.append(str(module.get("path") or module.get("name") or "?"))
+    return {"support": (profile.get("support") or {}).get("status"),
+            "gradleRoot": value(workspace.get("gradleRoot")),
+            "dsl": value(workspace.get("dsl")), "modules": names}
+
+
+# The orchestrator
+
+class _Context:
+    """Per-process state of one drive; never saved."""
+
+    def __init__(self, root, state, store, workdir, clock):
+        self.root = Path(root)
+        self.sched = sched.Scheduler.from_dict(state["scheduler"])
+        self.budget = runtime.Budget.from_dict(state["budget"])
+        self.workdir = Path(workdir)
+        self.inflight = {}
+        self.stop = None
+        self.last = clock()
+        self.counter = 0
+
+
+class Orchestrator:
+    def __init__(self, store, runtime_impl, *, inspector=None, capabilities=None,
+                 workroot=None, clock=time.monotonic, hook=None, redactor=None,
+                 verify_timeout=1800):
+        self.store = store
+        self.runtime = runtime_impl
+        self.inspector = inspector
+        self.capabilities = capabilities or (lambda role: None)
+        self.workroot = workroot
+        self.clock = clock
+        self.hook = hook or (lambda name: None)
+        self.redactor = redactor or runtime.Redactor()
+        self.verify_timeout = verify_timeout
+        self.cache = checkpoint.ProfileCache(Path(store.root) / "cache" / "profiles")
+
+    # Creation
+
+    def start(self, root, plan, mode="standard", overrides=None, pattern="multi-agent",
+              require_approval=False, run_id=None):
+        """Create a run for `plan` on the project at `root` and drive it."""
+        if pattern not in PATTERNS:
+            raise OrchestratorError("unknown pattern")
+        try:
+            settings = runtime.mode_settings(mode, overrides)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        original_digest = plan_digest(plan)
+        workflow = plan["workflow"]
+        flow = runtime.WORKFLOWS[workflow]
+        fallbacks = []
+        if pattern == "single-agent":
+            plan = single_agent_plan(plan)
+            settings["concurrency"] = 1
+            settings["roster"] = [flow["taskRole"]]
+            fallbacks.append({"reason": "single-agent-baseline",
+                              "detail": "the baseline runs the whole plan as one task "
+                                        "for one agent"})
+        base = git_head(root)
+        if base is None:
+            raise OrchestratorError("the project root is not a git checkout with a commit")
+        if workflow == "pr-review" and "review" in plan:
+            base = plan["review"]["base"]
+        allocation = runtime.allocate(settings, workflow, plan["tasks"])
+        profile, cache_info = self._profile(root)
+        if settings["concurrency"] == 1 and pattern == "multi-agent":
+            fallbacks.append({"reason": "concurrency",
+                              "detail": "the mode or --concurrency allows one task at a time"})
+        if not getattr(self.runtime, "parallel", False):
+            settings["concurrency"] = 1
+            fallbacks.append({"reason": "runtime",
+                              "detail": "the runtime cannot run sessions in parallel"})
+        for pair in shared_paths(plan["tasks"]):
+            fallbacks.append({"reason": "shared-files", "tasks": pair["tasks"],
+                              "paths": pair["paths"],
+                              "detail": "%s and %s own a common path and run one after "
+                                        "the other" % tuple(pair["tasks"])})
+        roles = sorted(set(allocation["runRoles"])
+                       | {r for rs in allocation["taskRoles"].values() for r in rs})
+        run_id = run_id or checkpoint.new_run_id(original_digest + base + mode + pattern)
+        if self.store.exists(run_id):
+            raise OrchestratorError("the run already exists")
+        scheduler_tasks = [{"id": t["id"], "dependencies": t["dependencies"],
+                            "allowedPaths": t["allowedPaths"], "heavy": t["heavy"]}
+                           for t in plan["tasks"]]
+        state = {
+            "schemaVersion": SCHEMA_VERSION, "kind": "orchestration-run", "runId": run_id,
+            "state": RUNNING, "stopReason": "", "workflow": workflow, "mode": mode,
+            "pattern": pattern, "runtime": self.runtime.name,
+            "rootDigest": root_digest(root), "uncommittedChangesIgnored": git_dirty(root),
+            "planSha256": original_digest, "plan": plan, "baseRevision": base,
+            "integrationHead": base, "requireApproval": bool(require_approval),
+            "settings": settings, "allocation": allocation,
+            "capabilities": {role: self.capabilities(role) for role in roles},
+            "profile": {"cache": cache_info, "summary": profile_summary(profile)},
+            "execution": {"parallel": False, "maxConcurrency": settings["concurrency"],
+                          "fallbacks": fallbacks},
+            "scheduler": sched.Scheduler(scheduler_tasks, settings["concurrency"], 1).to_dict(),
+            "budget": runtime.Budget(settings["budget"]).to_dict(),
+            "metrics": {k: 0 for k in METRIC_KEYS},
+            "architect": None, "permissionFallbacks": [],
+            "tasks": {t["id"]: {"status": T_QUEUED, "attempt": 0, "failures": 0,
+                                "leaseToken": 0, "base": "", "head": "", "roles":
+                                allocation["taskRoles"][t["id"]], "attempts": [],
+                                "patch": None, "patchSha256": "", "approval": None,
+                                "independentVerification": [], "summary": None,
+                                "reason": ""} for t in plan["tasks"]},
+            "final": None, "startedAt": _now(), "finishedAt": "", "seq": 0,
+        }
+        state["execution"]["parallel"] = self._parallel_possible(state)
+        self.store.run_dir(run_id).mkdir(parents=True, exist_ok=True)
+        self.store.save(state, record_of(state))
+        self.store.event(run_id, "created")
+        return self._drive(root, state)
+
+    def _profile(self, root):
+        if self.inspector is None:
+            return {}, {"result": "skipped", "key": "", "reasons": ["no inspector"]}
+        try:
+            return self.cache.get(root, self.inspector)
+        except (OSError, subprocess.SubprocessError, checkpoint.CheckpointError):
+            return {}, {"result": "unavailable", "key": "", "reasons": ["profile failed"]}
+
+    def _parallel_possible(self, state):
+        tasks = state["plan"]["tasks"]
+        return (state["settings"]["concurrency"] > 1 and len(tasks) > 1
+                and state["pattern"] == "multi-agent")
+
+    # Control
+
+    def _load_recovering(self, run_id):
+        """The run state; a damaged checkpoint is quarantined and the previous one used."""
+        state, info = self.store.load_recovering(run_id)
+        if info["recovered"]:
+            self.store.event(run_id, "checkpoint-recovered", source=info["source"],
+                             quarantined=info["quarantined"], reasons=info["reasons"])
+        return state
+
+    def resume(self, root, run_id, overrides=None):
+        state = self._load_recovering(run_id)
+        if state["rootDigest"] != root_digest(root):
+            raise OrchestratorError("the run belongs to another project root")
+        if state["state"] not in RESUMABLE:
+            raise OrchestratorError("the run is %s and cannot be resumed" % state["state"])
+        for key, value in (overrides or {}).items():
+            if value is None:
+                continue
+            if key not in runtime.BUDGET_KEYS:
+                raise OrchestratorError("unknown budget key")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+                raise OrchestratorError("%s must be positive" % key)
+            state["budget"]["limits"][key] = value
+        self.store.clear_request(run_id)
+        state["state"], state["stopReason"] = RUNNING, ""
+        self.store.event(run_id, "resumed", seq=state["seq"])
+        return self._drive(root, state, resuming=True)
+
+    def control(self, run_id, action):
+        """Pause or cancel. A live driver is asked; otherwise the state changes now."""
+        state = self.store.load(run_id)
+        if state["state"] in TERMINAL:
+            if action == "cancel" and state["state"] == CANCELLED:
+                return state
+            raise OrchestratorError("the run is %s" % state["state"])
+        if self.store.holder(run_id) is not None:
+            self.store.request(run_id, action)
+            state["controlRequested"] = action
+            return state
+        if action == "pause":
+            if state["state"] in (WAITING_APPROVAL,):
+                raise OrchestratorError("the run is waiting for approval")
+            state["state"], state["stopReason"] = PAUSED, "paused on request"
+        else:
+            state["state"], state["stopReason"] = CANCELLED, "cancelled on request"
+            for task in state["tasks"].values():
+                if task["status"] in (T_QUEUED, T_RUNNING):
+                    task["status"] = T_CANCELLED
+            state["finishedAt"] = _now()
+        self.store.save(state, record_of(state))
+        self.store.event(run_id, state["state"])
+        return state
+
+    def approve(self, root, run_id, digest):
+        """Approve the final patch. The digest must be the verified patch digest."""
+        state = self._load_recovering(run_id)
+        if state["rootDigest"] != root_digest(root):
+            raise OrchestratorError("the run belongs to another project root")
+        if state["state"] != WAITING_APPROVAL:
+            raise OrchestratorError("the run is not waiting for approval")
+        final = state["final"] or {}
+        problems = review.check_bundle(str(root), final.get("bundle") or {})
+        if problems:
+            raise OrchestratorError("the verified patch is no longer current: %s"
+                                    % "; ".join(problems))
+        if digest != final.get("patchSha256"):
+            state["metrics"]["invalidatedApprovals"] += 1
+            self.store.save(state, record_of(state))
+            self.store.event(run_id, "approval-refused")
+            raise OrchestratorError("stale approval: the digest is not the digest of the "
+                                    "verified patch")
+        final["approval"] = {"verdict": "approved", "patchSha256": digest, "by": "person",
+                             "head": final["head"], "base": state["baseRevision"],
+                             "at": _now()}
+        state["state"], state["finishedAt"], state["stopReason"] = COMPLETED, _now(), ""
+        self.store.save(state, record_of(state))
+        self.store.event(run_id, "approved")
+        return state
+
+    def status(self, run_id, root=None):
+        state = self.store.load(run_id)
+        final = state.get("final") or {}
+        if root is not None and final.get("bundle"):
+            problems = review.check_bundle(str(root), final["bundle"])
+            approval = final.get("approval")
+            final["current"] = not problems
+            final["approvalValid"] = bool(approval) and not problems and \
+                runtime.approval_valid(approval, final.get("patchSha256"))
+        return state
+
+    # Driving
+
+    def _save(self, state, ctx, label, task_id=""):
+        now = self.clock()
+        ctx.budget.add_seconds(now - ctx.last)
+        ctx.last = now
+        state["scheduler"] = ctx.sched.to_dict()
+        state["budget"] = ctx.budget.to_dict()
+        state["metrics"]["calls"] = ctx.budget.used["calls"]
+        self.store.save(state, record_of(state))
+        self.store.event(state["runId"], label, task_id, seq=state["seq"])
+        self.hook("%s:%s" % (label, task_id) if task_id else label)
+
+    def _workdir(self, state):
+        if self.workroot:
+            path = Path(self.workroot) / state["runId"]
+        else:
+            path = self.store.run_dir(state["runId"]) / "worktrees"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def _add_worktree(self, ctx, revision, label):
+        ctx.counter += 1
+        path = ctx.workdir / ("%s-%d-%d" % (label, os.getpid(), ctx.counter))
+        _git(ctx.root, "worktree", "add", "--detach", "-q", str(path), revision)
+        return path
+
+    def _remove_worktree(self, ctx, path):
+        _git(ctx.root, "worktree", "remove", "--force", str(path), check=False)
+        shutil.rmtree(path, ignore_errors=True)
+
+    def _cleanup_worktrees(self, ctx):
+        for child in ctx.workdir.iterdir() if ctx.workdir.is_dir() else []:
+            if child.is_dir():
+                self._remove_worktree(ctx, child)
+        _git(ctx.root, "worktree", "prune", check=False)
+
+    def _drive(self, root, state, resuming=False):
+        run_id = state["runId"]
+        self.store.acquire(run_id)
+        ctx = _Context(root, state, self.store, self._workdir(state), self.clock)
+        if resuming:
+            self._reconcile(state, ctx)
+        self._save(state, ctx, "driving")
+        pool = concurrent.futures.ThreadPoolExecutor(
+            max_workers=max(1, state["settings"]["concurrency"]))
+        try:
+            self._loop(state, ctx, pool)
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
+        self._finish(state, ctx)
+        self._cleanup_worktrees(ctx)
+        self.store.release(run_id)
+        return state
+
+    def _reconcile(self, state, ctx):
+        """Bring a checkpoint of an interrupted run back to a consistent state."""
+        self._cleanup_worktrees(ctx)
+        for task_id, task in sorted(state["tasks"].items()):
+            entry = ctx.sched.tasks[task_id]
+            if entry["state"] == sched.RUNNING:
+                ctx.sched.reclaim(task_id)  # the old lease token stops working
+                task["status"] = T_QUEUED
+                if task["attempts"] and task["attempts"][-1]["status"] == "dispatched":
+                    task["attempts"][-1].update(status="interrupted",
+                                                reason="the run stopped while this "
+                                                       "attempt was in flight")
+            elif entry["state"] == sched.QUEUED and task["status"] == T_CANCELLED:
+                task["status"] = T_QUEUED
+        state["resumedFromSeq"] = state["seq"]
+
+    def _control(self, state, ctx):
+        action = self.store.pending(state["runId"])
+        if action and ctx.stop is None:
+            ctx.stop = action
+            state["stopReason"] = "%s requested" % ("pause" if action == "pause" else "cancel")
+            self.store.event(state["runId"], "%s-requested" % action)
+
+    def _loop(self, state, ctx, pool):
+        flow = runtime.WORKFLOWS[state["workflow"]]
+        tasks = {t["id"]: t for t in state["plan"]["tasks"]}
+        if state["allocation"]["runRoles"] and state["architect"] is None:
+            self._control(state, ctx)
+            if ctx.stop is None:
+                self._run_architect(state, ctx, tasks)
+        noted = set(state.get("serializedPairs", []))
+        while True:
+            self._control(state, ctx)
+            if ctx.stop is None:
+                ready = ctx.sched.ready()
+                room = state["settings"]["concurrency"] - len(ctx.inflight)
+                for task_id in ready[:max(room, 0)]:
+                    # Calls of in-flight tasks are charged when they return, so
+                    # they are reserved here with every role still to run.
+                    reserved = sum(len(state["tasks"][r["taskId"]]["roles"])
+                                   for r, _ in ctx.inflight.values())
+                    needed = len(state["tasks"][task_id]["roles"])
+                    refusal = ctx.budget.dispatch_refusal(needed + reserved)
+                    if refusal:
+                        ctx.stop = "budget"
+                        state["stopReason"] = "budget exceeded: %s" % refusal
+                        self.store.event(state["runId"], "budget-exceeded", task_id,
+                                         ceiling=refusal)
+                        break
+                    self._dispatch(state, ctx, pool, tasks[task_id], flow)
+                self._note_serialization(state, ctx, noted)
+            if not ctx.inflight:
+                break
+            done, _ = concurrent.futures.wait(
+                list(ctx.inflight), return_when=concurrent.futures.FIRST_COMPLETED)
+            self._control(state, ctx)  # a cancel that arrived meanwhile discards the answers
+            for future in sorted(done, key=lambda f: ctx.inflight[f][0]["taskId"]):
+                request, cwd = ctx.inflight.pop(future)
+                self._complete(state, ctx, tasks[request["taskId"]], request, cwd,
+                               future.result(), flow)
+
+    def _note_serialization(self, state, ctx, noted):
+        running = [t for t in ctx.sched.tasks.values() if t["state"] == sched.RUNNING]
+        for task in ctx.sched.tasks.values():
+            if task["state"] != sched.QUEUED or any(
+                    ctx.sched.tasks[d]["state"] != sched.INTEGRATED
+                    for d in task["dependencies"]):
+                continue
+            for other in running:
+                common = sorted({a for a in task["allowedPaths"] for b in other["allowedPaths"]
+                                 if _overlap(a, b)})
+                key = "%s>%s" % (other["id"], task["id"])
+                if common and key not in noted:
+                    noted.add(key)
+                    state.setdefault("serializedPairs", []).append(key)
+                    state["metrics"]["serializations"] += 1
+                    self.store.event(state["runId"], "serialized", task["id"],
+                                     waitsFor=other["id"], paths=common)
+
+    def _call(self, request):
+        try:
+            return self.runtime.invoke(request)
+        except TimeoutError:
+            status, summary = runtime.TIMEOUT, "the runtime timed out"
+        except Exception as exc:  # noqa: BLE001 - any runtime failure is one failed attempt
+            status, summary = runtime.ERROR, "runtime error (%s)" % exc.__class__.__name__
+        response = {k: request[k] for k in ("runId", "taskId", "role", "attempt",
+                                            "leaseToken", "baseRevision")}
+        response.update(status=status, summary=summary, claims={}, permissionDenials=[],
+                        usage=runtime.empty_usage(), outputSha256="", exitCode=-1,
+                        runtime=getattr(self.runtime, "name", "unknown"))
+        return response
+
+    def _session_limits(self, state, ctx):
+        session = state["settings"]["session"]
+        left = ctx.budget.limits["maxSeconds"] - ctx.budget.used["seconds"]
+        timeout = max(1, int(min(session["timeoutSeconds"], left)))
+        budget_usd = max(0.01, min(session["budgetUsd"], ctx.budget.remaining_usd()))
+        return timeout, budget_usd
+
+    def _packet(self, state, task, role, extra=()):
+        records = [{"id": "profile", "project": state["runId"], "kind": "interface",
+                    "text": json.dumps(state["profile"]["summary"], sort_keys=True),
+                    "tasks": [task["id"]]},
+                   {"id": "goal", "project": state["runId"], "kind": "criterion",
+                    "text": task["goal"], "tasks": [task["id"]]}]
+        if (state.get("architect") or {}).get("status") == runtime.COMPLETED:
+            records.append({"id": "architect", "project": state["runId"], "kind": "decision",
+                            "text": state["architect"]["summary"], "tasks": [task["id"]]})
+        for dep in task["dependencies"]:
+            done = state["tasks"].get(dep) or {}
+            records.append({"id": "dependency-%s" % dep, "project": state["runId"],
+                            "kind": "interface", "tasks": [task["id"]],
+                            "text": "Task %s is accepted. %s" % (dep, done.get("summary") or "")})
+        feedback = (state["tasks"].get(task["id"]) or {}).get("feedback")
+        if feedback:
+            records.append({"id": "feedback", "project": state["runId"], "kind": "note",
+                            "text": feedback, "tasks": [task["id"]]})
+        records += list(extra)
+        context = packets.build(task, state["runId"], records, budget_chars=PACKET_CHARS)
+        return {"task": {"id": task["id"], "title": task["title"], "goal": task["goal"],
+                         "allowedPaths": task["allowedPaths"],
+                         "checks": [c["criterionId"] for c in task["checks"]]},
+                "workflow": state["workflow"], "role": role, "context": context}
+
+    def _model_for(self, state, ctx, task, role):
+        """The model of one session: the runtime default, or with adaptive
+        routing the tier route_model picks from the task's size, risk and the
+        tokens left in the budget. Each decision is kept in the run state."""
+        if state["plan"].get("modelRouting") != "adaptive":
+            return None
+        decision = route_task(task, role, ctx.budget.limits["maxTokens"]
+                              - ctx.budget.used["tokens"])
+        state.setdefault("modelRoutes", {})["%s/%s" % (task["id"], role)] = {
+            k: decision[k] for k in ("tier", "model", "requestedTier", "downgraded",
+                                     "refused", "rationale")}
+        return decision["model"]
+
+    def _request(self, state, ctx, task, role, attempt, token, base, cwd, extra=()):
+        timeout, budget_usd = self._session_limits(state, ctx)
+        return runtime.make_request(
+            run_id=state["runId"], task_id=task["id"], role=role, attempt=attempt,
+            lease_token=token, base_revision=base,
+            packet=self._packet(state, task, role, extra), cwd=cwd,
+            allowed_paths=task["allowedPaths"], timeout_seconds=timeout,
+            budget_usd=budget_usd, model=self._model_for(state, ctx, task, role))
+
+    def _run_architect(self, state, ctx, tasks):
+        if ctx.budget.dispatch_refusal(1):
+            state["architect"] = {"status": "skipped", "summary": "",
+                                  "reason": "budget"}
+            return
+        cwd = self._add_worktree(ctx, state["baseRevision"], "architect")
+        whole = {"id": "PLAN", "title": state["plan"]["title"],
+                 "goal": "\n".join("%s: %s" % (t["id"], t["goal"]) for t in tasks.values()),
+                 "allowedPaths": sorted({p for t in tasks.values() for p in t["allowedPaths"]}),
+                 "dependencies": [], "checks": []}
+        request = self._request(state, ctx, whole, "architect", 1, 0,
+                                state["baseRevision"], cwd)
+        response = self._call(request)
+        ctx.budget.charge(response.get("usage"))
+        changed = self._changed(cwd)
+        self._remove_worktree(ctx, cwd)
+        state["architect"] = {"status": response.get("status"),
+                              "summary": self.redactor.text(response.get("summary", "")),
+                              "outputSha256": response.get("outputSha256", ""),
+                              "readOnlyRespected": not changed}
+        if response.get("status") == runtime.BLOCKED:
+            ctx.stop = "blocked"
+            state["stopReason"] = "the runtime is blocked: %s" % state["architect"]["summary"]
+            # Forget the blocked attempt so orchestrate-resume runs the architect again.
+            state["architect"] = None
+        self._save(state, ctx, "architect-done")
+
+    def _dispatch(self, state, ctx, pool, task, flow):
+        record = state["tasks"][task["id"]]
+        token = ctx.sched.start(task["id"])
+        record["attempt"] += 1
+        record.update(status=T_RUNNING, leaseToken=token, base=state["integrationHead"])
+        base = record["base"]
+        revision = base
+        if state["workflow"] == "pr-review" and "review" in state["plan"]:
+            revision = state["plan"]["review"]["head"]
+        extra = []
+        if state["workflow"] == "pr-review" and "review" in state["plan"]:
+            diff = diff_bytes(ctx.root, state["plan"]["review"]["base"], revision)
+            extra.append({"id": "diff", "project": state["runId"], "kind": "code",
+                          "tasks": [task["id"]],
+                          "text": diff.decode("utf-8", "replace")[:PACKET_CHARS // 2]})
+        cwd = self._add_worktree(ctx, revision, "task-%s" % task["id"])
+        request = self._request(state, ctx, task, flow["taskRole"], record["attempt"], token,
+                                base, cwd, extra)
+        record["attempts"].append({"attempt": record["attempt"], "leaseToken": token,
+                                   "base": base, "role": flow["taskRole"],
+                                   "status": "dispatched", "reason": "",
+                                   "startedAt": _now()})
+        self._save(state, ctx, "dispatched", task["id"])
+        future = pool.submit(self._call, request)
+        ctx.inflight[future] = (request, cwd)
+
+    def expected_identity(self, state, ctx, task_id, role):
+        record = state["tasks"][task_id]
+        entry = ctx.sched.tasks[task_id]
+        return {"runId": state["runId"], "taskId": task_id, "role": role,
+                "attempt": record["attempt"], "leaseToken": entry["token"],
+                "baseRevision": record["base"]}
+
+    @staticmethod
+    def _changed(cwd):
+        done = _git(cwd, "status", "--porcelain", check=False)
+        return done.returncode != 0 or bool(done.stdout.strip())
+
+    def _claims_record(self, claims):
+        """Model claims bounded and redacted before they reach record.json."""
+        claims = claims if isinstance(claims, dict) else {}
+        kept = {}
+        if claims.get("status") in runtime.RESPONSE_STATUSES:
+            kept["status"] = claims["status"]
+        if claims.get("verdict") in (runtime.APPROVE, runtime.CHANGES_REQUESTED):
+            kept["verdict"] = claims["verdict"]
+        files = claims.get("filesChanged")
+        if isinstance(files, list):
+            kept["filesChanged"] = [self.redactor.text(str(p), 300) for p in files[:100]]
+        if "testsClaimed" in claims:
+            try:
+                kept["testsClaimed"] = runtime._number(claims["testsClaimed"], int)
+            except (OverflowError, ValueError):
+                kept["testsClaimed"] = 0
+        return kept
+
+    def _response_record(self, response):
+        return {"status": response.get("status"),
+                "summary": self.redactor.text(response.get("summary", "")),
+                "verdict": response.get("verdict"),
+                "claims": self._claims_record(response.get("claims")),
+                "usage": response.get("usage") or {},
+                "permissionDenials": [
+                    {"tool": d.get("tool", ""), "target": self.redactor.text(
+                        str(d.get("target", "")), 300)}
+                    for d in response.get("permissionDenials") or [] if isinstance(d, dict)],
+                "outputSha256": response.get("outputSha256", "")}
+
+    def _complete(self, state, ctx, task, request, cwd, response, flow):
+        task_id = task["id"]
+        record = state["tasks"][task_id]
+        attempt = record["attempts"][-1]
+        ctx.budget.charge(response.get("usage") if isinstance(response, dict) else None)
+        attempt["response"] = self._response_record(response if isinstance(response, dict)
+                                                    else {})
+        attempt["finishedAt"] = _now()
+        stale = runtime.stale_reasons(response, self.expected_identity(
+            state, ctx, task_id, flow["taskRole"]))
+        try:
+            if stale:
+                state["metrics"]["staleRejected"] += 1
+                self._remove_worktree(ctx, cwd)
+                return self._fail(state, ctx, task, "stale response rejected: %s"
+                                  % "; ".join(stale))
+            if ctx.stop == "cancel":
+                self._remove_worktree(ctx, cwd)
+                ctx.sched.finish(task_id, record["leaseToken"], ok=False)
+                record["status"] = T_CANCELLED
+                attempt.update(status="discarded", reason="the run was cancelled")
+                return self._save(state, ctx, "discarded", task_id)
+            status = response["status"]
+            if status == runtime.BLOCKED:
+                self._remove_worktree(ctx, cwd)
+                ctx.sched.reclaim(task_id)
+                record["status"] = T_QUEUED
+                attempt.update(status="blocked", reason=attempt["response"]["summary"])
+                ctx.stop = "blocked"
+                state["stopReason"] = "the runtime is blocked: %s" % attempt["response"]["summary"]
+                return self._save(state, ctx, "blocked", task_id)
+            if status == runtime.PERMISSION_DENIED:
+                self._remove_worktree(ctx, cwd)
+                state["metrics"]["permissionDenied"] += 1
+                denied = attempt["response"]["permissionDenials"]
+                fallback = {"taskId": task_id, "attempt": record["attempt"],
+                            "denials": denied,
+                            "fallback": "no patch was accepted for this attempt; the task "
+                                        "is reported as failed, not as done"}
+                state["permissionFallbacks"].append(fallback)
+                return self._fail(state, ctx, task, "permission denied: %s" % ", ".join(
+                    "%s %s" % (d["tool"], d["target"]) for d in denied), retry=False)
+            if status != runtime.COMPLETED:
+                self._remove_worktree(ctx, cwd)
+                return self._fail(state, ctx, task, "specialist %s: %s"
+                                  % (status, attempt["response"]["summary"][:200]))
+            if not flow["writes"]:
+                changed = self._changed(cwd)
+                self._remove_worktree(ctx, cwd)
+                if changed:
+                    return self._fail(state, ctx, task, "a read-only specialist changed "
+                                      "files", retry=False)
+                return self._accept_reading(state, ctx, task, response)
+            patch = self._capture(cwd, record["base"])
+            self._remove_worktree(ctx, cwd)
+            return self._accept_writing(state, ctx, task, response, patch)
+        except (worker.GitError, OSError, subprocess.SubprocessError,
+                review.ReviewError) as exc:
+            return self._fail(state, ctx, task, "environment error (%s)"
+                              % exc.__class__.__name__)
+
+    @staticmethod
+    def _capture(cwd, base):
+        _git(cwd, "add", "-A")
+        return _git(cwd, "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv",
+                    base).stdout.decode("utf-8", "replace")
+
+    def _fail(self, state, ctx, task, reason, retry=True):
+        task_id = task["id"]
+        record = state["tasks"][task_id]
+        attempt = record["attempts"][-1]
+        attempt.update(status="failed", reason=reason)
+        record["failures"] += 1
+        record["feedback"] = "Attempt %d was rejected: %s" % (record["attempt"], reason)
+        entry = ctx.sched.tasks[task_id]
+        if entry["state"] == sched.RUNNING and entry["token"] == record["leaseToken"]:
+            ctx.sched.finish(task_id, record["leaseToken"], ok=False)
+        elif entry["state"] == sched.RUNNING:
+            ctx.sched.reclaim(task_id)
+            entry["state"] = sched.FAILED
+        limit = state["settings"]["maxAttempts"]
+        if retry and record["failures"] < limit and ctx.sched.tasks[task_id]["state"] == sched.FAILED:
+            ctx.sched.retry(task_id)
+            state["metrics"]["retries"] += 1
+            record["status"] = T_QUEUED
+            record["reason"] = reason
+            return self._save(state, ctx, "retry", task_id)
+        record["status"] = T_FAILED
+        record["reason"] = reason if not retry else "%s (attempts exhausted: %d of %d)" % (
+            reason, record["failures"], limit)
+        return self._save(state, ctx, "task-failed", task_id)
+
+    def _accept_reading(self, state, ctx, task, response):
+        record = state["tasks"][task["id"]]
+        summary = redaction.redact_secrets(self.redactor.text(response.get("summary", "")))
+        record["summary"] = summary
+        record["artifact"] = self.store.write_artifact(state["runId"], "summary", summary,
+                                                       require_clean=True)
+        record["verdict"] = response.get("verdict")
+        ctx.sched.finish(task["id"], record["leaseToken"], ok=True)
+        ctx.sched.integrate(task["id"])
+        record["status"] = T_ACCEPTED
+        record["attempts"][-1]["status"] = "accepted"
+        return self._save(state, ctx, "accepted", task["id"])
+
+    def _checks_verify(self, state, task, collected):
+        options = {"timeout": self.verify_timeout, "pattern": state["plan"]["resultGlob"],
+                   "allowed": state["plan"]["allowedTasks"]}
+
+        def verify(worktree, head):
+            results = []
+            for check in task["checks"]:
+                result = verifier.verify(worktree, check["task"], check["criterionId"], head,
+                                         **options)
+                results.append(result)
+                if result["verdict"] != verifier.PASSED:
+                    break
+            collected[head] = [r["evidence"] for r in results]
+            if not results:
+                return {"verdict": verifier.PASSED, "failureClass": "",
+                        "evidence": {"revision": head}}
+            return results[-1]
+        return verify
+
+    def independent_verification(self, state, ctx, checks, head, claim=None):
+        """Run every check again in a fresh worktree at `head`; gate each record."""
+        options = {"timeout": self.verify_timeout, "pattern": state["plan"]["resultGlob"],
+                   "allowed": state["plan"]["allowedTasks"]}
+        path = self._add_worktree(ctx, head, "verify")
+        results = []
+        try:
+            for check in checks:
+                result = verifier.verify(path, check["task"], check["criterionId"], head,
+                                         **options)
+                accepted, reasons = verifier.gate(result["evidence"], head, claim)
+                results.append({"criterionId": check["criterionId"], "accepted": accepted,
+                                "reasons": reasons, "verdict": result["verdict"],
+                                "failureClass": result["failureClass"],
+                                "executedTests": result["evidence"]["executedTests"],
+                                "evidence": result["evidence"]})
+        finally:
+            self._remove_worktree(ctx, path)
+        return results
+
+    def _review(self, state, ctx, task, role, head, digest):
+        """One read-only reviewer on the verified head. Returns (approved, note)."""
+        record = state["tasks"][task["id"]]
+        path = self._add_worktree(ctx, head, "review-%s" % task["id"])
+        try:
+            diff = diff_bytes(ctx.root, record["base"], head).decode("utf-8", "replace")
+            extra = [{"id": "patch", "project": state["runId"], "kind": "code",
+                      "tasks": [task["id"]], "text": diff[:PACKET_CHARS // 2]}]
+            request = self._request(state, ctx, task, role, record["attempt"],
+                                    record["leaseToken"], record["base"], path, extra)
+            response = self._call(request)
+            ctx.budget.charge(response.get("usage"))
+            changed = self._changed(path)
+        finally:
+            self._remove_worktree(ctx, path)
+        note = self._response_record(response)
+        note.update(role=role, patchSha256=digest)
+        record["attempts"][-1].setdefault("reviews", []).append(note)
+        stale = runtime.stale_reasons(response, self.expected_identity(
+            state, ctx, task["id"], role))
+        if stale:
+            state["metrics"]["staleRejected"] += 1
+            return False, "stale review rejected: %s" % "; ".join(stale), False
+        if changed:
+            return False, "the %s changed files" % role, False
+        if response["status"] == runtime.BLOCKED:
+            return False, "the runtime is blocked", True
+        if response["status"] != runtime.COMPLETED:
+            return False, "the %s did not complete (%s)" % (role, response["status"]), False
+        if response.get("verdict") != runtime.APPROVE:
+            return False, "the %s requested changes: %s" % (role, note["summary"][:300]), False
+        return True, "", False
+
+    def _accept_writing(self, state, ctx, task, response, patch):
+        task_id = task["id"]
+        record = state["tasks"][task_id]
+        if not patch.strip():
+            return self._fail(state, ctx, task, "the specialist changed nothing")
+        collected = {}
+        outcome = worker.run_task(str(ctx.root), record["base"], task,
+                                  lambda _task, _feedback: patch,
+                                  self._checks_verify(state, task, collected),
+                                  max_repairs=0, workroot=str(ctx.workdir))
+        if outcome["status"] != worker.VERIFIED:
+            reason = outcome["reason"]
+            if "allowed paths" in reason or "protected path" in reason:
+                state["metrics"]["scopeRejected"] += 1
+            if "no test" in reason or "no-tests" in reason:
+                state["metrics"]["zeroTestRejected"] += 1
+            return self._fail(state, ctx, task, "worker: %s" % reason)
+        head = outcome["head"]
+        claim = {"status": "passed"} if (response.get("claims") or {}).get(
+            "testsClaimed") else None
+        independent = self.independent_verification(state, ctx, task["checks"], head, claim)
+        record["independentVerification"] = [
+            {k: v for k, v in r.items() if k != "evidence"}
+            | {"evidenceSha256": r["evidence"].get(evidencecheck.DIGEST_FIELD, "")}
+            for r in independent]
+        if any("no test was executed" in r["reasons"] for r in independent):
+            state["metrics"]["zeroTestRejected"] += 1
+        if task["checks"] and not all(r["accepted"] for r in independent):
+            bad = [r for r in independent if not r["accepted"]]
+            return self._fail(state, ctx, task, "independent verification rejected %s: %s"
+                              % (bad[0]["criterionId"], "; ".join(bad[0]["reasons"])))
+        bundle = review.build_bundle(str(ctx.root), record["base"], head,
+                                     [r["evidence"] for r in independent], task_ids=[task_id])
+        if task["checks"] and not bundle["ready"]:
+            return self._fail(state, ctx, task, "the review bundle is not ready: %s"
+                              % ("; ".join(bundle["evidenceProblems"]) or "no evidence"))
+        digest = bundle["patchSha256"]
+        approvers = []
+        for role in record["roles"][1:]:
+            approved, note, blocked = self._review(state, ctx, task, role, head, digest)
+            if blocked:
+                ctx.stop = "blocked"
+                state["stopReason"] = "the runtime is blocked"
+                ctx.sched.reclaim(task_id)
+                record["status"] = T_QUEUED
+                record["attempts"][-1].update(status="blocked", reason=note)
+                return self._save(state, ctx, "blocked", task_id)
+            if not approved:
+                return self._fail(state, ctx, task, note)
+            approvers.append(role)
+        approval = {"verdict": "approved", "patchSha256": digest, "base": record["base"],
+                    "head": head, "by": approvers or ["independent-verifier"],
+                    "evidenceSha256": [r["evidenceSha256"]
+                                       for r in record["independentVerification"]]}
+        # Integrate on the current integration head.
+        target = state["integrationHead"]
+        integrated = head
+        if record["base"] != target:
+            integrated = self._rebase(ctx, target, diff_bytes(ctx.root, record["base"], head),
+                                      task_id)
+            if integrated is None:
+                state["metrics"]["conflicts"] += 1
+                return self._fail(state, ctx, task, "the patch conflicts with accepted work; "
+                                  "it is run again on the new base")
+            if _sha(diff_bytes(ctx.root, target, integrated)) != digest:
+                state["metrics"]["invalidatedApprovals"] += 1
+                return self._fail(state, ctx, task, "the approval is stale: the patch "
+                                  "changed on integration")
+        artifact = self.store.write_artifact(state["runId"], "patch",
+                                             diff_bytes(ctx.root, record["base"], head))
+        ctx.sched.finish(task_id, record["leaseToken"], ok=True)
+        ctx.sched.integrate(task_id)
+        state["integrationHead"] = integrated
+        record.update(status=T_ACCEPTED, head=head, integratedHead=integrated,
+                      patchSha256=digest, patch=artifact, approval=approval, reason="",
+                      summary=self.redactor.text(response.get("summary", ""), 600),
+                      bundle={k: bundle[k] for k in ("base", "head", "patchSha256",
+                                                     "files", "ready")})
+        record["attempts"][-1]["status"] = "accepted"
+        return self._save(state, ctx, "accepted", task_id)
+
+    def _rebase(self, ctx, target, patch, task_id):
+        path = self._add_worktree(ctx, target, "integrate-%s" % task_id)
+        try:
+            if _git(path, "apply", "--index", "--whitespace=nowarn", "-", data=patch,
+                    check=False).returncode != 0:
+                return None
+            _git(path, "commit", "-q", "-m", "Integrate %s" % task_id,
+                 identity=worker.DEFAULT_IDENTITY)
+            return _git(path, "rev-parse", "HEAD").stdout.decode("ascii").strip()
+        finally:
+            self._remove_worktree(ctx, path)
+
+    def _finish(self, state, ctx):
+        tasks = state["tasks"]
+        if ctx.stop == "pause":
+            state["state"] = PAUSED
+            self.store.clear_request(state["runId"])
+        elif ctx.stop == "cancel":
+            state["state"], state["finishedAt"] = CANCELLED, _now()
+            for task in tasks.values():
+                if task["status"] in (T_QUEUED, T_RUNNING):
+                    task["status"] = T_CANCELLED
+            self.store.clear_request(state["runId"])
+        elif ctx.stop == "budget":
+            state["state"] = HALTED
+        elif ctx.stop == "blocked":
+            state["state"] = BLOCKED
+        elif all(t["status"] == T_ACCEPTED for t in tasks.values()):
+            self._final(state, ctx)
+        else:
+            failed = sorted(k for k, t in tasks.items() if t["status"] == T_FAILED)
+            waiting = sorted(k for k, t in tasks.items() if t["status"] == T_QUEUED)
+            state["state"], state["finishedAt"] = FAILED, _now()
+            state["stopReason"] = "tasks failed: %s%s" % (
+                ", ".join(failed) or "none",
+                "; not started: %s" % ", ".join(waiting) if waiting else "")
+        self._save(state, ctx, state["state"])
+
+    def _final(self, state, ctx):
+        """All tasks accepted: verify the integrated result once more and bind it."""
+        if not runtime.WORKFLOWS[state["workflow"]]["writes"]:
+            state["final"] = {"head": state["baseRevision"], "patchSha256": "",
+                              "verified": None, "approval": None}
+            state["state"], state["finishedAt"] = COMPLETED, _now()
+            return
+        checks, seen = [], set()
+        for task in state["plan"]["tasks"]:
+            for check in task["checks"]:
+                key = (check["criterionId"], check["task"])
+                if key not in seen:
+                    seen.add(key)
+                    checks.append(check)
+        head = state["integrationHead"]
+        results = self.independent_verification(state, ctx, checks, head)
+        bundle = review.build_bundle(str(ctx.root), state["baseRevision"], head,
+                                     [r["evidence"] for r in results],
+                                     task_ids=sorted(state["tasks"]))
+        verified = all(r["accepted"] for r in results) and (bundle["ready"] or not checks)
+        artifact = self.store.write_artifact(state["runId"], "patch",
+                                             diff_bytes(ctx.root, state["baseRevision"], head))
+        state["final"] = {
+            "head": head, "patchSha256": bundle["patchSha256"], "patch": artifact,
+            "verified": verified, "files": bundle["files"],
+            "verification": [{k: v for k, v in r.items() if k != "evidence"} for r in results],
+            "bundle": {k: bundle[k] for k in ("base", "head", "patchSha256", "evidence",
+                                              "ready")} | {"staleEvidence": []},
+            "approval": None}
+        if not verified:
+            state["state"], state["finishedAt"] = FAILED, _now()
+            state["stopReason"] = "the integrated result failed independent verification"
+        elif state["requireApproval"]:
+            state["state"] = WAITING_APPROVAL
+            state["stopReason"] = "waiting for approval of patch %s" % bundle["patchSha256"]
+        else:
+            state["state"], state["finishedAt"] = COMPLETED, _now()
+
+
+# Records and rendering
+
+def route_task(task, role, tokens_left):
+    """The adaptive model decision for one task and role. Reviewers of a
+    security-sensitive task are treated as high risk; the budget left is in
+    thousands of tokens (cost units of route_model). When route_model
+    refuses on budget, the decision keeps refused=True but names the risk
+    floor tier, the cheapest one allowed."""
+    paths = list(task.get("allowedPaths") or [])
+    features = {"files": len(paths), "dependencies": len(task.get("dependencies") or []),
+                "paths": paths, "goal": "%s %s" % (task.get("title", ""), task.get("goal", "")),
+                "estimatedTokens": 60000 if task.get("heavy") else 20000}
+    if role == "security-reviewer":
+        features["risk"] = "high"
+    decision = orchestration_patterns.route_model(features, max(0.0, tokens_left / 1000.0))
+    if decision["refused"]:
+        # Too little budget even for the risk floor: use the cheapest tier the
+        # risk allows, never the runtime default, which may cost more. The
+        # budget ceiling still stops the run if it is really spent.
+        floor = decision["riskFloor"]
+        decision = dict(decision, tier=floor,
+                        model=orchestration_patterns.TIERS[floor]["model"],
+                        rationale=decision["rationale"] + [
+                            "dispatched at the risk floor %s, the cheapest allowed tier"
+                            % floor])
+    return decision
+
+
+def run_pattern(name, spec):
+    """Run one orchestration pattern from a scripted spec (see
+    orchestration_patterns.run_spec). Raises OrchestratorError for a spec the
+    pattern refuses."""
+    try:
+        return orchestration_patterns.run_spec(name, spec)
+    except orchestration_patterns.PatternError as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def record_of(state):
+    """The redacted summary of a run: no plan text, no paths, no raw output."""
+    record = {k: v for k, v in state.items()
+              if k not in ("plan", "scheduler", "rootDigest")}
+    record["taskIds"] = [t["id"] for t in state["plan"]["tasks"]]
+    final = record.get("final")
+    if isinstance(final, dict) and "bundle" in final:
+        record["final"] = {k: v for k, v in final.items() if k != "bundle"}
+    return record
+
+
+def metrics_of(record):
+    """Comparable numbers of a run, for the baseline comparison."""
+    tasks = record.get("tasks", {})
+    final = record.get("final") or {}
+    budget = (record.get("budget") or {}).get("used", {})
+    return {"runId": record.get("runId"), "pattern": record.get("pattern"),
+            "mode": record.get("mode"), "runtime": record.get("runtime"),
+            "state": record.get("state"),
+            "completed": record.get("state") in (COMPLETED, WAITING_APPROVAL),
+            "verificationPassed": final.get("verified") is True,
+            "tasks": len(tasks),
+            "tasksAccepted": sum(t.get("status") == T_ACCEPTED for t in tasks.values()),
+            "latencySeconds": budget.get("seconds", 0.0), "calls": budget.get("calls", 0),
+            "costUsd": budget.get("costUsd", 0.0), "tokens": budget.get("tokens", 0),
+            "conflicts": record.get("metrics", {}).get("conflicts", 0),
+            "retries": record.get("metrics", {}).get("retries", 0),
+            "serializations": record.get("metrics", {}).get("serializations", 0),
+            "patchSha256": final.get("patchSha256", "")}
+
+
+def compare(baseline, candidate):
+    """Compare a single-agent baseline record with a multi-agent record."""
+    problems = []
+    if baseline.get("pattern") != "single-agent":
+        problems.append("the baseline run is not a single-agent run")
+    if candidate.get("pattern") != "multi-agent":
+        problems.append("the candidate run is not a multi-agent run")
+    arms = {name: {"commit": r.get("baseRevision"), "tools": r.get("runtime"),
+                   "budget": r.get("planSha256")}
+            for name, r in (("baseline", baseline), ("candidate", candidate))}
+    problems += [p.replace(" in budget", " in plan") for p in evaluation.check_comparison(arms)]
+    first, second = metrics_of(baseline), metrics_of(candidate)
+    deltas = {}
+    for key in ("tasksAccepted", "latencySeconds", "calls", "costUsd", "tokens",
+                "conflicts", "retries"):
+        deltas[key] = round(second[key] - first[key], 6)
+    return {"comparable": not problems, "problems": problems, "baseline": first,
+            "candidate": second, "delta": deltas,
+            "samePatch": bool(first["patchSha256"]) and
+            first["patchSha256"] == second["patchSha256"]}
+
+
+def render(state, fmt, tool="aat orchestrate"):
+    record = record_of(state) if "plan" in state else state
+    if fmt == "json":
+        return json.dumps(dict(record, tool=tool), indent=2, sort_keys=True, ensure_ascii=True)
+    budget = record["budget"]
+    used, limits = budget["used"], budget["limits"]
+    execution = record["execution"]
+    lines = ["run %s" % record["runId"],
+             "state %s%s" % (record["state"],
+                             " (%s)" % record["stopReason"] if record["stopReason"] else ""),
+             "workflow %s, mode %s, pattern %s, runtime %s" % (
+                 record["workflow"], record["mode"], record["pattern"], record["runtime"]),
+             "execution %s" % ("parallel, up to %d at once" % execution["maxConcurrency"]
+                               if execution["parallel"] else "sequential")]
+    for fallback in execution["fallbacks"]:
+        lines.append("fallback %s: %s" % (fallback["reason"], fallback["detail"]))
+    lines.append("profile cache %s" % record["profile"]["cache"]["result"])
+    accepted = sum(t["status"] == T_ACCEPTED for t in record["tasks"].values())
+    lines.append("tasks %d of %d accepted" % (accepted, len(record["tasks"])))
+    for task_id in sorted(record["tasks"]):
+        task = record["tasks"][task_id]
+        line = "task %s %s, attempts %d" % (task_id, task["status"], task["attempt"])
+        if task.get("patchSha256"):
+            line += ", patch %s" % task["patchSha256"][:16]
+        if task.get("reason"):
+            line += ": %s" % task["reason"]
+        lines.append(line)
+    lines.append("calls %d of %d, cost %.2f of %.2f USD, seconds %d of %d" % (
+        used["calls"], limits["maxCalls"], used["costUsd"], limits["maxCostUsd"],
+        used["seconds"], limits["maxSeconds"]))
+    metrics = record["metrics"]
+    lines.append("retries %d, conflicts %d, serialized %d, stale rejected %d, "
+                 "permission denied %d" % (metrics["retries"], metrics["conflicts"],
+                                           metrics["serializations"], metrics["staleRejected"],
+                                           metrics["permissionDenied"]))
+    final = record.get("final") or {}
+    if final.get("patchSha256"):
+        lines.append("final patch %s, verified %s" % (
+            final["patchSha256"], "yes" if final.get("verified") else "no"))
+    if final.get("approval"):
+        lines.append("approved by %s" % final["approval"]["by"])
+    if record.get("uncommittedChangesIgnored"):
+        lines.append("note uncommitted changes in the project are not part of the run")
+    return "\n".join(lines)
+
+
+def render_comparison(result, fmt):
+    if fmt == "json":
+        return json.dumps(dict(result, tool="aat baseline-compare"), indent=2,
+                          sort_keys=True, ensure_ascii=True)
+    lines = ["comparable %s" % ("yes" if result["comparable"] else "no")]
+    lines += ["problem %s" % p for p in result["problems"]]
+    for name in ("baseline", "candidate"):
+        m = result[name]
+        lines.append("%s %s %s: %s, accepted %d of %d, verified %s, %.1f s, %d calls, "
+                     "%.4f USD, %d conflicts, %d retries" % (
+                         name, m["runId"], m["pattern"], m["state"], m["tasksAccepted"],
+                         m["tasks"], "yes" if m["verificationPassed"] else "no",
+                         m["latencySeconds"], m["calls"], m["costUsd"], m["conflicts"],
+                         m["retries"]))
+    lines.append("same patch %s" % ("yes" if result["samePatch"] else "no"))
+    return "\n".join(lines)

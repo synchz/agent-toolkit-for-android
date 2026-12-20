@@ -1,4 +1,4 @@
-# android-agent-toolkit
+# Agent Toolkit for Android
 
 A small set of Claude Code skills and agents for Android developers. The aim
 is to take a new Kotlin/Compose project from architecture choices to
@@ -38,7 +38,7 @@ is Claude Code only. Only Claude Code 2.1.332 on Linux has been tested; see
 2. Start a new Claude Code session in your app repository and run:
 
    ```
-   /android-agent-toolkit:android-select-architecture . <your-first-feature-name>
+   /agent-toolkit-for-android:android-select-architecture . <your-first-feature-name>
    ```
 
    After a manual copy the command is `/android-select-architecture`. You can
@@ -57,14 +57,25 @@ first run as a trial and check its output. If something does not work, see
 |---|---|---|---|---|
 | [`android-select-architecture`](.claude/skills/android-select-architecture/SKILL.md) | Skill | Project path, app/package name, first feature name and scope, existing files, environment, preferences | Inspection summary, recorded architecture decision, module scaffold, check results, open gaps | Structural validation; invoked through the local plugin up to the decision, no scaffold or build ([record](docs/verification/skill-architecture-selection.md)) |
 | [`android-architect`](.claude/agents/android-architect.md) | Agent (read-only) | A recommend or review request, project path, feature names | Recommended boundaries or review findings, trade-offs, checks for the caller to run | Structural validation; invoked through the local plugin, read-only, no application file changed in the tested workspaces ([record](docs/verification/agent-architect-readonly.md)). Not a sandbox |
+| [`ui-from-image`](.claude/skills/ui-from-image/SKILL.md), [`android-ui-engineering`](.claude/skills/android-ui-engineering/SKILL.md), [`jetpack-compose`](.claude/skills/jetpack-compose/SKILL.md), [`compose-ui-testing-patterns`](.claude/skills/compose-ui-testing-patterns/SKILL.md), [`android-accessibility`](.claude/skills/android-accessibility/SKILL.md), [`mobile-verification`](.claude/skills/mobile-verification/SKILL.md) | Skills | A Figma node or export, screenshot, description, existing Compose or XML screen, wireframe, or a mix; test results; reference images | A screen contract, a screen plan in its own toolkit, interaction and accessibility tests, visual diff and device verification reports | Structural validation only; not exercised in Claude, not verified in Android ([record](docs/verification/ui-pipeline.md)) |
+| [`ui-impl`](.claude/agents/ui-impl.md), [`ui-test-writer`](.claude/agents/ui-test-writer.md), [`test-engineer`](.claude/agents/test-engineer.md) | Agents (read-only) | A ready screen contract, a screen, or test and device evidence | An implementation plan, proposed tests and an `aat ui-test` request, or a verification review with the physical-device gap | Structural validation only; not exercised in Claude |
+| [`ui_pipeline.py`](scripts/ui_pipeline.py) | `aat ui`, `ui-test`, `visual-diff` and plugin commands of the same names | A JSON request or spec and the project's files | A screen contract with provenance, UI gate verdicts for T03 to T08, visual diff verdicts and held baseline updates | Fixture tests on plain data and generated PNG files ([docs/cli.md](docs/cli.md#ui-pipeline)) |
+| Core Android specialists: 12 agents ([`android-build-resolver`](.claude/agents/android-build-resolver.md), [`android-code-fixer`](.claude/agents/android-code-fixer.md), [`android-developer`](.claude/agents/android-developer.md), [`android-release-engineer`](.claude/agents/android-release-engineer.md), [`android-reviewer`](.claude/agents/android-reviewer.md), [`android-security-reviewer`](.claude/agents/android-security-reviewer.md), [`data-impl`](.claude/agents/data-impl.md), [`feature-planner`](.claude/agents/feature-planner.md), [`mobile-performance-reviewer`](.claude/agents/mobile-performance-reviewer.md), [`room-migration-planner`](.claude/agents/room-migration-planner.md), [`unit-test-writer`](.claude/agents/unit-test-writer.md), [`wiring-impl`](.claude/agents/wiring-impl.md)) and 33 skills in [`.claude/skills/`](.claude/skills/) for build recovery, migrations, performance, architecture and modularization, offline-first data, dependency injection, security, networking, debugging, testing and release readiness | Agents (read-only) and skills | A request, the project's files, a build log or measurements | Findings, ordered plans and proposed code, each with the commands that verify it | Structural validation; one skill loaded in a Claude session, the rest not exercised; not verified in Android ([record](docs/verification/packs-and-specialists.md)). Every remaining requirement ID from AG-001 to AG-052 and SK-001 to SK-186 maps to one of these assets or to a pack asset, overlapping names consolidated with their names still resolvable |
+| [Optional pack](docs/packs.md) in [`packs/`](packs/): `pack-specialist-devices` (Wear OS, Glance widgets, Android TV, Android Auto, Android XR, foldables) | 1 agent and 4 skills outside the plugin, off by default | `aat packs enable pack-specialist-devices --root <project>` | The pack's agent and skills copied into the project's `.claude/`, with W14 isolation of credentials, variables and build directories | Fixture tests; in one Claude session all 5 were listed after enabling and the agent was invoked; not verified on any device ([record](docs/verification/packs-and-specialists.md)) |
+| [`perfcompare.py`](scripts/perfcompare.py), [`specialist_workflows.py`](scripts/specialist_workflows.py), [`orchestration_patterns.py`](scripts/orchestration_patterns.py) | `aat perf-record`, `perf-compare`, `workflow-plan`, `pattern` | Measurement sets, a build log, a migration or performance input, a pattern spec | The T09 verdict with environment mismatch flags; W08, W09, W10 and W14 plans; P1 and P2 pattern records and model tier decisions | Fixture tests on made-up data; nothing measured, built or run ([docs/cli.md](docs/cli.md#performance-comparison)) |
 | [`validate_toolkit.py`](scripts/validate_toolkit.py) | Maintainer script | Toolkit root | Exit 0 or a list of structural errors | Fixture tests ([record](docs/verification/structural-validator.md)) |
 | [`aat.py`](scripts/aat.py) | Command line | Toolkit root, or an Android project for `inspect` | Validator result, a prerequisite report, or a static project profile | Fixture tests with a stub `claude` ([docs/cli.md](docs/cli.md)) |
+| [Plugin commands](commands/) | `/agent-toolkit-for-android:start`, `doctor`, `help`, `find`, `agents`, `skills`, `inspect` | A problem statement, name or project path | The output of the matching read-only `aat` command | Structural validation and a clean-workspace smoke test without Claude; not exercised in a Claude session ([docs/cli.md](docs/cli.md#discovery)) |
+| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 54-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
 | [`inspect_project.py`](scripts/inspect_project.py) | Static discovery | Android project directory | One project profile, JSON or text; nothing is run or written | Fixture tests with golden profiles; not exercised in Claude, not verified on an Android project ([docs/cli.md](docs/cli.md)) |
 | JSON schemas (`schemas/`) | Output contracts | Validator, `aat doctor` and `aat inspect` JSON output | Draft 2020-12 schemas with examples | Contract tests ([docs/schemas.md](docs/schemas.md)) |
+| [`orchestrator.py`](scripts/orchestrator.py) | `aat orchestrate` and run control | A project, a JSON plan of tasks, a mode, the stub or (with `--live`) the Claude Code runtime | Verified patches from isolated worktrees, digest-bound approvals, a redacted run record outside the project | Stub tests; live Claude runs on an Android-shaped fixture, not on a buildable app ([docs/orchestration.md](docs/orchestration.md), [record](docs/verification/live-orchestration.md)) |
+| [`security_audit.py`](scripts/security_audit.py), [`reliability.py`](scripts/reliability.py), [`eval_harness.py`](scripts/eval_harness.py) | `aat security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` | The toolkit root | Permission manifest and SBOM checks, secret and privacy scans; five failure drills with zero false passes; a 13-dimension baseline and toolkit comparison; automated release gates with the manual gates listed and publication always stopped | Tests and local runs on this repository; no device, signing or publication ([SECURITY.md](SECURITY.md), [scorecard](docs/verification/evaluation-scorecard.md), [readiness](docs/verification/release-readiness-report.md)) |
 | [`live_smoke.py`](scripts/live_smoke.py) | Maintainer script, opt-in | A toolkit clone and revision, `--live` | Pass or fail per check, redacted private evidence | Stub tests only; no live run recorded ([docs/development.md](docs/development.md)) |
 
 Use `--format json` for machine-readable validator output; see [docs/validator-rules.md](docs/validator-rules.md).
 Run `python scripts/aat.py validate --root .` or `doctor --root .` from a terminal, or `inspect --root PATH` on an Android project; see [docs/cli.md](docs/cli.md).
+Run `python scripts/aat.py find <problem>` to search the capability catalog, or `start --root PATH` for a read-only first step.
 
 ## Workflow
 
@@ -93,8 +104,12 @@ For users of the toolkit:
   versions and platforms.
 - [docs/troubleshooting.md](docs/troubleshooting.md) - common problems.
 - [docs/security.md](docs/security.md) - what the toolkit does and does not
-  protect against.
+  protect against; [SECURITY.md](SECURITY.md) says how to report a
+  vulnerability.
 - [docs/architecture.md](docs/architecture.md) - how the parts fit together.
+- [docs/packs.md](docs/packs.md) - the optional specialist devices pack
+  (Wear OS, Glance widgets, Android TV, Android Auto, Android XR, foldables),
+  its isolation rules and how to enable it.
 
 For contributors:
 
@@ -147,7 +162,7 @@ it in the separate sample repository.
 | 3 | Persistence skill | Local database storage |
 | 4 | Unit-testing skill and test agent | Behavioural tests |
 | 5 | Feature workflow improvements | Edit and complete flows |
-| 6 | UI-testing and device-verification skills | User journeys on a device |
+| 6 | UI-testing and device-verification skills (UI pipeline skills, agents and `aat ui`, `ui-test`, `visual-diff` implemented; not exercised in Claude; not verified in Android) | User journeys on a device |
 | 7 | Security and release-verification skills | Local data review, minified build |
 | 8 | Packaging and beta documentation | Clean install and reproducibility |
 
@@ -156,6 +171,11 @@ it in the separate sample repository.
 The toolkit's structure and approach were informed by several public
 projects. No files were copied from them. See
 [docs/references.md](docs/references.md).
+
+## Trademark
+
+Android is a trademark of Google LLC. This project is an independent
+open-source project and is not affiliated with or endorsed by Google LLC.
 
 ## License
 

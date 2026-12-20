@@ -49,8 +49,8 @@ SCRIPTS = Path(__file__).resolve().parent
 
 # -- Names of what is tested ---------------------------------------------------
 
-PLUGIN = "android-agent-toolkit"
-MARKETPLACE = "android-agent-toolkit"
+PLUGIN = "agent-toolkit-for-android"
+MARKETPLACE = "agent-toolkit-for-android"
 PLUGIN_ID = PLUGIN + "@" + MARKETPLACE
 SKILL = PLUGIN + ":android-select-architecture"
 AGENT = PLUGIN + ":android-architect"
@@ -101,7 +101,7 @@ EXPECTED_PLUGIN_SOURCE = PLUGIN_ID
 AGENT_COMPLETION_SUBTYPES = ("task_notification",)
 AGENT_COMPLETION_STATES = ("completed",)
 # The malformed manifest written for L6.
-INVALID_MANIFEST_TEXT = '{"name": "android-agent-toolkit",\n'
+INVALID_MANIFEST_TEXT = '{"name": "agent-toolkit-for-android",\n'
 
 
 def tools_arguments(tools):
