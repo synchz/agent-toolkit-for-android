@@ -30,6 +30,8 @@ import validate_toolkit  # noqa: E402
 from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E402
 
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
+UI_COMMANDS = ("ui", "ui-test", "visual-diff")
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
 
 
 def documents():
@@ -227,8 +229,12 @@ class SearchCase(unittest.TestCase):
         self.assertEqual(rows["SK-021"]["invocation"],
                          "/agent-toolkit-for-android:android-select-architecture")
         self.assertIn("agent-toolkit-for-android:android-architect", rows["AG-013"]["invocation"])
-        self.assertIsNone(rows["SK-181"]["invocation"])
-        self.assertFalse(rows["SK-181"]["installed"])
+        self.assertEqual(rows["SK-181"]["invocation"],
+                         "/agent-toolkit-for-android:ui-from-image")
+        self.assertTrue(rows["SK-181"]["installed"])
+        self.assertIn("agent-toolkit-for-android:test-engineer", rows["AG-045"]["invocation"])
+        self.assertIsNone(rows["SK-037"]["invocation"])
+        self.assertFalse(rows["SK-037"]["installed"])
 
 
 class AliasCase(unittest.TestCase):
@@ -328,7 +334,7 @@ class ProgressiveDisclosureCase(unittest.TestCase):
         self.assertEqual(detail["supporting_files"], [])
 
     def test_select_reports_a_planned_capability_from_the_catalog(self):
-        detail = self.registry.select("ui-from-image")
+        detail = self.registry.select("compose-best-practices")
         self.assertFalse(detail["available"])
         self.assertIsNone(detail["instructions"])
         self.assertIsNone(detail["asset_path"])
@@ -420,8 +426,8 @@ class BenchmarkCase(unittest.TestCase):
 class PluginCommandsCase(unittest.TestCase):
     def test_the_seven_core_commands_exist(self):
         commands = {c["name"]: c for c in registry.plugin_commands(ROOT)}
-        self.assertEqual(set(commands), set(CORE_COMMANDS))
-        for name in CORE_COMMANDS:
+        self.assertEqual(set(commands), set(PLUGIN_COMMANDS))
+        for name in PLUGIN_COMMANDS:
             self.assertEqual(commands[name]["invocation"], "/agent-toolkit-for-android:" + name)
             self.assertTrue(commands[name]["description"])
 
@@ -431,7 +437,7 @@ class PluginCommandsCase(unittest.TestCase):
         self.assertEqual(manifest["name"], registry.PLUGIN_NAME)
 
     def test_each_command_runs_only_its_own_read_only_subcommand(self):
-        for name in CORE_COMMANDS:
+        for name in PLUGIN_COMMANDS:
             text = (ROOT / "commands" / (name + ".md")).read_text(encoding="utf-8")
             fm, body = validate_toolkit.split_frontmatter(text)
             data = validate_toolkit.parse_simple_yaml(fm)
@@ -506,6 +512,34 @@ class ValidatorCase(FixtureBase):
                   """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
                   "  - Read\n  - Grep")
         self.assertEqual(self.rules()[0], [])
+
+    def test_ui_commands_may_pre_approve_only_their_read_only_subcommand(self):
+        for name in ("ui", "ui-test", "visual-diff"):
+            with self.subTest(name=name):
+                self.edit("commands/find.md",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                          % name)
+                try:
+                    self.assertEqual(self.rules()[0], [])
+                finally:
+                    self.edit("commands/find.md",
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                              % name,
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""")
+        for name in ("verify", "work", "orchestrate"):
+            with self.subTest(name=name):
+                self.edit("commands/find.md",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
+                          """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                          % name)
+                try:
+                    self.assert_rule("AAT-STRUCT-113", "not a declared tool permission")
+                finally:
+                    self.edit("commands/find.md",
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'"""
+                              % name,
+                              """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""")
 
     def test_undeclared_skill_tool_is_rejected(self):
         skill = ".claude/skills/android-inspect-project/SKILL.md"

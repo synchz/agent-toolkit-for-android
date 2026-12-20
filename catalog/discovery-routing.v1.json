@@ -185,7 +185,7 @@
   "categories": {
     "visual": {
       "terms": "screenshot image mockup design visual compare preview diff render golden",
-      "members": ["SK-181", "SK-043", "AG-047", "AG-022", "AG-046", "SK-022"]
+      "members": ["SK-181", "SK-043", "AG-047", "AG-022", "AG-046", "SK-022", "SK-132", "AG-045"]
     },
     "ui": {
       "terms": "ui screen layout interface compose view component",
@@ -271,6 +271,7 @@
     "AG-041": "room migration schema database preserve data",
     "AG-042": "security risks safeguards secrets keys audit",
     "AG-044": "swiftui view layout state ios screen",
+    "AG-045": "verification reviewer gates evidence baseline approval emulator physical device gap",
     "AG-046": "ui screen implement state compose",
     "AG-047": "ui test espresso compose test interaction screenshot user journey",
     "AG-048": "unit test viewmodel logic junit fake",
@@ -278,19 +279,20 @@
     "SK-002": "accessibility assistive screen reader",
     "SK-003": "adaptive tablet foldable window size class posture large screen layout",
     "SK-004": "agp android gradle plugin 9 upgrade migration",
-    "SK-006": "accessibility talkback screen reader assistive",
+    "SK-006": "accessibility talkback screen reader assistive contrast wcag touch target content description reduced motion",
     "SK-008": "background work workmanager periodic scheduling job alarm upload sync",
     "SK-011": "persistence storage database datastore local data",
     "SK-015": "inspect existing project structure modules gradle versions plugins libraries version catalog static analysis",
     "SK-016": "intent exported activity component security data exposure",
     "SK-020": "profiler memory leak cpu trace heap",
     "SK-021": "architecture select choose new app module structure layers kotlin compose foundation scaffold decision",
+    "SK-022": "redesign existing screen xml views viewbinding interaction state events navigation in place",
     "SK-023": "anr freeze unresponsive main thread blocked",
     "SK-028": "camera camerax photo capture preview",
     "SK-030": "ci cd github actions pipeline automation build test deploy",
     "SK-031": "ci cd pipeline mobile delivery automation",
     "SK-040": "compose performance recomposition stability lazy list",
-    "SK-043": "compose ui test semantics screenshot test visual regression",
+    "SK-043": "compose ui test semantics screenshot test visual regression espresso viewmatchers interaction click xml screen",
     "SK-056": "debugging crash error reproduce isolate fix",
     "SK-057": "deep link app link url navigation intent filter",
     "SK-063": "edge to edge insets system bars",
@@ -299,6 +301,7 @@
     "SK-076": "gradle troubleshooting sync error dependency resolution",
     "SK-078": "hilt dagger dependency injection scopes",
     "SK-080": "image loading coil glide cache",
+    "SK-088": "compose composable material3 theme preview state hoisting declarative",
     "SK-089": "compose performance jank recomposition lazycolumn scrolling",
     "SK-094": "koin dependency injection modules",
     "SK-100": "agp 9 kotlin migration android gradle plugin",
@@ -310,6 +313,7 @@
     "SK-118": "material3 expressive theme components",
     "SK-120": "xml views layout migrate compose interop",
     "SK-130": "security secrets keys tokens encryption keystore sensitive data",
+    "SK-132": "visual diff golden baseline reference image approval reviewer emulator physical device verification gap",
     "SK-133": "modularization modules boundaries dependency graph",
     "SK-139": "networking api client http error handling",
     "SK-140": "new project scaffold create android app",
@@ -328,7 +332,7 @@
     "SK-172": "sqldelight sql database typed queries",
     "SK-174": "swiftui ios views screen state",
     "SK-176": "testing unit tests android junit",
-    "SK-181": "screenshot image mockup design figma interactive picture convert recreate",
+    "SK-181": "screenshot image mockup design figma interactive picture convert recreate wireframe sketch description",
     "SK-184": "viewmodel stateflow state screen",
     "SK-185": "wear os watch compose material3"
   }

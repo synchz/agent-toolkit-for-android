@@ -8,7 +8,8 @@ Usage:
 
 The smoke check builds a fresh temporary Android-shaped consumer workspace
 whose `gradlew`, `gradle` and `adb` stubs write a sentinel file when run, then
-runs each plugin command line exactly as commands/*.md gives it, with
+runs each plugin command line exactly as commands/*.md gives it (the UI
+commands with small request files written outside the workspace), with
 ${CLAUDE_PLUGIN_ROOT} set to this toolkit. It passes only when every file of
 the workspace is unchanged and no sentinel was written. `claude` is always a
 stub. No network and no Claude session. Standard library only.
@@ -34,9 +35,12 @@ sys.path.insert(0, str(SCRIPTS))
 
 import aat  # noqa: E402
 import check_claude_code  # noqa: E402
+import designcheck  # noqa: E402
 
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
+UI_COMMANDS = ("ui", "ui-test", "visual-diff")
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
 BASE_CHECKS = ["python", "platform", "root", "git", "android-sdk", "java", "claude"]
 TOOL_CHECKS = ["os", "git-version", "jdk", "adb", "emulator"]
 
@@ -169,7 +173,7 @@ class FindCase(Base):
         self.assertEqual(code, 0)
         self.assertIn("notice 'android-inspector' is an alias", out)
         self.assertIn("name: android-inspect-project", out)
-        _, document, _ = self.json_of("find", "--select", "ui-from-image")
+        _, document, _ = self.json_of("find", "--select", "compose-best-practices")
         self.assertFalse(document["selected"]["available"])
         self.assertIsNone(document["selected"]["instructions"])
 
@@ -222,7 +226,10 @@ class ListingCase(Base):
     def test_filters_and_query(self):
         _, document, _ = self.json_of("skills", "--status", "implemented")
         self.assertEqual([r["canonical_name"] for r in document["results"]],
-                         ["android-inspect-project", "android-select-architecture"])
+                         ["android-accessibility", "android-inspect-project",
+                          "android-select-architecture", "android-ui-engineering",
+                          "compose-ui-testing-patterns", "jetpack-compose",
+                          "mobile-verification", "ui-from-image"])
         _, document, _ = self.json_of("agents", "--pack", "pack-apple")
         self.assertEqual({r["pack"] for r in document["results"]}, {"pack-apple"})
         _, document, _ = self.json_of("agents", "security", "review")
@@ -244,13 +251,13 @@ class HelpCase(Base):
         self.assertEqual(code, 0)
         for topic in aat.HELP_TOPICS:
             self.assertIn("[%s]" % topic, out)
-        for name in CORE_COMMANDS:
+        for name in PLUGIN_COMMANDS:
             self.assertIn("/agent-toolkit-for-android:%s " % name, out)
 
     def test_one_topic_json(self):
         code, document, _ = self.json_of("help", "aliases")
         self.assertEqual((code, document["topics"]), (0, ["aliases"]))
-        self.assertEqual({c["name"] for c in document["commands"]}, set(CORE_COMMANDS))
+        self.assertEqual({c["name"] for c in document["commands"]}, set(PLUGIN_COMMANDS))
 
 
 class BenchmarkCommandCase(Base):
@@ -425,6 +432,9 @@ class CleanWorkspaceSmokeCase(Base):
             path = self.workspace / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+        (self.workspace / "design").mkdir()
+        (self.workspace / "design" / "home.png").write_bytes(designcheck.encode_png(
+            2, 2, [[(255, 255, 255)] * 2] * 2))
         self.sentinel = self.tmp / "executed"
         gradlew = self.workspace / "gradlew"
         gradlew.write_text("#!/bin/sh\necho gradlew >> %s\n" % shlex.quote(str(self.sentinel)),
@@ -432,15 +442,47 @@ class CleanWorkspaceSmokeCase(Base):
         gradlew.chmod(0o755)
         self.path = self.bin_dir(sentinel=self.sentinel)
 
+    def ui_inputs(self):
+        """{command: input file} for the UI commands, written outside the workspace.
+
+        The PNG files they name are written by setUp, before the snapshot.
+        """
+        requests = {
+            "ui": {"version": 1, "screen": "home", "mode": "screenshot",
+                   "sources": [{"id": "shot", "kind": "screenshot", "image": "design/home.png",
+                                "elements": [{"id": "save", "component": "Button",
+                                              "text": "Save"}]}]},
+            "ui-test": {"version": 1, "screen": "home", "toolkit": "xml",
+                        "tests": [{"layer": "T05", "name": "saveClick", "framework": "espresso",
+                                   "result": "passed"}],
+                        "controls": [{"id": "save", "role": "button", "onClick": "onSave",
+                                      "contentDescription": "Save", "widthDp": 48,
+                                      "heightDp": 48}],
+                        "interactions": [{"control": "save", "expectState": "saved",
+                                          "observedState": "saved"}]},
+            "visual-diff": {"version": 1, "pairs": [{"id": "home",
+                                                     "reference": "design/home.png",
+                                                     "actual": "design/home.png"}]},
+        }
+        found = {}
+        for name, document in requests.items():
+            path = self.tmp / ("%s-input.json" % name)
+            path.write_text(json.dumps(document), encoding="utf-8")
+            found[name] = path
+        return found
+
     def command_lines(self):
         """{name: argv} for each plugin command, taken from commands/*.md."""
         found = {}
-        for name in CORE_COMMANDS:
+        for name in PLUGIN_COMMANDS:
             text = (ROOT / "commands" / (name + ".md")).read_text(encoding="utf-8")
             match = re.search(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (.+)$',
                               text, re.MULTILINE)
             self.assertIsNotNone(match, name)
             line = match.group(1).replace("<search words>", "screenshot")
+            if name in UI_COMMANDS:
+                placeholder = "<spec-file>" if name == "visual-diff" else "<request-file>"
+                line = line.replace(placeholder, shlex.quote(str(self.ui_inputs()[name])))
             argv = shlex.split(line.replace("<project-path>", "."))
             self.assertFalse([w for w in argv if w.startswith("<")], name)
             found[name] = argv
@@ -457,7 +499,7 @@ class CleanWorkspaceSmokeCase(Base):
         manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text("utf-8"))
         self.assertEqual(manifest["commands"], "./commands/")
         lines = self.command_lines()
-        self.assertEqual(set(lines), set(CORE_COMMANDS))
+        self.assertEqual(set(lines), set(PLUGIN_COMMANDS))
         before = snapshot(self.workspace)
         extra = [["show", "android-inspector"], ["find", "--select", "android-architecture"],
                  ["find", "make", "this", "screenshot", "interactive", "--format", "json"],

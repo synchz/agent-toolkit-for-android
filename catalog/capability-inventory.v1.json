@@ -897,17 +897,17 @@
       "kind": "agent",
       "canonical_name": "test-engineer",
       "aliases": [],
-      "summary": "Design test coverage and verify behavior.",
+      "summary": "Design test coverage and verify behavior. This toolkit's version is a read-only UI verification reviewer.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/test-engineer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -917,17 +917,17 @@
       "kind": "agent",
       "canonical_name": "ui-impl",
       "aliases": [],
-      "summary": "Implement screens and UI state for a feature.",
+      "summary": "Implement screens and UI state for a feature. This toolkit's version plans and proposes code read-only.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/ui-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -937,17 +937,17 @@
       "kind": "agent",
       "canonical_name": "ui-test-writer",
       "aliases": [],
-      "summary": "Write automated tests for user interactions.",
+      "summary": "Write automated tests for user interactions. This toolkit's version proposes tests read-only.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/ui-test-writer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1119,15 +1119,15 @@
       "aliases": [],
       "summary": "Check Android accessibility and assistive interactions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1441,15 +1441,15 @@
       "aliases": [],
       "summary": "Implement Android screens and interaction behavior.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1861,15 +1861,15 @@
       "aliases": [],
       "summary": "Write reliable Compose tests using semantics and synchronization.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/compose-ui-testing-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2761,15 +2761,15 @@
       "aliases": [],
       "summary": "Build declarative Android screens with Compose.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3641,15 +3641,15 @@
       "aliases": [],
       "summary": "Check builds, tests and quality before delivery.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-verification/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4621,15 +4621,15 @@
       "aliases": [],
       "summary": "Turn a reference screenshot into an Android UI.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ui-from-image/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }

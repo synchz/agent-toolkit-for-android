@@ -24,6 +24,9 @@ library. There is nothing to install. In this page `aat` means
 | `aat evaluate --root PATH --results FILE --incoming N [--arm NAME]` | Prints the scorecard of held-out task results |
 | `aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA` | Judges a device matrix for one revision |
 | `aat boundaries --root PATH` | Checks the import boundaries of `ROOT/scripts` |
+| `aat ui --root PATH --input FILE` | Normalizes a screen request from up to six UI sources into one screen contract; see [UI pipeline](#ui-pipeline) |
+| `aat ui-test --root PATH --input FILE` | Judges the UI interaction, accessibility and motion, and device gates of a screen |
+| `aat visual-diff --root PATH --input FILE` | Compares rendered PNG files with immutable reference images and holds baseline updates |
 | `aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]` | Checks and summarizes the capability inventory |
 | `aat start --root PATH` | Read-only onboarding: installed packs, tools, project facts and a first step |
 | `aat help [TOPIC]` | Explains the commands, discovery, aliases, evidence levels and safety |
@@ -41,6 +44,7 @@ library. There is nothing to install. In this page `aat` means
 | `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills` and `discovery-benchmark`, whose default is the toolkit holding the script. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` only: the same as `--format json` |
+| `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON |
 | `--tools` | `doctor` only: add the tool version and operating system checks |
 | `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
 | `--limit N`, `--all`, `--select NAME` | `find` only; see [Discovery](#discovery) |
@@ -51,7 +55,8 @@ Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
 by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
-`discovery-benchmark`) write no file and never run Gradle; the run
+`discovery-benchmark`) and the UI commands (`ui`, `ui-test`, `visual-diff`)
+write no file and never run Gradle; the run
 commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given.
@@ -240,6 +245,64 @@ names no path.
   `--revision`. A malformed matrix exits 2.
 - `boundaries` checks `ROOT/scripts`; a root without it exits 2.
 
+## UI pipeline
+
+`ui`, `ui-test` and `visual-diff` are thin layers over
+`scripts/ui_pipeline.py`, which reuses `designcheck` and `devicematrix`. Each
+reads one JSON file given with `--input`. Paths inside it are relative to
+`--root`, the Android project; a path with `..`, an absolute path or a link
+that leads outside the project is refused with exit 2. They open no network
+connection, upload nothing, run no build, test or device tool and write no
+file. With `--format json` the document is `{"contract": ...}` for `ui` and
+`{"result": ...}` for the other two, with `schemaVersion`, `tool` and `ok`
+added. Exit 0 when the result is good, 1 when it is not, 2 for an unusable
+input, with one line on stderr that names no path.
+
+| Command | Function | Exit 0 when |
+|---|---|---|
+| `ui` | `ui_pipeline.build_contract` | The contract status is `ready` |
+| `ui-test` | `ui_pipeline.ui_test_gate` | Every required layer passed |
+| `visual-diff` | `ui_pipeline.visual_diff` | Every pair passed and no baseline update is held |
+
+- `ui` takes one of six modes: `figma` (U01), `screenshot` (U02),
+  `plain_english` (U03), `existing_screen` (U04), `wireframe` (U05) and
+  `mixed` (U06). Sources are merged by a fixed precedence: `figma`,
+  `screenshot`, `existing_screen`, `wireframe`, `plain_english`, with an
+  explicit value always above an inferred one. A color or token conflict
+  between explicit sources blocks the contract until `resolutions` names the
+  source to follow (A03). A Figma node that is not accessible needs an
+  explicit local export; nothing is fetched (A02). Wireframe visuals are
+  labeled inferred (A04). A request with no visual reference carries a
+  fidelity disclaimer (A05). An existing XML screen stays XML unless
+  `migrateToCompose` is set (A06). Every string read from a source is
+  returned as untrusted data; text with an embedded instruction is
+  quarantined until listed in `acceptedText`. Transfers of design assets are
+  refused unless `policy.localOnly` is false and the https endpoint is listed
+  in `policy.allowedEndpoints`. The status is `ready`, `needs_decision` or
+  `blocked`.
+- `ui-test` reports T03 to T08. The T05 interaction gate fails on an unbound
+  handler, a primary action disabled without an enabling condition, a dead
+  navigation target, a wrong state after an interaction, an interactive
+  control never exercised, or a test framework that cannot drive the
+  screen's toolkit (Espresso for XML, Compose UI tests for Compose), even when
+  `staticRender.match` is true (A09). T07 checks content descriptions, 48 dp
+  touch targets, WCAG contrast (4.5:1, or 3:1 for large text and non-text
+  components) and reduced motion. T08 passes on API 34 emulator evidence, or
+  on real-device evidence with `requirePhysicalDevice`; the device report
+  keeps the two apart and prints a physical-device verification gap until a
+  real device passed (A14). `requiredLayers` defaults to T05 and T07.
+- `visual-diff` compares each pair with the `strict`, `standard` (default) or
+  `relaxed` profile, an explicit tolerance, or a tolerance calibrated on at
+  least two approved pairs; `masks` exclude rectangles. A baseline update is
+  held, and the command exits 1, until a reviewer other than `author`
+  approves the SHA-256 of the exact candidate image (A10). The command never
+  writes a reference image.
+
+The request formats are described in the `ui-from-image`,
+`compose-ui-testing-patterns` and `mobile-verification` skills. See
+[verification/ui-pipeline.md](verification/ui-pipeline.md) for what has been
+verified.
+
 ## Orchestration
 
 `orchestrate`, `orchestrate-status`, `orchestrate-pause`, `orchestrate-resume`,
@@ -399,8 +462,8 @@ is missing, unreadable or invalid. JSON output adds `schemaVersion`, `tool`
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; any command after an unexpected error, as `aat: internal error (<class>)` |
 

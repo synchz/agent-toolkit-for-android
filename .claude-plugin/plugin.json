@@ -8,5 +8,10 @@
   "repository": "https://github.com/synchz/agent-toolkit-for-android",
   "skills": "./.claude/skills/",
   "commands": "./commands/",
-  "agents": ["./.claude/agents/android-architect.md"]
+  "agents": [
+    "./.claude/agents/android-architect.md",
+    "./.claude/agents/test-engineer.md",
+    "./.claude/agents/ui-impl.md",
+    "./.claude/agents/ui-test-writer.md"
+  ]
 }
