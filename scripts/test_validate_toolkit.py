@@ -2959,7 +2959,7 @@ class PluginManifestCase(FixtureBase):
         self.assert_rejected("[toolkit] " + MANIFEST + ": unknown key")
 
     def test_unshipped_keys(self):
-        for key in ("hooks", "mcpServers", "commands"):
+        for key in ("hooks", "mcpServers"):
             with self.subTest(key=key):
                 self.fresh_fixture()
                 self.set_manifest(**{key: []})

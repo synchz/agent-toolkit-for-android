@@ -48,7 +48,7 @@ Schema: `schemas/doctor-report.v1.schema.json`. Produced by
 | `schemaVersion` | integer | `1` |
 | `tool` | string | `aat doctor` |
 | `ok` | boolean | false exactly when a required check is MISSING, UNSUPPORTED or UNKNOWN |
-| `checks` | array | At least one check, in the order listed in [cli.md](cli.md) |
+| `checks` | array | At least one check, in the order listed in [cli.md](cli.md). `doctor --tools` adds five checks after `claude`, none of them required |
 
 Each check has:
 

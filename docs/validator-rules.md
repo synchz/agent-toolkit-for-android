@@ -73,7 +73,7 @@ Where the table lists both tags, the finding itself shows which one applies.
 | AAT-STRUCT-057 | error | toolkit | The plugin manifest has no key for a component this toolkit does not ship. | Remove the key. |
 | AAT-STRUCT-058 | error | toolkit | The plugin manifest has no forbidden key. | Remove the key and read [compatibility.md](compatibility.md). |
 | AAT-STRUCT-059 | error | toolkit | The plugin manifest and the marketplace use only known keys. | Correct or remove the key. |
-| AAT-STRUCT-060 | error | toolkit | The `skills` path and the plugin entry `source` have their one accepted value. | Use the value in the message. |
+| AAT-STRUCT-060 | error | toolkit | The `skills` and `commands` paths and the plugin entry `source` have their one accepted value. | Use the value in the message. |
 | AAT-STRUCT-061 | error | claude or toolkit | `agents` and `plugins` are lists, and each plugin entry is an object. | Correct the JSON type. |
 | AAT-STRUCT-062 | error | toolkit | Each `agents` entry is a Markdown file directly in the agents directory. | Correct the entry. |
 | AAT-STRUCT-063 | error | toolkit | The marketplace lists exactly one plugin. | Keep one entry. |
@@ -109,3 +109,8 @@ Where the table lists both tags, the finding itself shows which one applies.
 | AAT-STRUCT-105 | error | toolkit | Every capability has complete provenance: a known origin, a license and a notice flag, and not `planned` for an implemented entry. | Add or correct the provenance. |
 | AAT-STRUCT-106 | error | toolkit | Every implemented, partially implemented or verified capability names an asset file that exists. | Set `asset_path` to the asset or correct the status. |
 | AAT-STRUCT-107 | error | toolkit | Status, evidence and asset path agree: a missing entry has no evidence or asset, an implemented one is structurally valid, and `verified_on_target` is true exactly for `verified`. | Correct the status or the evidence. |
+| AAT-STRUCT-108 | error | toolkit | The discovery routing metadata (`catalog/discovery-routing.v1.json`), when present, is strict JSON with the expected fields, refers only to inventory IDs and declared packs, gives every declared pack its platforms, does not consolidate an implemented entry, has no consolidation chain or cycle, and keeps the legacy plugin name distinct from the plugin name. | Correct the field or ID that the message names. |
+| AAT-STRUCT-110 | error | toolkit | `commands/` holds only top-level Markdown command files. | Move or remove the entry. |
+| AAT-STRUCT-111 | error | toolkit | A plugin command declares a description. | Add `description`. |
+| AAT-STRUCT-112 | error | toolkit | A plugin command file name uses lowercase letters, digits and single hyphens. | Rename the file. |
+| AAT-STRUCT-113 | error | toolkit | Every tool permission is declared: a skill's `allowed-tools` holds only Read, Glob and Grep unless `SKILL_TOOL_EXCEPTIONS` gives a written reason; a command's `allowed-tools` holds only those tools or one read-only `aat` subcommand run from `${CLAUDE_PLUGIN_ROOT}`; and the plugin manifest has no plugin-wide permission key such as `permissions` or `allowedTools`. The entry is shown as a fingerprint. | Remove the permission or declare it with a written reason. |

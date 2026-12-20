@@ -50,8 +50,8 @@ Toolkit conventions checked (stricter than Claude Code):
     - required files exist; a link does not count as the file
     - plugin manifest (.claude-plugin/plugin.json): name follows the naming
       convention; version, description, author.name and license are present;
-      only known keys (hooks, mcpServers, commands, engines and network are
-      refused); paths stay inside the root, have no '..', and exist; both
+      only known keys (hooks, mcpServers, engines and network are refused);
+      paths stay inside the root, have no '..', and exist; both
       'skills' and 'agents' are required: 'skills' is ./.claude/skills/ and
       'agents' lists every .claude/agents/*.md once; the manifest has no
       duplicate object keys and no NaN/Infinity constants; 'homepage' and
@@ -111,7 +111,19 @@ Toolkit conventions checked (stricter than Claude Code):
       schemas/capability-inventory.v1.schema.json, unique IDs, no name or
       alias collision, known and declared packs, complete provenance, an
       asset file for every implemented entry, and status and evidence that
-      agree (scripts/inventory.py holds the rules)
+      agree (scripts/inventory.py holds the rules); and the discovery routing
+      metadata (catalog/discovery-routing.v1.json), only when it exists:
+      known IDs and packs, no consolidation chain (scripts/registry.py holds
+      the rules)
+    - plugin commands (commands/*.md, listed as 'commands' in the manifest,
+      which must then be './commands/'): top-level Markdown files with
+      frontmatter, documented command fields, a description and a
+      conventional file name
+    - declared tool permissions: a skill's allowed-tools holds only Read,
+      Glob and Grep unless SKILL_TOOL_EXCEPTIONS gives a written reason; a
+      command's allowed-tools holds only those tools or one read-only aat
+      subcommand run from the plugin root; the manifest has no plugin-wide
+      permission key
 
 What this checks:
     - required toolkit files exist
@@ -179,11 +191,12 @@ from pathlib import Path
 from urllib.parse import unquote as url_unquote
 
 # The validator runs as `python -I scripts/validate_toolkit.py`, which leaves
-# the script's own directory off sys.path, so its one sibling is made findable.
+# the script's own directory off sys.path, so its siblings are made findable.
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 import inventory  # noqa: E402
+import registry  # noqa: E402
 
 REQUIRED_FILES = [
     "README.md",
@@ -261,14 +274,42 @@ AGENT_TOOL_EXCEPTIONS = {}
 # ignored when loading agents from a plugin."
 AGENT_PLUGIN_IGNORED_FIELDS = {"permissionMode", "hooks", "mcpServers"}
 
+# Plugin command files (commands/<name>.md). Claude Code documents that a
+# command file accepts the skill fields except 'name' and 'paths'; this
+# toolkit allows the subset its commands use (toolkit convention).
+COMMAND_FIELDS = {
+    "description", "argument-hint", "allowed-tools", "model",
+    "disable-model-invocation",
+}
+COMMANDS_DIR = "commands"
+# Declared tool permissions (toolkit convention). A skill may pre-approve
+# read-only tools only; a plugin command may also pre-approve one read-only
+# `aat` subcommand run from the plugin root. Anything else is an undeclared
+# tool permission (AAT-STRUCT-113). SKILL_TOOL_EXCEPTIONS maps a skill name to
+# {tool: written reason}, like AGENT_TOOL_EXCEPTIONS.
+READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
+COMMAND_AAT_SUBCOMMANDS = ("agents", "doctor", "find", "help", "inspect", "skills", "start")
+COMMAND_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS) | frozenset(
+    'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name
+    for name in COMMAND_AAT_SUBCOMMANDS)
+SKILL_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS)
+SKILL_TOOL_EXCEPTIONS = {}
+# Manifest keys that would grant or change tool permissions for the whole
+# plugin. None is documented for plugin.json; each is refused as an
+# undeclared tool permission rather than as an unknown key.
+MANIFEST_PERMISSION_KEYS = {
+    "permissions", "allowedTools", "allowed-tools", "tools", "disallowedTools",
+}
+
 MANIFEST_KEYS = {
     "name", "version", "description", "author", "homepage", "repository",
-    "license", "keywords", "skills", "agents",
+    "license", "keywords", "skills", "agents", "commands",
 }
-MANIFEST_UNSHIPPED = {"hooks", "mcpServers", "commands"}
+MANIFEST_UNSHIPPED = {"hooks", "mcpServers"}
 MANIFEST_FORBIDDEN = {"engines", "network"}  # see docs/compatibility.md
 MANIFEST_SKILLS_PATH = "./.claude/skills/"
 MANIFEST_AGENTS_PREFIX = "./.claude/agents/"
+MANIFEST_COMMANDS_PATH = "./commands/"
 
 SKILL_LISTING_LIMIT = 1536   # description + when_to_use, per the skills docs
 # Agent Skills specification, https://agentskills.io/specification (read 2026-12-02).
@@ -408,6 +449,12 @@ RULES = {
     "AAT-STRUCT-105": "Capability provenance is missing or incomplete",
     "AAT-STRUCT-106": "Implemented capability asset is missing",
     "AAT-STRUCT-107": "Capability status and evidence disagree",
+    "AAT-STRUCT-108": "Discovery routing metadata is invalid",
+    # 110 to 119: plugin commands and tool permissions
+    "AAT-STRUCT-110": "Command entry is not a top-level Markdown file",
+    "AAT-STRUCT-111": "Command description is missing",
+    "AAT-STRUCT-112": "Command name format",
+    "AAT-STRUCT-113": "Undeclared tool permission",
 }
 
 
@@ -657,6 +704,28 @@ def _as_list(value):
     if isinstance(value, list):
         return [v.strip() for v in value if v.strip()]
     return [v.strip() for v in str(value).split(",") if v.strip()]
+
+
+def tool_permission_entries(value):
+    """The entries of an allowed-tools value: a YAML list, or a string split
+    on commas and blanks outside parentheses."""
+    if isinstance(value, list):
+        return [item.strip() for item in value if item.strip()]
+    entries, current, depth = [], "", 0
+    for char in str(value):
+        if char == "(":
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+        if depth == 0 and (char == "," or char.isspace()):
+            if current.strip():
+                entries.append(current.strip())
+            current = ""
+            continue
+        current += char
+    if current.strip():
+        entries.append(current.strip())
+    return entries
 
 
 def strip_code(text):
@@ -1846,6 +1915,16 @@ class Validator:
                                "characters; the skill listing truncates at %d"
                                % (listing, SKILL_LISTING_LIMIT), CLAUDE,
                                rule="AAT-STRUCT-037")
+            if "allowed-tools" in data:
+                declared = set(SKILL_DECLARED_TOOLS)
+                if isinstance(name, str):
+                    declared |= {tool for tool, reason
+                                 in SKILL_TOOL_EXCEPTIONS.get(name, {}).items()
+                                 if isinstance(reason, str) and reason.strip()}
+                self._check_tool_permissions(skill_file, data["allowed-tools"], declared,
+                                            "read-only (Read, Glob, Grep); an extra "
+                                            "tool needs a written reason in "
+                                            "SKILL_TOOL_EXCEPTIONS")
             line_count = len(text.splitlines())
             if line_count > SKILL_MAX_LINES:
                 self.warn(skill_file, "%d lines; documentation recommends under %d"
@@ -1944,6 +2023,45 @@ class Validator:
                                "not exist under .claude/skills/" % fingerprint(skill),
                                rule="AAT-STRUCT-048")
 
+    def _check_tool_permissions(self, path, value, declared, expectation):
+        """Report every allowed-tools entry outside the declared set. The
+        entry itself is never printed, only a fingerprint."""
+        for tool in tool_permission_entries(value):
+            if tool not in declared:
+                self.error(path, "frontmatter: allowed-tools entry (fingerprint %s) "
+                           "is not a declared tool permission; it must be %s"
+                           % (fingerprint(tool), expectation), rule="AAT-STRUCT-113")
+
+    def check_commands(self):
+        """Plugin command files: top-level Markdown with frontmatter, a
+        description, a conventional name and declared tool permissions."""
+        commands_dir = self.root / COMMANDS_DIR
+        if self.linked(commands_dir) or not commands_dir.is_dir():
+            return
+        for relative in self.lexical_walk(commands_dir)[0]:
+            command_file = commands_dir / relative
+            if "/" in relative or not relative.endswith(".md"):
+                self.error(command_file, "%s/ holds only top-level Markdown command "
+                           "files" % COMMANDS_DIR, rule="AAT-STRUCT-110")
+                continue
+            stem = relative[:-len(".md")]
+            if not NAME_RE.match(stem):
+                self.error(command_file, "command file name must be lowercase "
+                           "letters, digits and single hyphens", rule="AAT-STRUCT-112")
+            loaded = self.load_frontmatter(command_file, COMMAND_FIELDS)
+            if loaded is None:
+                continue
+            data, _ = loaded
+            description = data.get("description")
+            if not description or not isinstance(description, str):
+                self.error(command_file, "frontmatter: 'description' is required by "
+                           "this toolkit", rule="AAT-STRUCT-111")
+            if "allowed-tools" in data:
+                self._check_tool_permissions(
+                    command_file, data["allowed-tools"], COMMAND_DECLARED_TOOLS,
+                    "Read, Glob, Grep or a read-only aat subcommand (%s) run from "
+                    "the plugin root" % ", ".join(COMMAND_AAT_SUBCOMMANDS))
+
     def _manifest_path(self, manifest, key, value):
         """Resolve a manifest path value; report and return None when it is
         not a './' string, has '..', leaves the root or crosses a link."""
@@ -2041,7 +2159,11 @@ class Validator:
             self.error(manifest, "'author' must be an object with a nonblank "
                        "'name'", rule="AAT-STRUCT-055")
         for key in sorted(data):
-            if key in MANIFEST_UNSHIPPED:
+            if key in MANIFEST_PERMISSION_KEYS:
+                self.error(manifest, "'%s' would grant tool permissions to the "
+                           "whole plugin; declare tools per skill, agent or "
+                           "command instead" % key, rule="AAT-STRUCT-113")
+            elif key in MANIFEST_UNSHIPPED:
                 self.error(manifest, "'%s' is not shipped in this toolkit" % key,
                            rule="AAT-STRUCT-057")
             elif key in MANIFEST_FORBIDDEN:
@@ -2090,6 +2212,21 @@ class Validator:
                 if not path.is_file():
                     self.error(manifest, "'agents' entry does not exist",
                                rule="AAT-STRUCT-083")
+        commands_dir = self.root / COMMANDS_DIR
+        has_commands = not self.linked(commands_dir) and commands_dir.is_dir()
+        if "commands" in data:
+            path = self._manifest_path(manifest, "commands", data["commands"])
+            if path is not None:
+                if data["commands"] != MANIFEST_COMMANDS_PATH:
+                    self.error(manifest, "'commands' must be '%s'"
+                               % MANIFEST_COMMANDS_PATH, rule="AAT-STRUCT-060")
+                if not path.is_dir():
+                    self.error(manifest, "'commands' path is not a directory",
+                               rule="AAT-STRUCT-083")
+        elif has_commands:
+            self.error(manifest, "'commands' is required by this toolkit when "
+                       "%s/ exists and must be '%s'"
+                       % (COMMANDS_DIR, MANIFEST_COMMANDS_PATH), rule="AAT-STRUCT-054")
         agents_dir = self.root / ".claude" / "agents"
         if not self.linked(agents_dir) and agents_dir.is_dir():
             for relative in self.lexical_walk(agents_dir)[0]:
@@ -2561,6 +2698,27 @@ class Validator:
                 self.error(catalog, message, rule="AAT-STRUCT-107")
             else:
                 self.error(catalog, message, rule="AAT-STRUCT-101")
+        self.check_discovery_routing(document)
+
+    def check_discovery_routing(self, document):
+        """Check the discovery routing metadata, when it exists, against the
+        inventory: strict JSON, known IDs and packs, no consolidation cycle."""
+        routing_file = self.root / registry.ROUTING_PATH
+        if self.linked(routing_file) or not routing_file.is_file():
+            return
+        text = self.read(routing_file)
+        if text is None:
+            return
+        try:
+            routing = inventory.parse(text)
+        except inventory.InventoryError as problem:
+            self.error(routing_file, "discovery routing: %s" % problem,
+                       rule="AAT-STRUCT-108")
+            return
+        for problem in registry.check_routing(routing, document):
+            self.error(routing_file, "discovery routing: %s %s: %s"
+                       % (problem.code, problem.where, problem.message),
+                       rule="AAT-STRUCT-108")
 
     def _guarded(self, name, check, *args):
         """Return check(*args). An unexpected exception becomes one error that
@@ -2616,6 +2774,7 @@ class Validator:
         self._guarded("check_required_files", self.check_required_files)
         skill_names = self._guarded("check_skills", self.check_skills)
         self._guarded("check_agents", self.check_agents, skill_names)
+        self._guarded("check_commands", self.check_commands)
         self._guarded("check_plugin_manifest", self.check_plugin_manifest)
         self._guarded("check_marketplace", self.check_marketplace)
         self._guarded("check_duplicate_components", self.check_duplicate_components)

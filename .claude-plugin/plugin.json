@@ -7,5 +7,6 @@
   "homepage": "https://github.com/synchz/agent-toolkit-for-android",
   "repository": "https://github.com/synchz/agent-toolkit-for-android",
   "skills": "./.claude/skills/",
+  "commands": "./commands/",
   "agents": ["./.claude/agents/android-architect.md"]
 }

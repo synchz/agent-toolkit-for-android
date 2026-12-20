@@ -1296,7 +1296,9 @@
       "id": "SK-015",
       "kind": "skill",
       "canonical_name": "android-inspect-project",
-      "aliases": [],
+      "aliases": [
+        "android-inspector"
+      ],
       "summary": "Inspect project files for existing Android architecture and conventions without running the build.",
       "pack": "core-android",
       "status": "implemented",
