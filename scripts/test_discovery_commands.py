@@ -165,15 +165,16 @@ class FindCase(Base):
 
     def test_browse_all(self):
         _, document, _ = self.json_of("find", "--all")
-        self.assertEqual(document["total"], 238)  # 239 entries, one consolidated
-        self.assertEqual(len(document["results"]), 238)
+        # 241 entries; 163 are consolidated into the asset that implements them.
+        self.assertEqual(document["total"], 78)
+        self.assertEqual(len(document["results"]), 78)
 
     def test_select_loads_instructions(self):
         code, out, _ = self.in_process("find", "--select", "android-inspector")
         self.assertEqual(code, 0)
         self.assertIn("notice 'android-inspector' is an alias", out)
         self.assertIn("name: android-inspect-project", out)
-        _, document, _ = self.json_of("find", "--select", "compose-best-practices")
+        _, document, _ = self.json_of("find", "--select", "mobile-compactor")
         self.assertFalse(document["selected"]["available"])
         self.assertIsNone(document["selected"]["instructions"])
 
@@ -202,10 +203,19 @@ class ShowCase(Base):
         self.assertIn("You are an Android architecture specialist.", out)
 
     def test_planned_capability(self):
-        code, document, _ = self.json_of("show", "SK-160")
+        code, document, _ = self.json_of("show", "REF-002")
         self.assertEqual(code, 0)
-        self.assertEqual(document["selected"]["canonical_name"], "room")
+        self.assertEqual(document["selected"]["canonical_name"], "mobile-pattern-extractor")
         self.assertIn("no implementation", document["selected"]["message"])
+
+    def test_consolidated_capability_loads_its_asset(self):
+        code, document, _ = self.json_of("show", "room-patterns")
+        self.assertEqual(code, 0)
+        selected = document["selected"]
+        self.assertEqual((selected["id"], selected["matched_by"]), ("SK-160", "consolidation"))
+        self.assertTrue(selected["available"])
+        self.assertIn("name: room", selected["instructions"])
+        self.assertIn("SK-161", selected["consolidates"])
 
     def test_unknown_name_suggests(self):
         code, out, _ = self.in_process("show", "hilt-dependency-injection")
@@ -216,7 +226,8 @@ class ShowCase(Base):
 
 class ListingCase(Base):
     def test_agents_and_skills(self):
-        for command, kind, total in (("agents", "agent", 50), ("skills", "skill", 185)):
+        # Consolidated entries are listed through the entry that replaced them.
+        for command, kind, total in (("agents", "agent", 21), ("skills", "skill", 54)):
             with self.subTest(command=command):
                 code, document, _ = self.json_of(command)
                 self.assertEqual((code, document["total"]), (0, total))
@@ -225,11 +236,14 @@ class ListingCase(Base):
 
     def test_filters_and_query(self):
         _, document, _ = self.json_of("skills", "--status", "implemented")
-        self.assertEqual([r["canonical_name"] for r in document["results"]],
-                         ["android-accessibility", "android-inspect-project",
-                          "android-select-architecture", "android-ui-engineering",
-                          "compose-ui-testing-patterns", "jetpack-compose",
-                          "mobile-verification", "ui-from-image"])
+        names = [r["canonical_name"] for r in document["results"]]
+        self.assertEqual(len(names), 54)
+        self.assertLessEqual({"android-accessibility", "android-inspect-project",
+                              "android-select-architecture", "android-ui-engineering",
+                              "compose-ui-testing-patterns", "jetpack-compose",
+                              "mobile-verification", "ui-from-image", "gradle-troubleshooting",
+                              "deprecation-and-migration", "performance-optimization",
+                              "kmp-repositories", "wear-compose-m3"}, set(names))
         _, document, _ = self.json_of("agents", "--pack", "pack-apple")
         self.assertEqual({r["pack"] for r in document["results"]}, {"pack-apple"})
         _, document, _ = self.json_of("agents", "security", "review")
@@ -240,9 +254,11 @@ class ListingCase(Base):
         code, out, _ = self.in_process("agents", "--status", "implemented")
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines()[0],
-                         "AG-013 android-architect (agent, core-android, installed) "
-                         "Recommend Android architecture, boundaries and trade-offs. This "
-                         "toolkit's version is read-only.")
+                         "AG-008 android-code-fixer (agent, core-android, installed) "
+                         "Diagnose and fix Android code defects.")
+        self.assertIn("AG-013 android-architect (agent, core-android, installed) "
+                      "Recommend Android architecture, boundaries and trade-offs. This "
+                      "toolkit's version is read-only.", out.splitlines())
 
 
 class HelpCase(Base):
@@ -264,7 +280,7 @@ class BenchmarkCommandCase(Base):
     def test_benchmark_passes_the_gate(self):
         code, document, _ = self.json_of("discovery-benchmark")
         self.assertEqual(code, 0)
-        self.assertEqual((document["prompts"], document["k"]), (40, 3))
+        self.assertEqual((document["prompts"], document["k"]), (58, 3))
         self.assertGreaterEqual(document["topk"], 0.9)
         code, out, _ = self.in_process("discovery-benchmark")
         self.assertRegex(out, r"(?m)^top-3 accuracy 1\.0000$|^top-3 accuracy 0\.9[0-9]{3}$")
@@ -289,7 +305,8 @@ class StartCase(Base):
                          ["android-inspect-project", "android-architect"])
         packs = {p["pack"]: p for p in document["packs"]}
         self.assertEqual(packs["core-android"]["state"], "installed")
-        self.assertEqual(packs["pack-kmp"]["state"], "planned")
+        self.assertEqual(packs["pack-kmp"]["state"], "optional")
+        self.assertEqual(packs["pack-kmp"]["installed"], 7)
         self.assertNotIn(str(self.tmp), json.dumps(document))
 
     def test_empty_directory(self):

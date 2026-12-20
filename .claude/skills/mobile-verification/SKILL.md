@@ -63,3 +63,15 @@ prints.
    with its digest and problems.
 4. State the verification level reached and what was not run, including the
    physical-device gap when it applies.
+
+## Quality guidance index
+
+Covers: quality.
+
+For Android quality checks beyond UI verification, use: `testing` (test
+pyramid, TDD, device and end-to-end runs), `code-review-and-quality` (review
+procedure, lint, detekt, ktlint), `performance-optimization` (T09 comparison
+with `aat perf-compare`), `security-and-hardening`, `shipping-and-launch`
+(release readiness) and `android-accessibility`. Keep the evidence levels
+above for every one of them: a quality claim names the command, its exit code
+and the revision it ran on.

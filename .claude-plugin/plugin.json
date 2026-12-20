@@ -10,8 +10,20 @@
   "commands": "./commands/",
   "agents": [
     "./.claude/agents/android-architect.md",
+    "./.claude/agents/android-build-resolver.md",
+    "./.claude/agents/android-code-fixer.md",
+    "./.claude/agents/android-developer.md",
+    "./.claude/agents/android-release-engineer.md",
+    "./.claude/agents/android-reviewer.md",
+    "./.claude/agents/android-security-reviewer.md",
+    "./.claude/agents/data-impl.md",
+    "./.claude/agents/feature-planner.md",
+    "./.claude/agents/mobile-performance-reviewer.md",
+    "./.claude/agents/room-migration-planner.md",
     "./.claude/agents/test-engineer.md",
     "./.claude/agents/ui-impl.md",
-    "./.claude/agents/ui-test-writer.md"
+    "./.claude/agents/ui-test-writer.md",
+    "./.claude/agents/unit-test-writer.md",
+    "./.claude/agents/wiring-impl.md"
   ]
 }

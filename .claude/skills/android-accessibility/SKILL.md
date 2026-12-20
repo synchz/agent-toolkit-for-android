@@ -49,3 +49,18 @@ skill finds the facts that gate needs and the issues it cannot see.
    was handled.
 5. Manual checks still required: screen reader walkthrough, largest font
    scale, right to left layout and a physical device.
+
+## Accessibility patterns for new designs
+
+Covers: accessibility, accessibility-patterns.
+
+When a screen is designed rather than reviewed, build these in from the
+start: one logical heading structure (`semantics { heading() }` or
+`android:accessibilityHeading`), grouped content for list rows
+(`Modifier.semantics(mergeDescendants = true)` or a focusable row container),
+custom actions for swipe-only gestures (`customActions` or
+`ViewCompat.addAccessibilityAction`), live regions for status changes
+(`liveRegion` or `android:accessibilityLiveRegion`), error text announced and
+tied to its field, and no information carried by color alone. Check each with
+the table above and with TalkBack on an emulator or device, recorded as a
+manual check.

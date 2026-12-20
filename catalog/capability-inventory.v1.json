@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "tool": "android-agent-toolkit",
-  "generated_from": "Master requirements specification, capability list AG-001 to AG-050, SK-001 to SK-186 and REF-001 to REF-003",
+  "generated_from": "Master requirements specification, capability list AG-001 to AG-050, SK-001 to SK-186 and REF-001 to REF-003; AG-051 and AG-052 added for the optional pack-backend and pack-specialist-devices packs",
   "packs": [
     "core-android",
     "pack-kmp",
@@ -17,15 +17,15 @@
       "aliases": [],
       "summary": "Explain core Android components and app structure.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-developer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -37,15 +37,15 @@
       "aliases": [],
       "summary": "Guide Android OS integration and platform APIs.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-developer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -57,15 +57,15 @@
       "aliases": [],
       "summary": "Build screens and interactions using Android UI patterns.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/ui-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -77,15 +77,15 @@
       "aliases": [],
       "summary": "Organize local storage and application data.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/data-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -97,15 +97,15 @@
       "aliases": [],
       "summary": "Connect apps to remote APIs and handle failures.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/data-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -117,15 +117,15 @@
       "aliases": [],
       "summary": "Choose architectural patterns and separate responsibilities.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-architect.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -137,15 +137,15 @@
       "aliases": [],
       "summary": "Prepare the app for performance, quality and release checks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-release-engineer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -153,19 +153,21 @@
     {
       "id": "AG-008",
       "kind": "agent",
-      "canonical_name": "and-code-fixer",
-      "aliases": [],
+      "canonical_name": "android-code-fixer",
+      "aliases": [
+        "and-code-fixer"
+      ],
       "summary": "Diagnose and fix Android code defects.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-code-fixer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -177,15 +179,15 @@
       "aliases": [],
       "summary": "Manage dependency versions and compatibility.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-build-resolver.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -193,19 +195,21 @@
     {
       "id": "AG-010",
       "kind": "agent",
-      "canonical_name": "and-release-engineer",
-      "aliases": [],
+      "canonical_name": "android-release-engineer",
+      "aliases": [
+        "and-release-engineer"
+      ],
       "summary": "Prepare Android builds for release.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-release-engineer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -217,15 +221,15 @@
       "aliases": [],
       "summary": "Audit Android implementation for security concerns.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-security-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -237,15 +241,15 @@
       "aliases": [],
       "summary": "Generate tests for Android behavior.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/unit-test-writer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -277,15 +281,15 @@
       "aliases": [],
       "summary": "Diagnose Android compilation failures and suggest focused fixes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-build-resolver.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -297,15 +301,15 @@
       "aliases": [],
       "summary": "Implement Android features using platform conventions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-developer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -317,15 +321,15 @@
       "aliases": [],
       "summary": "Implement Kotlin and Compose features for phones and tablets.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-developer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -337,15 +341,15 @@
       "aliases": [],
       "summary": "Review Android changes for correctness and platform conventions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -357,15 +361,15 @@
       "aliases": [],
       "summary": "Review Android code for unsafe data handling and platform security risks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-security-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -377,15 +381,15 @@
       "aliases": [],
       "summary": "Implement feature architecture and state management.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-developer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -397,15 +401,15 @@
       "aliases": [],
       "summary": "Review changes for defects and maintainability.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -417,15 +421,15 @@
       "aliases": [],
       "summary": "Guide composable structure, state and UI patterns.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/ui-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -437,15 +441,15 @@
       "aliases": [],
       "summary": "Check composables for state, recomposition and lifecycle mistakes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -457,15 +461,15 @@
       "aliases": [],
       "summary": "Implement repositories and local data sources.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/data-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -477,15 +481,15 @@
       "aliases": [],
       "summary": "Break a mobile feature into ordered implementation tasks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/feature-planner.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -497,15 +501,15 @@
       "aliases": [],
       "summary": "Advise on build scripts, dependencies and Gradle setup.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-build-resolver.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -517,15 +521,15 @@
       "aliases": [],
       "summary": "Resolve Gradle configuration and dependency failures.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-build-resolver.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -537,15 +541,15 @@
       "aliases": [],
       "summary": "Review Swift and iOS implementation choices.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -557,15 +561,15 @@
       "aliases": [],
       "summary": "Decide which code belongs in shared Kotlin and platform modules.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/agents/kmp-architect.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -577,15 +581,15 @@
       "aliases": [],
       "summary": "Plan incremental migration to Kotlin Multiplatform.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/agents/kmp-architect.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -597,15 +601,15 @@
       "aliases": [],
       "summary": "Design Kotlin application structure and module responsibilities.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-architect.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -617,15 +621,15 @@
       "aliases": [],
       "summary": "Review Kotlin idioms, nullability and coroutine usage.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -637,15 +641,15 @@
       "aliases": [],
       "summary": "Guide Apple Liquid Glass UI design.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -657,15 +661,15 @@
       "aliases": [],
       "summary": "Apply Material 3 Expressive design to Android screens.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/ui-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -677,15 +681,15 @@
       "aliases": [],
       "summary": "Design boundaries across mobile platforms and shared code.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-architect.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -697,15 +701,15 @@
       "aliases": [],
       "summary": "Run end-to-end mobile journeys and report failures.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/test-engineer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -717,15 +721,15 @@
       "aliases": [],
       "summary": "Find rendering, memory and execution bottlenecks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/mobile-performance-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -737,15 +741,15 @@
       "aliases": [],
       "summary": "Review platform-specific security and data handling.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-security-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -757,15 +761,15 @@
       "aliases": [],
       "summary": "Guide mobile implementation through test-first iterations.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/unit-test-writer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -777,15 +781,15 @@
       "aliases": [],
       "summary": "Implement API clients and remote data sources.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/data-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -799,15 +803,15 @@
       ],
       "summary": "Turn a feature proposal into specs, design decisions and implementation tasks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/feature-planner.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -819,15 +823,15 @@
       "aliases": [],
       "summary": "Plan Room schema changes while preserving existing data.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/room-migration-planner.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -839,15 +843,15 @@
       "aliases": [],
       "summary": "Identify security risks and recommend safeguards.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/android-security-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -859,15 +863,15 @@
       "aliases": [],
       "summary": "Design models shared across mobile targets.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/data-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -879,15 +883,15 @@
       "aliases": [],
       "summary": "Guide SwiftUI layout, state and view composition.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -959,15 +963,15 @@
       "aliases": [],
       "summary": "Write isolated tests for application logic.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/unit-test-writer.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -979,15 +983,15 @@
       "aliases": [],
       "summary": "Connect implemented layers through dependency injection and configuration.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/agents/wiring-impl.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -999,15 +1003,55 @@
       "aliases": [],
       "summary": "Diagnose Xcode compilation and build issues.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/agents/xcode-build-resolver.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-051",
+      "kind": "agent",
+      "canonical_name": "backend-contract-reviewer",
+      "aliases": [],
+      "summary": "Review backend-for-mobile API contracts, schemas and auth boundaries against the Android client.",
+      "pack": "pack-backend",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-backend/agents/backend-contract-reviewer.md",
+      "provenance": {
+        "origin": "original",
+        "license": "Apache-2.0",
+        "notice_required": false
+      }
+    },
+    {
+      "id": "AG-052",
+      "kind": "agent",
+      "canonical_name": "device-form-factor-reviewer",
+      "aliases": [],
+      "summary": "Review Wear OS, TV, Auto, XR, widget and large-screen form factor support.",
+      "pack": "pack-specialist-devices",
+      "status": "implemented",
+      "evidence": {
+        "structural_valid": true,
+        "exercised_in_claude": false,
+        "verified_on_target": false
+      },
+      "asset_path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
+      "provenance": {
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1019,15 +1063,15 @@
       "aliases": [],
       "summary": "Improve semantics, navigation and accessibility.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1039,15 +1083,15 @@
       "aliases": [],
       "summary": "Design mobile interfaces for assistive technology.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-accessibility/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1059,15 +1103,15 @@
       "aliases": [],
       "summary": "Adapt layouts to window size and device posture.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/adaptive/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1079,15 +1123,15 @@
       "aliases": [],
       "summary": "Upgrade Android builds to Android Gradle Plugin 9.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1099,15 +1143,15 @@
       "aliases": [],
       "summary": "Define analytics events and consistent tracking.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1139,15 +1183,15 @@
       "aliases": [],
       "summary": "Define Android layers, state and dependency boundaries.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1159,15 +1203,15 @@
       "aliases": [],
       "summary": "Choose scheduling mechanisms for background tasks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-background-work/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1179,15 +1223,15 @@
       "aliases": [],
       "summary": "Compare Android benchmark runs for performance changes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1199,15 +1243,15 @@
       "aliases": [],
       "summary": "Use the Android CLI to build, deploy and inspect apps.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1219,15 +1263,15 @@
       "aliases": [],
       "summary": "Select storage options and implement durable data access.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/room/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1239,15 +1283,15 @@
       "aliases": [],
       "summary": "Exercise app behavior on devices or emulators.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1259,15 +1303,15 @@
       "aliases": [],
       "summary": "Verify a complete user journey in a running app.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1279,15 +1323,15 @@
       "aliases": [],
       "summary": "Adapt apps for use in parked cars.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1321,15 +1365,15 @@
       "aliases": [],
       "summary": "Check intents for unsafe routing and data exposure.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1341,15 +1385,15 @@
       "aliases": [],
       "summary": "Review native code boundaries and JNI safety.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1361,15 +1405,15 @@
       "aliases": [],
       "summary": "Apply common Android implementation conventions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1381,15 +1425,15 @@
       "aliases": [],
       "summary": "Check permission requests and minimize unnecessary access.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1401,15 +1445,15 @@
       "aliases": [],
       "summary": "Collect and interpret Android profiling data.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1461,15 +1505,15 @@
       "aliases": [],
       "summary": "Investigate app freezes and fix unresponsive execution paths.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1481,15 +1525,15 @@
       "aliases": [],
       "summary": "Define clear interfaces and stable API contracts.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1501,15 +1545,15 @@
       "aliases": [],
       "summary": "Handle foreground, background and component lifecycle transitions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1521,15 +1565,15 @@
       "aliases": [],
       "summary": "Expose application actions through AppFunctions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1541,15 +1585,15 @@
       "aliases": [],
       "summary": "Choose app layers, state ownership and dependency boundaries.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1561,15 +1605,15 @@
       "aliases": [],
       "summary": "Implement camera preview and capture with CameraX.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1581,15 +1625,15 @@
       "aliases": [],
       "summary": "Summarize changes for a release.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1601,15 +1645,15 @@
       "aliases": [],
       "summary": "Automate build, test and deployment workflows.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1621,15 +1665,15 @@
       "aliases": [],
       "summary": "Automate mobile builds, tests and delivery.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1641,15 +1685,15 @@
       "aliases": [],
       "summary": "Separate domain, data and presentation responsibilities.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1661,15 +1705,15 @@
       "aliases": [],
       "summary": "Review code against correctness and quality criteria.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1681,15 +1725,15 @@
       "aliases": [],
       "summary": "Remove unnecessary abstractions while preserving behavior.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1701,15 +1745,15 @@
       "aliases": [],
       "summary": "Compose reactive Swift streams with Combine.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1721,15 +1765,15 @@
       "aliases": [],
       "summary": "Choose and implement Compose motion and transitions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1741,15 +1785,15 @@
       "aliases": [],
       "summary": "Structure maintainable composables and state.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1761,15 +1805,15 @@
       "aliases": [],
       "summary": "Design reusable composables and their public APIs.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1781,15 +1825,15 @@
       "aliases": [],
       "summary": "Control keyboard and directional focus in Compose.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1801,15 +1845,15 @@
       "aliases": [],
       "summary": "Identify avoidable work and slow rendering in Compose.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1821,15 +1865,15 @@
       "aliases": [],
       "summary": "Manage remembered state, side effects and lifetimes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1841,15 +1885,15 @@
       "aliases": [],
       "summary": "Select guidance for Compose UI work.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1881,15 +1925,15 @@
       "aliases": [],
       "summary": "Select guidance for asynchronous work and networking.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1901,15 +1945,15 @@
       "aliases": [],
       "summary": "Identify engineering constraints before choosing a solution.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1921,15 +1965,15 @@
       "aliases": [],
       "summary": "Select relevant context for a coding task.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1941,15 +1985,15 @@
       "aliases": [],
       "summary": "Turn recurring development patterns into reusable skills.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1961,15 +2005,15 @@
       "aliases": [],
       "summary": "Score confidence in patterns learned from repeated work.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -1981,15 +2025,15 @@
       "aliases": [],
       "summary": "Model and persist Apple app data with Core Data.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2001,15 +2045,15 @@
       "aliases": [],
       "summary": "Handle coroutine lifecycles and reactive Flow streams.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2021,15 +2065,15 @@
       "aliases": [],
       "summary": "Manage asynchronous Kotlin work, cancellation and scopes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2041,15 +2085,15 @@
       "aliases": [],
       "summary": "Store and present digital credentials in a wallet.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2061,15 +2105,15 @@
       "aliases": [],
       "summary": "Issue digital credentials for a wallet.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2081,15 +2125,15 @@
       "aliases": [],
       "summary": "Request and verify digital credentials.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2101,15 +2145,15 @@
       "aliases": [],
       "summary": "Design persistence and repository data flows.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/room/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2121,15 +2165,15 @@
       "aliases": [],
       "summary": "Reproduce failures, isolate causes and verify fixes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/debugging-and-error-recovery/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2141,15 +2185,15 @@
       "aliases": [],
       "summary": "Route incoming links to the right app destination.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2161,15 +2205,15 @@
       "aliases": [],
       "summary": "Decide which tasks to delegate and define their boundaries.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2181,15 +2225,15 @@
       "aliases": [],
       "summary": "Replace deprecated APIs through staged migration.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2201,15 +2245,15 @@
       "aliases": [],
       "summary": "Build display glasses interfaces using Compose Glimmer.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2221,15 +2265,15 @@
       "aliases": [],
       "summary": "Document decisions and their rationale in architecture records.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2241,15 +2285,15 @@
       "aliases": [],
       "summary": "Stress-test a proposed decision before committing to it.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2261,15 +2305,15 @@
       "aliases": [],
       "summary": "Render behind system bars and handle window insets.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/adaptive/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2281,15 +2325,15 @@
       "aliases": [],
       "summary": "Surface app content through the Engage SDK.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2301,15 +2345,15 @@
       "aliases": [],
       "summary": "Bridge common Kotlin declarations to platform implementations.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/expect-actual/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2321,15 +2365,15 @@
       "aliases": [],
       "summary": "Coordinate feature development across multiple layers.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2341,15 +2385,15 @@
       "aliases": [],
       "summary": "Roll out behavior selectively with feature toggles.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2361,15 +2405,15 @@
       "aliases": [],
       "summary": "Build one feature across UI, domain and data layers.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2381,15 +2425,15 @@
       "aliases": [],
       "summary": "Apply Android component and lifecycle basics.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/fundamentals/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2401,15 +2445,15 @@
       "aliases": [],
       "summary": "Manage branches, commits and versioning.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2421,15 +2465,15 @@
       "aliases": [],
       "summary": "Manage widget refreshes and memory use in Glance.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2441,15 +2485,15 @@
       "aliases": [],
       "summary": "Build Glance widgets with standard layout patterns.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2461,15 +2505,15 @@
       "aliases": [],
       "summary": "Configure Gradle for Android builds.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2481,15 +2525,15 @@
       "aliases": [],
       "summary": "Structure Gradle builds and dependencies.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2501,15 +2545,15 @@
       "aliases": [],
       "summary": "Run Gradle tasks and interpret their results.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2521,15 +2565,15 @@
       "aliases": [],
       "summary": "Trace Gradle errors to their configuration or dependency causes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2541,15 +2585,15 @@
       "aliases": [],
       "summary": "Write developer documentation backed by source evidence.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2561,15 +2605,15 @@
       "aliases": [],
       "summary": "Wire Android dependencies and scopes with Hilt.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/hilt-di/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2581,15 +2625,15 @@
       "aliases": [],
       "summary": "Refine an early idea into a concrete proposal.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2601,15 +2645,15 @@
       "aliases": [],
       "summary": "Load, cache and display images efficiently.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/networking/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2621,15 +2665,15 @@
       "aliases": [],
       "summary": "Divide implementation among subagents and integrate their changes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2641,15 +2685,15 @@
       "aliases": [],
       "summary": "Deliver a change in small verifiable steps.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2661,15 +2705,15 @@
       "aliases": [],
       "summary": "Build a drawing or handwriting experience with Ink.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2681,15 +2725,15 @@
       "aliases": [],
       "summary": "Define custom strokes and brushes with Ink.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2701,15 +2745,15 @@
       "aliases": [],
       "summary": "Ask targeted questions to clarify requirements.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2721,15 +2765,15 @@
       "aliases": [],
       "summary": "Choose and write tests for iOS code.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/ios-testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2741,15 +2785,15 @@
       "aliases": [],
       "summary": "Translate iOS app patterns into native Android equivalents.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/ios-to-android/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2781,15 +2825,15 @@
       "aliases": [],
       "summary": "Diagnose and improve Jetpack Compose rendering performance.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2801,15 +2845,15 @@
       "aliases": [],
       "summary": "Configure dependency injection across KMP targets.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/skills/kmp-di/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2821,15 +2865,15 @@
       "aliases": [],
       "summary": "Share navigation logic across platforms.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/skills/kmp-navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2841,15 +2885,15 @@
       "aliases": [],
       "summary": "Build shared network clients for KMP.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2861,15 +2905,15 @@
       "aliases": [],
       "summary": "Define multiplatform repositories and data access.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2881,15 +2925,15 @@
       "aliases": [],
       "summary": "Configure Koin modules and dependency scopes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/hilt-di/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2901,15 +2945,15 @@
       "aliases": [],
       "summary": "Design Kotlin APIs for clarity and safe use.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2921,15 +2965,15 @@
       "aliases": [],
       "summary": "Map Kotlin backend entities to JPA tables and relationships.",
       "pack": "pack-backend",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2941,15 +2985,15 @@
       "aliases": [],
       "summary": "Review coroutine concurrency and Flow behavior.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2961,15 +3005,15 @@
       "aliases": [],
       "summary": "Simplify Kotlin branches and control flow.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -2981,15 +3025,15 @@
       "aliases": [],
       "summary": "Migrate Kotlin/Native integration to Swift export.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3001,15 +3045,15 @@
       "aliases": [],
       "summary": "Adapt Kotlin build configuration for AGP 9.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3021,15 +3065,15 @@
       "aliases": [],
       "summary": "Move Kotlin Apple dependencies from CocoaPods to Swift Package Manager.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3041,15 +3085,15 @@
       "aliases": [],
       "summary": "Port an individual Gradle plugin to Kotlin Toolchain.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3061,15 +3105,15 @@
       "aliases": [],
       "summary": "Migrate an entire Gradle project to Kotlin Toolchain.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3081,15 +3125,15 @@
       "aliases": [],
       "summary": "Update immutable collection code for the 0.5.x API.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3101,15 +3145,15 @@
       "aliases": [],
       "summary": "Convert Java code into idiomatic Kotlin.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3121,15 +3165,15 @@
       "aliases": [],
       "summary": "Configure, build, test and package Kotlin Toolchain projects.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3141,15 +3185,15 @@
       "aliases": [],
       "summary": "Create custom Kotlin Toolchain plugins.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3161,15 +3205,15 @@
       "aliases": [],
       "summary": "Diagnose slow Kotlin/Native builds and improve build times.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3181,15 +3225,15 @@
       "aliases": [],
       "summary": "Build HTTP clients with Ktor.",
       "pack": "pack-backend",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-backend/skills/ktor-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3201,15 +3245,15 @@
       "aliases": [],
       "summary": "Lead one assigned task within a larger coordinated effort.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3221,15 +3265,15 @@
       "aliases": [],
       "summary": "Migrate Leanback screens to Compose for TV.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3241,15 +3285,15 @@
       "aliases": [],
       "summary": "Apply Liquid Glass styling to Apple interfaces.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3261,15 +3305,15 @@
       "aliases": [],
       "summary": "Run language models locally with LiteRT-LM.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3281,15 +3325,15 @@
       "aliases": [],
       "summary": "Integrate on-device inference with LiteRT.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3301,15 +3345,15 @@
       "aliases": [],
       "summary": "Adapt strings, formats and layouts for different locales.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/localization-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3321,15 +3365,15 @@
       "aliases": [],
       "summary": "Apply expressive Material components, shapes and motion.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/material3/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3341,15 +3385,15 @@
       "aliases": [],
       "summary": "Apply Material 3 components, colors and typography.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/material3/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3361,15 +3405,15 @@
       "aliases": [],
       "summary": "Use Material 3 Expressive components and themes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/material3/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3381,15 +3425,15 @@
       "aliases": [],
       "summary": "Add Cast playback to a Media3 app.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3401,15 +3445,15 @@
       "aliases": [],
       "summary": "Move XML layouts and Views to Compose incrementally.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3421,15 +3465,15 @@
       "aliases": [],
       "summary": "Choose the appropriate ML Kit generative AI API.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3441,15 +3485,15 @@
       "aliases": [],
       "summary": "Generate embeddings on device using ML Kit.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3461,15 +3505,15 @@
       "aliases": [],
       "summary": "Send prompts to an on-device model via ML Kit.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3481,15 +3525,15 @@
       "aliases": [],
       "summary": "Build on-device agent workflows with ML Kit.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3501,15 +3545,15 @@
       "aliases": [],
       "summary": "Save and restore project checkpoints during changes.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3521,15 +3565,15 @@
       "aliases": [],
       "summary": "Reduce session context while keeping important Android details.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3541,15 +3585,15 @@
       "aliases": [],
       "summary": "Record recurring mobile coding habits as reusable rules.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3561,15 +3605,15 @@
       "aliases": [],
       "summary": "Infer patterns from observations across sessions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3581,15 +3625,15 @@
       "aliases": [],
       "summary": "Carry project context between development sessions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-memory/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3601,15 +3645,15 @@
       "aliases": [],
       "summary": "Protect mobile data and sensitive operations.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3621,15 +3665,15 @@
       "aliases": [],
       "summary": "Plan mobile test coverage across layers.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3661,15 +3705,15 @@
       "aliases": [],
       "summary": "Split the application into modules with clear dependencies.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/modularization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3681,15 +3725,15 @@
       "aliases": [],
       "summary": "Model user intents, state changes and effects.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3701,15 +3745,15 @@
       "aliases": [],
       "summary": "Configure screen transitions and destination arguments.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3721,15 +3765,15 @@
       "aliases": [],
       "summary": "Model destinations and back stacks with Navigation 3.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3741,15 +3785,15 @@
       "aliases": [],
       "summary": "Manage Compose destinations and back stacks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3761,15 +3805,15 @@
       "aliases": [],
       "summary": "Handle navigation events and back gestures.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/navigation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3781,15 +3825,15 @@
       "aliases": [],
       "summary": "Implement API clients and network error handling.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/networking/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3801,15 +3845,15 @@
       "aliases": [],
       "summary": "Scaffold a native Android project.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3821,15 +3865,15 @@
       "aliases": [],
       "summary": "Set up shared Kotlin code and mobile platform targets.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3841,15 +3885,15 @@
       "aliases": [],
       "summary": "Add logs, metrics and diagnostic signals.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3861,15 +3905,15 @@
       "aliases": [],
       "summary": "Use local data as the primary source and synchronize remote updates.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/offline-first/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3881,15 +3925,15 @@
       "aliases": [],
       "summary": "Coordinate repository work across multiple task leads.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3901,15 +3945,15 @@
       "aliases": [],
       "summary": "Load large datasets in pages.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/offline-first/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3921,15 +3965,15 @@
       "aliases": [],
       "summary": "Measure bottlenecks and validate optimizations.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/performance-optimization/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3941,15 +3985,15 @@
       "aliases": [],
       "summary": "Implement phone number verification.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3961,15 +4005,15 @@
       "aliases": [],
       "summary": "Break a project into ordered tasks and checkpoints.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -3981,15 +4025,15 @@
       "aliases": [],
       "summary": "Integrate OS services and device features.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4001,15 +4045,15 @@
       "aliases": [],
       "summary": "Migrate purchases to a newer Play Billing Library.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4021,15 +4065,15 @@
       "aliases": [],
       "summary": "Check app behavior against relevant Google Play policies.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4041,15 +4085,15 @@
       "aliases": [],
       "summary": "Check production readiness and release concerns.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4061,15 +4105,15 @@
       "aliases": [],
       "summary": "Access cameras, microphones and permissions on connected XR glasses.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/projected-hardware/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4081,15 +4125,15 @@
       "aliases": [],
       "summary": "Handle push delivery, notifications and routing.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/platform/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4101,15 +4145,15 @@
       "aliases": [],
       "summary": "Find guidance for Android quality checks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/mobile-verification/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4121,15 +4165,15 @@
       "aliases": [],
       "summary": "Analyze shrinking, optimization and R8 keep rules.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4141,15 +4185,15 @@
       "aliases": [],
       "summary": "Prepare and publish a Kotlin library release.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4161,15 +4205,15 @@
       "aliases": [],
       "summary": "Restore account access when users move devices.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4181,15 +4225,15 @@
       "aliases": [],
       "summary": "Define Retrofit services and handle responses.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/networking/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4201,15 +4245,15 @@
       "aliases": [],
       "summary": "Implement local persistence with Room.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/room/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4221,15 +4265,15 @@
       "aliases": [],
       "summary": "Design Room entities, queries and migrations.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/room/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4241,15 +4285,15 @@
       "aliases": [],
       "summary": "Review risks and strengthen application safeguards.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4261,15 +4305,15 @@
       "aliases": [],
       "summary": "Share coroutine logic safely across KMP targets.",
       "pack": "pack-kmp",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4281,15 +4325,15 @@
       "aliases": [],
       "summary": "Define portable data models for multiple platforms.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/expect-actual/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4301,15 +4345,15 @@
       "aliases": [],
       "summary": "Challenge assumptions and improve the task before execution.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4321,15 +4365,15 @@
       "aliases": [],
       "summary": "Monitor open pull requests and follow up on blockers.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4341,15 +4385,15 @@
       "aliases": [],
       "summary": "Prepare launch checks and release plans.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4361,15 +4405,15 @@
       "aliases": [],
       "summary": "Reduce unnecessary complexity in a proposed change.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4381,15 +4425,15 @@
       "aliases": [],
       "summary": "Route Android tasks to the relevant specialist guidance.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4401,15 +4445,15 @@
       "aliases": [],
       "summary": "Verify implementation choices against primary sources.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4421,15 +4465,15 @@
       "aliases": [],
       "summary": "Define expected behavior and acceptance criteria before coding.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4441,15 +4485,15 @@
       "aliases": [],
       "summary": "Write typed SQL and database operations using SQLDelight.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/room/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4461,15 +4505,15 @@
       "aliases": [],
       "summary": "Apply Swift language conventions.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4481,15 +4525,15 @@
       "aliases": [],
       "summary": "Structure SwiftUI views and state.",
       "pack": "pack-apple",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4501,15 +4545,15 @@
       "aliases": [],
       "summary": "Drive implementation through failing and passing tests.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4521,15 +4565,15 @@
       "aliases": [],
       "summary": "Choose and implement Android tests.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4541,15 +4585,15 @@
       "aliases": [],
       "summary": "Configure an Android test environment and dependencies.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/testing/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4561,15 +4605,15 @@
       "aliases": [],
       "summary": "Turn a request into an actionable implementation plan.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4581,15 +4625,15 @@
       "aliases": [],
       "summary": "Find build and development tooling guidance.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/gradle-build/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4601,15 +4645,15 @@
       "aliases": [],
       "summary": "Implement Android layouts and UI interactions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4641,15 +4685,15 @@
       "aliases": [],
       "summary": "Choose applicable skills and sequence their use.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/orchestrate/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4661,15 +4705,15 @@
       "aliases": [],
       "summary": "Integrate verified email into account flows.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4681,15 +4725,15 @@
       "aliases": [],
       "summary": "Expose screen state from ViewModels using StateFlow.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4701,15 +4745,15 @@
       "aliases": [],
       "summary": "Build Wear OS interfaces with Compose Material 3.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4721,15 +4765,15 @@
       "aliases": [],
       "summary": "Develop widgets for Wear OS.",
       "pack": "pack-specialist-devices",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }

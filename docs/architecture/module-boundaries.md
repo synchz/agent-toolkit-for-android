@@ -17,10 +17,10 @@ toolkit (independent)
 
 | Layer | Responsibility | May import |
 |---|---|---|
-| workflow | Take plain data, return decisions: run records and state, scheduling, task packets, intake and refinement, work sources, review bundles, evaluation, the isolated worker | the standard library and other workflow modules |
-| android | Translate Android facts into evidence and checks: project discovery, the Gradle verifier, device matrix, design checks, background and sync scenarios, release, maintenance | the standard library, workflow modules and other android modules |
+| workflow | Take plain data, return decisions: run records and state, scheduling, task packets, intake and refinement, work sources, review bundles, evaluation, the isolated worker, the T09 performance comparison (`perfcompare`), the orchestration patterns (`orchestration_patterns`) | the standard library and other workflow modules |
+| android | Translate Android facts into evidence and checks: project discovery, the Gradle verifier, device matrix, design checks, background and sync scenarios, release, maintenance, the W08, W09, W10 and W14 planners (`specialist_workflows`) | the standard library, workflow modules, toolkit modules and other android modules |
 | wiring | Pick concrete implementations and expose commands: `aat.py`, `live_smoke.py` | any script in this repository (and the standard library) |
-| toolkit | The structural validator, the Claude Code version check and output guard, the boundary check, the capability inventory check | the standard library and other toolkit modules |
+| toolkit | The structural validator, the Claude Code version check and output guard, the boundary check, the capability inventory check, the registry, the optional pack manifests and isolation rules (`packs`) | the standard library and other toolkit modules |
 
 Nothing imports a third party package. Modules outside the wiring may not import
 dynamically (`importlib`, `__import__`), because that would hide a dependency

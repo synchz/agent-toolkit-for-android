@@ -31,6 +31,12 @@ separate is recorded in
   commands such as `/help` and `/doctor`.
 - The capability catalog, discovery routing metadata and discovery benchmark
   under `catalog/`.
+- Optional packs under `packs/<pack-id>/`: a `pack.json` manifest and the
+  pack's own agents and skills. They are public but outside the plugin's
+  `skills` and `agents` paths, so the core install never loads them; a
+  consumer gets one only by running `aat packs enable`, which copies that
+  pack's files into the consumer's `.claude/`. They follow the same rules as
+  the core assets (no private file, no secret, portable text).
 - The validator and its tests under `scripts/`.
 - The opt-in live smoke runner `scripts/live_smoke.py` and its deterministic
   tests. The runner is public so that its classification and redaction are

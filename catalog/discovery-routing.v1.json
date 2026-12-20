@@ -30,9 +30,819 @@
   },
   "consolidations": [
     {
+      "from": "AG-001",
+      "into": "AG-015",
+      "reason": "One agent asset covers both; it is implemented as part of android-developer."
+    },
+    {
+      "from": "AG-002",
+      "into": "AG-015",
+      "reason": "One agent asset covers both; it is implemented as part of android-developer."
+    },
+    {
+      "from": "AG-003",
+      "into": "AG-046",
+      "reason": "One agent asset covers both; it is implemented as part of ui-impl."
+    },
+    {
+      "from": "AG-004",
+      "into": "AG-023",
+      "reason": "One agent asset covers both; it is implemented as part of data-impl."
+    },
+    {
+      "from": "AG-005",
+      "into": "AG-023",
+      "reason": "One agent asset covers both; it is implemented as part of data-impl."
+    },
+    {
+      "from": "AG-006",
+      "into": "AG-013",
+      "reason": "One agent asset covers both; it is implemented as part of android-architect."
+    },
+    {
+      "from": "AG-007",
+      "into": "AG-010",
+      "reason": "One agent asset covers both; it is implemented as part of android-release-engineer."
+    },
+    {
+      "from": "AG-009",
+      "into": "AG-014",
+      "reason": "One agent asset covers both; it is implemented as part of android-build-resolver."
+    },
+    {
+      "from": "AG-011",
+      "into": "AG-018",
+      "reason": "One agent asset covers both; it is implemented as part of android-security-reviewer."
+    },
+    {
+      "from": "AG-012",
+      "into": "AG-048",
+      "reason": "One agent asset covers both; it is implemented as part of unit-test-writer."
+    },
+    {
+      "from": "AG-016",
+      "into": "AG-015",
+      "reason": "One agent asset covers both; it is implemented as part of android-developer."
+    },
+    {
+      "from": "AG-019",
+      "into": "AG-015",
+      "reason": "One agent asset covers both; it is implemented as part of android-developer."
+    },
+    {
+      "from": "AG-020",
+      "into": "AG-017",
+      "reason": "One agent asset covers both; it is implemented as part of android-reviewer."
+    },
+    {
+      "from": "AG-021",
+      "into": "AG-046",
+      "reason": "One agent asset covers both; it is implemented as part of ui-impl."
+    },
+    {
+      "from": "AG-022",
+      "into": "AG-017",
+      "reason": "One agent asset covers both; it is implemented as part of android-reviewer."
+    },
+    {
+      "from": "AG-025",
+      "into": "AG-014",
+      "reason": "One agent asset covers both; it is implemented as part of android-build-resolver."
+    },
+    {
+      "from": "AG-026",
+      "into": "AG-014",
+      "reason": "One agent asset covers both; it is implemented as part of android-build-resolver."
+    },
+    {
+      "from": "AG-029",
+      "into": "AG-028",
+      "reason": "One agent asset covers both; it is implemented as part of kmp-architect."
+    },
+    {
+      "from": "AG-030",
+      "into": "AG-013",
+      "reason": "One agent asset covers both; it is implemented as part of android-architect."
+    },
+    {
+      "from": "AG-031",
+      "into": "AG-017",
+      "reason": "One agent asset covers both; it is implemented as part of android-reviewer."
+    },
+    {
+      "from": "AG-032",
+      "into": "AG-027",
+      "reason": "One agent asset covers both; it is implemented as part of ios-reviewer."
+    },
+    {
+      "from": "AG-033",
+      "into": "AG-046",
+      "reason": "One agent asset covers both; it is implemented as part of ui-impl."
+    },
+    {
+      "from": "AG-034",
+      "into": "AG-013",
+      "reason": "One agent asset covers both; it is implemented as part of android-architect."
+    },
+    {
+      "from": "AG-035",
+      "into": "AG-045",
+      "reason": "One agent asset covers both; it is implemented as part of test-engineer."
+    },
+    {
+      "from": "AG-037",
+      "into": "AG-018",
+      "reason": "One agent asset covers both; it is implemented as part of android-security-reviewer."
+    },
+    {
+      "from": "AG-038",
+      "into": "AG-048",
+      "reason": "One agent asset covers both; it is implemented as part of unit-test-writer."
+    },
+    {
+      "from": "AG-039",
+      "into": "AG-023",
+      "reason": "One agent asset covers both; it is implemented as part of data-impl."
+    },
+    {
+      "from": "AG-040",
+      "into": "AG-024",
+      "reason": "One agent asset covers both; it is implemented as part of feature-planner."
+    },
+    {
+      "from": "AG-042",
+      "into": "AG-018",
+      "reason": "One agent asset covers both; it is implemented as part of android-security-reviewer."
+    },
+    {
+      "from": "AG-043",
+      "into": "AG-023",
+      "reason": "One agent asset covers both; it is implemented as part of data-impl."
+    },
+    {
+      "from": "AG-044",
+      "into": "AG-027",
+      "reason": "One agent asset covers both; it is implemented as part of ios-reviewer."
+    },
+    {
+      "from": "SK-001",
+      "into": "SK-006",
+      "reason": "One skill asset covers both; it is implemented as part of android-accessibility."
+    },
+    {
+      "from": "SK-002",
+      "into": "SK-006",
+      "reason": "One skill asset covers both; it is implemented as part of android-accessibility."
+    },
+    {
+      "from": "SK-004",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-005",
+      "into": "SK-142",
+      "reason": "One skill asset covers both; it is implemented as part of observability-and-instrumentation."
+    },
+    {
       "from": "SK-007",
       "into": "SK-021",
       "reason": "Architecture layers, state and dependency boundaries are covered by the implemented architecture selection skill."
+    },
+    {
+      "from": "SK-009",
+      "into": "SK-146",
+      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+    },
+    {
+      "from": "SK-010",
+      "into": "SK-076",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-troubleshooting."
+    },
+    {
+      "from": "SK-011",
+      "into": "SK-160",
+      "reason": "One skill asset covers both; it is implemented as part of room."
+    },
+    {
+      "from": "SK-012",
+      "into": "SK-176",
+      "reason": "One skill asset covers both; it is implemented as part of testing."
+    },
+    {
+      "from": "SK-013",
+      "into": "SK-176",
+      "reason": "One skill asset covers both; it is implemented as part of testing."
+    },
+    {
+      "from": "SK-014",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-016",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-017",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-018",
+      "into": "SK-069",
+      "reason": "One skill asset covers both; it is implemented as part of fundamentals."
+    },
+    {
+      "from": "SK-019",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-020",
+      "into": "SK-146",
+      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+    },
+    {
+      "from": "SK-023",
+      "into": "SK-146",
+      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+    },
+    {
+      "from": "SK-024",
+      "into": "SK-095",
+      "reason": "One skill asset covers both; it is implemented as part of kotlin-api-design."
+    },
+    {
+      "from": "SK-025",
+      "into": "SK-069",
+      "reason": "One skill asset covers both; it is implemented as part of fundamentals."
+    },
+    {
+      "from": "SK-026",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-027",
+      "into": "SK-021",
+      "reason": "One skill asset covers both; it is implemented as part of android-select-architecture."
+    },
+    {
+      "from": "SK-028",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-029",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-031",
+      "into": "SK-030",
+      "reason": "One skill asset covers both; it is implemented as part of ci-cd-and-automation."
+    },
+    {
+      "from": "SK-032",
+      "into": "SK-021",
+      "reason": "One skill asset covers both; it is implemented as part of android-select-architecture."
+    },
+    {
+      "from": "SK-034",
+      "into": "SK-033",
+      "reason": "One skill asset covers both; it is implemented as part of code-review-and-quality."
+    },
+    {
+      "from": "SK-035",
+      "into": "SK-174",
+      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
+    },
+    {
+      "from": "SK-036",
+      "into": "SK-088",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
+    },
+    {
+      "from": "SK-037",
+      "into": "SK-088",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
+    },
+    {
+      "from": "SK-038",
+      "into": "SK-088",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
+    },
+    {
+      "from": "SK-039",
+      "into": "SK-088",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
+    },
+    {
+      "from": "SK-040",
+      "into": "SK-146",
+      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+    },
+    {
+      "from": "SK-041",
+      "into": "SK-088",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
+    },
+    {
+      "from": "SK-042",
+      "into": "SK-022",
+      "reason": "One skill asset covers both; it is implemented as part of android-ui-engineering."
+    },
+    {
+      "from": "SK-044",
+      "into": "SK-051",
+      "reason": "One skill asset covers both; it is implemented as part of coroutines-patterns."
+    },
+    {
+      "from": "SK-045",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-046",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-047",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-048",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-049",
+      "into": "SK-174",
+      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
+    },
+    {
+      "from": "SK-050",
+      "into": "SK-051",
+      "reason": "One skill asset covers both; it is implemented as part of coroutines-patterns."
+    },
+    {
+      "from": "SK-052",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-053",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-054",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-055",
+      "into": "SK-160",
+      "reason": "One skill asset covers both; it is implemented as part of room."
+    },
+    {
+      "from": "SK-057",
+      "into": "SK-135",
+      "reason": "One skill asset covers both; it is implemented as part of navigation."
+    },
+    {
+      "from": "SK-058",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-060",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-062",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-063",
+      "into": "SK-003",
+      "reason": "One skill asset covers both; it is implemented as part of adaptive."
+    },
+    {
+      "from": "SK-064",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-066",
+      "into": "SK-068",
+      "reason": "One skill asset covers both; it is implemented as part of feature-vertical-slice."
+    },
+    {
+      "from": "SK-067",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-070",
+      "into": "SK-030",
+      "reason": "One skill asset covers both; it is implemented as part of ci-cd-and-automation."
+    },
+    {
+      "from": "SK-071",
+      "into": "SK-072",
+      "reason": "One skill asset covers both; it is implemented as part of glance-canonical-layouts."
+    },
+    {
+      "from": "SK-074",
+      "into": "SK-073",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-build."
+    },
+    {
+      "from": "SK-075",
+      "into": "SK-076",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-troubleshooting."
+    },
+    {
+      "from": "SK-077",
+      "into": "SK-061",
+      "reason": "One skill asset covers both; it is implemented as part of documentation-and-adrs."
+    },
+    {
+      "from": "SK-079",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-080",
+      "into": "SK-139",
+      "reason": "One skill asset covers both; it is implemented as part of networking."
+    },
+    {
+      "from": "SK-081",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-082",
+      "into": "SK-068",
+      "reason": "One skill asset covers both; it is implemented as part of feature-vertical-slice."
+    },
+    {
+      "from": "SK-083",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-084",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-085",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-089",
+      "into": "SK-146",
+      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+    },
+    {
+      "from": "SK-092",
+      "into": "SK-093",
+      "reason": "One skill asset covers both; it is implemented as part of kmp-repositories."
+    },
+    {
+      "from": "SK-094",
+      "into": "SK-078",
+      "reason": "One skill asset covers both; it is implemented as part of hilt-di."
+    },
+    {
+      "from": "SK-097",
+      "into": "SK-051",
+      "reason": "One skill asset covers both; it is implemented as part of coroutines-patterns."
+    },
+    {
+      "from": "SK-098",
+      "into": "SK-095",
+      "reason": "One skill asset covers both; it is implemented as part of kotlin-api-design."
+    },
+    {
+      "from": "SK-099",
+      "into": "SK-101",
+      "reason": "One skill asset covers both; it is implemented as part of kotlin-tooling-cocoapods-spm-migration."
+    },
+    {
+      "from": "SK-100",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-102",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-103",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-104",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-105",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-106",
+      "into": "SK-073",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-build."
+    },
+    {
+      "from": "SK-107",
+      "into": "SK-073",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-build."
+    },
+    {
+      "from": "SK-108",
+      "into": "SK-076",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-troubleshooting."
+    },
+    {
+      "from": "SK-110",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-112",
+      "into": "SK-174",
+      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
+    },
+    {
+      "from": "SK-113",
+      "into": "SK-121",
+      "reason": "One skill asset covers both; it is implemented as part of ml-kit-genai-decision."
+    },
+    {
+      "from": "SK-114",
+      "into": "SK-121",
+      "reason": "One skill asset covers both; it is implemented as part of ml-kit-genai-decision."
+    },
+    {
+      "from": "SK-116",
+      "into": "SK-117",
+      "reason": "One skill asset covers both; it is implemented as part of material3."
+    },
+    {
+      "from": "SK-118",
+      "into": "SK-117",
+      "reason": "One skill asset covers both; it is implemented as part of material3."
+    },
+    {
+      "from": "SK-119",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-120",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-122",
+      "into": "SK-121",
+      "reason": "One skill asset covers both; it is implemented as part of ml-kit-genai-decision."
+    },
+    {
+      "from": "SK-123",
+      "into": "SK-121",
+      "reason": "One skill asset covers both; it is implemented as part of ml-kit-genai-decision."
+    },
+    {
+      "from": "SK-124",
+      "into": "SK-121",
+      "reason": "One skill asset covers both; it is implemented as part of ml-kit-genai-decision."
+    },
+    {
+      "from": "SK-125",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-126",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-127",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-128",
+      "into": "SK-129",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
+    },
+    {
+      "from": "SK-130",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-131",
+      "into": "SK-176",
+      "reason": "One skill asset covers both; it is implemented as part of testing."
+    },
+    {
+      "from": "SK-134",
+      "into": "SK-184",
+      "reason": "One skill asset covers both; it is implemented as part of viewmodel-stateflow."
+    },
+    {
+      "from": "SK-136",
+      "into": "SK-135",
+      "reason": "One skill asset covers both; it is implemented as part of navigation."
+    },
+    {
+      "from": "SK-137",
+      "into": "SK-135",
+      "reason": "One skill asset covers both; it is implemented as part of navigation."
+    },
+    {
+      "from": "SK-138",
+      "into": "SK-135",
+      "reason": "One skill asset covers both; it is implemented as part of navigation."
+    },
+    {
+      "from": "SK-140",
+      "into": "SK-021",
+      "reason": "One skill asset covers both; it is implemented as part of android-select-architecture."
+    },
+    {
+      "from": "SK-141",
+      "into": "SK-021",
+      "reason": "One skill asset covers both; it is implemented as part of android-select-architecture."
+    },
+    {
+      "from": "SK-145",
+      "into": "SK-143",
+      "reason": "One skill asset covers both; it is implemented as part of offline-first."
+    },
+    {
+      "from": "SK-147",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-150",
+      "into": "SK-059",
+      "reason": "One skill asset covers both; it is implemented as part of deprecation-and-migration."
+    },
+    {
+      "from": "SK-151",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-152",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-154",
+      "into": "SK-149",
+      "reason": "One skill asset covers both; it is implemented as part of platform."
+    },
+    {
+      "from": "SK-155",
+      "into": "SK-132",
+      "reason": "One skill asset covers both; it is implemented as part of mobile-verification."
+    },
+    {
+      "from": "SK-156",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-157",
+      "into": "SK-167",
+      "reason": "One skill asset covers both; it is implemented as part of shipping-and-launch."
+    },
+    {
+      "from": "SK-158",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-159",
+      "into": "SK-139",
+      "reason": "One skill asset covers both; it is implemented as part of networking."
+    },
+    {
+      "from": "SK-161",
+      "into": "SK-160",
+      "reason": "One skill asset covers both; it is implemented as part of room."
+    },
+    {
+      "from": "SK-163",
+      "into": "SK-093",
+      "reason": "One skill asset covers both; it is implemented as part of kmp-repositories."
+    },
+    {
+      "from": "SK-164",
+      "into": "SK-065",
+      "reason": "One skill asset covers both; it is implemented as part of expect-actual."
+    },
+    {
+      "from": "SK-165",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-166",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-168",
+      "into": "SK-033",
+      "reason": "One skill asset covers both; it is implemented as part of code-review-and-quality."
+    },
+    {
+      "from": "SK-169",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-170",
+      "into": "SK-061",
+      "reason": "One skill asset covers both; it is implemented as part of documentation-and-adrs."
+    },
+    {
+      "from": "SK-171",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-172",
+      "into": "SK-160",
+      "reason": "One skill asset covers both; it is implemented as part of room."
+    },
+    {
+      "from": "SK-173",
+      "into": "SK-174",
+      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
+    },
+    {
+      "from": "SK-175",
+      "into": "SK-176",
+      "reason": "One skill asset covers both; it is implemented as part of testing."
+    },
+    {
+      "from": "SK-177",
+      "into": "SK-176",
+      "reason": "One skill asset covers both; it is implemented as part of testing."
+    },
+    {
+      "from": "SK-178",
+      "into": "SK-148",
+      "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
+    },
+    {
+      "from": "SK-179",
+      "into": "SK-073",
+      "reason": "One skill asset covers both; it is implemented as part of gradle-build."
+    },
+    {
+      "from": "SK-180",
+      "into": "SK-022",
+      "reason": "One skill asset covers both; it is implemented as part of android-ui-engineering."
+    },
+    {
+      "from": "SK-182",
+      "into": "SK-144",
+      "reason": "One skill asset covers both; it is implemented as part of orchestrate."
+    },
+    {
+      "from": "SK-183",
+      "into": "SK-162",
+      "reason": "One skill asset covers both; it is implemented as part of security-and-hardening."
+    },
+    {
+      "from": "SK-186",
+      "into": "SK-185",
+      "reason": "One skill asset covers both; it is implemented as part of wear-compose-m3."
     }
   ],
   "synonyms": {
@@ -148,7 +958,7 @@
     "photo": ["camera", "capture", "image"],
     "paging": ["pagination", "page"],
     "infinite scroll": ["pagination", "paging"],
-    "widget": ["glance", "appwidget"],
+    "widget": ["glance", "widget"],
     "home screen": ["widget", "glance"],
     "watch": ["wear"],
     "wearable": ["wear"],
@@ -180,7 +990,10 @@
     "billing": ["play", "purchase"],
     "in app purchase": ["billing", "play"],
     "plan": ["planning", "task", "breakdown"],
-    "spec": ["specification", "requirement"]
+    "spec": ["specification", "requirement"],
+    "cold start": ["startup", "performance"],
+    "baseline profile": ["startup", "performance", "baseline"],
+    "target sdk": ["targetsdk", "migration"]
   },
   "categories": {
     "visual": {
@@ -297,7 +1110,7 @@
     "SK-057": "deep link app link url navigation intent filter",
     "SK-063": "edge to edge insets system bars",
     "SK-065": "expect actual platform specific kmp common declarations",
-    "SK-072": "glance widget home screen appwidget",
+    "SK-072": "glance app widget home screen widget layout update",
     "SK-076": "gradle troubleshooting sync error dependency resolution",
     "SK-078": "hilt dagger dependency injection scopes",
     "SK-080": "image loading coil glide cache",
@@ -320,7 +1133,7 @@
     "SK-141": "kmp kmm multiplatform shared ios android setup",
     "SK-143": "offline first sync local cache connectivity",
     "SK-145": "pagination paging infinite scroll list",
-    "SK-146": "performance optimization bottleneck memory measure",
+    "SK-146": "performance optimization bottleneck memory measure startup cold start baseline profile macrobenchmark before after compare regression jank frame",
     "SK-152": "production readiness release checklist",
     "SK-154": "push notification fcm firebase messaging",
     "SK-156": "r8 proguard keep rules shrinking obfuscation minify",
@@ -330,10 +1143,20 @@
     "SK-162": "security hardening secrets tokens tamper",
     "SK-167": "launch release checklist play store shipping",
     "SK-172": "sqldelight sql database typed queries",
-    "SK-174": "swiftui ios views screen state",
+    "SK-174": "swiftui ios views screen state settings form list layout",
     "SK-176": "testing unit tests android junit",
     "SK-181": "screenshot image mockup design figma interactive picture convert recreate wireframe sketch description",
     "SK-184": "viewmodel stateflow state screen",
-    "SK-185": "wear os watch compose material3"
+    "SK-185": "wear os watch rotary tiles complications compose material",
+    "AG-051": "backend api contract openapi grpc protobuf schema auth oauth dto drift breaking change ktor server",
+    "AG-052": "wear os watch tv auto car xr glasses widget foldable large screen form factor review",
+    "AG-050": "xcode xcodebuild build failure code signing entitlements provisioning spm swift package framework",
+    "AG-027": "ios swift swiftui review liquid glass apple",
+    "SK-059": "migration migrate upgrade deprecated deprecation targetsdk target sdk behavior changes kapt ksp staged rollback checkpoint",
+    "SK-144": "orchestration orchestrate pattern evaluator optimizer generator critic blackboard map reduce mapreduce hierarchical team model routing delegate subagents",
+    "AG-049": "dependency injection wiring hilt koin modules qualifiers bindings scopes configuration",
+    "SK-111": "tv leanback compose for tv d-pad focus migration",
+    "SK-101": "cocoapods swift package manager spm kmp ios dependencies swift export xcframework",
+    "SK-109": "ktor client server openapi grpc protobuf contract sync codegen"
   }
 }

@@ -38,7 +38,11 @@ or declares a synonym or legacy name that collides. Problems have the codes:
     dangling    an ID, pack or category member does not exist in the catalog
     collision   a legacy plugin name equals the plugin name
     cycle       a consolidation points at a consolidated entry or itself
-    implemented a consolidated entry has an implementation of its own
+    implemented a consolidated entry has an implementation of its own: an
+                implemented entry may be consolidated only into an installed
+                entry with the same asset_path (one asset covers both)
+    asset       an implemented entry whose name differs from its asset's name
+                is not consolidated into the entry that owns that asset
 
 Standard library only. Nothing is run and nothing is written.
 """
@@ -259,14 +263,29 @@ def check_routing(routing, document):
             found.append(Problem("schema", where, "%s is consolidated twice" % item["from"]))
         sources[item["from"]] = item["into"]
         source = entries.get(item["from"])
-        if source is not None and source.get("status") in inventory.ASSET_STATUSES:
+        target = entries.get(item["into"])
+        if source is not None and source.get("status") in inventory.ASSET_STATUSES and not (
+                target is not None and _is_installed(target)
+                and source.get("asset_path") == target.get("asset_path")):
             found.append(Problem("implemented", where,
-                                 "%s is implemented and cannot be consolidated" % item["from"]))
+                                 "%s is implemented and cannot be consolidated unless it shares "
+                                 "the asset of %s" % (item["from"], item["into"])))
     for source, target in sources.items():
         if target == source or target in sources:
             found.append(Problem("cycle", "consolidations",
                                  "%s is consolidated into %s, which is consolidated itself"
                                  % (source, target)))
+    for entry_id, entry in entries.items():
+        if not _is_installed(entry):
+            continue
+        owner = asset_name(entry)
+        if owner is None or owner == entry.get("canonical_name"):
+            continue
+        target = entries.get(sources.get(entry_id))
+        if target is None or target.get("canonical_name") != owner:
+            found.append(Problem("asset", entry_id,
+                                 "%s uses the asset %s but is not consolidated into the entry "
+                                 "named %s" % (entry_id, entry.get("asset_path"), owner)))
 
     synonyms = routing["synonyms"]
     if not isinstance(synonyms, dict):
@@ -340,8 +359,28 @@ def check_benchmark(benchmark, document):
 
 # The registry
 
+PACKS_PREFIX = "packs/"
+
+
 def _is_installed(entry):
     return entry.get("status") in inventory.ASSET_STATUSES and entry.get("asset_path") is not None
+
+
+def asset_name(entry):
+    """The name of the asset an entry points at: an agent's file stem or a
+    skill's directory name. None without an asset path."""
+    path = entry.get("asset_path")
+    if not isinstance(path, str) or "/" not in path:
+        return None
+    parts = path.split("/")
+    if entry.get("kind") == "skill" and len(parts) >= 2:
+        return parts[-2]
+    return parts[-1].rsplit(".", 1)[0]
+
+
+def is_pack_asset(entry):
+    """Whether an entry lives in an optional pack outside the core install."""
+    return str(entry.get("asset_path") or "").startswith(PACKS_PREFIX)
 
 
 class Registry:
@@ -401,6 +440,13 @@ class Registry:
         """How a user calls an installed entry through the plugin, or None."""
         if not _is_installed(entry):
             return None
+        if is_pack_asset(entry):
+            # Pack assets are copied into the project's .claude/ by
+            # `aat packs enable`, so they are project skills and agents.
+            first = "aat packs enable %s --root <project>, then " % entry["pack"]
+            if entry["kind"] == "skill":
+                return first + "/" + entry["canonical_name"]
+            return first + "ask for the %s agent" % entry["canonical_name"]
         name = "%s:%s" % (self.plugin, entry["canonical_name"])
         if entry["kind"] == "skill":
             return "/" + name
@@ -717,13 +763,17 @@ class Registry:
     # -- benchmark ----------------------------------------------------------
 
     def benchmark(self, dataset, k=None):
-        """Top-1 and top-k accuracy of search on a labeled dataset."""
+        """Top-1 and top-k accuracy of search on a labeled dataset. An expected
+        ID that is consolidated is matched by the entry that replaced it,
+        because search lists only the replacement."""
         k = int(k or dataset.get("top_k") or 3)
         rows = []
         for item in dataset["prompts"]:
             filters = {key: item.get("filters", {}).get(key) for key in FILTER_KEYS}
             ranked = [r["id"] for r in self.search(item["prompt"], limit=k, **filters)["results"]]
-            expected = item["expected"]
+            expected = list(item["expected"])
+            expected += [self.consolidated[e]["into"] for e in item["expected"]
+                         if e in self.consolidated and self.consolidated[e]["into"] not in expected]
             rank = next((i + 1 for i, entry_id in enumerate(ranked) if entry_id in expected), None)
             rows.append({"id": item["id"], "prompt": item["prompt"], "expected": expected,
                          "top": ranked, "rank": rank})

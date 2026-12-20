@@ -45,3 +45,13 @@ Return exactly these sections:
 5. **Inferred and open values** - every inferred value and remaining decision.
 6. **Checks for the invoking session** - the tests to write, the Gradle tasks
    to run, `aat ui-test` and, with reference images, `aat visual-diff`.
+
+## Related requirement names
+
+Covers: 03-ui-development, compose-guide, m3-expressive-guide.
+
+Your plans also cover general screen and interaction work, guidance on
+composable structure and state (follow the `jetpack-compose` skill), and
+Material 3 Expressive design (follow the `material3` skill; propose
+Expressive components only where the project's Material 3 version provides
+them, and say to check the current release notes otherwise).

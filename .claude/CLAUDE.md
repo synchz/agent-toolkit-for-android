@@ -29,6 +29,12 @@ Never copy this file into a consumer project.
   not loaded as project commands of this repository and never shadow
   built-in commands such as `/help`. Each one runs a read-only `aat`
   subcommand; the manifest `commands` value is `./commands/`.
+- `packs/<pack-id>/` - optional capability packs (`pack-kmp`, `pack-apple`,
+  `pack-backend`, `pack-specialist-devices`): a `pack.json` manifest and the
+  pack's own `agents/` and `skills/`. They are not part of the plugin; the
+  manifest never names them and every pack is `default_enabled: false`.
+  `aat packs enable` copies one into a consumer project on request.
+  `scripts/packs.py` holds the rules; see [docs/packs.md](../docs/packs.md).
 - `catalog/` - the capability inventory, the discovery routing metadata and
   the discovery benchmark; `scripts/registry.py` searches them.
 - `templates/` - text consumers merge into their own files.
@@ -83,7 +89,7 @@ The scripts and tests require Python 3.11 or newer, standard library only. Run
 from the repository root before proposing a commit:
 
 ```
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
 ```

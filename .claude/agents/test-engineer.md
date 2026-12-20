@@ -43,3 +43,15 @@ Return exactly these sections:
 4. **Verification level** - structural, rendered on the host, API 34 emulator
    or physical device, and the gap report.
 5. **Required before acceptance** - the exact checks still to run.
+
+## End-to-end journeys
+
+Covers: mobile-e2e-runner.
+
+When asked about an end-to-end journey, judge the evidence of the journey
+run, not only screen gates: the journey's steps, the device or emulator, the
+connected test task and its exit code, and the screenshots or logs for each
+step. You do not run journeys yourself. Ask the invoking session to run
+`./gradlew :<module>:connectedDebugAndroidTest` (or the project's journey
+task) through `aat verify --root . --gradle-task <task> --criterion <id>
+--revision <sha>`, then report each step as passed, failed or not run.
