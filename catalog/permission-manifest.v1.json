@@ -1432,7 +1432,7 @@
       "path": "scripts/runstore.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "97cd5d161aaa91b664a0143f5d0c09a6d60217acb6ef3786576f227cf8b5a194",
+      "sha256": "a55888d5ca1abbee3a2c7e62e4ab43015a94c23e3971a7656ae7ca248d375361",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2640,7 +2640,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "262ad17680393f9cef403bdb368b6bd3025c9d63fc1e607de2ba840419779dea",
+  "contentSha256": "2d9d4d99976f25f7bb40f3ffab10a5efc5c9666913327f506076ac4768ce100a",
   "counts": {
     "agent": 17,
     "command": 10,

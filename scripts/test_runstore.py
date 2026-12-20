@@ -90,6 +90,197 @@ class IntakeCase(unittest.TestCase):
                 intake.load(binary)
 
 
+def valid(**changes):
+    """A work item as intake gives it, with `changes` applied and the hash kept."""
+    return dict(item(), **changes)
+
+
+def rehashed(**changes):
+    """A work item with `changes` applied and the scope hash recomputed."""
+    got = valid(**changes)
+    got["scopeHash"] = contracts.scope_hash(got["title"], got["criteria"])
+    return got
+
+
+class IntegrityCase(Base):
+    def contents(self):
+        """Every row of every table, so a refusal can be shown to write nothing."""
+        probe = runstore.Store(self.db)
+        try:
+            return {table: [tuple(row) for row in probe.db.execute(
+                        "SELECT * FROM %s ORDER BY rowid" % table)]
+                    for table in ("runs", "tasks", "events")}
+        finally:
+            probe.close()
+
+    def assert_refused(self, bad, message=None):
+        store = self.store()
+        before = self.contents()
+        with self.assertRaises(runstore.StoreError) as caught:
+            store.create(bad, True, 10)
+        self.assertEqual(self.contents(), before)
+        if message:
+            self.assertIn(message, str(caught.exception))
+        return str(caught.exception)
+
+    def test_valid_item_is_recorded_unchanged(self):
+        store = self.store()
+        good = item()
+        copy = json.loads(json.dumps(good))
+        runstore.check_item(good)
+        store.check_item(good)
+        run_id, created = store.create(good, True, 10)
+        self.assertTrue(created)
+        self.assertEqual(good, copy)
+        rows = self.contents()
+        self.assertEqual([r[2] for r in rows["tasks"]], [1, 2, 3])
+        self.assertEqual([r[3] for r in rows["tasks"]], good["criteria"])
+        self.assertEqual(store.status(run_id, expected_scope_hash=good["scopeHash"])["runId"],
+                         run_id)
+
+    def test_malformed_items_write_nothing(self):
+        missing = [{k: v for k, v in item().items() if k != key}
+                   for key in ("id", "title", "criteria", "scopeHash")]
+        cases = [None, [], "ITEM-101", 7] + missing + [
+            rehashed(id=""), rehashed(id="bad id!"), rehashed(id="-lead"),
+            rehashed(id="x" * 65), valid(id=101), valid(id=None),
+            rehashed(title=""), rehashed(title="   "), rehashed(title="\t\n"),
+            valid(title=None), valid(title=["T"]),
+            valid(criteria="first"), valid(criteria=None),
+            valid(criteria={"a": 1}), valid(criteria=("first", "second"))]
+        for bad in cases:
+            with self.subTest(bad=bad):
+                self.assert_refused(bad)
+        self.assertEqual(self.contents(), {"runs": [], "tasks": [], "events": []})
+
+    def test_invalid_criteria_write_nothing(self):
+        for criteria, message in (
+                ([], "no criteria"),
+                (["first", 2], "criterion 2 is not text"),
+                (["first", None], "criterion 2 is not text"),
+                (["first", {"id": "C1", "text": "a"}], "criterion 2 is not text"),
+                ([""], "criterion 1 is empty"),
+                (["first", "   "], "criterion 2 is empty"),
+                (["first", "\t"], "criterion 2 is empty"),
+                (["first", "first"], "criterion 2 repeats"),
+                (["a b", "a  b"], "criterion 2 repeats"),
+                (["first", " first "], "criterion 2 repeats"),
+                (["one", "two", "one"], "criterion 3 repeats")):
+            with self.subTest(criteria=criteria):
+                self.assert_refused(rehashed(criteria=criteria), message)
+
+    def test_mismatched_scope_hash_writes_nothing(self):
+        good = item()["scopeHash"]
+        flipped = ("0" if good[0] != "0" else "1") + good[1:]
+        for value, message in (
+                (flipped, "does not match"),
+                ("0" * 64, "does not match"),
+                (good[:63], "not a sha256"),
+                (good + "0", "not a sha256"),
+                (good.upper(), "not a sha256"),
+                ("z" * 64, "not a sha256"),
+                ("", "not a sha256"),
+                (None, "not a sha256"),
+                (int(good, 16), "not a sha256")):
+            with self.subTest(value=value):
+                self.assert_refused(valid(scopeHash=value), message)
+
+    def test_edited_item_with_a_stale_scope_hash_writes_nothing(self):
+        for changes in ({"title": "Another title"},
+                        {"criteria": ["first", "second"]},
+                        {"criteria": ["first", "second", "third", "fourth"]},
+                        {"criteria": ["third", "second", "first"]},
+                        {"criteria": ["first", "second", "third edited"]}):
+            with self.subTest(changes=changes):
+                self.assert_refused(valid(**changes), "does not match")
+
+    def test_refusal_does_not_disturb_an_existing_run(self):
+        store = self.store()
+        run_id, _ = store.create(item(), True, 10)
+        before = self.contents()
+        stale = valid(criteria=["first", "second", "third", "fourth"])
+        with self.assertRaises(runstore.StoreError):
+            store.create(stale, True, 10)
+        self.assertEqual(self.contents(), before)
+        self.assertEqual(store.status(run_id)["state"], "planned")
+
+    def test_refusal_message_holds_no_item_text(self):
+        marker = "do-not-echo-this-text"
+        for bad in (valid(title=marker), rehashed(criteria=[marker, marker]),
+                    rehashed(id=marker + " !")):
+            with self.subTest(bad=bad):
+                self.assertNotIn(marker, self.assert_refused(bad))
+
+    def test_rescoped_item_is_a_new_run_and_the_old_hash_is_stale(self):
+        store = self.store()
+        old = item()
+        old_id, _ = store.create(old, True, 10)
+        new = item(STORY + "- fourth\n")
+        new_id, created = store.create(new, True, 10)
+        self.assertTrue(created)
+        self.assertNotEqual(old_id, new_id)
+        reused = dict(new, scopeHash=old["scopeHash"])
+        with self.assertRaises(runstore.StoreError):
+            store.create(reused, True, 10)
+        store.verify_scope(new_id, new["scopeHash"])
+        with self.assertRaises(runstore.StoreError):
+            store.verify_scope(new_id, old["scopeHash"])
+        with self.assertRaises(runstore.StoreError):
+            store.verify_scope(old_id, new["scopeHash"])
+
+    def test_execute_with_a_stale_expected_scope_changes_nothing(self):
+        store = self.store()
+        old = item()
+        new = item(STORY + "- fourth\n")
+        run_id, _ = store.create(new, True, 10)
+        before = self.contents()
+        for expected in (old["scopeHash"], "0" * 64, "short", 7):
+            with self.subTest(expected=expected):
+                with self.assertRaises(runstore.StoreError):
+                    store.execute(run_id, expected_scope_hash=expected)
+                with self.assertRaises(runstore.StoreError):
+                    store.status(run_id, expected_scope_hash=expected)
+                with self.assertRaises(runstore.StoreError):
+                    store.verify_scope(run_id, expected)
+                self.assertEqual(self.contents(), before)
+        status = store.execute(run_id, expected_scope_hash=new["scopeHash"])
+        self.assertEqual(status["state"], "completed")
+        self.assert_exactly_once(status, tasks=4)
+
+    def test_stale_expected_scope_on_a_finished_or_paused_run(self):
+        store = self.store()
+        good = item()
+        stale = item(STORY + "- fourth\n")["scopeHash"]
+        run_id, _ = store.create(good, True, 10)
+        store.pause(run_id)
+        before = self.contents()
+        with self.assertRaises(runstore.StoreError):
+            store.execute(run_id, expected_scope_hash=stale)
+        self.assertEqual(self.contents(), before)
+        self.assertEqual(store.status(run_id)["state"], "paused")
+        store.execute(run_id, expected_scope_hash=good["scopeHash"])
+        before = self.contents()
+        with self.assertRaises(runstore.StoreError):
+            store.execute(run_id, expected_scope_hash=stale)
+        self.assertEqual(self.contents(), before)
+
+    def test_unknown_run_with_an_expected_scope(self):
+        with self.assertRaises(runstore.StoreError):
+            self.store().verify_scope("RUN-none", item()["scopeHash"])
+
+    def test_cli_refuses_a_spacing_repeat_and_writes_nothing(self):
+        story = self.tmp / "story.md"
+        story.write_text("# T\n## Acceptance criteria\n- a b\n- a  b\n", encoding="utf-8")
+        intake.load(story)  # intake accepts it: the two lines differ in spacing only
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = aat.main(["run", "--root", str(self.tmp), "--fixture", str(story),
+                             "--dry-run", "--store", str(self.db)])
+        self.assertEqual((code, out.getvalue()), (2, ""))
+        self.assertIn("repeats an earlier criterion", err.getvalue())
+        self.assertEqual(self.contents(), {"runs": [], "tasks": [], "events": []})
+
+
 class LoopCase(Base):
     def test_run_to_completion(self):
         store = self.store()

@@ -6,7 +6,8 @@ is done at most once, an event is recorded at most once, and a lease carries a
 fencing token so a stale worker cannot write.
 
 Dry runs record state only. This module starts no process and opens no network
-connection. It imports only the standard library.
+connection. Besides the standard library it imports only `contracts`, for the
+identifier pattern and the one scope hash implementation.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ import os
 import sqlite3
 import time
 from contextlib import contextmanager
+
+from contracts import IDENT, SHA256, scope_hash
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -51,6 +54,55 @@ class StoreError(Exception):
 def run_id_for(item_id, scope_hash):
     digest = hashlib.sha256(("%s\0%s" % (item_id, scope_hash)).encode("utf-8"))
     return "RUN-" + digest.hexdigest()[:12]
+
+
+def _normal(text):
+    """A criterion with its whitespace collapsed, to find repeats that differ only in spacing."""
+    return " ".join(text.split())
+
+
+def check_item(item):
+    """Refuse a work item the store cannot record faithfully.
+
+    The item must have an identifier, a non-blank title, at least one
+    criterion, no criterion repeated (ignoring differences in whitespace), and
+    a `scopeHash` equal to `contracts.scope_hash(title, criteria)`. A stale
+    `scopeHash`, one computed before the title or criteria changed, fails the
+    last check. Messages never quote the item text.
+    """
+    if not isinstance(item, dict):
+        raise StoreError("work item is not an object")
+    for key in ("id", "title", "criteria", "scopeHash"):
+        if key not in item:
+            raise StoreError("work item has no %s" % key)
+    if not isinstance(item["id"], str) or not IDENT.match(item["id"]):
+        raise StoreError("work item id is not a usable identifier")
+    if not isinstance(item["title"], str) or not item["title"].strip():
+        raise StoreError("work item title is empty")
+    criteria = item["criteria"]
+    if not isinstance(criteria, list):
+        raise StoreError("work item criteria are not a list")
+    if not criteria:
+        raise StoreError("work item has no criteria")
+    seen = set()
+    for index, text in enumerate(criteria, 1):
+        if not isinstance(text, str):
+            raise StoreError("criterion %d is not text" % index)
+        if not text.strip():
+            raise StoreError("criterion %d is empty" % index)
+        key = _normal(text)
+        if key in seen:
+            raise StoreError("criterion %d repeats an earlier criterion" % index)
+        seen.add(key)
+    if not isinstance(item["scopeHash"], str) or not SHA256.match(item["scopeHash"]):
+        raise StoreError("work item scopeHash is not a sha256 hex digest")
+    if item["scopeHash"] != scope_hash(item["title"], criteria):
+        raise StoreError("work item scopeHash does not match its title and criteria")
+
+
+def _check_expected(expected_scope_hash):
+    if not isinstance(expected_scope_hash, str) or not SHA256.match(expected_scope_hash):
+        raise StoreError("expected scope hash is not a sha256 hex digest")
 
 
 def _alive(pid):
@@ -104,10 +156,27 @@ class Store:
         self.db.execute("UPDATE runs SET %s WHERE id = ?" % names,
                         list(fields.values()) + [run_id])
 
+    def _scope(self, row, expected_scope_hash):
+        if expected_scope_hash is not None and row["scope_hash"] != expected_scope_hash:
+            raise StoreError("run scope does not match the expected scope hash")
+
+    def verify_scope(self, run_id, expected_scope_hash):
+        """Refuse when the stored run was recorded for a different scope."""
+        _check_expected(expected_scope_hash)
+        self._scope(self._row(run_id), expected_scope_hash)
+
     # Creation
 
+    @staticmethod
+    def check_item(item):
+        check_item(item)
+
     def create(self, item, dry_run, cost_ceiling):
-        """Record a run for the item. The same item and scope give the same run."""
+        """Record a run for the item. The same item and scope give the same run.
+
+        The item is checked first; a refused item writes nothing.
+        """
+        self.check_item(item)
         run_id = run_id_for(item["id"], item["scopeHash"])
         with self._txn():
             if self.db.execute("SELECT 1 FROM runs WHERE id = ?", (run_id,)).fetchone():
@@ -128,8 +197,12 @@ class Store:
 
     # Reading
 
-    def status(self, run_id):
+    def status(self, run_id, expected_scope_hash=None):
+        """The run's state. With `expected_scope_hash`, refuse a run of another scope."""
+        if expected_scope_hash is not None:
+            _check_expected(expected_scope_hash)
         row = self._row(run_id)
+        self._scope(row, expected_scope_hash)
         tasks = self.db.execute("SELECT task_id, status FROM tasks WHERE run_id = ? "
                                 "ORDER BY position", (run_id,)).fetchall()
         events = self.db.execute("SELECT kind, task_id FROM events WHERE run_id = ? "
@@ -166,10 +239,11 @@ class Store:
             self._event(run_id, "cancelled")
         return self.status(run_id)
 
-    def _acquire(self, run_id, owner):
+    def _acquire(self, run_id, owner, expected_scope_hash=None):
         """Take the lease, or return None when the run should not move."""
         with self._txn():
             row = self._row(run_id)
+            self._scope(row, expected_scope_hash)
             if row["state"] in TERMINAL:
                 return None
             holder = row["lease_pid"]
@@ -184,9 +258,15 @@ class Store:
 
     # Execution
 
-    def execute(self, run_id, owner="local"):
-        """Work through the pending tasks. Safe to call again after any crash."""
-        token = self._acquire(run_id, owner)
+    def execute(self, run_id, owner="local", expected_scope_hash=None):
+        """Work through the pending tasks. Safe to call again after any crash.
+
+        With `expected_scope_hash`, a run recorded for another scope is
+        refused before the lease is taken, so nothing changes.
+        """
+        if expected_scope_hash is not None:
+            _check_expected(expected_scope_hash)
+        token = self._acquire(run_id, owner, expected_scope_hash)
         if token is None:
             return self.status(run_id)
         while True:
