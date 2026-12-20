@@ -90,6 +90,62 @@ class AtomicCase(Base):
         self.assertEqual(self.store.list_runs(), [RUN])
 
 
+class RecoveryCase(Base):
+    def write_legacy(self):
+        """A checkpoint written before seals existed: valid schema, no seal."""
+        directory = self.store.run_dir(RUN)
+        directory.mkdir(parents=True)
+        path = directory / "checkpoint.json"
+        cp.atomic_write_json(path, self.state(seq=3))
+        return path
+
+    def test_an_unsealed_legacy_checkpoint_is_refused_and_left_in_place(self):
+        path = self.write_legacy()
+        before = path.read_bytes()
+        with self.assertRaises(cp.CheckpointError) as caught:
+            self.store.load_recovering(RUN)
+        self.assertIn("predates integrity seals", str(caught.exception))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse((self.store.run_dir(RUN) / "quarantine").exists())
+        with self.assertRaises(cp.CheckpointError):
+            self.store.load(RUN)
+
+    def test_an_unsealed_checkpoint_beside_a_previous_one_is_quarantined(self):
+        self.store.save(self.state())
+        self.store.save(self.state(seq=1))
+        path = self.store.run_dir(RUN) / "checkpoint.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data[cp.SEAL]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        state, info = self.store.load_recovering(RUN)
+        self.assertTrue(info["recovered"])
+        self.assertEqual(state["seq"], 1)
+        self.assertEqual(len(info["quarantined"]), 1)
+
+    def test_stray_temporaries_are_removed_on_recovery_and_on_lock(self):
+        self.store.save(self.state())
+        directory = self.store.run_dir(RUN)
+        (directory / "artifacts").mkdir()
+        for path in (directory / ".tmp-a.part", directory / "artifacts" / ".tmp-b.part"):
+            path.write_bytes(b"cut short")
+        state, info = self.store.load_recovering(RUN)
+        self.assertEqual(info["removedTemporaries"], [".tmp-a.part", ".tmp-b.part"])
+        self.assertEqual(self.store.stray_temporaries(RUN), [])
+        (directory / ".tmp-c.part").write_bytes(b"cut short")
+        self.store.acquire(RUN)
+        self.assertEqual(self.store.stray_temporaries(RUN), [])
+        self.store.release(RUN)
+
+    def test_a_live_driver_keeps_its_temporaries(self):
+        self.store.save(self.state())
+        other = cp.RunStore(self.tmp / "store", pid=os.getppid())
+        other.acquire(RUN)
+        (self.store.run_dir(RUN) / ".tmp-live.part").write_bytes(b"in flight")
+        _, info = self.store.load_recovering(RUN)
+        self.assertEqual(info["removedTemporaries"], [])
+        self.assertEqual(self.store.stray_temporaries(RUN), [".tmp-live.part"])
+
+
 class ControlCase(Base):
     def test_requests(self):
         with self.assertRaises(cp.CheckpointError):

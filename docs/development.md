@@ -41,9 +41,10 @@ Run from the repository root. Each command must exit 0.
 
 ```
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
+python scripts/aat.py security-audit --root .
 ruff check --no-cache .
 ```
 
@@ -53,6 +54,10 @@ ruff check --no-cache .
   module, for example `python -m unittest scripts.test_aat`.
 - The third and fourth commands run the structural validator on this
   repository, in text and in JSON.
+- The fifth command is the security audit: the permission manifest, SBOM,
+  secret scan and read-only defaults. After changing an agent, skill, command
+  or script, run it once with `--write-manifests` and commit the two catalog
+  files it rewrites.
 - The last command is the lint check.
 
 What each test module covers:
@@ -72,6 +77,8 @@ What each test module covers:
 | `scripts.test_discovery_sources` | Language and UI indicators, `scripts/discovery_sources.py`: Kotlin and Java file counts, XML layouts and Jetpack Compose per module, on the same fixture copies and on source trees written to temporary directories |
 | `scripts.test_discovery_test_sources` | Test source-set inventory, `scripts/discovery_test_sources.py`: unit, instrumented and test fixture source set directories with their Kotlin and Java file counts, and custom `sourceSets` configuration, on the same fixture copies and on source trees written to temporary directories |
 | `scripts.test_discovery_indicators` | Dependency injection, persistence and networking indicators, `scripts/discovery_indicators.py`: known libraries declared by plugins, dependency coordinates and version catalog aliases, or imported in sources, per module with evidence, on the same fixture copies and on build scripts and source trees written to temporary directories |
+| `scripts.test_security_audit` | `scripts/security_audit.py` and `scripts/redaction.py`: the permission manifest and its drift check, the CycloneDX SBOM, secret detection and redaction, checkpoint and artifact sanitization, permission denial and `aat security-audit`, on fixture toolkits and on this repository |
+| `scripts.test_reliability` | `scripts/reliability.py` and `aat reliability-drills`: the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills, with negative tests that disable one safeguard and expect a reported false pass |
 | `scripts.test_inspect_project` | The static discovery command, `scripts/inspect_project.py` and `aat inspect`: the golden profiles under `scripts/fixtures/discovery-expected/` compared with the output on every fixture copy, both entry points, provenance of every evidence entry, no absolute path, no process started and the tree unchanged, usage errors, bad roots, a linked root and the text format |
 
 Some passing validator tests print `FAILED: 1 structural error(s)` lines.

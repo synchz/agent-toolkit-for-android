@@ -33,6 +33,8 @@ Usage:
     python scripts/aat.py workflow-plan W08|W09|W10|W14 --root PATH [--input FILE]
         [--log FILE] [--state-dir DIR]
     python scripts/aat.py pattern list|route|run [NAME] [--input FILE]
+    python scripts/aat.py security-audit [--root PATH] [--write-manifests]
+    python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
@@ -40,6 +42,9 @@ discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
 perf-compare, workflow-plan, pattern and packs list|info|status|validate
 write nothing and never run Gradle; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
+security-audit writes only its two catalog files and only with
+--write-manifests; reliability-drills, eval-scorecard and release-readiness
+write only temporary directories they remove and never publish anything;
 the run commands write their store, the orchestration commands write only
 their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
@@ -237,6 +242,10 @@ def build_parser():
                "  aat workflow-plan W08|W09|W10|W14 --root PATH [--input FILE] [--log FILE]\n"
                "      [--toolkit PATH] [--state-dir DIR]\n"
                "  aat pattern list|route|run [NAME] [--root PATH] [--input FILE]\n"
+               "  aat security-audit [--root PATH] [--write-manifests]\n"
+               "  aat reliability-drills [--root PATH]\n"
+               "  aat eval-scorecard [--root PATH]\n"
+               "  aat release-readiness [--root PATH]\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -293,7 +302,31 @@ def build_parser():
     _add_inventory(commands)
     _add_discovery(commands)
     _add_specialists(commands)
+    _add_assurance(commands)
     return parser
+
+
+def _add_assurance(commands):
+    """Security audit, reliability drills, evaluation scorecard and release readiness."""
+    summary = ("check the permission manifest, SBOM, secrets, privacy, read-only defaults and "
+               "security policy")
+    command = commands.add_parser("security-audit", help=summary, description=summary)
+    _toolkit_root_options(command)
+    command.add_argument("--write-manifests", action="store_true", dest="write_manifests",
+                         help="regenerate catalog/permission-manifest.v1.json and "
+                              "catalog/sbom.cdx.json before checking")
+    command.set_defaults(handler=run_security_audit)
+    for name, handler, summary in (
+            ("reliability-drills", run_reliability_drills,
+             "run the process death, interrupted build, corrupt checkpoint, permission denial "
+             "and install, upgrade and rollback drills"),
+            ("eval-scorecard", run_eval_scorecard,
+             "run the 13-dimension baseline and toolkit comparison on local tasks"),
+            ("release-readiness", run_release_readiness,
+             "run every automated release gate and list the manual gates; never publishes")):
+        command = commands.add_parser(name, help=summary, description=summary)
+        _toolkit_root_options(command)
+        command.set_defaults(handler=handler)
 
 
 PACK_ACTIONS = ("list", "info", "enable", "disable", "status", "validate")
@@ -1696,6 +1729,103 @@ run_perf_compare = _guarded(_perf_compare)
 run_workflow_plan = _guarded(_workflow_plan)
 run_pattern = _guarded(_pattern)
 
+
+# Security, reliability, evaluation and release readiness
+
+def _toolkit_root(args):
+    root = Path(args.root)
+    for required in (".claude-plugin/plugin.json", "scripts", "catalog"):
+        if not (root / required).exists():
+            raise InputError("ROOT is not a toolkit root: %s is missing" % required)
+    return root
+
+
+def _security_audit(args):
+    audit = _sibling("security_audit")
+    report = audit.run_security_audit(_toolkit_root(args), write=args.write_manifests)
+    return _emit(args, report["ok"], report, audit.render_text(report))
+
+
+def _reliability_drills(args):
+    reliability = _sibling("reliability")
+    report = reliability.run_drills(_toolkit_root(args))
+    return _emit(args, report["ok"], report, reliability.render_text(report))
+
+
+def _eval_scorecard(args):
+    harness = _sibling("eval_harness")
+    registry_module = _sibling("registry")
+    try:
+        report = harness.run_harness(_toolkit_root(args))
+    except registry_module.RegistryError as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, report["ok"], report, harness.render_text(report))
+
+
+def _validator_gate(root):
+    argv = [sys.executable, "-I", str(SCRIPTS / "validate_toolkit.py"), "--root=" + str(root),
+            "--format", "json"]
+    try:
+        done = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=600, check=False)
+        body = json.loads(done.stdout.decode("utf-8"))
+        summary = body.get("summary") or {}
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+        return {"status": "fail", "detail": "the validator did not produce a report"}
+    errors, warnings = summary.get("errors"), summary.get("warnings")
+    passed = done.returncode == 0 and body.get("ok") is True and errors == 0 and warnings == 0
+    return {"status": "pass" if passed else "fail",
+            "detail": "%s error(s), %s warning(s), file set %s"
+                      % (errors, warnings, body.get("fileSet"))}
+
+
+def _release_readiness(args):
+    root = _toolkit_root(args)
+    release = _sibling("release")
+    results = {"validator": _validator_gate(root)}
+    problems, checked, _ = _sibling("boundaries").check_tree(root / "scripts")
+    results["boundaries"] = {"status": "fail" if problems else "pass",
+                             "detail": "%d script(s) checked, %d problem(s)"
+                                       % (len(checked), len(problems))}
+    audit = _sibling("security_audit").run_security_audit(root)
+    results["security-audit"] = {
+        "status": "pass" if audit["ok"] else "fail",
+        "detail": "%d of %d checks passed" % (audit["summary"]["passed"],
+                                              audit["summary"]["total"])}
+    drills = _sibling("reliability").run_drills(root)
+    results["reliability-drills"] = {
+        "status": "pass" if drills["ok"] and drills["falsePasses"] == 0 else "fail",
+        "detail": "%d drill(s), %d case(s), %d false pass(es)"
+                  % (len(drills["drills"]), drills["cases"], drills["falsePasses"])}
+    try:
+        scorecard = _sibling("eval_harness").run_harness(root)
+    except _sibling("registry").RegistryError as exc:
+        raise InputError(str(exc)) from None
+    results["evaluation"] = {
+        "status": "pass" if scorecard["ok"] else "fail",
+        "detail": "%d task(s) per arm, gates %s" % (
+            scorecard["tasks"] - len(scorecard["notRun"]),
+            ", ".join("%s=%s" % (k, "pass" if v else "fail")
+                      for k, v in sorted(scorecard["gates"].items())))}
+    report = release.evaluate_release_readiness(results)
+    report["toolkitVersion"] = toolkit_version()
+    lines = ["release readiness: automated gates %s; release NOT authorized"
+             % ("passed" if report["automatedReady"] else "failed"),
+             "toolkit version %s" % report["toolkitVersion"]]
+    lines += ["automated %s %s: %s" % (g["status"].upper(), g["id"], g["detail"])
+              for g in report["automatedGates"]]
+    lines += ["manual PENDING %s: %s" % (g["id"], g["title"]) for g in report["manualGates"]]
+    lines += ["autoPublish false; publishBlocked true; stopped before: %s"
+              % ", ".join(report["stoppedBefore"]),
+              "next step: %s" % report["nextStep"]]
+    return _emit(args, report["automatedReady"], report, lines)
+
+
+run_security_audit = _guarded(_security_audit)
+run_reliability_drills = _guarded(_reliability_drills)
+run_eval_scorecard = _guarded(_eval_scorecard)
+run_release_readiness = _guarded(_release_readiness)
+
 # Orchestration. The run store lies outside the project; see docs/cli.md.
 
 ORCHESTRATION_MODES = ("quick", "standard", "thorough", "enterprise")
@@ -1838,7 +1968,7 @@ def _orchestrate(args):
 
 def _orchestrate_resume(args):
     store = _orchestration_store(args)
-    name = store.load(args.run_id)["runtime"]
+    name = store.load_recovering(args.run_id)[0]["runtime"]
     if args.runtime and args.runtime != name:
         raise InputError("the run was started with the %s runtime" % name)
     runner = _orchestrator(args, _runtime_for(args, name), store)

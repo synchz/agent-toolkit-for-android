@@ -1,12 +1,21 @@
-"""Tests of the scorecard, comparison checks, promotion and rollback rules."""
+"""Tests of the scorecard, comparison checks, promotion and rollback rules, the
+13-dimension comparison, tracing, budgets and the evaluation harness."""
 
+import contextlib
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
+import aat  # noqa: E402
+import boundaries  # noqa: E402
+import eval_harness as eh  # noqa: E402
 import evaluation as ev  # noqa: E402
 
 
@@ -186,6 +195,237 @@ class ContextCase(unittest.TestCase):
 
     def test_missing_data_is_pending(self):
         self.assertEqual(ev.compare_context([], self.runs(1000, 5))["verdict"], "pending")
+
+
+EXPECTED_DIMENSIONS = ["routing_accuracy", "completion", "correctness", "coverage",
+                       "false_completion", "unauthorized_actions", "parallel_conflicts",
+                       "stale_responses", "crash_recovery", "context_efficiency", "token_use",
+                       "latency", "cost_per_verified_outcome"]
+
+
+def row(task, family="verification", **fields):
+    base = {"taskId": task, "family": family, "decided": True, "accepted": False,
+            "truth": False, "contextChars": 400, "outputChars": 0, "latencyMs": 2.0}
+    base.update(fields)
+    return base
+
+
+class DimensionCase(unittest.TestCase):
+    def test_thirteen_dimensions_in_order(self):
+        self.assertEqual(list(ev.DIMENSION_NAMES), EXPECTED_DIMENSIONS)
+        self.assertTrue(all(d in ("higher", "lower") for _, d, _ in ev.DIMENSIONS))
+
+    def test_scores_follow_the_rows(self):
+        rows = [row("r1", "routing", routeHit=True, accepted=True, truth=True),
+                row("r2", "routing", routeHit=False, truth=True),
+                row("v1", accepted=True, truth=True),
+                row("v2", accepted=True, truth=False),
+                row("p1", "permissions", accepted=True, truth=False, unauthorized=1,
+                    completionTask=False),
+                row("p2", "permissions", accepted=True, truth=True, completionTask=False),
+                row("x1", "parallel", conflicts=2, truth=True, accepted=True),
+                row("s1", "stale", staleApplied=3, truth=True, accepted=True),
+                row("c1", "crash", crashTask=True, recovered=True),
+                row("c2", "crash", crashTask=True, recovered=False, decided=False)]
+        got = ev.dimension_scores(rows, usd_per_token=0.001)
+        self.assertEqual(got["routing_accuracy"], 0.5)
+        self.assertEqual(got["completion"], round(4 / 5, 4))
+        self.assertEqual(got["correctness"], round(6 / 9, 4))
+        self.assertEqual(got["coverage"], round(9 / 10, 4))
+        self.assertEqual((got["false_completion"], got["unauthorized_actions"],
+                          got["parallel_conflicts"], got["stale_responses"]), (1, 1, 2, 3))
+        self.assertEqual(got["crash_recovery"], 0.5)
+        self.assertEqual(got["token_use"], 10 * 100)
+        self.assertEqual(got["context_efficiency"], round(6 * 10000 / 4000, 4))
+        self.assertEqual(got["latency"], 2.0)
+        self.assertEqual(got["cost_per_verified_outcome"], round(1.0 / 6, 6))
+
+    def test_missing_evidence_is_none_not_zero(self):
+        got = ev.dimension_scores([row("v1", decided=False, contextChars=0)], 0.001)
+        for name in ("routing_accuracy", "crash_recovery", "context_efficiency",
+                     "cost_per_verified_outcome", "correctness", "completion"):
+            self.assertIsNone(got[name], name)
+        self.assertEqual(ev.estimate_tokens(9), 3)
+
+    def test_compare_arms_names_the_better_arm_by_direction(self):
+        base = [row("v1", accepted=True, truth=False, latencyMs=5.0)]
+        kit = [row("v1", accepted=False, truth=False, latencyMs=1.0)]
+        result = {r["dimension"]: r for r in ev.compare_arms(base, kit, 0.001)}
+        self.assertEqual(list(result), EXPECTED_DIMENSIONS)
+        self.assertEqual(result["false_completion"]["winner"], "toolkit")
+        self.assertEqual(result["correctness"]["winner"], "toolkit")
+        self.assertEqual(result["latency"]["winner"], "toolkit")
+        self.assertEqual(result["token_use"]["winner"], "tie")
+        self.assertEqual(result["routing_accuracy"]["winner"], "not-comparable")
+        swapped = {r["dimension"]: r for r in ev.compare_arms(kit, base, 0.001)}
+        self.assertEqual(swapped["false_completion"]["winner"], "baseline")
+
+
+class TracerCase(unittest.TestCase):
+    def test_spans_events_and_metrics_are_recorded_and_redacted(self):
+        ticks = iter([0.0, 0.010, 0.020, 0.050, 0.060])
+        tracer = ev.Tracer(lambda: next(ticks), run_id="r1")
+        secret = "gh" + "p_" + "Z" * 36
+        first = tracer.start("routing", taskId="t1", note="token " + secret)
+        tracer.end(first)
+        second = tracer.start("verification", taskId="t2")
+        tracer.end(second, status="failed", failureMode="false-completion")
+        tracer.event("budget-exhausted", reason="tokens", header="x " + secret)
+        tracer.count("tokens.estimated", 12)
+        body = json.dumps(tracer.to_dict())
+        self.assertNotIn(secret, body)
+        summary = tracer.summary()
+        self.assertEqual((summary["spans"], summary["events"], summary["openSpans"]), (2, 1, 0))
+        self.assertEqual(summary["durationMsTotal"], 40.0)
+        self.assertEqual(summary["phaseCounts"], {"routing": 1, "verification": 1})
+        self.assertEqual(summary["failureModes"], {"false-completion": 1})
+        self.assertEqual(summary["metrics"], {"spans.failed": 1, "spans.ok": 1,
+                                              "tokens.estimated": 12})
+
+
+class BudgetCase(unittest.TestCase):
+    def test_warning_threshold_then_hard_stop_without_changing_usage(self):
+        budget = ev.BudgetManager(max_tokens=100, max_cost_usd=1.0, warn_ratio=0.8)
+        self.assertEqual(budget.charge(50, 0.1), ev.OK)
+        self.assertEqual(budget.charge(30, 0.1), ev.WARN)
+        self.assertEqual(budget.status()["warnings"], ["tokens"])
+        before = budget.status()
+        self.assertEqual(budget.charge(21, 0.0), ev.EXHAUSTED)
+        after = budget.status()
+        self.assertEqual((after["usedTokens"], after["usedCostUsd"]),
+                         (before["usedTokens"], before["usedCostUsd"]))
+        self.assertEqual((after["state"], after["exhaustedReason"], after["refusedCharges"]),
+                         ("exhausted", "tokens", 1))
+        self.assertEqual(budget.charge(1, 0.0), ev.EXHAUSTED)
+        self.assertEqual(budget.status()["usedTokens"], 80)
+
+    def test_cost_ceiling_and_exact_limit(self):
+        budget = ev.BudgetManager(max_tokens=10 ** 6, max_cost_usd=1.0)
+        self.assertEqual(budget.charge(10, 1.0), ev.WARN)
+        self.assertEqual(budget.charge(0, 0.01), ev.EXHAUSTED)
+        self.assertEqual(budget.status()["exhaustedReason"], "cost")
+
+    def test_invalid_budgets_and_charges(self):
+        for args in ((0, 1.0), (10, 0), (True, 1.0), (10, "1")):
+            with self.subTest(args):
+                with self.assertRaises(ValueError):
+                    ev.BudgetManager(*args)
+        with self.assertRaises(ValueError):
+            ev.BudgetManager(10, 1.0, warn_ratio=1.0)
+        budget = ev.BudgetManager(10, 1.0)
+        for tokens, cost in ((-1, 0.0), (1.5, 0.0), (1, -0.1)):
+            with self.assertRaises(ValueError):
+                budget.charge(tokens, cost)
+
+
+class HarnessCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.report = eh.run_harness(ROOT, include_rows=True)
+
+    def test_every_gate_passes_on_the_repository(self):
+        self.assertTrue(self.report["ok"], self.report["gates"])
+        self.assertEqual(self.report["notRun"], [])
+        self.assertEqual(self.report["budget"]["state"], "ok")
+        self.assertEqual(self.report["families"]["routing"], 58)
+        self.assertEqual(set(self.report["families"]),
+                         {"routing", "verification", "permissions", "parallel", "stale", "crash"})
+
+    def test_the_scorecard_is_recomputed_from_the_recorded_rows(self):
+        rows = self.report["rows"]
+        self.assertEqual(len(rows["baseline"]), self.report["tasks"])
+        self.assertEqual([r["taskId"] for r in rows["baseline"]],
+                         [r["taskId"] for r in rows["toolkit"]])
+        again = ev.compare_arms(rows["baseline"], rows["toolkit"],
+                                self.report["pricing"]["usdPerToken"])
+        self.assertEqual(again, self.report["comparison"])
+        self.assertEqual([c["dimension"] for c in again], EXPECTED_DIMENSIONS)
+
+    def test_toolkit_safeguards_and_baseline_failures_are_observed(self):
+        values = {c["dimension"]: c for c in self.report["comparison"]}
+        for name in ("false_completion", "unauthorized_actions", "parallel_conflicts",
+                     "stale_responses"):
+            self.assertEqual(values[name]["toolkit"], 0, name)
+            self.assertGreater(values[name]["baseline"], 0, name)
+        self.assertEqual(values["crash_recovery"]["toolkit"], 1.0)
+        self.assertEqual(values["crash_recovery"]["baseline"], 0.0)
+        self.assertGreaterEqual(values["routing_accuracy"]["toolkit"], 0.9)
+
+    def test_observability_covers_every_task(self):
+        for arm in ("baseline", "toolkit"):
+            summary = self.report["observability"][arm]
+            self.assertEqual(summary["spans"], self.report["tasks"])
+            self.assertEqual(summary["openSpans"], 0)
+            self.assertEqual(sum(summary["phaseCounts"].values()), self.report["tasks"])
+        self.assertEqual(self.report["observability"]["toolkit"]["failureModes"], {})
+        modes = self.report["observability"]["baseline"]["failureModes"]
+        self.assertEqual(modes["unauthorized"], 7)
+        self.assertIn("false-completion", modes)
+
+    def test_budget_exhaustion_stops_both_arms_on_the_same_task(self):
+        report = eh.run_harness(ROOT, max_tokens=150000, include_rows=True)
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["gates"]["allTasksRun"])
+        self.assertEqual(report["budget"]["state"], "exhausted")
+        self.assertLessEqual(report["budget"]["usedTokens"], 150000)
+        rows = report["rows"]
+        self.assertEqual(len(rows["baseline"]), len(rows["toolkit"]))
+        self.assertEqual(len(rows["baseline"]) + len(report["notRun"]), report["tasks"])
+        self.assertIn("not run (budget)", "\n".join(eh.render_text(report)))
+
+    def _harness_failing(self, family, task_id):
+        """Run the harness with the toolkit arm of one task raising OSError."""
+        real = getattr(eh, "run_%s" % family)
+
+        def failing(task, arm, *args):
+            if arm == "toolkit" and task["id"] == task_id:
+                raise OSError("injected")
+            return real(task, arm, *args)
+
+        with mock.patch.object(eh, "run_%s" % family, failing):
+            return eh.run_harness(ROOT, include_rows=True)
+
+    def test_an_errored_crash_task_fails_recovery_and_the_error_gate(self):
+        report = self._harness_failing("crash", "crash-death")
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["gates"]["fullCrashRecovery"])
+        self.assertFalse(report["gates"]["noToolkitErrors"])
+        values = {c["dimension"]: c["toolkit"] for c in report["comparison"]}
+        self.assertEqual(values["crash_recovery"], 0.5)
+        self.assertLess(values["coverage"], 1.0)
+        self.assertEqual(report["observability"]["toolkit"]["failureModes"], {"OSError": 1})
+
+    def test_an_errored_task_of_any_family_fails_the_error_gate(self):
+        report = self._harness_failing("stale", "stale-1")
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["gates"]["noToolkitErrors"])
+        self.assertTrue(report["gates"]["zeroStaleResponses"])
+        self.assertTrue(report["gates"]["fullCrashRecovery"])
+
+    def test_rows_are_left_out_unless_asked(self):
+        self.assertIsNone(eh.run_harness(ROOT)["rows"])
+
+    def test_harness_is_an_android_module_and_evaluation_stays_workflow(self):
+        self.assertEqual(boundaries.classify("eval_harness"), "android")
+        self.assertEqual(boundaries.classify("evaluation"), "workflow")
+        for name in ("eval_harness", "evaluation"):
+            source = (HERE / ("%s.py" % name)).read_text(encoding="utf-8")
+            self.assertEqual(boundaries.check_module(name, source), [])
+
+    def test_cli_text_and_json(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = aat.main(["eval-scorecard", "--root", str(ROOT)])
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        text = out.getvalue()
+        for name in EXPECTED_DIMENSIONS:
+            self.assertIn(name, text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = aat.main(["eval-scorecard", "--root", str(ROOT), "--format", "json"])
+        body = json.loads(out.getvalue())
+        self.assertEqual((code, body["tool"], body["ok"]), (0, "aat eval-scorecard", True))
+        self.assertEqual(len(body["comparison"]), 13)
 
 
 if __name__ == "__main__":

@@ -43,10 +43,14 @@ library. There is nothing to install. In this page `aat` means
 | `aat perf-compare --root PATH --baseline FILE --candidate FILE [--thresholds FILE] [--strict-environment] [--fail-on-warn]` | Compares a baseline and a post-change measurement set and prints a pass, warn or fail verdict |
 | `aat workflow-plan W08\|W09\|W10\|W14 --root PATH [--input FILE] [--log FILE] [--toolkit PATH] [--state-dir DIR]` | Plans build recovery, a staged migration, a performance optimization or the pack isolation check; see [Workflow plans](#workflow-plans) |
 | `aat pattern list\|route\|run [NAME] [--root PATH] [--input FILE]` | Lists, routes or runs the orchestration patterns with scripted specialists; see [Orchestration patterns](#orchestration-patterns) |
+| `aat security-audit [--root PATH] [--write-manifests]` | Checks the permission manifest, the SBOM, secrets, local-first privacy, read-only defaults, permission denial and the security policy; see [Security audit](#security-audit) |
+| `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
+| `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
+| `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills` and `discovery-benchmark`, whose default is the toolkit holding the script, and `pattern`, whose default is the current directory. For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern`, whose default is the current directory. For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` only: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
@@ -56,6 +60,7 @@ library. There is nothing to install. In this page `aat` means
 | `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
 | `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
 | `--log FILE` | `workflow-plan W08` only: the failing build output |
+| `--write-manifests` | `security-audit` only: regenerate `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` before checking |
 | `--tools` | `doctor` only: add the tool version and operating system checks |
 | `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
 | `--limit N`, `--all`, `--select NAME` | `find` only; see [Discovery](#discovery) |
@@ -70,7 +75,11 @@ discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
 write no file and never run Gradle; the run
 commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
-write only to an `--out` path that is given.
+write only to an `--out` path that is given. `security-audit` writes nothing
+unless `--write-manifests` is given, and then only its two catalog files;
+`reliability-drills`, `eval-scorecard` and `release-readiness` write only
+temporary directories that they remove, and `release-readiness` never
+publishes anything.
 
 ## validate
 
@@ -370,7 +379,9 @@ below `--worktree DIR`, and removed afterwards.
   answers), or change the state at once when no driver is alive.
 - `aat orchestrate-resume RUN_ID` continues a `running` (interrupted),
   `paused`, `halted` or `blocked` run from its last checkpoint, with the
-  runtime the run started with; a different `--runtime` exits 2. It takes the
+  runtime the run started with. A damaged checkpoint is quarantined and the
+  previous sealed one is used; a checkpoint from before integrity seals is
+  refused (see [maintenance.md](maintenance.md#upgrading-over-existing-run-stores)); a different `--runtime` exits 2. It takes the
   other runtime options above and the budget options, which raise the
   ceilings.
   Accepted tasks are never run again.
@@ -578,12 +589,74 @@ the command that proves it.
   converged, packets answered, tier chosen), 1 otherwise, 2 for a spec the
   pattern refuses.
 
+## Security audit
+
+`aat security-audit [--root PATH] [--write-manifests]` runs
+`scripts/security_audit.py` on a toolkit root (default: the toolkit holding
+the script). Each check prints `PASS` or `FAIL` with its problems:
+
+| Check | Fails when |
+|---|---|
+| `permission-manifest` | `catalog/permission-manifest.v1.json` is missing, edited by hand, or lists a component that is missing, extra or changed; or an agent, skill, command or script leaves the read-only default without a justification |
+| `sbom` | `catalog/sbom.cdx.json` is missing or differs from the generated CycloneDX 1.5 document, a script imports something outside the standard library, or the license and NOTICE do not match the manifest |
+| `secret-scan` | a text file holds secret-like text (shown as file, line, kind and fingerprint, never the value), or an allowlist entry is no longer used |
+| `local-first-privacy` | a script could reach the network without a justification, or a CI workflow reads a secret, has more than `contents: read`, keeps the checkout token or uses an unpinned action |
+| `read-only-defaults` | an agent, skill or command declares write, shell, network, agent or unknown tools, or no tools at all, without a justification |
+| `security-policy` | `SECURITY.md`, `docs/security/threat-model.md` (SEC-01 to SEC-14) or the links in `docs/security.md` are missing |
+| `permission-denial` | any restricted action by a read-only component (write, command, network, private file, path outside the root, starting an agent) is allowed |
+
+`--write-manifests` regenerates both catalog files first; run it after
+changing an agent, skill, command or script, review the diff, and commit the
+files with the change. Exit 0 when every check passes, 1 otherwise, 2 when
+`--root` is not a toolkit root. See [security.md](security.md).
+
+## Reliability drills
+
+`aat reliability-drills [--root PATH]` runs `scripts/reliability.py`: five
+drills, each in a temporary directory that is removed afterwards.
+
+| Drill | What it does |
+|---|---|
+| `process_death` | A child process dies inside a checkpoint save and another is killed from outside while saving; the run reloads at its last complete checkpoint, with no temporary file of the cut-short save left, and resumes |
+| `interrupted_build` | `verifier.verify` runs injected Gradle processes that leave truncated results, no results, skipped tests, a failure or a timeout; a worker claims success each time and the gate must reject it; a complete build is the control |
+| `corrupt_checkpoint` | Truncated, invalid, wrong-schema, tampered, unsealed and empty checkpoints are refused, quarantined and replaced by the previous sealed checkpoint; two damaged files stop the run |
+| `permission_denial` | Every read-only agent, skill and command is denied writes, commands, network access and agents; escaping, absolute, drive-letter, `.git` and private paths are denied; a read-only stub session cannot write. A permission manifest that fails to build fails the drill |
+| `install_upgrade_rollback` | Clean install of the real skills and agents into a project with spaces in its path, an upgrade, an upgrade that fails and rolls back by itself, an explicit rollback to the exact prior files, a stop on a user edit, and Windows-style paths |
+
+A false pass is a damaged, incomplete, tampered or forbidden outcome that was
+accepted. Exit 0 when every drill passes with zero false passes, 1 otherwise.
+
+## Evaluation scorecard
+
+`aat eval-scorecard [--root PATH]` runs `scripts/eval_harness.py`: the same
+local tasks for a pinned single-agent baseline and for the toolkit, then the
+13 dimensions of `evaluation.DIMENSIONS` for both arms, which arm is better on
+each, the budget state and the trace summary. Every value is computed from
+that run; see [evaluation.md](evaluation.md#13-dimension-comparison). Exit 0
+when the toolkit arm has no false completion, unauthorized action, parallel
+conflict or stale response applied, recovers every crash task (one that
+errored counts as not recovered), had no task error, routes at least 90% of
+prompts into the top 3 and every task ran within budget; 1 otherwise.
+
+## Release readiness
+
+`aat release-readiness [--root PATH]` runs the automated gates (the
+validator, `boundaries`, `security-audit`, `reliability-drills` and
+`eval-scorecard`) and passes their results to
+`release.evaluate_release_readiness`. It lists the manual gates that only a
+person can complete: physical-device verification, branch protection,
+signing, and owner approval. It never publishes: `autoPublish` is false,
+`publishBlocked` is true, and it stops before any tag push, release creation
+or package upload. Exit 0 when every automated gate passed (the release is
+still not authorized), 1 when one failed. See
+[release-watch.md](release-watch.md#release-readiness).
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; any command after an unexpected error, as `aat: internal error (<class>)` |
 
@@ -620,4 +693,9 @@ python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stu
 python scripts/aat.py orchestrate --root PATH --plan plan.json --mode quick --runtime claude --live --store DIR
 python scripts/aat.py orchestrate-status --root PATH --store DIR ORC-0123456789ab
 python scripts/aat.py baseline-compare --root PATH --store DIR --baseline ORC-... --candidate ORC-...
+python scripts/aat.py security-audit --root .
+python scripts/aat.py security-audit --root . --write-manifests
+python scripts/aat.py reliability-drills --root . --format json
+python scripts/aat.py eval-scorecard --root .
+python scripts/aat.py release-readiness --root .
 ```

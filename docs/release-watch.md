@@ -44,9 +44,33 @@ pauses it. Resuming needs a different artifact digest: a forward fix, not the
 paused build. `rehearse(plan, reports)` drives a rollout with one report per
 stage and returns the log, which is how a seeded regression drill is run.
 
+## Release readiness
+
+`evaluate_release_readiness(results)` takes the results of the automated
+gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
+`evaluation`), each `pass`, `fail` or `not-run`, and returns:
+
+- `automatedReady`: every automated gate passed. A missing gate or an unknown
+  status counts as not run.
+- `manualGates`, always `pending-human`: physical-device verification,
+  branch protection on the target release branches, signing of tags and
+  artifacts, and owner approval.
+- `releaseReady`: always false, because the manual gates are pending.
+- `autoPublish` false, `publishBlocked` true and `stoppedBefore`, the
+  publication steps that are never performed: tag push, release creation,
+  package, store and marketplace upload. `refuse_publication` raises for
+  every one of them.
+
+`aat release-readiness` runs the gates and prints this report
+([cli.md](cli.md#release-readiness)). A person completes the manual gates and
+publishes.
+
 ## Status
 
-Fixture tests only (`scripts/test_release.py`). The drill uses made-up cohort
-numbers. No artifact was built or signed, no store or telemetry source was
-contacted, and the default thresholds have not been compared with a real app's
-history. There is no command line entry.
+The plan check, watch and rollout have fixture tests only
+(`scripts/test_release.py`). The drill uses made-up cohort numbers. No
+artifact was built or signed, no store or telemetry source was contacted, and
+the default thresholds have not been compared with a real app's history.
+There is no command line entry for them. The readiness report of this
+repository is recorded in
+[verification/release-readiness-report.md](verification/release-readiness-report.md).
