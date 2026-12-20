@@ -39,6 +39,20 @@ SKILL_REF = ".claude/skills/android-select-architecture/references/clean-archite
 INSPECT_SKILL = ".claude/skills/android-inspect-project/SKILL.md"
 INSPECT_SKILL_REF = ".claude/skills/android-inspect-project/references/profile-fields.md"
 AGENT = ".claude/agents/android-architect.md"
+# Skills and agents of the UI pipeline (increment 4), as distributed.
+UI_PIPELINE_AGENTS = [".claude/agents/%s.md" % name
+                      for name in ("test-engineer", "ui-impl", "ui-test-writer")]
+UI_PIPELINE_ASSETS = UI_PIPELINE_AGENTS + [
+    ".claude/skills/android-accessibility/SKILL.md",
+    ".claude/skills/android-ui-engineering/SKILL.md",
+    ".claude/skills/compose-ui-testing-patterns/SKILL.md",
+    ".claude/skills/compose-ui-testing-patterns/references/ui-test-request.md",
+    ".claude/skills/jetpack-compose/SKILL.md",
+    ".claude/skills/mobile-verification/SKILL.md",
+    ".claude/skills/mobile-verification/references/visual-diff-spec.md",
+    ".claude/skills/ui-from-image/SKILL.md",
+    ".claude/skills/ui-from-image/references/screen-request.md",
+]
 
 
 def _git_supports_audit_options():
@@ -1157,8 +1171,9 @@ class BoundaryCase(FixtureBase):
                 # The walk gives a reason in parentheses; check_skills does not.
                 self.assertTrue(any(".claude/skills: directory cannot be listed; "
                                     in e for e in errors), errors)
-                self.assertEqual(files, [AGENT,
-                                         "templates/consumer-claude-guidance.md"])
+                self.assertEqual(files, sorted([AGENT,
+                                                "templates/consumer-claude-guidance.md"]
+                                               + UI_PIPELINE_AGENTS))
 
     AGENT = ".claude/agents/android-architect.md"
     INSTALLED = "android-select-architecture"
@@ -2441,7 +2456,7 @@ class BoundaryCase(FixtureBase):
         files = validate_toolkit.distributable_files(ROOT)
         self.assertEqual(sorted(files), sorted([
             SKILL, SKILL_REF, INSPECT_SKILL, INSPECT_SKILL_REF, AGENT,
-            "templates/consumer-claude-guidance.md"]))
+            "templates/consumer-claude-guidance.md"] + UI_PIPELINE_ASSETS))
         for relative in files:
             self.assertFalse(relative.startswith(("docs/", "scripts/")), relative)
             self.assertNotIn(relative, ("CLAUDE.md", ".claude/CLAUDE.md", ".gitignore"))
@@ -5030,6 +5045,32 @@ class InternalErrorCase(FixtureBase):
                 self.fixture, allowlist={key: "reason"})
         self.assertEqual([(d["ruleId"], d["path"]) for d in found],
                          [("AAT-STRUCT-099", ".")])
+
+
+
+class UiPipelineAssetsCase(unittest.TestCase):
+    """The increment 4 assets follow the toolkit's permission conventions."""
+
+    def test_ui_commands_are_declared_read_only_subcommands(self):
+        for name in ("ui", "ui-test", "visual-diff"):
+            self.assertIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name,
+                          validate_toolkit.COMMAND_DECLARED_TOOLS)
+        for name in ("verify", "work", "review", "orchestrate", "run"):
+            self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+
+    def test_ui_agents_are_read_only_and_listed_in_the_manifest(self):
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json")
+                              .read_text(encoding="utf-8"))
+        self.assertEqual(validate_toolkit.AGENT_TOOL_EXCEPTIONS, {})
+        self.assertEqual(validate_toolkit.SKILL_TOOL_EXCEPTIONS, {})
+        for name in ("ui-impl", "ui-test-writer", "test-engineer"):
+            path = ROOT / ".claude" / "agents" / (name + ".md")
+            self.assertIn("./.claude/agents/%s.md" % name, manifest["agents"])
+            fm, _ = validate_toolkit.split_frontmatter(path.read_text(encoding="utf-8"))
+            data = validate_toolkit.parse_simple_yaml(fm)
+            self.assertEqual(set(validate_toolkit.tool_permission_entries(data["tools"])),
+                             {"Read", "Glob", "Grep"})
 
 
 if __name__ == "__main__":

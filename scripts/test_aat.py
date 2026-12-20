@@ -47,6 +47,7 @@ ORCHESTRATION_COMMANDS = ("orchestrate", "orchestrate-status", "orchestrate-paus
                           "baseline-compare")
 DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
                       "discovery-benchmark")
+UI_COMMANDS = ("ui", "ui-test", "visual-diff")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -210,7 +211,8 @@ class VersionAndHelpCase(CliBase):
                     self.assertIn(option, done.stdout.decode())
         self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
                          | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS)
-                         | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS))
+                         | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS)
+                         | set(UI_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")
@@ -810,8 +812,28 @@ class DocsCase(unittest.TestCase):
         for check in ("python", "platform", "root", "git", "claude"):
             self.assertIn("| `%s` |" % check, text)
 
+    def test_ui_commands_are_documented_as_read_only(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        for command in UI_COMMANDS:
+            self.assertIn("`aat %s --root PATH --input FILE`" % command, text)
+        self.assertIn("the UI commands (`ui`, `ui-test`, `visual-diff`) write no file", text)
+
     def test_readme_links_the_page(self):
         self.assertIn("(docs/cli.md)", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
+class UiCommandsCase(CliBase):
+    def test_ui_commands_take_input_and_refuse_a_missing_file(self):
+        for command in UI_COMMANDS:
+            with self.subTest(command):
+                done = self.aat(command, "--help")
+                self.assertEqual(done.returncode, 0)
+                self.assertIn("--input", done.stdout.decode())
+                done = self.aat(command, "--root", str(ROOT), "--input",
+                                str(ROOT / "no-such-input.json"))
+                self.assertEqual(done.returncode, 2)
+                self.assertEqual(done.stdout, b"")
+                self.assertEqual(done.stderr, b"aat: input cannot be read\n")
 
 
 if __name__ == "__main__":

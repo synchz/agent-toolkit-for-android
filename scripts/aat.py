@@ -12,6 +12,8 @@ Usage:
     python scripts/aat.py orchestrate|orchestrate-status|orchestrate-pause ...
     python scripts/aat.py orchestrate-resume|orchestrate-cancel|orchestrate-approve ...
     python scripts/aat.py baseline-compare ...
+    python scripts/aat.py ui|ui-test|visual-diff --root PATH --input FILE
+        [--format text|json]
     python scripts/aat.py inventory [--root PATH] [--format text|json | --json]
         [--pack PACK] [--status STATUS]
     python scripts/aat.py start --root PATH [--format text|json]
@@ -25,7 +27,8 @@ Usage:
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
-discovery-benchmark) write nothing and never run Gradle;
+discovery-benchmark) and the UI commands (ui, ui-test, visual-diff)
+write nothing and never run Gradle;
 the run commands write their store, the orchestration commands write only
 their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
@@ -189,6 +192,9 @@ def build_parser():
                "  aat evaluate --root PATH --results FILE --incoming N [--arm NAME]\n"
                "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
                "  aat boundaries --root PATH\n"
+               "  aat ui --root PATH --input FILE\n"
+               "  aat ui-test --root PATH --input FILE\n"
+               "  aat visual-diff --root PATH --input FILE\n"
                "  aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime NAME]\n"
                "      [--live] [--stub-script FILE] [--claude PATH] [--store DIR]\n"
                "      [--worktree DIR] [--pattern NAME] [--require-approval] [--max-calls N]\n"
@@ -860,7 +866,8 @@ def _guarded(action):
     def handler(args):
         refusals = (InputError, _sibling("devicerunner").RunnerError,
                     _sibling("review").ReviewError, _sibling("scheduler").SchedulerError,
-                    _sibling("worksource").WorkSourceError)
+                    _sibling("worksource").WorkSourceError,
+                    _sibling("ui_pipeline").UiInputError)
         try:
             return action(args)
         except refusals as exc:
@@ -1082,6 +1089,53 @@ def _boundaries(args):
                                       "skipped": skipped}, lines)
 
 
+class _ProjectReader:
+    """Reads files named by a UI input, relative to --root and never outside it."""
+
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+
+    def _path(self, relative):
+        problem = _sibling("ui_pipeline").relative_path_problem(relative)
+        if problem:
+            raise InputError("an input path %s" % problem)
+        path = (self.root / relative).resolve()
+        if path != self.root and self.root not in path.parents:
+            raise InputError("an input path leaves the project")
+        return path
+
+    def exists(self, relative):
+        return self._path(relative).is_file()
+
+    def read(self, relative):
+        path = self._path(relative)
+        try:
+            if path.stat().st_size > MAX_INPUT_BYTES:
+                raise InputError("an image is too large")
+            return path.read_bytes()
+        except OSError:
+            raise InputError("an image cannot be read") from None
+
+
+def _ui(args):
+    ui = _sibling("ui_pipeline")
+    contract = ui.build_contract(_read_json(args.input, "input", dict), _ProjectReader(args.root))
+    return _emit(args, contract["status"] == ui.READY, {"contract": contract},
+                 ui.render_contract(contract))
+
+
+def _ui_test(args):
+    ui = _sibling("ui_pipeline")
+    result = ui.ui_test_gate(_read_json(args.input, "input", dict))
+    return _emit(args, result["ok"], {"result": result}, ui.render_ui_test(result))
+
+
+def _visual_diff(args):
+    ui = _sibling("ui_pipeline")
+    result = ui.visual_diff(_read_json(args.input, "input", dict), _ProjectReader(args.root))
+    return _emit(args, result["ok"], {"result": result}, ui.render_visual(result))
+
+
 def _inventory(args):
     inventory = _sibling("inventory")
     try:
@@ -1112,7 +1166,11 @@ HELP_TEXT = {
         "  /agent-toolkit-for-android:agents   list agents",
         "  /agent-toolkit-for-android:skills   list skills",
         "  /agent-toolkit-for-android:inspect  static profile of an Android project",
-        "Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect.",
+        "  /agent-toolkit-for-android:ui       screen contract from six kinds of UI input",
+        "  /agent-toolkit-for-android:ui-test  UI interaction, accessibility and device gates",
+        "  /agent-toolkit-for-android:visual-diff  screenshots against immutable references",
+        "Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect,",
+        "ui, ui-test, visual-diff.",
     ],
     "discovery": [
         "aat find ranks capabilities by problem statement, synonym, category, canonical",
@@ -1134,9 +1192,11 @@ HELP_TEXT = {
         "(a consumer project built and ran). A planned capability has none of them.",
     ],
     "safety": [
-        "start, doctor, help, find, show, agents, skills and inspect are read-only. They",
-        "never run Gradle, the wrapper or a project script, and write no file. doctor asks",
-        "claude, and with --tools git, for their version; nothing else is started.",
+        "start, doctor, help, find, show, agents, skills, inspect, ui, ui-test and",
+        "visual-diff are read-only. They never run Gradle, the wrapper or a project script,",
+        "and write no file. doctor asks claude, and with --tools git, for their version;",
+        "nothing else is started. ui, ui-test and visual-diff open no network connection",
+        "and treat text from designs as data.",
     ],
 }
 
@@ -1317,6 +1377,9 @@ run_bindings = _guarded(_bindings)
 run_evaluate = _guarded(_evaluate)
 run_device_matrix = _guarded(_device_matrix)
 run_boundaries = _guarded(_boundaries)
+run_ui = _guarded(_ui)
+run_ui_test = _guarded(_ui_test)
+run_visual_diff = _guarded(_visual_diff)
 run_inventory = _guarded(_inventory)
 
 # Orchestration. The run store lies outside the project; see docs/cli.md.
@@ -1564,6 +1627,14 @@ WORKFLOW_COMMANDS = (
         ("--evidence", {"required": True, "metavar": "FILE", "help": "device evidence, JSON"}),
         ("--revision", {"required": True, "metavar": "SHA", "help": "commit judged"})]),
     ("boundaries", run_boundaries, "check the import boundaries of ROOT/scripts", []),
+    ("ui", run_ui, "normalize a screen request from up to six UI sources into a contract", [
+        ("--input", {"required": True, "metavar": "FILE",
+                     "help": "screen request, JSON; its paths are relative to --root"})]),
+    ("ui-test", run_ui_test, "judge the UI interaction, accessibility and device gates", [
+        ("--input", {"required": True, "metavar": "FILE", "help": "UI test request, JSON"})]),
+    ("visual-diff", run_visual_diff, "compare renders with immutable reference images", [
+        ("--input", {"required": True, "metavar": "FILE",
+                     "help": "visual diff spec, JSON; its paths are relative to --root"})]),
 )
 
 

@@ -48,4 +48,9 @@ animation must end at once.
 
 Fixture tests only (`scripts/test_designcheck.py`). No screen was rendered, no
 design file was read and no emulator ran, so no tolerance has been calibrated
-on approved screens. There is no command line entry.
+on approved screens. There is no command line entry of its own:
+`scripts/ui_pipeline.py` reuses `check_catalog`, `resolve`, `missing_states`,
+`image_diff`, `check_golden_change` and `check_motion` behind `aat ui`,
+`aat ui-test` and `aat visual-diff`, which add calibrated tolerances and an
+independent review of the exact candidate digest; see
+[cli.md](cli.md#ui-pipeline).

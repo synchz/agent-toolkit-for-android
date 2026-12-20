@@ -33,8 +33,17 @@ CATALOG = ROOT / inventory.CATALOG_PATH
 SCHEMA = ROOT / "schemas" / "capability-inventory.v1.schema.json"
 IMPLEMENTED = {
     "AG-013": ".claude/agents/android-architect.md",
+    "AG-045": ".claude/agents/test-engineer.md",
+    "AG-046": ".claude/agents/ui-impl.md",
+    "AG-047": ".claude/agents/ui-test-writer.md",
+    "SK-006": ".claude/skills/android-accessibility/SKILL.md",
     "SK-015": ".claude/skills/android-inspect-project/SKILL.md",
     "SK-021": ".claude/skills/android-select-architecture/SKILL.md",
+    "SK-022": ".claude/skills/android-ui-engineering/SKILL.md",
+    "SK-043": ".claude/skills/compose-ui-testing-patterns/SKILL.md",
+    "SK-088": ".claude/skills/jetpack-compose/SKILL.md",
+    "SK-132": ".claude/skills/mobile-verification/SKILL.md",
+    "SK-181": ".claude/skills/ui-from-image/SKILL.md",
 }
 # (structural_valid, exercised_in_claude, verified_on_target), per docs/status.md.
 IMPLEMENTED_EVIDENCE = {
@@ -42,6 +51,9 @@ IMPLEMENTED_EVIDENCE = {
     "SK-015": (True, False, False),
     "SK-021": (True, True, False),
 }
+# The UI pipeline assets of increment 4 are structurally valid only.
+IMPLEMENTED_EVIDENCE.update({entry_id: (True, False, False) for entry_id in IMPLEMENTED
+                             if entry_id not in IMPLEMENTED_EVIDENCE})
 EXPECTED_IDS = (["AG-%03d" % n for n in range(1, 51)]
                 + ["SK-%03d" % n for n in range(1, 187)]
                 + ["REF-%03d" % n for n in range(1, 4)])
@@ -68,9 +80,9 @@ class RealCatalogCase(unittest.TestCase):
         summary = inventory.summarize(self.document)
         self.assertEqual(summary["total"], 239)
         self.assertEqual(summary["kind"], {"agent": 50, "skill": 186, "reference_doc": 3})
-        self.assertEqual(summary["status"]["implemented"], 3)
-        self.assertEqual(summary["status"]["missing"], 236)
-        self.assertEqual(summary["evidence"], {"structural_valid": 3,
+        self.assertEqual(summary["status"]["implemented"], 12)
+        self.assertEqual(summary["status"]["missing"], 227)
+        self.assertEqual(summary["evidence"], {"structural_valid": 12,
                                                "exercised_in_claude": 2,
                                                "verified_on_target": 0})
         self.assertEqual(sum(summary["pack"].values()), 239)
@@ -384,8 +396,8 @@ class ParseCase(unittest.TestCase):
         self.assertEqual(summary["total"], 13)
         self.assertEqual(summary["pack"]["core-android"], 0)
         summary = inventory.summarize(document, status="implemented")
-        self.assertEqual(summary["total"], 3)
-        self.assertEqual(summary["kind"], {"agent": 1, "skill": 2, "reference_doc": 0})
+        self.assertEqual(summary["total"], 12)
+        self.assertEqual(summary["kind"], {"agent": 4, "skill": 8, "reference_doc": 0})
         summary = inventory.summarize(document, pack="pack-apple", status="implemented")
         self.assertEqual(summary["total"], 0)
         self.assertEqual(list(summary["status"]), list(inventory.STATUSES))
@@ -462,7 +474,7 @@ class CliCase(unittest.TestCase):
         self.assertEqual(lines[0], "inventory valid")
         self.assertIn("total 239", lines)
         self.assertIn("kind skill 186", lines)
-        self.assertIn("status implemented 3", lines)
+        self.assertIn("status implemented 12", lines)
         self.assertIn("evidence verified_on_target 0", lines)
 
     def test_invalid_catalog_exits_1(self):

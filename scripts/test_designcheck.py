@@ -184,6 +184,34 @@ class GoldenCase(unittest.TestCase):
         self.assertTrue(dc.check_golden_change(["ref/home.png"], goldens, "worker", ["worker", None]))
         self.assertEqual(dc.check_golden_change(["ref/home.png"], goldens, "worker", ["reviewer"]), [])
 
+    def test_problem_names_every_changed_reference(self):
+        goldens = ["ref/home.png", "ref/detail.png"]
+        found = dc.check_golden_change(["ref/detail.png", "ref/home.png", "app/A.kt"], goldens,
+                                       "worker", ["", "worker"])
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].endswith("ref/detail.png, ref/home.png"))
+
+
+class PipelineReuseCase(unittest.TestCase):
+    """The behavior ui_pipeline.py relies on when it reuses these checks."""
+
+    def test_image_diff_ratio_and_tolerance(self):
+        white = [[(255, 255, 255)] * 4 for _ in range(4)]
+        changed = [row[:] for row in white]
+        changed[0][0] = (250, 255, 255)
+        a, b = dc.encode_png(4, 4, white), dc.encode_png(4, 4, changed)
+        self.assertEqual(dc.image_diff(a, b)["ratio"], 1 / 16.0)
+        self.assertTrue(dc.image_diff(a, b, channel_tolerance=5)["same"])
+        self.assertFalse(dc.image_diff(a, b, channel_tolerance=4)["same"])
+        self.assertTrue(dc.image_diff(a, b, max_ratio=1 / 16.0)["same"])
+
+    def test_resolve_marks_inferred_and_token_literals(self):
+        traced = dc.resolve([{"id": "a", "component": "Card", "inferred": True,
+                              "props": {"color": "#112233", "padding": 16}}], CATALOG)
+        entry = traced["elements"][0]
+        self.assertTrue(entry["inferred"])
+        self.assertEqual(sorted(t["token"] for t in entry["useTokens"]), ["medium", "primary"])
+
 
 class MotionCase(unittest.TestCase):
     STD = CATALOG["motion"]["standard"]
