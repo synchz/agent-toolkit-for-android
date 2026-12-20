@@ -68,7 +68,7 @@ say whether a focused context is smaller without lowering the accepted share.
 | `cost_per_verified_outcome` | lower | notional cost per correct decision at a pinned rate per token |
 
 The tasks are real executions in this process and in temporary directories:
-the 58 prompts of the discovery benchmark, the build scenarios of the
+the 54 prompts of the discovery benchmark, the build scenarios of the
 reliability drills run through `verifier.verify`, permission requests run
 through `security_audit.check_permission_denial` and a scoped
 `runtime.StubRuntime`, four tasks with overlapping paths, four answers of

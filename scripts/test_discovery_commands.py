@@ -141,14 +141,15 @@ class FindCase(Base):
         self.assertTrue(all("instructions" not in r for r in document["results"]))
 
     def test_filters(self):
-        for option, value, key in (("--pack", "pack-kmp", "pack"),
+        for option, value, key in (("--pack", "pack-specialist-devices", "pack"),
                                    ("--status", "implemented", "status")):
             with self.subTest(option=option):
-                _, document, _ = self.json_of("find", "architecture", option, value)
+                _, document, _ = self.json_of("find", "wear", "architecture", option, value)
                 self.assertTrue(document["results"])
                 self.assertTrue(all(r[key] == value for r in document["results"]))
-        _, document, _ = self.json_of("find", "screen", "--platform", "ios")
-        self.assertTrue(all("ios" in r["platforms"] for r in document["results"]))
+        _, document, _ = self.json_of("find", "screen", "--platform", "wear")
+        self.assertTrue(document["results"])
+        self.assertTrue(all("wear" in r["platforms"] for r in document["results"]))
         _, document, _ = self.json_of("find", "test", "--category", "testing", "--all")
         self.assertEqual(len(document["results"]), document["total"])
 
@@ -166,8 +167,8 @@ class FindCase(Base):
     def test_browse_all(self):
         _, document, _ = self.json_of("find", "--all")
         # 241 entries; 163 are consolidated into the asset that implements them.
-        self.assertEqual(document["total"], 78)
-        self.assertEqual(len(document["results"]), 78)
+        self.assertEqual(document["total"], 65)
+        self.assertEqual(len(document["results"]), 65)
 
     def test_select_loads_instructions(self):
         code, out, _ = self.in_process("find", "--select", "android-inspector")
@@ -227,7 +228,7 @@ class ShowCase(Base):
 class ListingCase(Base):
     def test_agents_and_skills(self):
         # Consolidated entries are listed through the entry that replaced them.
-        for command, kind, total in (("agents", "agent", 21), ("skills", "skill", 54)):
+        for command, kind, total in (("agents", "agent", 17), ("skills", "skill", 45)):
             with self.subTest(command=command):
                 code, document, _ = self.json_of(command)
                 self.assertEqual((code, document["total"]), (0, total))
@@ -237,15 +238,15 @@ class ListingCase(Base):
     def test_filters_and_query(self):
         _, document, _ = self.json_of("skills", "--status", "implemented")
         names = [r["canonical_name"] for r in document["results"]]
-        self.assertEqual(len(names), 54)
+        self.assertEqual(len(names), 45)
         self.assertLessEqual({"android-accessibility", "android-inspect-project",
                               "android-select-architecture", "android-ui-engineering",
                               "compose-ui-testing-patterns", "jetpack-compose",
                               "mobile-verification", "ui-from-image", "gradle-troubleshooting",
                               "deprecation-and-migration", "performance-optimization",
-                              "kmp-repositories", "wear-compose-m3"}, set(names))
-        _, document, _ = self.json_of("agents", "--pack", "pack-apple")
-        self.assertEqual({r["pack"] for r in document["results"]}, {"pack-apple"})
+                              "expect-actual", "wear-compose-m3"}, set(names))
+        _, document, _ = self.json_of("agents", "--pack", "pack-specialist-devices")
+        self.assertEqual({r["pack"] for r in document["results"]}, {"pack-specialist-devices"})
         _, document, _ = self.json_of("agents", "security", "review")
         self.assertTrue(all(r["kind"] == "agent" for r in document["results"]))
         self.assertIn(document["results"][0]["id"], ("AG-018", "AG-037"))
@@ -280,7 +281,7 @@ class BenchmarkCommandCase(Base):
     def test_benchmark_passes_the_gate(self):
         code, document, _ = self.json_of("discovery-benchmark")
         self.assertEqual(code, 0)
-        self.assertEqual((document["prompts"], document["k"]), (58, 3))
+        self.assertEqual((document["prompts"], document["k"]), (54, 3))
         self.assertGreaterEqual(document["topk"], 0.9)
         code, out, _ = self.in_process("discovery-benchmark")
         self.assertRegex(out, r"(?m)^top-3 accuracy 1\.0000$|^top-3 accuracy 0\.9[0-9]{3}$")
@@ -305,8 +306,9 @@ class StartCase(Base):
                          ["android-inspect-project", "android-architect"])
         packs = {p["pack"]: p for p in document["packs"]}
         self.assertEqual(packs["core-android"]["state"], "installed")
-        self.assertEqual(packs["pack-kmp"]["state"], "optional")
-        self.assertEqual(packs["pack-kmp"]["installed"], 7)
+        self.assertEqual(packs["pack-specialist-devices"]["state"], "optional")
+        self.assertEqual(packs["pack-specialist-devices"]["installed"], 7)
+        self.assertEqual(set(packs), {"core-android", "pack-specialist-devices"})
         self.assertNotIn(str(self.tmp), json.dumps(document))
 
     def test_empty_directory(self):

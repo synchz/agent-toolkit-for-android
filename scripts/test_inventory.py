@@ -44,8 +44,6 @@ TRACEABILITY = {
     "AG-018": (".claude/agents/android-security-reviewer.md", ["AG-011", "AG-037", "AG-042"]),
     "AG-023": (".claude/agents/data-impl.md", ["AG-004", "AG-005", "AG-039", "AG-043"]),
     "AG-024": (".claude/agents/feature-planner.md", ["AG-040"]),
-    "AG-027": ("packs/pack-apple/agents/ios-reviewer.md", ["AG-032", "AG-044"]),
-    "AG-028": ("packs/pack-kmp/agents/kmp-architect.md", ["AG-029"]),
     "AG-036": (".claude/agents/mobile-performance-reviewer.md", []),
     "AG-041": (".claude/agents/room-migration-planner.md", []),
     "AG-045": (".claude/agents/test-engineer.md", ["AG-035"]),
@@ -53,8 +51,6 @@ TRACEABILITY = {
     "AG-047": (".claude/agents/ui-test-writer.md", []),
     "AG-048": (".claude/agents/unit-test-writer.md", ["AG-012", "AG-038"]),
     "AG-049": (".claude/agents/wiring-impl.md", []),
-    "AG-050": ("packs/pack-apple/agents/xcode-build-resolver.md", []),
-    "AG-051": ("packs/pack-backend/agents/backend-contract-reviewer.md", []),
     "AG-052": ("packs/pack-specialist-devices/agents/device-form-factor-reviewer.md", []),
     "SK-003": (".claude/skills/adaptive/SKILL.md", ["SK-063"]),
     "SK-006": (".claude/skills/android-accessibility/SKILL.md", ["SK-001", "SK-002"]),
@@ -79,18 +75,9 @@ TRACEABILITY = {
     "SK-073": (".claude/skills/gradle-build/SKILL.md", ["SK-074", "SK-106", "SK-107", "SK-179"]),
     "SK-076": (".claude/skills/gradle-troubleshooting/SKILL.md", ["SK-010", "SK-075", "SK-108"]),
     "SK-078": (".claude/skills/hilt-di/SKILL.md", ["SK-094"]),
-    "SK-086": ("packs/pack-apple/skills/ios-testing/SKILL.md", []),
-    "SK-087": ("packs/pack-apple/skills/ios-to-android/SKILL.md", []),
     "SK-088": (".claude/skills/jetpack-compose/SKILL.md",
                ["SK-036", "SK-037", "SK-038", "SK-039", "SK-041"]),
-    "SK-090": ("packs/pack-kmp/skills/kmp-di/SKILL.md", []),
-    "SK-091": ("packs/pack-kmp/skills/kmp-navigation/SKILL.md", []),
-    "SK-093": ("packs/pack-kmp/skills/kmp-repositories/SKILL.md", ["SK-092", "SK-163"]),
     "SK-095": (".claude/skills/kotlin-api-design/SKILL.md", ["SK-024", "SK-098"]),
-    "SK-096": ("packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/SKILL.md", []),
-    "SK-101": ("packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
-               ["SK-099"]),
-    "SK-109": ("packs/pack-backend/skills/ktor-patterns/SKILL.md", []),
     "SK-111": ("packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
                []),
     "SK-115": (".claude/skills/localization-patterns/SKILL.md", []),
@@ -121,8 +108,6 @@ TRACEABILITY = {
                 "SK-158", "SK-183"]),
     "SK-167": (".claude/skills/shipping-and-launch/SKILL.md",
                ["SK-029", "SK-067", "SK-151", "SK-152", "SK-156", "SK-157"]),
-    "SK-174": ("packs/pack-apple/skills/swiftui-patterns/SKILL.md",
-               ["SK-035", "SK-049", "SK-112", "SK-173"]),
     "SK-176": (".claude/skills/testing/SKILL.md",
                ["SK-012", "SK-013", "SK-131", "SK-175", "SK-177"]),
     "SK-181": (".claude/skills/ui-from-image/SKILL.md", []),
@@ -142,10 +127,16 @@ IMPLEMENTED_EVIDENCE = {entry_id: (True, False, False) for entry_id in IMPLEMENT
 IMPLEMENTED_EVIDENCE.update({"AG-013": (True, True, False), "SK-021": (True, True, False)})
 # The renamed owners keep their catalog names as aliases.
 RENAMED = {"AG-008": "and-code-fixer", "AG-010": "and-release-engineer"}
-# AG-051 and AG-052 were added for the backend and specialist devices packs.
-EXPECTED_IDS = (["AG-%03d" % n for n in range(1, 53)]
-                + ["SK-%03d" % n for n in range(1, 187)]
-                + ["REF-%03d" % n for n in range(1, 4)])
+# The Kotlin Multiplatform, Apple and backend capabilities were removed with
+# their packs; AG-052 was added for the specialist devices pack.
+REMOVED_IDS = {"AG-027", "AG-028", "AG-029", "AG-032", "AG-044", "AG-050", "AG-051",
+               "SK-035", "SK-049", "SK-086", "SK-087", "SK-090", "SK-091", "SK-092",
+               "SK-093", "SK-096", "SK-099", "SK-101", "SK-109", "SK-112", "SK-163",
+               "SK-173", "SK-174"}
+EXPECTED_IDS = [entry_id for entry_id in (["AG-%03d" % n for n in range(1, 53)]
+                                          + ["SK-%03d" % n for n in range(1, 187)]
+                                          + ["REF-%03d" % n for n in range(1, 4)])
+                if entry_id not in REMOVED_IDS]
 PLANNED = ("REF-001", "REF-002", "REF-003")
 
 
@@ -168,16 +159,15 @@ class RealCatalogCase(unittest.TestCase):
 
     def test_counts(self):
         summary = inventory.summarize(self.document)
-        self.assertEqual(summary["total"], 241)
-        self.assertEqual(summary["kind"], {"agent": 52, "skill": 186, "reference_doc": 3})
-        self.assertEqual(summary["status"]["implemented"], 238)
+        self.assertEqual(summary["total"], 218)
+        self.assertEqual(summary["kind"], {"agent": 45, "skill": 170, "reference_doc": 3})
+        self.assertEqual(summary["status"]["implemented"], 215)
         self.assertEqual(summary["status"]["missing"], 3)
-        self.assertEqual(summary["evidence"], {"structural_valid": 238,
+        self.assertEqual(summary["evidence"], {"structural_valid": 215,
                                                "exercised_in_claude": 2,
                                                "verified_on_target": 0})
-        self.assertEqual(sum(summary["pack"].values()), 241)
-        self.assertEqual(summary["pack"], {"core-android": 211, "pack-kmp": 7, "pack-apple": 13,
-                                           "pack-backend": 3, "pack-specialist-devices": 7})
+        self.assertEqual(sum(summary["pack"].values()), 218)
+        self.assertEqual(summary["pack"], {"core-android": 211, "pack-specialist-devices": 7})
 
     def test_every_id_once_in_canonical_order(self):
         self.assertEqual([e["id"] for e in self.entries], EXPECTED_IDS)
@@ -233,10 +223,10 @@ class RealCatalogCase(unittest.TestCase):
                     self.assertEqual(entry["pack"], owner["pack"])
 
     def test_every_requirement_id_is_traced_to_an_implemented_asset(self):
-        """AG-001 to AG-052 and SK-001 to SK-186 each name a real asset file."""
+        """Every remaining ID from AG-001 to AG-052 and SK-001 to SK-186 names a real
+        asset file."""
         by_id = {e["id"]: e for e in self.entries}
-        required = (["AG-%03d" % n for n in range(1, 53)]
-                    + ["SK-%03d" % n for n in range(1, 187)])
+        required = [entry_id for entry_id in EXPECTED_IDS if not entry_id.startswith("REF-")]
         self.assertEqual(sorted(set(required) - set(IMPLEMENTED)), [])
         for entry_id in required:
             with self.subTest(entry_id):
@@ -405,9 +395,9 @@ class NegativeCase(unittest.TestCase):
         self.assert_codes({"invalid-pack"})
 
     def test_pack_not_declared_at_the_top_level(self):
-        self.document["packs"].remove("pack-backend")
+        self.document["packs"].remove("pack-specialist-devices")
         found = self.assert_codes({"invalid-pack"})
-        self.assertEqual(len(found), 3)  # the three pack-backend entries
+        self.assertEqual(len(found), 7)  # the seven pack-specialist-devices entries
 
     def test_unknown_top_level_pack(self):
         self.document["packs"].append("pack-windows")
@@ -538,14 +528,15 @@ class ParseCase(unittest.TestCase):
 
     def test_summary_filters(self):
         document = real_document()
-        summary = inventory.summarize(document, pack="pack-apple")
-        self.assertEqual(summary["total"], 13)
+        summary = inventory.summarize(document, pack="pack-specialist-devices")
+        self.assertEqual(summary["total"], 7)
         self.assertEqual(summary["pack"]["core-android"], 0)
         summary = inventory.summarize(document, status="implemented")
-        self.assertEqual(summary["total"], 238)
-        self.assertEqual(summary["kind"], {"agent": 52, "skill": 186, "reference_doc": 0})
-        summary = inventory.summarize(document, pack="pack-apple", status="implemented")
-        self.assertEqual(summary["total"], 13)
+        self.assertEqual(summary["total"], 215)
+        self.assertEqual(summary["kind"], {"agent": 45, "skill": 170, "reference_doc": 0})
+        summary = inventory.summarize(document, pack="pack-specialist-devices",
+                                      status="implemented")
+        self.assertEqual(summary["total"], 7)
         summary = inventory.summarize(document, status="missing")
         self.assertEqual(summary["kind"], {"agent": 0, "skill": 0, "reference_doc": 3})
         self.assertEqual(list(summary["status"]), list(inventory.STATUSES))
@@ -553,7 +544,7 @@ class ParseCase(unittest.TestCase):
     def test_validate_root(self):
         document, problems = inventory.validate_root(ROOT)
         self.assertEqual(problems, [])
-        self.assertEqual(len(document["capabilities"]), 241)
+        self.assertEqual(len(document["capabilities"]), 218)
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(inventory.InventoryError):
                 inventory.validate_root(tmp)
@@ -595,11 +586,11 @@ class CliCase(unittest.TestCase):
         self.assertEqual((body["schemaVersion"], body["tool"], body["ok"]),
                          (1, "aat inventory", True))
         self.assertEqual(body["problems"], [])
-        self.assertEqual(body["summary"]["total"], 241)
+        self.assertEqual(body["summary"]["total"], 218)
         self.assertEqual(body["summary"]["kind"],
-                         {"agent": 52, "skill": 186, "reference_doc": 3})
+                         {"agent": 45, "skill": 170, "reference_doc": 3})
         self.assertEqual(body["filters"], {"pack": None, "status": None})
-        self.assertEqual(len(body["capabilities"]), 241)
+        self.assertEqual(len(body["capabilities"]), 218)
         self.assertEqual(body["catalog"], inventory.CATALOG_PATH)
         self.assertEqual(out, self.run_aat("inventory", "--format", "json")[1])
         self.assertEqual(out, self.run_aat("inventory", "--root", str(ROOT), "--json")[1])
@@ -610,19 +601,20 @@ class CliCase(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual([c["id"] for c in body["capabilities"]], sorted(IMPLEMENTED))
         self.assertEqual(body["filters"], {"pack": None, "status": "implemented"})
-        code, out, _ = self.run_aat("inventory", "--json", "--pack", "pack-kmp")
+        code, out, _ = self.run_aat("inventory", "--json", "--pack",
+                                    "pack-specialist-devices")
         body = json.loads(out)
         self.assertEqual((code, body["summary"]["total"]), (0, 7))
-        self.assertTrue(all(c["pack"] == "pack-kmp" for c in body["capabilities"]))
+        self.assertTrue(all(c["pack"] == "pack-specialist-devices" for c in body["capabilities"]))
 
     def test_text(self):
         code, out, err = self.run_aat("inventory")
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
         self.assertEqual(lines[0], "inventory valid")
-        self.assertIn("total 241", lines)
-        self.assertIn("kind skill 186", lines)
-        self.assertIn("status implemented 238", lines)
+        self.assertIn("total 218", lines)
+        self.assertIn("kind skill 170", lines)
+        self.assertIn("status implemented 215", lines)
         self.assertIn("evidence verified_on_target 0", lines)
 
     def test_invalid_catalog_exits_1(self):

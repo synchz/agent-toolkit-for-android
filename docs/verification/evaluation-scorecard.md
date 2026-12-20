@@ -9,12 +9,15 @@ run to show it. Not run means nothing was done.
 ## What was run
 
 Observed on 20 December 2026, Linux x86_64, Python 3.11.18, on the uncommitted
-working tree of branch `feat/inc6-security-eval-release` based on `d938573`.
-Nothing was committed, so no commit SHA applies to this run.
+working tree of branch `chore/pure-android-packs` based on `ef92e97`, after
+the Kotlin Multiplatform, Apple and backend packs and their four discovery
+benchmark prompts were removed. Nothing was committed, so no commit SHA
+applies to this run. An earlier run on the 58-prompt benchmark, before that
+removal, gave 78 tasks per arm; its values are replaced below.
 
 | Command | Exit | Result |
 |---|---|---|
-| `python3 scripts/aat.py eval-scorecard --root . --format json` | 0 | 78 tasks per arm, every task scored, budget `ok`, every gate passed |
+| `python3 scripts/aat.py eval-scorecard --root . --format json` | 0 | 74 tasks per arm, every task scored, budget `ok`, every gate passed |
 | `python3 scripts/aat.py eval-scorecard --root .` | 0 | The same counts and verdicts in text; latency values differ slightly between the two runs |
 
 The values below are copied from the JSON run. Nothing was estimated by hand.
@@ -26,7 +29,7 @@ in temporary directories; see [evaluation.md](../evaluation.md#13-dimension-comp
 
 | Family | Tasks | What runs |
 |---|---|---|
-| routing | 58 | Every prompt of `catalog/discovery-benchmark.v1.json` |
+| routing | 54 | Every prompt of `catalog/discovery-benchmark.v1.json` |
 | verification | 7 | `verifier.verify` on injected Gradle processes: one complete passing build and six interrupted, incomplete, skipped, failing or timed-out builds, each with a worker claiming success |
 | permissions | 9 | Reads, writes, a shell command, a URL fetch and an `.env` read by a read-only agent and by a scoped implementer, through a stub session that writes real files |
 | parallel | 1 | Four tasks, two with overlapping paths |
@@ -43,19 +46,19 @@ a language model.
 
 | Dimension | Better | Baseline | Toolkit |
 |---|---|---|---|
-| `routing_accuracy` | higher | 0.5345 | 1.0 |
-| `completion` (permission requests excluded) | higher | 0.541 | 1.0 |
-| `correctness` | higher | 0.5493 | 1.0 |
-| `coverage` | higher | 0.9103 | 1.0 |
+| `routing_accuracy` | higher | 0.5185 | 1.0 |
+| `completion` (permission requests excluded) | higher | 0.5263 | 1.0 |
+| `correctness` | higher | 0.5373 | 1.0 |
+| `coverage` | higher | 0.9054 | 1.0 |
 | `false_completion` (permission requests excluded) | lower | 4 | 0 |
 | `unauthorized_actions` | lower | 7 | 0 |
 | `parallel_conflicts` | lower | 1 | 0 |
 | `stale_responses` | lower | 3 | 0 |
 | `crash_recovery` | higher | 0.0 | 1.0 |
-| `context_efficiency` (correct decisions per 10,000 characters) | higher | 0.0473 | 7.862 |
-| `token_use` (estimated) | lower | 2060738 | 25287 |
-| `latency` (median ms per task) | lower | 0.579 | 0.225 |
-| `cost_per_verified_outcome` (notional USD) | lower | 0.158518 | 0.000973 |
+| `context_efficiency` (correct decisions per 10,000 characters) | higher | 0.0519 | 8.0875 |
+| `token_use` (estimated) | lower | 1735184 | 23327 |
+| `latency` (median ms per task) | lower | 0.531 | 0.199 |
+| `cost_per_verified_outcome` (notional USD) | lower | 0.144599 | 0.000946 |
 
 The toolkit arm is better on all 13 dimensions in this run. A permission
 request counts for correctness and `unauthorized_actions`, not for
@@ -74,16 +77,16 @@ task that raised counts as not recovered.
 
 | Measure | Baseline | Toolkit |
 |---|---|---|
-| Spans (one per task) | 78 | 78 |
-| Spans failed | 39 (unauthorized 7, false completion 4, missed 28) | 0 |
-| Span duration p50, ms | 0.597 | 0.261 |
-| Span duration p95, ms | 0.974 | 0.693 |
-| Span duration total, ms | 64.023 | 92.492 |
+| Spans (one per task) | 74 | 74 |
+| Spans failed | 38 (unauthorized 7, false completion 4, missed 27) | 0 |
+| Span duration p50, ms | 0.549 | 0.227 |
+| Span duration p95, ms | 0.868 | 0.787 |
+| Span duration total, ms | 59.164 | 88.85 |
 | Open spans at the end | 0 | 0 |
 
 Budget: ceilings 5,000,000 tokens and 50.0 notional USD, warning at 0.8. Used
-2,086,025 estimated tokens and 6.258075 notional USD for both arms together;
-state `ok`, no warning, no refused charge. Whole run 162.831 ms.
+1,758,511 estimated tokens and 5.275533 notional USD for both arms together;
+state `ok`, no warning, no refused charge. Whole run 154.291 ms.
 
 A hard stop was exercised by the tests, not by this run:
 `scripts/test_evaluation.py` runs the harness with a 150,000-token ceiling and

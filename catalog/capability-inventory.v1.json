@@ -1,12 +1,9 @@
 {
   "schema_version": 1,
   "tool": "android-agent-toolkit",
-  "generated_from": "Master requirements specification, capability list AG-001 to AG-050, SK-001 to SK-186 and REF-001 to REF-003; AG-051 and AG-052 added for the optional pack-backend and pack-specialist-devices packs",
+  "generated_from": "Master requirements specification, capability list AG-001 to AG-050, SK-001 to SK-186 and REF-001 to REF-003, limited to Android; AG-052 added for the optional pack-specialist-devices pack",
   "packs": [
     "core-android",
-    "pack-kmp",
-    "pack-apple",
-    "pack-backend",
     "pack-specialist-devices"
   ],
   "capabilities": [
@@ -535,66 +532,6 @@
       }
     },
     {
-      "id": "AG-027",
-      "kind": "agent",
-      "canonical_name": "ios-reviewer",
-      "aliases": [],
-      "summary": "Review Swift and iOS implementation choices.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "AG-028",
-      "kind": "agent",
-      "canonical_name": "kmp-architect",
-      "aliases": [],
-      "summary": "Decide which code belongs in shared Kotlin and platform modules.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/agents/kmp-architect.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "AG-029",
-      "kind": "agent",
-      "canonical_name": "kmp-migration-planner",
-      "aliases": [],
-      "summary": "Plan incremental migration to Kotlin Multiplatform.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/agents/kmp-architect.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "AG-030",
       "kind": "agent",
       "canonical_name": "kotlin-architector",
@@ -628,26 +565,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-reviewer.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "AG-032",
-      "kind": "agent",
-      "canonical_name": "liquid-glass-guide",
-      "aliases": [],
-      "summary": "Guide Apple Liquid Glass UI design.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -877,26 +794,6 @@
       }
     },
     {
-      "id": "AG-044",
-      "kind": "agent",
-      "canonical_name": "swiftui-guide",
-      "aliases": [],
-      "summary": "Guide SwiftUI layout, state and view composition.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/agents/ios-reviewer.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "AG-045",
       "kind": "agent",
       "canonical_name": "test-engineer",
@@ -990,46 +887,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/wiring-impl.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "AG-050",
-      "kind": "agent",
-      "canonical_name": "xcode-build-resolver",
-      "aliases": [],
-      "summary": "Diagnose Xcode compilation and build issues.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/agents/xcode-build-resolver.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "AG-051",
-      "kind": "agent",
-      "canonical_name": "backend-contract-reviewer",
-      "aliases": [],
-      "summary": "Review backend-for-mobile API contracts, schemas and auth boundaries against the Android client.",
-      "pack": "pack-backend",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-backend/agents/backend-contract-reviewer.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -1739,26 +1596,6 @@
       }
     },
     {
-      "id": "SK-035",
-      "kind": "skill",
-      "canonical_name": "combine-framework",
-      "aliases": [],
-      "summary": "Compose reactive Swift streams with Combine.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-036",
       "kind": "skill",
       "canonical_name": "compose-animations",
@@ -2012,26 +1849,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-049",
-      "kind": "skill",
-      "canonical_name": "core-data",
-      "aliases": [],
-      "summary": "Model and persist Apple app data with Core Data.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -2759,46 +2576,6 @@
       }
     },
     {
-      "id": "SK-086",
-      "kind": "skill",
-      "canonical_name": "ios-testing",
-      "aliases": [],
-      "summary": "Choose and write tests for iOS code.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/ios-testing/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-087",
-      "kind": "skill",
-      "canonical_name": "ios-to-android",
-      "aliases": [],
-      "summary": "Translate iOS app patterns into native Android equivalents.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/ios-to-android/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-088",
       "kind": "skill",
       "canonical_name": "jetpack-compose",
@@ -2832,86 +2609,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/performance-optimization/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-090",
-      "kind": "skill",
-      "canonical_name": "kmp-di",
-      "aliases": [],
-      "summary": "Configure dependency injection across KMP targets.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/skills/kmp-di/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-091",
-      "kind": "skill",
-      "canonical_name": "kmp-navigation",
-      "aliases": [],
-      "summary": "Share navigation logic across platforms.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/skills/kmp-navigation/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-092",
-      "kind": "skill",
-      "canonical_name": "kmp-networking",
-      "aliases": [],
-      "summary": "Build shared network clients for KMP.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-093",
-      "kind": "skill",
-      "canonical_name": "kmp-repositories",
-      "aliases": [],
-      "summary": "Define multiplatform repositories and data access.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -2959,26 +2656,6 @@
       }
     },
     {
-      "id": "SK-096",
-      "kind": "skill",
-      "canonical_name": "kotlin-backend-jpa-entity-mapping",
-      "aliases": [],
-      "summary": "Map Kotlin backend entities to JPA tables and relationships.",
-      "pack": "pack-backend",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-097",
       "kind": "skill",
       "canonical_name": "kotlin-concurrency-and-flow",
@@ -3019,26 +2696,6 @@
       }
     },
     {
-      "id": "SK-099",
-      "kind": "skill",
-      "canonical_name": "kotlin-native-swift-export-migration",
-      "aliases": [],
-      "summary": "Migrate Kotlin/Native integration to Swift export.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-100",
       "kind": "skill",
       "canonical_name": "kotlin-tooling-agp9-migration",
@@ -3052,26 +2709,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-101",
-      "kind": "skill",
-      "canonical_name": "kotlin-tooling-cocoapods-spm-migration",
-      "aliases": [],
-      "summary": "Move Kotlin Apple dependencies from CocoaPods to Swift Package Manager.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -3219,26 +2856,6 @@
       }
     },
     {
-      "id": "SK-109",
-      "kind": "skill",
-      "canonical_name": "ktor-patterns",
-      "aliases": [],
-      "summary": "Build HTTP clients with Ktor.",
-      "pack": "pack-backend",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-backend/skills/ktor-patterns/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-110",
       "kind": "skill",
       "canonical_name": "lead-task",
@@ -3272,26 +2889,6 @@
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-112",
-      "kind": "skill",
-      "canonical_name": "liquid-glass",
-      "aliases": [],
-      "summary": "Apply Liquid Glass styling to Apple interfaces.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",
@@ -4299,26 +3896,6 @@
       }
     },
     {
-      "id": "SK-163",
-      "kind": "skill",
-      "canonical_name": "shared-coroutines",
-      "aliases": [],
-      "summary": "Share coroutine logic safely across KMP targets.",
-      "pack": "pack-kmp",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-kmp/skills/kmp-repositories/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
       "id": "SK-164",
       "kind": "skill",
       "canonical_name": "shared-models",
@@ -4492,46 +4069,6 @@
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-173",
-      "kind": "skill",
-      "canonical_name": "swift-patterns",
-      "aliases": [],
-      "summary": "Apply Swift language conventions.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
-      "provenance": {
-        "origin": "original",
-        "license": "Apache-2.0",
-        "notice_required": false
-      }
-    },
-    {
-      "id": "SK-174",
-      "kind": "skill",
-      "canonical_name": "swiftui-patterns",
-      "aliases": [],
-      "summary": "Structure SwiftUI views and state.",
-      "pack": "pack-apple",
-      "status": "implemented",
-      "evidence": {
-        "structural_valid": true,
-        "exercised_in_claude": false,
-        "verified_on_target": false
-      },
-      "asset_path": "packs/pack-apple/skills/swiftui-patterns/SKILL.md",
       "provenance": {
         "origin": "original",
         "license": "Apache-2.0",

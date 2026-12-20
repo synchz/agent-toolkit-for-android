@@ -1,6 +1,6 @@
 ---
 name: expect-actual
-description: Bridge common Kotlin Multiplatform code to Android and other platform implementations with expect and actual declarations, decide when an interface with dependency injection is the better choice, and define shared data models in commonMain with kotlinx.serialization and no platform types. Use when shared code needs a platform API (time, UUID, file system, logging, settings), when adding a model used by Android and other targets, or when reviewing a KMP module's source sets. Full Kotlin Multiplatform guidance is in the optional pack-kmp pack.
+description: Bridge common Kotlin Multiplatform code to Android and other platform implementations with expect and actual declarations, decide when an interface with dependency injection is the better choice, and define shared data models in commonMain with kotlinx.serialization and no platform types. Use when shared code needs a platform API (time, UUID, file system, logging, settings), when adding a model used by Android and other targets, or when reviewing a KMP module's source sets. It covers the Android side of shared code only.
 argument-hint: "<declaration-or-model>"
 allowed-tools: Read Glob Grep
 ---
@@ -10,9 +10,9 @@ allowed-tools: Read Glob Grep
 Arguments supplied with this invocation: `$ARGUMENTS`
 
 Connect common code to platform code and keep shared models portable. This
-skill covers the Android side and the common contract. For project setup,
-targets, iOS integration and publishing, enable the optional pack with
-`aat packs enable pack-kmp --root .`.
+skill covers the Android side and the common contract. Project setup for
+other targets, their platform integration and publishing are outside this
+toolkit, which covers Android only.
 
 Covers: expect-actual, shared-models.
 

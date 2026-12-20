@@ -235,11 +235,12 @@ both names. Pick one path per app.
 ## Optional packs
 
 The plugin and the manual copy install the core Android assets only. The
-Kotlin Multiplatform, Apple, backend and specialist device packs under
-`packs/` are never installed by default. To add one to an app, run
-`aat packs enable <pack-id> --root <app>` from the toolkit; it copies that
-pack's agents and skills into the app's `.claude/` and records them, and
-`aat packs disable <pack-id> --root <app>` removes the unchanged copies. See
+specialist devices pack under `packs/`, `pack-specialist-devices`, is never
+installed by default. To add it to an app, run
+`aat packs enable pack-specialist-devices --root <app>` from the toolkit; it
+copies the pack's agent and skills into the app's `.claude/` and records
+them, and `aat packs disable pack-specialist-devices --root <app>` removes the
+unchanged copies. See
 [packs.md](packs.md).
 
 ## What gets installed (manual copy)
