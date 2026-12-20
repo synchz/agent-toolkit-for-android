@@ -20,13 +20,13 @@ from pathlib import Path
 
 WORKFLOW = frozenset({
     "contracts", "runstore", "intake", "refine", "scheduler", "packets", "worker", "worksource",
-    "mcpclient", "review", "evaluation", "gitenv", "evidencecheck"})
+    "mcpclient", "review", "evaluation", "gitenv", "evidencecheck", "runtime", "checkpoint"})
 ANDROID = frozenset({
     "discovery_build", "discovery_core", "discovery_environment", "discovery_indicators",
     "discovery_modules", "discovery_sources", "discovery_test_sources", "discovery_workspace",
     "inspect_project", "verifier", "devicematrix", "designcheck", "background", "syncscenarios",
     "release", "maintenance"})
-WIRING = frozenset({"aat", "live_smoke", "devicerunner"})
+WIRING = frozenset({"aat", "live_smoke", "devicerunner", "orchestrator"})
 TOOLKIT = frozenset({"validate_toolkit", "check_claude_code", "stdio_guard", "boundaries",
                      "inventory", "registry"})
 CLASSES = {"workflow": WORKFLOW, "android": ANDROID, "wiring": WIRING, "toolkit": TOOLKIT}

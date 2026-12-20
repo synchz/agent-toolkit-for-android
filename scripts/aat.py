@@ -9,6 +9,9 @@ Usage:
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
     python scripts/aat.py evaluate|device-matrix|boundaries ...
+    python scripts/aat.py orchestrate|orchestrate-status|orchestrate-pause ...
+    python scripts/aat.py orchestrate-resume|orchestrate-cancel|orchestrate-approve ...
+    python scripts/aat.py baseline-compare ...
     python scripts/aat.py inventory [--root PATH] [--format text|json | --json]
         [--pack PACK] [--status STATUS]
     python scripts/aat.py start --root PATH [--format text|json]
@@ -23,7 +26,8 @@ Usage:
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
 discovery-benchmark) write nothing and never run Gradle;
-the run commands write their store, and verify, work and review write only
+the run commands write their store, the orchestration commands write only
+their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
 described in docs/cli.md.
 
@@ -185,6 +189,19 @@ def build_parser():
                "  aat evaluate --root PATH --results FILE --incoming N [--arm NAME]\n"
                "  aat device-matrix --root PATH --matrix FILE --evidence FILE --revision SHA\n"
                "  aat boundaries --root PATH\n"
+               "  aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime NAME]\n"
+               "      [--live] [--stub-script FILE] [--claude PATH] [--store DIR]\n"
+               "      [--worktree DIR] [--pattern NAME] [--require-approval] [--max-calls N]\n"
+               "      [--max-seconds N] [--max-cost-usd X] [--max-tokens N]\n"
+               "      [--concurrency N] [--max-attempts N]\n"
+               "  aat orchestrate-status|orchestrate-pause|orchestrate-cancel --root PATH\n"
+               "      [--store DIR] RUN_ID\n"
+               "  aat orchestrate-resume --root PATH [--store DIR] [--runtime NAME] [--live]\n"
+               "      [--stub-script FILE]\n"
+               "      [--claude PATH] [--worktree DIR] [budget options] RUN_ID\n"
+               "  aat orchestrate-approve --root PATH [--store DIR] --digest SHA RUN_ID\n"
+               "  aat baseline-compare --root PATH [--store DIR] --baseline RUN_ID\n"
+               "      --candidate RUN_ID\n"
                "  aat inventory [--root PATH] [--json] [--pack PACK] [--status STATUS]\n"
                "  aat start --root PATH\n"
                "  aat help [TOPIC]\n"
@@ -245,9 +262,92 @@ def build_parser():
         for option, kwargs in extra:
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
+    _add_orchestration(commands)
     _add_inventory(commands)
     _add_discovery(commands)
     return parser
+
+
+def _budget_options(command):
+    command.add_argument("--max-calls", type=int, metavar="N",
+                         help="ceiling on specialist sessions (default: the mode's)")
+    command.add_argument("--max-seconds", type=int, metavar="N",
+                         help="ceiling on wall-clock seconds (default: the mode's)")
+    command.add_argument("--max-cost-usd", type=float, metavar="X",
+                         help="ceiling on reported cost in US dollars (default: the mode's)")
+    command.add_argument("--max-tokens", type=int, metavar="N",
+                         help="ceiling on reported tokens (default: the mode's)")
+
+
+def _runtime_options(command):
+    command.add_argument("--live", action="store_true",
+                         help="allow the claude runtime to start real sessions")
+    command.add_argument("--stub-script", metavar="FILE",
+                         help="answers of the stub runtime, JSON")
+    command.add_argument("--claude", metavar="PATH",
+                         help="claude executable (default: claude on PATH)")
+    command.add_argument("--worktree", metavar="DIR",
+                         help="directory for the isolated worktrees "
+                              "(default: inside the run store)")
+
+
+def _add_orchestration(commands):
+    common = (("--store", {"metavar": "DIR",
+                           "help": "run store directory outside the project "
+                                   "(default: the user state directory)"}),
+              ("--format", {"choices": FORMATS, "default": "text",
+                            "help": "output format (default: text)"}))
+
+    def add(name, handler, summary):
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+        for option, kwargs in common:
+            command.add_argument(option, **kwargs)
+        command.set_defaults(handler=handler)
+        return command
+
+    command = add("orchestrate", run_orchestrate,
+                  "run a plan of tasks through specialists in isolated worktrees")
+    command.add_argument("--plan", required=True, metavar="FILE", help="plan, JSON")
+    command.add_argument("--mode", choices=ORCHESTRATION_MODES, default="standard",
+                         help="operating mode (default: standard)")
+    command.add_argument("--runtime", choices=("stub", "claude"), default="stub",
+                         help="execution runtime (default: stub)")
+    command.add_argument("--pattern", choices=("multi-agent", "single-agent"),
+                         default="multi-agent",
+                         help="multi-agent, or the single-agent baseline (default: multi-agent)")
+    command.add_argument("--require-approval", action="store_true",
+                         help="stop for a person's approval of the final patch digest")
+    command.add_argument("--concurrency", type=int, metavar="N",
+                         help="tasks at once (default: the mode's)")
+    command.add_argument("--max-attempts", type=int, metavar="N",
+                         help="attempts per task (default: the mode's)")
+    _runtime_options(command)
+    _budget_options(command)
+    for name, handler, summary in (
+            ("orchestrate-status", run_orchestrate_status, "print the state of an orchestrated run"),
+            ("orchestrate-pause", run_orchestrate_pause,
+             "pause an orchestrated run after its tasks in flight"),
+            ("orchestrate-cancel", run_orchestrate_cancel, "cancel an orchestrated run")):
+        add(name, handler, summary).add_argument("run_id", metavar="RUN_ID")
+    command = add("orchestrate-resume", run_orchestrate_resume,
+                  "continue an orchestrated run from its last checkpoint")
+    command.add_argument("--runtime", choices=("stub", "claude"),
+                         help="must match the runtime the run started with (default: that one)")
+    _runtime_options(command)
+    _budget_options(command)
+    command.add_argument("run_id", metavar="RUN_ID")
+    command = add("orchestrate-approve", run_orchestrate_approve,
+                  "approve the final patch of a run by its digest")
+    command.add_argument("--digest", required=True, metavar="SHA",
+                         help="SHA-256 of the verified final patch")
+    command.add_argument("run_id", metavar="RUN_ID")
+    command = add("baseline-compare", run_baseline_compare,
+                  "compare a single-agent baseline run with a multi-agent run")
+    command.add_argument("--baseline", required=True, metavar="RUN_ID",
+                         help="the single-agent run")
+    command.add_argument("--candidate", required=True, metavar="RUN_ID",
+                         help="the multi-agent run")
 
 
 def _toolkit_root_options(command):
@@ -1218,6 +1318,199 @@ run_evaluate = _guarded(_evaluate)
 run_device_matrix = _guarded(_device_matrix)
 run_boundaries = _guarded(_boundaries)
 run_inventory = _guarded(_inventory)
+
+# Orchestration. The run store lies outside the project; see docs/cli.md.
+
+ORCHESTRATION_MODES = ("quick", "standard", "thorough", "enterprise")
+STORE_DIR_NAME = "agent-toolkit-for-android"
+
+
+class _Unavailable(Exception):
+    """A missing prerequisite: exit 3."""
+
+
+def default_store():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "state")
+    return Path(base) / STORE_DIR_NAME / "orchestrator"
+
+
+def _orchestration_store(args):
+    checkpoint = _sibling("checkpoint")
+    path = Path(args.store) if args.store else default_store()
+    try:
+        resolved, root = path.resolve(), Path(args.root).resolve()
+    except (OSError, RuntimeError):
+        raise InputError("--store cannot be resolved") from None
+    if resolved == root or resolved.is_relative_to(root):
+        raise InputError("--store must lie outside the project root")
+    worktree = getattr(args, "worktree", None)
+    if worktree:
+        try:
+            work = Path(worktree).resolve()
+        except (OSError, RuntimeError):
+            raise InputError("--worktree cannot be resolved") from None
+        if work == root or work.is_relative_to(root):
+            raise InputError("--worktree must lie outside the project root")
+    if path.exists() and not path.is_dir():
+        raise InputError("--store exists and is not a directory")
+    try:
+        return checkpoint.RunStore(path)
+    except OSError:
+        raise InputError("--store cannot be created") from None
+
+
+def _capabilities():
+    runtime = _sibling("runtime")
+    try:
+        registry = _sibling("registry").Registry.from_root(SCRIPTS.parent)
+    except Exception:  # noqa: BLE001 - the catalog is optional context here
+        registry = None
+
+    def resolve(role):
+        name = runtime.ROLES[role]["capability"]
+        found = registry.resolve(name) if registry else None
+        if found is None:
+            return {"name": name, "status": "not in the catalog",
+                    "note": "the role uses its built-in instructions"}
+        entry = found.entry
+        note = "" if entry["status"] == "implemented" else \
+            "the catalog entry is missing; the role uses its built-in instructions"
+        return {"id": entry["id"], "name": entry["canonical_name"], "status": entry["status"],
+                "note": note}
+    return resolve
+
+
+def _runtime_for(args, name):
+    runtime = _sibling("runtime")
+    if name == "stub":
+        script = _read_json(args.stub_script, "stub script", dict) if args.stub_script else {}
+        return runtime.StubRuntime(script)
+    if not args.live:
+        raise InputError("the claude runtime starts real sessions; add --live to allow it")
+    if os.environ.get("CI"):
+        raise InputError("live sessions are refused when CI is set")
+    executable = args.claude or shutil.which("claude")
+    if not executable or not Path(executable).is_file():
+        raise _Unavailable("claude is not installed or not on PATH")
+    redactor = runtime.Redactor([(str(Path(args.root).resolve()), "<project>"),
+                                 (str(args.worktree or ""), "<worktrees>")])
+    return runtime.ClaudeCodeRuntime(executable, redactor=redactor)
+
+
+def _orchestrator(args, runtime_impl, store):
+    orchestrator = _sibling("orchestrator")
+    redactor = getattr(runtime_impl, "redactor", None) or _sibling("runtime").Redactor(
+        [(str(Path(args.root).resolve()), "<project>")])
+    return orchestrator.Orchestrator(
+        store, runtime_impl, inspector=_sibling("inspect_project").inspect,
+        capabilities=_capabilities(), workroot=getattr(args, "worktree", None),
+        redactor=redactor)
+
+
+def _budget_overrides(args):
+    return {"maxCalls": args.max_calls, "maxSeconds": args.max_seconds,
+            "maxCostUsd": args.max_cost_usd, "maxTokens": args.max_tokens}
+
+
+def _run_exit(state):
+    if state["state"] in ("completed", "waiting_approval", "paused"):
+        return 0
+    if state["state"] == "blocked":
+        return 3
+    return 1
+
+
+def _orchestration(action):
+    """Run an orchestration command; refusals exit 2, a missing prerequisite 3."""
+    def handler(args):
+        orchestrator = _sibling("orchestrator")
+        refusals = (InputError, orchestrator.OrchestratorError,
+                    _sibling("checkpoint").CheckpointError)
+        try:
+            return action(args)
+        except refusals as exc:
+            print("aat: %s" % exc, file=sys.stderr)
+            return 2
+        except _Unavailable as exc:
+            print("aat: %s" % exc, file=sys.stderr)
+            return 3
+    return handler
+
+
+def _print_state(args, state, exit_code=None):
+    print(_sibling("orchestrator").render(state, args.format, tool="aat " + args.command))
+    return _run_exit(state) if exit_code is None else exit_code
+
+
+def _orchestrate(args):
+    orchestrator = _sibling("orchestrator")
+    plan, problems = orchestrator.load_plan(_read_json(args.plan, "plan", dict))
+    if problems:
+        for problem in problems:
+            print("aat: plan: %s" % problem, file=sys.stderr)
+        raise InputError("the plan has %d problem(s)" % len(problems))
+    store = _orchestration_store(args)
+    runner = _orchestrator(args, _runtime_for(args, args.runtime), store)
+    overrides = dict(_budget_overrides(args), concurrency=args.concurrency,
+                     maxAttempts=args.max_attempts)
+    state = runner.start(args.root, plan, args.mode, overrides, pattern=args.pattern,
+                         require_approval=args.require_approval)
+    return _print_state(args, state)
+
+
+def _orchestrate_resume(args):
+    store = _orchestration_store(args)
+    name = store.load(args.run_id)["runtime"]
+    if args.runtime and args.runtime != name:
+        raise InputError("the run was started with the %s runtime" % name)
+    runner = _orchestrator(args, _runtime_for(args, name), store)
+    return _print_state(args, runner.resume(args.root, args.run_id, _budget_overrides(args)))
+
+
+def _orchestrate_status(args):
+    store = _orchestration_store(args)
+    runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+    return _print_state(args, runner.status(args.run_id, args.root), 0)
+
+
+def _orchestrate_control(action):
+    def run(args):
+        store = _orchestration_store(args)
+        runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+        return _print_state(args, runner.control(args.run_id, action), 0)
+    return run
+
+
+def _orchestrate_approve(args):
+    if not re.fullmatch(r"[0-9a-f]{64}", args.digest or ""):
+        raise InputError("--digest must be a SHA-256 in lowercase hex")
+    store = _orchestration_store(args)
+    runner = _sibling("orchestrator").Orchestrator(store, _sibling("runtime").StubRuntime())
+    return _print_state(args, runner.approve(args.root, args.run_id, args.digest))
+
+
+def _baseline_compare(args):
+    orchestrator = _sibling("orchestrator")
+    store = _orchestration_store(args)
+    records = []
+    for run_id in (args.baseline, args.candidate):
+        record = store.record(run_id)
+        if not isinstance(record, dict):
+            raise InputError("no record for run %s" % run_id)
+        records.append(record)
+    result = orchestrator.compare(*records)
+    print(orchestrator.render_comparison(result, args.format))
+    return 0 if result["comparable"] else 1
+
+
+run_orchestrate = _orchestration(_orchestrate)
+run_orchestrate_resume = _orchestration(_orchestrate_resume)
+run_orchestrate_status = _orchestration(_orchestrate_status)
+run_orchestrate_pause = _orchestration(_orchestrate_control("pause"))
+run_orchestrate_cancel = _orchestration(_orchestrate_control("cancel"))
+run_orchestrate_approve = _orchestration(_orchestrate_approve)
+run_baseline_compare = _orchestration(_baseline_compare)
 
 # (name, handler, summary, [(option, keyword arguments)]). Every command also
 # takes --root and --format.
