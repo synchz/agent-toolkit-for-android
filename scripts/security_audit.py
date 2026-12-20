@@ -90,6 +90,8 @@ SCRIPT_JUSTIFICATIONS = {
     "eval_harness": {"writes": "writes fixture projects and run stores in temporary "
                                "directories it removes",
                      "processes": "starts a child Python process for the crash recovery task"},
+    "exporter": {"writes": "writes a redacted export bundle only to the new or empty local "
+                           "output directory it is given; nothing is uploaded"},
     "gitenv": {"processes": "runs git with an isolated environment"},
     "live_smoke": {"writes": "writes redacted evidence of a live run to a private directory",
                    "processes": "starts `claude` only with --live and never in CI"},
@@ -101,6 +103,8 @@ SCRIPT_JUSTIFICATIONS = {
     "packs": {"writes": "copies a pack into ROOT/.claude/ and writes the pack state file on "
                         "enable and disable"},
     "perfcompare": {"processes": "reads the git HEAD of the project for a perf record"},
+    "recorder": {"writes": "appends the run recording under the run directory of a store "
+                           "outside the project"},
     "reliability": {"writes": "writes fixture projects, checkpoints and installs in temporary "
                               "directories it removes",
                     "processes": "starts and kills a child Python process for the process "

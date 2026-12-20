@@ -8,12 +8,20 @@ the value of any key whose name says it holds a credential.
 structure about to be written to a checkpoint, record or artifact still holds
 secret-like text, so a caller can fail closed instead of writing it.
 
-Detected kinds: private key blocks, GitHub, Anthropic, AWS, Google, Slack and
-Figma tokens, JSON Web Tokens, bearer and basic authorization headers,
+Detected kinds: private key blocks, GitHub, Anthropic, OpenAI project, AWS,
+Google API and Google OAuth, Slack and Figma tokens, Slack webhooks, JSON Web
+Tokens, bearer and basic authorization headers, cookie and API key headers,
 credentials embedded in URLs, credential assignments (`password = ...`, and
 Groovy Gradle's `storePassword '...'`),
 inline base64 images (private design material) and the values of sensitive
 environment variables supplied by the caller.
+
+`PublicRedactor` is the second, stricter layer used before anything leaves
+the machine (see docs/recording-and-export.md). Besides secrets it replaces
+email addresses, local absolute paths, OS user names, private identifiers and
+caller-supplied patterns with `[REDACTED:<category>]` markers, counts every
+rule it applies and lists the fields it empties, and `residual_findings`
+rescans text for anything that should have been replaced.
 
 The patterns are heuristics. They miss secret formats they do not know and can
 flag text that only looks like a secret; a finding is a reason to look, and a
@@ -47,15 +55,21 @@ PATTERNS = (
      0),
     ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{8,}"), 0),
     ("openai-style-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}"), 0),
+    ("openai-project-key", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"), 0),
     ("aws-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), 0),
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), 0),
+    ("google-oauth-token", re.compile(r"\bya29\.[0-9A-Za-z_-]{20,}"), 0),
     ("slack-token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), 0),
+    ("slack-webhook", re.compile(r"hooks\.slack\.com/services/[A-Za-z0-9/]{20,}"), 0),
     ("figma-token", re.compile(r"\bfig[dou]_[A-Za-z0-9_-]{20,}"), 0),
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), 0),
     ("bearer-header", re.compile(r"(?i)\bbearer\s+((?=[A-Za-z._~+/=-]*[0-9])[A-Za-z0-9._~+/=-]{16,})"),
      1),
     ("basic-auth-header", re.compile(r"(?i)\bauthorization\s*:\s*basic\s+([A-Za-z0-9+/=]{8,})"),
      1),
+    ("cookie-header", re.compile(r"(?im)^\s*(?:set-)?cookie\s*:[ \t]*([^\r\n]{8,})"), 1),
+    ("api-key-header", re.compile(
+        r"(?i)\bx-(?:api|auth)-(?:key|token)\s*:\s*([A-Za-z0-9._~+/=-]{12,})"), 1),
     ("url-credentials", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:([^\s/@]{3,})@"), 1),
     ("credential-assignment", re.compile(
         r"(?i)(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_.-])*(?:password|passwd|passphrase|secret"
@@ -227,3 +241,222 @@ def scan_json_text(text, env=None):
             found.append(item)
             seen.add(item["fingerprint"])
     return found
+
+
+# Public export layer
+
+PUBLIC_CATEGORIES = ("secret", "path", "email", "username", "private_id", "custom")
+PUBLIC_MARKER = re.compile(r"\[REDACTED:(?:%s)\]" % "|".join(PUBLIC_CATEGORIES))
+# A marker of the private layer: `[redacted:<kind>]` or a runtime `[redacted]`.
+PRIVATE_MARKER = re.compile(r"\[redacted(?::[a-z-]+)?\]")
+EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
+                   r"\.[A-Za-z]{2,}")
+# Absolute paths on a developer machine. A relative project path such as
+# `app/src/main` is kept; a URL path such as `https://host/home/x` is kept.
+LOCAL_PATH = re.compile(
+    r"(?:(?<![\w.:/~-])/(?:home|Users|workspace|root|tmp|private|var|mnt|media|Volumes|opt"
+    r"|srv|run|data)(?![\w.-])(?:/[^\s\"'<>|,;)\]}]*)?"
+    r"|(?<![A-Za-z0-9])[A-Za-z]:\\{1,2}[^\s\"'<>|,;)\]}]*"
+    r"|(?<![\w/])~/[^\s\"'<>|,;)\]}]+"
+    r"|\bfile://[^\s\"'<>]+)")
+UUID = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+# A key whose value identifies a person, a device, a machine or a session.
+PRIVATE_ID_KEY = re.compile(r"(?i)^[A-Za-z0-9_.-]*(?:session(?:[_.-]?(?:id|key|token))?|cookie"
+                            r"|user[_.-]?id|account[_.-]?id|device[_.-]?id"
+                            r"|install(?:ation)?[_.-]?id|machine[_.-]?id|hostname|host[_.-]?name"
+                            r"|serial(?:[_.-]?number)?|ip[_.-]?address|email)s?$")
+# A key whose value is a person's or an actor's `<kind>:<id>` identity.
+IDENTITY_KEY = re.compile(r"(?i)^(?:actor|answered_by|authorized_respondent|respondent"
+                          r"|defaultRespondent|by|author|owner|assignee)$")
+IDENTITY = re.compile(r"^([a-z][a-z0-9-]{0,31}):([A-Za-z0-9][A-Za-z0-9._-]{0,127})$")
+# Identity kinds that name a part of the toolkit, not a person; kept as they are.
+TOOLKIT_ACTORS = frozenset({"orchestrator", "specialist", "verifier", "runtime", "reviewer",
+                            "worker", "recorder", "scheduler", "toolkit"})
+MIN_USERNAME = 3
+
+
+class PublicRedactor:
+    """Replace everything that must not leave the machine with `[REDACTED:<category>]`.
+
+    `usernames` are OS or account names, replaced as whole words.
+    `private_values` are literal strings (a host name, a project path, a
+    customer name) replaced wherever they occur, as `private_id`, or as
+    `path` when they look like a path. `custom_patterns` are regular
+    expressions, or `(name, regex)` pairs, replaced as `custom`. `env` maps
+    environment variable names to values, as for `scan_for_secrets`.
+
+    `counts` maps `(rule, category)` to the number of replacements and
+    `omitted` lists every field emptied as a whole, with its reason.
+    """
+
+    def __init__(self, usernames=(), private_values=(), custom_patterns=(), env=None):
+        self.env = env
+        self.usernames = sorted({u for u in usernames if isinstance(u, str)
+                                 and len(u) >= MIN_USERNAME}, key=lambda u: (-len(u), u))
+        self.values = sorted({v for v in private_values if isinstance(v, str) and len(v) >= 4},
+                             key=lambda v: (-len(v), v))
+        self.custom = []
+        for index, item in enumerate(custom_patterns or ()):
+            name, pattern = item if isinstance(item, (tuple, list)) else ("custom-%d" % (index + 1),
+                                                                          item)
+            try:
+                compiled = re.compile(pattern)
+            except (re.error, TypeError):
+                raise ValueError("custom redaction pattern %d is not a regular expression"
+                                 % (index + 1)) from None
+            if compiled.search(""):
+                raise ValueError("custom redaction pattern %d matches empty text" % (index + 1))
+            self.custom.append(("custom/%s" % name, compiled))
+        self._user_patterns = [re.compile(r"(?i)(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])"
+                                          % re.escape(u)) for u in self.usernames]
+        self.counts = {}
+        self.omitted = []
+
+    def _count(self, rule, category, n=1):
+        if n:
+            key = (rule, category)
+            self.counts[key] = self.counts.get(key, 0) + n
+
+    @staticmethod
+    def _outside_markers(text, change):
+        """Apply `change` to the parts of `text` that are not markers already."""
+        out, last = [], 0
+        for match in PUBLIC_MARKER.finditer(text):
+            out.append(change(text[last:match.start()]))
+            out.append(match.group(0))
+            last = match.end()
+        out.append(change(text[last:]))
+        return "".join(out)
+
+    def _sub(self, pattern, rule, category, text):
+        def replace(_match):
+            self._count(rule, category)
+            return "[REDACTED:%s]" % category
+        return self._outside_markers(text, lambda part: pattern.sub(replace, part))
+
+    def _literal(self, literal, category, text):
+        def change(part):
+            count = part.count(literal)
+            if count:
+                self._count("literal/%s" % category, category, count)
+            return part.replace(literal, "[REDACTED:%s]" % category)
+        return self._outside_markers(text, change)
+
+    def text(self, value):
+        """`value` with every private span replaced; non-strings are returned unchanged."""
+        if not isinstance(value, str) or not value:
+            return value
+        out, last = [], 0
+        for start, end, kind in _spans(value, self.env):
+            out.append(value[last:start])
+            out.append("[REDACTED:secret]")
+            self._count("secret/%s" % kind, "secret")
+            last = end
+        out.append(value[last:])
+        value = "".join(out)
+        value = self._sub(PRIVATE_MARKER, "secret/private-layer-marker", "secret", value)
+        for literal in self.values:
+            category = "path" if ("/" in literal or "\\" in literal) else "private_id"
+            value = self._literal(literal, category, value)
+        value = self._sub(LOCAL_PATH, "path/local-absolute", "path", value)
+        value = self._sub(EMAIL, "email/address", "email", value)
+        for pattern in self._user_patterns:
+            value = self._sub(pattern, "username/os-user", "username", value)
+        value = self._sub(UUID, "private_id/uuid", "private_id", value)
+        for rule, pattern in self.custom:
+            value = self._sub(pattern, rule, "custom", value)
+        return value
+
+    def _identity(self, value):
+        match = IDENTITY.match(value)
+        if not match:
+            return self.text(value)
+        kind, ident = match.groups()
+        if kind in TOOLKIT_ACTORS:
+            return "%s:%s" % (kind, self.text(ident))
+        self._count("username/identity", "username")
+        return "%s:[REDACTED:username]" % kind
+
+    def structure(self, value, path=""):
+        """A copy of a JSON-like value with every private string replaced.
+
+        The value of a key that names a credential is replaced as a secret and
+        the value of a key that names a private identifier as `private_id`;
+        both are listed in `omitted` with their JSON Pointer and reason. The
+        identity part of an `<kind>:<id>` respondent or actor is replaced as a
+        user name; its kind (`owner`, `delegate`) is kept.
+        """
+        if isinstance(value, dict):
+            out = {}
+            for key, item in value.items():
+                name = str(key)
+                new_key = self.text(name)
+                while new_key in out:
+                    new_key += "_"
+                where = "%s/%s" % (path, new_key.replace("~", "~0").replace("/", "~1"))
+                if isinstance(item, str) and item and SENSITIVE_KEY.match(name) \
+                        and not _PLACEHOLDER.match(item):
+                    out[new_key] = "[REDACTED:secret]"
+                    self._count("secret/credential-field", "secret")
+                    self.omitted.append({"path": where, "category": "secret",
+                                         "reason": "the field name says it holds a credential"})
+                elif isinstance(item, (str, int)) and not isinstance(item, bool) \
+                        and item != "" and PRIVATE_ID_KEY.match(name):
+                    out[new_key] = "[REDACTED:private_id]"
+                    self._count("private_id/identifier-field", "private_id")
+                    self.omitted.append({"path": where, "category": "private_id",
+                                         "reason": "the field name says it identifies a person, "
+                                                   "device, machine or session"})
+                elif isinstance(item, str) and IDENTITY_KEY.match(name):
+                    out[new_key] = self._identity(item)
+                else:
+                    out[new_key] = self.structure(item, where)
+            return out
+        if isinstance(value, (list, tuple)):
+            return [self.structure(item, "%s/%d" % (path, index))
+                    for index, item in enumerate(value)]
+        if isinstance(value, str):
+            return self.text(value)
+        return value
+
+    def report_rules(self):
+        """`[{rule, category, count}]`, sorted by rule."""
+        return [{"rule": rule, "category": category, "count": count}
+                for (rule, category), count in sorted(self.counts.items())]
+
+    def category_counts(self):
+        totals = {category: 0 for category in PUBLIC_CATEGORIES}
+        for (_rule, category), count in self.counts.items():
+            totals[category] = totals.get(category, 0) + count
+        return totals
+
+    def residual_findings(self, text):
+        """What `text` still holds that the public layer must remove.
+
+        `[{category, rule, line, fingerprint}]`, never the value. Markers are
+        ignored, so a user name that is also a marker word is not a finding.
+        """
+        if isinstance(text, bytes):
+            text = text.decode("utf-8", "replace")
+        if not isinstance(text, str):
+            return []
+        found = [{"category": "secret", "rule": "secret/%s" % f["kind"], "line": f["line"],
+                  "fingerprint": f["fingerprint"]} for f in scan_for_secrets(text, self.env)]
+        stripped = PUBLIC_MARKER.sub(lambda m: " " * len(m.group(0)), text)
+        checks = [("path/local-absolute", "path", LOCAL_PATH), ("email/address", "email", EMAIL),
+                  ("private_id/uuid", "private_id", UUID)]
+        checks += [("username/os-user", "username", p) for p in self._user_patterns]
+        checks += [(rule, "custom", p) for rule, p in self.custom]
+        for rule, category, pattern in checks:
+            for match in pattern.finditer(stripped):
+                found.append({"category": category, "rule": rule,
+                              "line": stripped.count("\n", 0, match.start()) + 1,
+                              "fingerprint": fingerprint(match.group(0))})
+        for literal in self.values:
+            start = stripped.find(literal)
+            while start != -1:
+                found.append({"category": "private_id", "rule": "literal/private-value",
+                              "line": stripped.count("\n", 0, start) + 1,
+                              "fingerprint": fingerprint(literal)})
+                start = stripped.find(literal, start + len(literal))
+        return sorted(found, key=lambda f: (f["line"], f["category"], f["rule"]))

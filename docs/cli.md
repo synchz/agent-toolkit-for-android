@@ -38,6 +38,7 @@ library. There is nothing to install. In this page `aat` means
 | `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
 | `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |
 | `aat baseline-compare --root PATH --baseline RUN_ID --candidate RUN_ID` | Compares a single-agent baseline run with a multi-agent run |
+| `aat export-run --out DIR [--store DIR] [--root PATH] [--username NAME] [--redact-value TEXT] [--redact-pattern REGEX] [--refresh-summary] RUN_ID` | Writes a public-safe, redacted export of a run recording to a local directory; see [Run export](#run-export) |
 | `aat packs list\|info\|enable\|disable\|status\|validate [PACK] --root PATH [--toolkit PATH] [--state-dir DIR] [--dry-run]` | Lists, describes, enables, disables, reports or validates the optional packs; see [Optional packs](#optional-packs) |
 | `aat perf-record --root PATH (--input FILE \| --macrobenchmark FILE) --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME] [--git-sha SHA]` | Records a measurement set with its environment (T09); see [Performance comparison](#performance-comparison) |
 | `aat perf-compare --root PATH --baseline FILE --candidate FILE [--thresholds FILE] [--strict-environment] [--fail-on-warn]` | Compares a baseline and a post-change measurement set and prints a pass, warn or fail verdict |
@@ -378,6 +379,10 @@ below `--worktree DIR`, and removed afterwards.
   sessions and is refused with exit 2 unless `--live` is given, and refused
   when the `CI` variable is set. `--claude PATH` names the executable;
   without it and without `claude` on PATH the command exits 3.
+  `--stream-events` (off by default) makes the `claude` runtime read the
+  verbose `stream-json` output so the tool calls of each session are written
+  to the run recording; without it the recording marks tool calls as not
+  available. It has no effect on the stub.
 - `--pattern single-agent` runs the whole plan as one task for one agent, the
   baseline for `baseline-compare`. The default is `multi-agent`.
 - `--require-approval` stops a verified run in `waiting_approval` until
@@ -412,6 +417,37 @@ is `failed`, `halted` (a budget ceiling) or `cancelled`, or the two runs are
 not comparable; 2 for a refused input (an invalid plan, an unknown run, a
 store inside the project, `claude` without `--live`, a stale approval); 3
 when `claude` is missing or the runtime is `blocked` (sign-in or usage limit).
+
+Every run also keeps a structured recording in `recording/` of its run
+directory; see [recording-and-export.md](recording-and-export.md).
+
+## Run export
+
+`aat export-run --out DIR RUN_ID` reads the recording of a run in the run
+store (`--store DIR`, with the same default as the orchestration commands),
+checks it, redacts it and writes a public-safe bundle to `DIR`, which must be
+new or empty and outside the recording. It never uploads anything and opens
+no network connection. The bundle and its checks are described in
+[recording-and-export.md](recording-and-export.md).
+
+- Credentials, local absolute paths, email addresses, the current OS user
+  name, the home directory, the host name, the store path and the absolute
+  path of `--root PATH` (default `.`) are always redacted.
+- `--username NAME`, `--redact-value TEXT` and `--redact-pattern REGEX` add
+  user names, literal values and regular expressions to redact; each may be
+  repeated. An invalid regular expression exits 2.
+- `--refresh-summary` writes the run summary again first, for a run whose
+  process stopped after its last event and before its summary. The log is
+  verified before; a damaged log is refused.
+
+Text output names the run, the number of files and the verification result,
+then the SHA-256 of every file; `--format json` prints the export manifest.
+
+Exit codes: 0 when the bundle was written and its scan passed; 1 when the
+scan of the finished bundle still found private text, in which case only a
+failing `redaction-report.json` (kinds and fingerprints, never values) is
+written; 2 for a refused input (not a run id, no recording, a recording that
+does not verify, an output directory that is not empty).
 
 ## inventory
 

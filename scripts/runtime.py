@@ -20,6 +20,14 @@ Two runtimes are provided:
   MCP server, no session persistence and a dollar ceiling. No permission
   bypass argument can be built. Its output is parsed as untrusted JSON and
   kept only as a bounded, redacted summary and a digest of the raw text.
+  With `stream_events=True` (off by default) it asks for the verbose
+  `stream-json` output instead and also reports the tool calls the session
+  made, with their outcome, under `observed`, for the run recording. Without
+  it tool calls are not observable, and the recording says so.
+
+Each runtime names the usage fields it really reports in `observes`; the
+stub reports none, so a recording never presents a stub's zero tokens, cost or
+latency as a measurement.
 
 Modes (`MODES`) set the specialist roster, concurrency, retry limit and hard
 budget ceilings. `allocate` decides which specialists a plan gets, and drops
@@ -432,6 +440,8 @@ class StubRuntime:
     - `status`, `summary`, `verdict`, `claims`, `usage`;
     - `override`: identity fields to report instead of the request's, to
       simulate a late answer for another lease.
+    - `toolCalls`: `[{"tool", "target", "status", "isError"}]` reported under
+      `observed`, as a streaming session would report them.
     - `raise`: raise this exception class name (`TimeoutError`, `OSError`).
 
     Without a step a read-only role approves and an implementer changes nothing.
@@ -440,6 +450,7 @@ class StubRuntime:
 
     name = "stub"
     parallel = True
+    observes = ()
 
     def __init__(self, script=None):
         self.script = script or {}
@@ -488,6 +499,8 @@ class StubRuntime:
                 target.write_text(edit.get("content", ""), encoding="utf-8")
         if response["permissionDenials"] and response["status"] == COMPLETED:
             response["status"] = PERMISSION_DENIED
+        if isinstance(step.get("toolCalls"), list):
+            response["observed"] = {"format": "stub", "toolCalls": list(step["toolCalls"])}
         response.update(step.get("override") or {})
         return response
 
@@ -533,8 +546,12 @@ def _assert_no_bypass(argv):
             raise ValueError("permission bypass argument refused")
 
 
-def claude_argv(executable, request):
-    """The fixed argument array of one session. Nothing is passed through."""
+def claude_argv(executable, request, stream=False):
+    """The fixed argument array of one session. Nothing is passed through.
+
+    With `stream` the output is the verbose `stream-json` event stream, which
+    `parse_stream_result` reads; the arguments are otherwise the same.
+    """
     tools = list(request["tools"])
     allowed = list(READ_ONLY_TOOLS) + list(request.get("permissionRules") or [])
     denied = [t for t in DENIED_TOOLS if t not in tools]
@@ -545,8 +562,10 @@ def claude_argv(executable, request):
             "--tools", ",".join(tools),
             "--allowedTools"] + allowed + ["--disallowedTools"] + denied
     argv += list(ISOLATION_FLAGS)
-    argv += ["--max-budget-usd", "%.2f" % max(request["budgetUsd"], 0.01),
-             "--output-format", "json", "--", build_prompt(request)]
+    argv += ["--max-budget-usd", "%.2f" % max(request["budgetUsd"], 0.01)]
+    argv += ["--output-format", "stream-json", "--verbose"] if stream \
+        else ["--output-format", "json"]
+    argv += ["--", build_prompt(request)]
     _assert_no_bypass(argv)
     return argv
 
@@ -661,15 +680,89 @@ def parse_result(stdout, stderr, exit_code, timed_out, seconds, redactor):
     return body
 
 
+MAX_TOOL_CALLS = 500
+
+
+def _tool_target(tool_input):
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in ("file_path", "path", "notebook_path", "pattern", "url", "description"):
+        if isinstance(tool_input.get(key), str):
+            return tool_input[key]
+    return ""
+
+
+def parse_stream_result(stdout, stderr, exit_code, timed_out, seconds, redactor):
+    """A response body from `claude -p --output-format stream-json --verbose`.
+
+    The final `result` event is read as `parse_result` reads the JSON output.
+    Every `tool_use` block of an assistant message and the `tool_result` that
+    answers it become one entry of `observed.toolCalls`: the tool name, a
+    redacted target and the outcome (`ok`, `error`, or `no_result` when the
+    session ended first). Lines that do not parse are counted, not trusted.
+    """
+    calls, by_id, result, unreadable, events = [], {}, None, 0, 0
+    for raw in (stdout or b"").splitlines():
+        if not raw.strip():
+            continue
+        try:
+            event = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            unreadable += 1
+            continue
+        if not isinstance(event, dict):
+            unreadable += 1
+            continue
+        events += 1
+        kind = event.get("type")
+        if kind == "result":
+            result = event
+            continue
+        message = event.get("message") if isinstance(event.get("message"), dict) else {}
+        content = message.get("content") if isinstance(message.get("content"), list) else []
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if kind == "assistant" and block.get("type") == "tool_use" \
+                    and len(calls) < MAX_TOOL_CALLS:
+                entry = {"tool": str(block.get("name", ""))[:40],
+                         "target": redactor.text(_tool_target(block.get("input")), 300),
+                         "status": "no_result", "isError": False}
+                calls.append(entry)
+                if isinstance(block.get("id"), str):
+                    by_id[block["id"]] = entry
+            elif kind == "user" and block.get("type") == "tool_result":
+                entry = by_id.get(block.get("tool_use_id"))
+                if entry is not None:
+                    error = block.get("is_error") is True
+                    entry.update(status="error" if error else "ok", isError=error)
+    final = json.dumps(result).encode("utf-8") if result is not None else b""
+    body = parse_result(final, stderr, exit_code, timed_out, seconds, redactor)
+    if result is None and not timed_out and BLOCKED_SIGNALS.search(
+            (stdout or b"").decode("utf-8", "replace")):
+        body.update(status=BLOCKED, summary="the session could not start: sign-in or "
+                                            "usage limit")
+    body["outputSha256"] = hashlib.sha256(stdout or b"").hexdigest()
+    body["observed"] = {"format": "stream-json", "toolCalls": calls, "events": events,
+                        "unreadableLines": unreadable, "resultSeen": result is not None}
+    return body
+
+
 class ClaudeCodeRuntime:
-    """Runs one `claude -p` session per request in the request's directory."""
+    """Runs one `claude -p` session per request in the request's directory.
+
+    `stream_events` (off by default) asks for the verbose stream-json output
+    so the tool calls of each session can be recorded.
+    """
 
     name = "claude"
     parallel = True
+    observes = ("tokens", "costUsd", "seconds", "turns")
 
     def __init__(self, executable="claude", runner=run_process, redactor=None,
-                 clock=time.monotonic, env=None):
+                 clock=time.monotonic, env=None, stream_events=False):
         self.executable = executable
+        self.stream_events = bool(stream_events)
         self.runner = runner
         self.redactor = redactor or Redactor()
         self.clock = clock
@@ -680,7 +773,7 @@ class ClaudeCodeRuntime:
                     and not k.upper().startswith(PARENT_SESSION_PREFIXES)}
 
     def argv(self, request):
-        return claude_argv(self.executable, request)
+        return claude_argv(self.executable, request, stream=self.stream_events)
 
     def invoke(self, request):
         argv = self.argv(request)
@@ -693,7 +786,8 @@ class ClaudeCodeRuntime:
                     "claims": {}, "permissionDenials": [], "exitCode": -1,
                     "usage": dict(empty_usage(), calls=0), "outputSha256": ""}
         else:
-            body = parse_result(out, err, code, timed_out, self.clock() - start, self.redactor)
+            parse = parse_stream_result if self.stream_events else parse_result
+            body = parse(out, err, code, timed_out, self.clock() - start, self.redactor)
         body["usage"]["seconds"] = round(self.clock() - start, 3)
         response = dict(_identity(request))
         response.update(body, runtime=self.name)

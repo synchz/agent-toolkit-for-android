@@ -958,7 +958,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7640916b3f363388cd9d4a835b06fb5c8473bfba7bd9b14dfc1744afb1845285"
+          "content": "e6c06e0333249cac71f0c004479fb00ecc2062ab774ed40cb5cd9ef3d8a5999a"
         }
       ],
       "licenses": [
@@ -1026,7 +1026,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d9d5a7db807794d3f36cc128243dd58038df0999d1641617a788041eb6449368"
+          "content": "c77bd4845ac1e3cc47dfd5fb049061a9c7ad921f2f37cbf97088f3d7d3bfbbe2"
         }
       ],
       "licenses": [
@@ -1162,7 +1162,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "41f15d6a836a7499fc82a7749185c32d8a4a829f4d0b28d9dcb9223dae386c4a"
+          "content": "a1bdd894c42f5efd647955f3a96c94f50e5d50f002610c4bc68e685f173cb328"
         }
       ],
       "licenses": [
@@ -1668,6 +1668,40 @@
       "version": "0.1.0-alpha.1"
     },
     {
+      "bom-ref": "script:exporter",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1a470712459c42c1379918b5de1aece74002f095813a4edf69d04473a2360461"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/exporter.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
       "bom-ref": "script:gitenv",
       "hashes": [
         {
@@ -1944,7 +1978,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e184e2d0c484f24a49c40121def82862e64f310d6c874372b1d6e5a597717ba9"
+          "content": "bb16d7e69e0c66f232f153258646e14164750b1044bca15432c131e98b87ace2"
         }
       ],
       "licenses": [
@@ -2076,11 +2110,45 @@
       "version": "0.1.0-alpha.1"
     },
     {
+      "bom-ref": "script:recorder",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "42403788ab65353a277eab12eb62b1a755cee4c826b16739b433d1c49117c825"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/recorder.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
       "bom-ref": "script:redaction",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a7003fa76adc5825e18f813879f3454d313938ae9d6d136d2f407cd540f7d73a"
+          "content": "970c190aa2f271dad54e7ca40971b67609e55f2a83e668ee88b5ce64d98224ae"
         }
       ],
       "licenses": [
@@ -2318,7 +2386,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e355c2287e8e0665efed4fd6b5c137e30a2829230b97a1e4a86cc4ac8b5bdbb8"
+          "content": "caf5006027c5c776803f6fc6ea8f4b0c2195f068dd7849a914f27c1e9cf616b6"
         }
       ],
       "licenses": [
@@ -2386,7 +2454,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "10ea22e0ca24d1236513a06f1ae985012c7e6ef1d3d84ba3143eb10b33a0104e"
+          "content": "326794622a9bc96f57e89ff4ea62727b300a4ba9a2c54c2c693db938128af222"
         }
       ],
       "licenses": [
@@ -4270,6 +4338,7 @@
         "script:eval_harness",
         "script:evaluation",
         "script:evidencecheck",
+        "script:exporter",
         "script:gitenv",
         "script:inspect_project",
         "script:intake",
@@ -4282,6 +4351,7 @@
         "script:packets",
         "script:packs",
         "script:perfcompare",
+        "script:recorder",
         "script:redaction",
         "script:refine",
         "script:registry",
@@ -4407,7 +4477,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:077effa3-fb0a-5c44-8bf9-91f497ede5b2",
+  "serialNumber": "urn:uuid:e9a82a09-cc86-5382-9420-0e55f84582ea",
   "specVersion": "1.5",
   "version": 1
 }

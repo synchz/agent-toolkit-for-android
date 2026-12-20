@@ -44,7 +44,7 @@ WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "
 INVENTORY_COMMANDS = ("inventory",)
 ORCHESTRATION_COMMANDS = ("orchestrate", "orchestrate-status", "orchestrate-pause",
                           "orchestrate-resume", "orchestrate-cancel", "orchestrate-approve",
-                          "baseline-compare")
+                          "baseline-compare", "export-run")
 DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
                       "discovery-benchmark")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")

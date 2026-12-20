@@ -1,0 +1,434 @@
+"""Tests of the public-safe run export and of `aat export-run`.
+
+Recordings are written with `recorder.RunRecorder` in temporary directories,
+holding made-up private values: paths, emails, user names, identifiers and
+credentials. The credentials are assembled at run time so that the repository
+secret scan does not see them. The CLI cases run `aat.main` in this process.
+No network.
+"""
+
+import contextlib
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import aat  # noqa: E402
+import exporter  # noqa: E402
+import orchestrator as orch  # noqa: E402
+import recorder  # noqa: E402
+import redaction  # noqa: E402
+import runtime as rt  # noqa: E402
+from test_orchestrator import Base, edit, task  # noqa: E402
+
+RUN = "ORC-00112233aabb"
+USER = "alicedev"
+HOME = "/home/" + USER
+EMAIL = USER + "@example.com"
+HOST = "build-host-7"
+DEVICE = "123e4567-e89b-12d3-a456-426614174000"
+GITHUB_TOKEN = "gh" + "p_" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2"
+AWS_KEY = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
+OPENAI_KEY = "sk-" + "proj-" + "abcDEF123_ghiJKL456-mnoPQR789stu"
+SLACK = "xox" + "b-" + "1234567890-abcdefghij"
+GOOGLE_OAUTH = "ya" + "29." + "a0AfH6SMBx1234567890abcdefghij"
+BEARER = "Authorization: Bearer " + "abcDEF0123456789ghiJKL"
+COOKIE = "Cookie: " + "sid=9f8e7d6c5b4a39281706"
+PRIVATE = (USER, HOME, EMAIL, HOST, DEVICE, GITHUB_TOKEN, AWS_KEY, OPENAI_KEY, SLACK,
+           GOOGLE_OAUTH, "abcDEF0123456789ghiJKL", "9f8e7d6c5b4a39281706", "ACME-4411",
+           "C:\\Users\\" + USER, "sess-0042")
+
+
+def clock():
+    state = {"n": 0}
+
+    def now():
+        state["n"] += 1
+        return "2026-01-01T00:00:%02d.000000Z" % state["n"]
+    return now
+
+
+def write_recording(directory):
+    """A recording that holds every kind of private value the export must remove."""
+    rec = recorder.RunRecorder(directory, RUN, clock=clock())
+    rec.record("run_started", status="running", key="start",
+               payload={"workflow": "feature", "mode": "standard", "pattern": "multi-agent",
+                        "runtime": "stub", "root": HOME + "/projects/app",
+                        "windowsRoot": "C:\\Users\\" + USER + "\\app", "host": HOST})
+    rec.record("clarification_asked", actor="orchestrator:clarification", status="open",
+               requirement_revision=1,
+               payload={"category": "offline_and_sync",
+                        "question_text": "Which copy wins after %s edits offline?" % USER,
+                        "authorized_respondent": "owner:" + USER})
+    rec.record("clarification_answered", actor="owner:" + USER, status="answered",
+               requirement_revision=1,
+               payload={"respondent_role": "owner", "answered_by": "owner:" + USER,
+                        "answer": "Server wins; mail %s for exceptions" % EMAIL})
+    rec.record("agent_dispatched", actor="specialist:implementer", task_id="T1",
+               status="dispatched", payload={"role": "implementer", "attempt": 1,
+                                             "allowedPaths": ["app/src/main/"]})
+    rec.record("agent_completed", actor="specialist:implementer", task_id="T1",
+               status="failed", payload={"summary": "wrote %s/app/A.kt" % HOME,
+                                         "sessionId": "sess-0042", "deviceId": DEVICE,
+                                         "usage": {"calls": 1}},
+               unavailable=[("usage.tokens", "the stub runtime does not report it")])
+    rec.record("tool_call", actor="specialist:implementer", task_id="T1", status="ok",
+               payload={"tool": "Read", "target": HOME + "/projects/app/A.kt"})
+    rec.record("verification_run", actor="verifier:independent", task_id="T1",
+               status="failed", payload={"scope": "independent", "kind": "test",
+                                         "exitCode": 1, "executedTests": 2,
+                                         "command": "./gradlew :app:testDebugUnitTest"})
+    rec.record("issue_raised", task_id="T1", status="failed", payload={
+        "category": "verification", "reason": "log: %s %s %s" % (BEARER, AWS_KEY, OPENAI_KEY),
+        "details": "%s\n%s\n%s ticket ACME-4411 device %s" % (COOKIE, SLACK, GOOGLE_OAUTH,
+                                                            DEVICE),
+        "links": ["https://github.com/example/repo/pull/7"]})
+    rec.record("repair_attempt", task_id="T1", status="retry",
+               payload={"nextAttempt": 2, "feedback": "token " + GITHUB_TOKEN})
+    rec.record("run_finished", status="completed", key="finish", payload={"stopReason": ""})
+    rec.write_summary()
+    return rec
+
+
+class ExportCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.recording = self.tmp / "store" / "runs" / RUN / "recording"
+        write_recording(self.recording)
+        self.out = self.tmp / "export"
+
+    def export(self, **kwargs):
+        options = dict(usernames=[USER], private_values=[HOST],
+                       custom_patterns=[("ticket", r"ACME-[0-9]+")],
+                       now="2026-01-02T00:00:00Z")
+        options.update(kwargs)
+        return exporter.export_run(self.recording, self.out, **options)
+
+    def bundle_text(self):
+        return {p.name: p.read_text(encoding="utf-8") for p in self.out.iterdir()}
+
+    def test_the_bundle_holds_no_private_value(self):
+        manifest = self.export()
+        texts = self.bundle_text()
+        self.assertEqual(sorted(texts), sorted(exporter.BUNDLE_FILES + (exporter.MANIFEST,)))
+        for name, text in texts.items():
+            for value in PRIVATE:
+                with self.subTest(file=name, value=value[:6]):
+                    self.assertNotIn(value, text)
+            self.assertNotIn("[redacted:", text)  # private-layer markers are converted
+        self.assertEqual(manifest["verification"], "passed")
+        self.assertEqual(manifest["network"], "none")
+        self.assertEqual(manifest["source_run_id"], RUN)
+        self.assertEqual(exporter.verify_export(self.out, redaction.PublicRedactor(
+            [USER], [HOST], [("ticket", r"ACME-[0-9]+")])), [])
+
+    def test_markers_sequence_and_omission_reasons_are_transparent(self):
+        self.export()
+        events = [json.loads(line) for line in
+                  (self.out / "events.jsonl").read_text(encoding="ascii").splitlines()]
+        self.assertEqual([e["seq"] for e in events], list(range(1, 11)))
+        start = events[0]["payload"]
+        self.assertEqual(start["root"], "[REDACTED:path]")
+        self.assertEqual(start["windowsRoot"], "[REDACTED:path]")
+        self.assertEqual(start["host"], "[REDACTED:private_id]")
+        self.assertEqual(events[2]["actor"], "owner:[REDACTED:username]")
+        self.assertEqual(events[2]["payload"]["answered_by"], "owner:[REDACTED:username]")
+        self.assertIn("[REDACTED:email]", events[2]["payload"]["answer"])
+        self.assertIn("[REDACTED:username]", events[1]["payload"]["question_text"])
+        completed = events[4]
+        self.assertEqual(completed["payload"]["sessionId"], "[REDACTED:private_id]")
+        self.assertEqual(completed["payload"]["deviceId"], "[REDACTED:private_id]")
+        self.assertEqual(completed["redactions"]["omittedFields"],
+                         ["/events.jsonl/4/payload/deviceId", "/events.jsonl/4/payload/sessionId"])
+        self.assertEqual(completed["availability_notes"][0]["field"], "usage.tokens")
+        issue = events[7]["payload"]
+        self.assertGreaterEqual(issue["reason"].count("[REDACTED:secret]"), 3)
+        self.assertIn("[REDACTED:custom]", issue["details"])
+        self.assertEqual(issue["links"], ["https://github.com/example/repo/pull/7"])
+        self.assertEqual(events[8]["payload"]["feedback"], "token [REDACTED:secret]")
+        self.assertEqual(events[0]["actor"], "orchestrator:main")  # toolkit actors are kept
+        streams = [json.loads(line) for line in
+                   (self.out / "issues-raised.jsonl").read_text(encoding="ascii").splitlines()]
+        self.assertEqual([e["seq"] for e in streams], [8, 9])
+        self.assertEqual(streams[0]["payload"], issue)
+        summary = json.loads((self.out / "run-summary.json").read_text(encoding="ascii"))
+        self.assertEqual(summary["integrity"], "[OMITTED]")
+        self.assertEqual(summary["issues"]["failures"], 1)
+
+    def test_the_redaction_report(self):
+        self.export()
+        report = json.loads((self.out / exporter.REPORT).read_text(encoding="ascii"))
+        self.assertEqual(report["verification"]["status"], "passed")
+        self.assertEqual(report["verification"]["findings"], [])
+        counts = report["counts_by_category"]
+        for category in redaction.PUBLIC_CATEGORIES:
+            with self.subTest(category):
+                self.assertGreater(counts[category], 0)
+        rules = {r["rule"] for r in report["rules"]}
+        # Credentials were already replaced when they were recorded; the export
+        # turns those markers into public ones and removes the rest itself.
+        self.assertLessEqual({"secret/private-layer-marker", "path/local-absolute",
+                              "email/address", "username/os-user", "username/identity",
+                              "private_id/uuid", "private_id/identifier-field",
+                              "literal/private_id", "custom/ticket"}, rules)
+        reasons = {(o["category"], o["reason"]) for o in report["omitted_fields"]}
+        self.assertIn(("omitted", exporter.PRIVATE_SUMMARY_KEYS["integrity"]), reasons)
+        self.assertTrue(any(c == "private_id" for c, _ in reasons))
+
+    def test_the_manifest_checksums_every_file(self):
+        manifest = self.export()
+        names = [f["name"] for f in manifest["files"]]
+        self.assertEqual(names, sorted(exporter.BUNDLE_FILES))
+        for entry in manifest["files"]:
+            data = (self.out / entry["name"]).read_bytes()
+            self.assertEqual(entry["sha256"], exporter._sha(data))
+            self.assertEqual(entry["bytes"], len(data))
+        with open(self.out / "events.jsonl", "ab") as handle:
+            handle.write(b"\n")
+        (self.out / "extra.txt").write_text("x", encoding="utf-8")
+        problems = exporter.verify_export(self.out)
+        self.assertTrue(any("events.jsonl does not match" in p for p in problems), problems)
+        self.assertIn("extra.txt is not part of the bundle", problems)
+        (self.out / exporter.MANIFEST).unlink()
+        self.assertTrue(exporter.verify_export(self.out)[0].startswith("export-manifest.json"))
+
+    def test_the_case_study_summary(self):
+        self.export()
+        text = (self.out / exporter.CASE_STUDY).read_text(encoding="utf-8")
+        for heading in ("# Run case study: " + RUN, "## Timeline", "## Scope and clarifications",
+                        "## Tasks and verification outcomes", "## Failures and repairs",
+                        "## Metrics"):
+            self.assertIn(heading, text)
+        self.assertIn("Questions asked: 1. Answered: 1.", text)
+        self.assertIn("Issues raised: 1. Failures: 1. Repair attempts: 1.", text)
+        self.assertIn("usage.tokens (1 sessions)", text)
+        self.assertIn("| T1 | 1 | 1 | 1 |", text)
+        self.assertIn("nothing was dropped", text)
+
+    def test_case_study_metrics_never_invent_zeros(self):
+        def metrics(agents):
+            summary = {"agent_runs": dict({"dispatched": 2, "completed": 2}, **agents)}
+            return exporter.case_study([], summary)
+        text = metrics({"tokens": None, "costUsd": None, "seconds": None, "toolCalls": None,
+                        "reportedBy": {"tokens": 0, "costUsd": 0, "seconds": 0,
+                                       "toolCalls": 0}})
+        self.assertEqual(text.count("| not reported |"), 4)
+        self.assertNotIn("| 0 |", text)
+        self.assertNotIn("| 0.0 |", text)
+        text = metrics({"tokens": 120, "costUsd": 0.25, "seconds": None, "toolCalls": 3,
+                        "reportedBy": {"tokens": 1, "costUsd": 2, "seconds": 0,
+                                       "toolCalls": 2}})
+        self.assertIn("| Tokens (reported) | 120 (from 1 of 2 sessions) |", text)
+        self.assertIn("| Cost in USD (reported) | 0.25 |", text)
+        self.assertIn("| Session seconds (reported) | not reported |", text)
+        self.assertIn("| Tool calls observed | 3 |", text)
+
+    def test_the_exported_case_study_marks_unreported_metrics(self):
+        self.export()
+        text = (self.out / exporter.CASE_STUDY).read_text(encoding="utf-8")
+        for label in ("Tokens (reported)", "Cost in USD (reported)",
+                      "Session seconds (reported)"):
+            self.assertIn("| %s | not reported |" % label, text)
+        self.assertIn("| Tool calls observed | 1 |", text)
+
+    def test_a_residual_value_fails_closed(self):
+        identity = mock.patch.object(redaction.PublicRedactor, "text", lambda self, v: v)
+        with identity, self.assertRaises(exporter.ExportRedactionError) as caught:
+            self.export()
+        self.assertIn("nothing was exported", str(caught.exception))
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), [exporter.REPORT])
+        report_text = (self.out / exporter.REPORT).read_text(encoding="ascii")
+        report = json.loads(report_text)
+        self.assertEqual(report["verification"]["status"], "failed")
+        categories = {f["category"] for f in report["verification"]["findings"]}
+        # The private layer already removed the credentials; the rest must be caught here.
+        self.assertLessEqual({"path", "email", "username", "custom", "private_id"}, categories)
+        for value in PRIVATE:
+            self.assertNotIn(value, report_text)
+        # Fingerprints are salted per export, so they differ from the plain hash.
+        self.assertIn("salted", report["fingerprint"])
+        plain = {f["fingerprint"] for f in caught.exception.findings}
+        listed = {f["fingerprint"] for f in report["verification"]["findings"]}
+        self.assertTrue(listed)
+        self.assertFalse(plain & listed)
+        self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.startswith(".export-")],
+                         [])
+
+    def test_a_residual_in_the_case_study_fails_closed(self):
+        real = exporter.case_study
+        leak = lambda events, summary: real(events, summary) + "\ncontact " + EMAIL  # noqa: E731
+        with mock.patch.object(exporter, "case_study", leak), \
+                self.assertRaises(exporter.ExportRedactionError) as caught:
+            self.export()
+        self.assertEqual(caught.exception.findings[0]["file"], exporter.CASE_STUDY)
+        self.assertFalse((self.out / exporter.MANIFEST).exists())
+
+    def test_refusals(self):
+        with self.assertRaises(exporter.ExportError):
+            exporter.export_run(self.recording, self.recording / "inside")
+        self.out.mkdir()
+        (self.out / "keep.txt").write_text("x", encoding="utf-8")
+        with self.assertRaises(exporter.ExportError):
+            self.export()
+        with self.assertRaises(exporter.ExportError):
+            exporter.export_run(self.recording, self.tmp / "other", custom_patterns=["("])
+        path = self.recording / "events.jsonl"
+        lines = path.read_text(encoding="ascii").splitlines()
+        path.write_text("\n".join(lines[1:]) + "\n", encoding="ascii")
+        with self.assertRaises(exporter.ExportError) as caught:
+            exporter.export_run(self.recording, self.tmp / "third")
+        self.assertIn("does not verify", str(caught.exception))
+        self.assertFalse((self.tmp / "third").exists())
+
+
+class PublicRedactorCase(unittest.TestCase):
+    def test_every_credential_kind_is_replaced_in_raw_text(self):
+        redactor = redaction.PublicRedactor()
+        raw = "\n".join([GITHUB_TOKEN, AWS_KEY, OPENAI_KEY, SLACK, GOOGLE_OAUTH, BEARER, COOKIE,
+                         "x-api-key: " + "abcdef0123456789xyz",
+                         "https://hooks.slack.com/services/" + "T000/B000/abcdefghijklmnop",
+                         "sk-" + "ant-" + "api03-abcdefghijk",
+                         "AIza" + "SyA1234567890abcdefghijklmnopqrstuv"])
+        text = redactor.text(raw)
+        self.assertEqual(text.count("[REDACTED:secret]"), 11, text)
+        self.assertEqual(redactor.residual_findings(text), [])
+        kinds = {r["rule"] for r in redactor.report_rules()}
+        self.assertLessEqual({"secret/github-token", "secret/aws-key-id",
+                              "secret/openai-project-key", "secret/slack-token",
+                              "secret/google-oauth-token", "secret/bearer-header",
+                              "secret/cookie-header", "secret/api-key-header",
+                              "secret/slack-webhook", "secret/anthropic-key",
+                              "secret/google-api-key"}, kinds)
+
+    def test_paths_identities_and_markers(self):
+        redactor = redaction.PublicRedactor(usernames=["path", "ab"])
+        self.assertEqual(redactor.text("/Users/x/a and /workspace/y and ~/z and file:///tmp/q"),
+                         "[REDACTED:path] and [REDACTED:path] and [REDACTED:path] and "
+                         "[REDACTED:path]")
+        kept = "app/src/main/A.kt, https://example.invalid/home/x, /run-summary.json/x"
+        self.assertEqual(redactor.text(kept), kept)
+        # A user name that is also a marker word is not reported inside markers.
+        self.assertEqual(redactor.residual_findings("[REDACTED:path]"), [])
+        self.assertEqual(len(redactor.residual_findings("a path here")), 1)
+        self.assertEqual(redactor.usernames, ["path"])  # too short names are ignored
+        key = "api" + "Key"
+        out = redactor.structure({"actor": "orchestrator:main", "by": "delegate:bob",
+                                  key: "abcdef", "nested": [{"hostName": "h1"}]})
+        self.assertEqual(out, {"actor": "orchestrator:main", "by": "delegate:[REDACTED:username]",
+                               key: "[REDACTED:secret]",
+                               "nested": [{"hostName": "[REDACTED:private_id]"}]})
+        with self.assertRaises(ValueError):
+            redaction.PublicRedactor(custom_patterns=["x*"])
+
+
+class CliCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.store = self.tmp / "store"
+        write_recording(self.store / "runs" / RUN / "recording")
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.dict(os.environ, {"USER": USER}):
+            code = aat.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_export_run_writes_a_verified_local_bundle(self):
+        out = self.tmp / "bundle"
+        code, text, err = self.run_cli("export-run", "--store", str(self.store), "--out",
+                                       str(out), "--redact-value", HOST, "--redact-pattern",
+                                       "ACME-[0-9]+", RUN)
+        self.assertEqual(code, 0, err)
+        self.assertIn("redaction verification passed", text)
+        bundle = "".join(p.read_text(encoding="utf-8") for p in out.iterdir())
+        for value in PRIVATE:
+            self.assertNotIn(value, bundle)
+        self.assertEqual(exporter.verify_export(out), [])
+        code, text, _ = self.run_cli("export-run", "--store", str(self.store), "--out",
+                                     str(self.tmp / "json"), "--format", "json", RUN)
+        self.assertEqual(code, 0)
+        body = json.loads(text)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["tool"], "aat export-run")
+        self.assertEqual(body["manifest"]["verification"], "passed")
+
+    def test_refusals_exit_2_and_a_failed_scan_exits_1(self):
+        out = str(self.tmp / "bundle")
+        self.assertEqual(self.run_cli("export-run", "--store", str(self.store), "--out", out,
+                                      "bad")[0], 2)
+        code, _, err = self.run_cli("export-run", "--store", str(self.store), "--out", out,
+                                    "ORC-ffffffffffff")
+        self.assertEqual(code, 2)
+        self.assertIn("no recording", err)
+        self.assertEqual(self.run_cli("export-run", "--store", str(self.store), "--out", out,
+                                      "--redact-pattern", "(", RUN)[0], 2)
+        with mock.patch.object(redaction.PublicRedactor, "text", lambda self, v: v):
+            code, _, err = self.run_cli("export-run", "--store", str(self.store), "--out",
+                                        str(self.tmp / "leaky"), RUN)
+        self.assertEqual(code, 1)
+        self.assertIn("redaction-report.json", err)
+
+    def test_refresh_summary_for_a_run_that_stopped_early(self):
+        directory = self.store / "runs" / RUN / "recording"
+        recorder.RunRecorder(directory, RUN).record("run_resumed")
+        code, _, err = self.run_cli("export-run", "--store", str(self.store), "--out",
+                                    str(self.tmp / "a"), RUN)
+        self.assertEqual(code, 2)
+        self.assertIn("checksum", err)
+        code, _, err = self.run_cli("export-run", "--store", str(self.store), "--out",
+                                    str(self.tmp / "b"), "--refresh-summary", RUN)
+        self.assertEqual(code, 0, err)
+
+
+class OrchestratedExportCase(Base):
+    def test_a_stub_run_reports_no_invented_zeros(self):
+        script = {"T1:implementer": edit("app/src/main/A.kt", "changed\n")}
+        state, _, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"]))
+        self.assertEqual(state["state"], orch.COMPLETED, state["stopReason"])
+        directory = self.store.run_dir(state["runId"]) / recorder.DIRECTORY
+        summary = json.loads((directory / recorder.SUMMARY).read_text(encoding="utf-8"))
+        for name in ("tokens", "costUsd", "seconds", "toolCalls"):
+            self.assertIsNone(summary["agent_runs"][name], name)
+        out = self.tmp / "export"
+        exporter.export_run(directory, out, private_values=[str(self.tmp)])
+        exported = json.loads((out / recorder.SUMMARY).read_text(encoding="utf-8"))
+        for name in ("tokens", "costUsd", "seconds", "toolCalls"):
+            self.assertIsNone(exported["agent_runs"][name], name)
+        text = (out / exporter.CASE_STUDY).read_text(encoding="utf-8")
+        for label in ("Tool calls observed", "Tokens (reported)", "Cost in USD (reported)",
+                      "Session seconds (reported)"):
+            self.assertIn("| %s | not reported |" % label, text)
+            self.assertNotRegex(text, r"\| %s \| 0" % re.escape(label))
+
+    def test_a_real_run_exports_cleanly(self):
+        script = {"T1:implementer": [edit("app/src/main/A.kt", "FAIL\n"),
+                                     edit("app/src/main/A.kt", "fixed\n")]}
+        state, _, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"]))
+        self.assertEqual(state["state"], orch.COMPLETED, state["stopReason"])
+        directory = self.store.run_dir(state["runId"]) / recorder.DIRECTORY
+        out = self.tmp / "export"
+        exporter.export_run(directory, out, private_values=[str(self.tmp)])
+        self.assertEqual(exporter.verify_export(out), [])
+        bundle = "".join(p.read_text(encoding="utf-8") for p in out.iterdir())
+        self.assertNotIn(str(self.tmp), bundle)
+        text = (out / exporter.CASE_STUDY).read_text(encoding="utf-8")
+        self.assertIn("Repair attempts: 1.", text)
+        self.assertIn("| independent | test | passed |", text)
+        self.assertIsInstance(rt.StubRuntime.observes, tuple)
+
+
+if __name__ == "__main__":
+    unittest.main()

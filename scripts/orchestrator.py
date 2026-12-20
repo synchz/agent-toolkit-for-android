@@ -25,6 +25,13 @@ The orchestrator wires the control plane together:
 - `redaction` fails closed on a summary artifact that still holds
   secret-like text. Patch artifacts are the project's own diff and are kept
   as they are; the audit of the run store reports what they hold;
+- `recorder` keeps an append-only structured recording of the run in the
+  run directory (`recording/`): run transitions, clarifications, specialist
+  invocations, verification runs, failures and repair attempts, and a run
+  summary. The checkpoint saves the recording's watermark, so a resumed run
+  continues the same log without duplicating events and says so when events
+  were lost. A recording failure is noted in the run state; it never stops
+  the run. See docs/recording-and-export.md;
 - `clarification` keeps the business questions of a run that was started
   with a scope. While a blocking question is open no dependent task is
   dispatched and the run waits durably in `waiting_for_input`; packets,
@@ -67,6 +74,7 @@ import evidencecheck  # noqa: E402
 import gitenv  # noqa: E402
 import orchestration_patterns  # noqa: E402
 import packets  # noqa: E402
+import recorder  # noqa: E402
 import redaction  # noqa: E402
 import review  # noqa: E402
 import runtime  # noqa: E402
@@ -99,9 +107,44 @@ TASK_KEYS = {"id", "title", "goal", "allowedPaths", "dependencies", "checks",
              "requiresTests", "protectedPaths", "heavy"}
 GIT_TIMEOUT = 120
 PACKET_CHARS = 6000
+# How a failure reason is classified in the recorded issues, first match wins.
+ISSUE_CATEGORIES = (
+    ("stale response", "stale-response"), ("permission denied", "permission-denied"),
+    ("stale requirement", "stale-requirement"), ("allowed paths", "scope"),
+    ("protected path", "scope"), ("read-only specialist", "scope"),
+    ("independent verification", "verification"), ("review bundle", "verification"),
+    ("no test", "verification"), ("worker:", "verification"),
+    ("conflicts with accepted work", "conflict"), ("approval is stale", "stale-approval"),
+    ("environment error", "environment"), ("requested changes", "review"),
+    ("did not complete", "review"), ("changed files", "review"),
+    ("changed nothing", "no-change"), ("specialist ", "specialist-failure"))
+MAX_RECORDED_TOOL_CALLS = 200
 METRIC_KEYS = ("retries", "conflicts", "serializations", "staleRejected",
                "permissionDenied", "scopeRejected", "invalidatedApprovals",
                "zeroTestRejected")
+
+
+def issue_category(reason):
+    """The recorded category of a task failure reason."""
+    text = str(reason or "")
+    for needle, category in ISSUE_CATEGORIES:
+        if needle in text:
+            return category
+    return "other"
+
+
+def check_kind(gradle_task):
+    """What a verification check runs, from its Gradle task name."""
+    name = str(gradle_task or "").lower()
+    if "connected" in name or "androidtest" in name or "device" in name:
+        return "emulator"
+    if "lint" in name or "detekt" in name or "ktlint" in name:
+        return "lint"
+    if "test" in name or name.endswith("check"):
+        return "test"
+    if "assemble" in name or "bundle" in name or "build" in name or "compile" in name:
+        return "build"
+    return "check"
 
 
 class OrchestratorError(Exception):
@@ -345,7 +388,7 @@ class _Context:
 class Orchestrator:
     def __init__(self, store, runtime_impl, *, inspector=None, capabilities=None,
                  workroot=None, clock=time.monotonic, hook=None, redactor=None,
-                 verify_timeout=1800):
+                 verify_timeout=1800, recording=True):
         self.store = store
         self.runtime = runtime_impl
         self.inspector = inspector
@@ -356,6 +399,8 @@ class Orchestrator:
         self.redactor = redactor or runtime.Redactor()
         self.verify_timeout = verify_timeout
         self.cache = checkpoint.ProfileCache(Path(store.root) / "cache" / "profiles")
+        self.recording = recording
+        self._recorders = {}
 
     # Creation
 
@@ -440,8 +485,20 @@ class Orchestrator:
         if clarification is not None:
             state["clarification"] = self._open_ledger(run_id, clarification)
         self.store.run_dir(run_id).mkdir(parents=True, exist_ok=True)
-        self.store.save(state, record_of(state))
+        self._recorder(state)
+        self._store_save(state)
         self.store.event(run_id, "created")
+        self._rec(state, "run_started", status=RUNNING, key="run-started", payload={
+            "workflow": workflow, "mode": mode, "pattern": pattern,
+            "runtime": self.runtime.name, "planSha256": original_digest,
+            "baseRevision": base, "taskIds": [t["id"] for t in plan["tasks"]],
+            "roles": roles, "concurrency": settings["concurrency"],
+            "maxAttempts": settings["maxAttempts"], "requireApproval": bool(require_approval),
+            "fallbacks": [f["reason"] for f in fallbacks],
+            "uncommittedChangesIgnored": state["uncommittedChangesIgnored"],
+            "profileCache": cache_info.get("result")})
+        self._rec_transition(state, "created")
+        self._sync_clarifications(state)
         return self._drive(root, state)
 
     @staticmethod
@@ -479,6 +536,9 @@ class Orchestrator:
         if info["recovered"]:
             self.store.event(run_id, "checkpoint-recovered", source=info["source"],
                              quarantined=info["quarantined"], reasons=info["reasons"])
+            self._rec(state, "checkpoint_recovered", actor="recorder:main", status="recovered",
+                      payload={"source": info["source"], "quarantined": info["quarantined"],
+                               "reasons": info["reasons"], "checkpointSeq": state["seq"]})
         return state
 
     def resume(self, root, run_id, overrides=None):
@@ -498,6 +558,10 @@ class Orchestrator:
         self.store.clear_request(run_id)
         state["state"], state["stopReason"] = RUNNING, ""
         self.store.event(run_id, "resumed", seq=state["seq"])
+        self._reconcile_recording(state)
+        self._rec(state, "run_resumed", status=RUNNING, key="resumed:%d" % state["seq"],
+                  payload={"checkpointSeq": state["seq"], "budgetOverrides": sorted(
+                      k for k, v in (overrides or {}).items() if v is not None)})
         return self._drive(root, state, resuming=True)
 
     def control(self, run_id, action):
@@ -521,8 +585,10 @@ class Orchestrator:
                 if task["status"] in (T_QUEUED, T_RUNNING):
                     task["status"] = T_CANCELLED
             state["finishedAt"] = _now()
-        self.store.save(state, record_of(state))
+        self._store_save(state)
         self.store.event(run_id, state["state"])
+        self._rec_transition(state, state["state"])
+        self._rec_summary(state)
         return state
 
     def approve(self, root, run_id, digest):
@@ -540,16 +606,26 @@ class Orchestrator:
                                     % "; ".join(problems))
         if digest != final.get("patchSha256"):
             state["metrics"]["invalidatedApprovals"] += 1
-            self.store.save(state, record_of(state))
+            self._store_save(state)
             self.store.event(run_id, "approval-refused")
+            self._rec_transition(state, "approval-refused")
+            self._rec(state, "issue_raised", status="refused", payload={
+                "category": "stale-approval", "reason": "the approved digest is not the digest "
+                                                        "of the verified patch"})
+            self._rec_summary(state)
             raise OrchestratorError("stale approval: the digest is not the digest of the "
                                     "verified patch")
         final["approval"] = {"verdict": "approved", "patchSha256": digest, "by": "person",
                              "head": final["head"], "base": state["baseRevision"],
                              "at": _now()}
         state["state"], state["finishedAt"], state["stopReason"] = COMPLETED, _now(), ""
-        self.store.save(state, record_of(state))
+        self._store_save(state)
         self.store.event(run_id, "approved")
+        self._rec_transition(state, "approved")
+        self._rec(state, "run_finished", status=COMPLETED, key="finished:%d" % state["seq"],
+                  payload={"stopReason": "", "approvedPatchSha256": digest,
+                           "approvedBy": "person"})
+        self._rec_summary(state)
         return state
 
     # Business clarification
@@ -580,6 +656,9 @@ class Orchestrator:
                                                                now=_now())
         except clarification.ClarificationError as exc:
             self.store.event(run_id, "answer-refused", reasons=exc.problems)
+            self._rec(state, "clarification_answer_refused", actor="orchestrator:clarification",
+                      status="refused", payload={"reasons": list(exc.problems)})
+            self._rec_summary(state)
             raise OrchestratorError("answer refused: %s" % exc) from None
         return self._after_change(state, ledger, invalidation, "answered")
 
@@ -603,8 +682,11 @@ class Orchestrator:
                 state["clarification"], decision, now=_now())
         except clarification.ClarificationError as exc:
             raise OrchestratorError("engineering decision refused: %s" % exc) from None
-        self.store.save(state, record_of(state))
+        self._store_save(state)
         self.store.event(run_id, "engineering-decision")
+        self._rec_transition(state, "engineering-decision")
+        self._sync_clarifications(state)
+        self._rec_summary(state)
         return state
 
     def _after_change(self, state, ledger, invalidation, label):
@@ -619,9 +701,19 @@ class Orchestrator:
         elif state["state"] == WAITING_FOR_INPUT:
             state["stopReason"] = waiting_reason(ledger) or (
                 "the blocking questions are answered; resume the run")
-        self.store.save(state, record_of(state))
+        self._store_save(state)
         self.store.event(state["runId"], label, revision=ledger["requirementRevision"],
                          invalidated=stale)
+        self._rec_transition(state, label)
+        self._sync_clarifications(state)
+        if stale:
+            self._rec(state, "issue_raised", status="replan_required", payload={
+                "category": "requirements-changed", "reason": state["stopReason"],
+                "invalidatedTasks": stale})
+            self._rec(state, "run_finished", status=REPLAN_REQUIRED,
+                      key="finished:%d" % state["seq"],
+                      payload={"stopReason": state["stopReason"]})
+        self._rec_summary(state)
         return state
 
     @staticmethod
@@ -649,6 +741,207 @@ class Orchestrator:
                 runtime.approval_valid(approval, final.get("patchSha256"))
         return state
 
+    # Recording
+
+    def _recorder(self, state):
+        """The recorder of the run, or None when recording is off or broken."""
+        if not self.recording:
+            return None
+        run_id = state["runId"]
+        if run_id not in self._recorders:
+            try:
+                self._recorders[run_id] = recorder.RunRecorder(
+                    self.store.run_dir(run_id) / recorder.DIRECTORY, run_id)
+            except (OSError, recorder.RecorderError) as exc:
+                self._recorders[run_id] = None
+                self._recording_problem(state, exc)
+        return self._recorders[run_id]
+
+    @staticmethod
+    def _recording_problem(state, exc):
+        problems = state.setdefault("recordingProblems", [])
+        text = "%s: %s" % (exc.__class__.__name__, redaction.redact_secrets(str(exc))[:200])
+        if len(problems) < 20 and text not in problems:
+            problems.append(text)
+
+    def _rec(self, state, event_type, **fields):
+        """Record one event. A failure is noted in the run state and never raised."""
+        rec = self._recorder(state)
+        if rec is None:
+            return None
+        ledger = state.get("clarification")
+        if ledger is not None and "requirement_revision" not in fields:
+            fields["requirement_revision"] = ledger["requirementRevision"]
+        try:
+            return rec.record(event_type, **fields)
+        except (OSError, recorder.RecorderError) as exc:
+            self._recording_problem(state, exc)
+            return None
+
+    def _store_save(self, state):
+        """Save the checkpoint with the recording watermark it was taken at."""
+        rec = self._recorders.get(state["runId"]) if self.recording else None
+        if rec is not None:
+            state["recording"] = rec.watermark()
+        self.store.save(state, record_of(state))
+
+    def _rec_transition(self, state, label, task_id=""):
+        task = state["tasks"].get(task_id) if task_id else None
+        status = label if contracts.OUTCOME.match(label or "") else None
+        payload = {"label": label, "checkpointSeq": state["seq"], "runState": state["state"]}
+        if task is not None:
+            payload.update(taskStatus=task["status"], attempt=task["attempt"],
+                           failures=task["failures"], reason=task["reason"])
+        if state.get("stopReason"):
+            payload["stopReason"] = state["stopReason"]
+        refs = [task[k] for k in ("artifact", "patch") if task is not None
+                and label == "accepted" and isinstance(task.get(k), dict)]
+        self._rec(state, "run_transition", task_id=task_id or None, status=status,
+                  correlation_id=recorder.correlation(task_id, "a%d" % task["attempt"])
+                  if task is not None else None, payload=payload, artifact_refs=refs,
+                  key="transition:%s:%s:%d" % (label, task_id, state["seq"]))
+
+    def _rec_summary(self, state):
+        rec = self._recorder(state)
+        if rec is None:
+            return
+        try:
+            rec.write_summary()
+        except (OSError, recorder.RecorderError) as exc:
+            self._recording_problem(state, exc)
+
+    def _sync_clarifications(self, state):
+        """Record every clarification ledger history entry not recorded yet."""
+        ledger = state.get("clarification")
+        if ledger is None:
+            return
+        for entry in ledger.get("history") or []:
+            name = entry.get("event", "")
+            kind = name if name in ("requirements_revised", "engineering_decision") \
+                else "clarification_%s" % name
+            if kind not in contracts.RUN_EVENT_STREAMS:
+                continue
+            snapshot = entry.get("snapshot") or {}
+            payload = {k: v for k, v in entry.items() if k not in ("snapshot", "seq")}
+            payload["ledgerSeq"] = entry.get("seq")
+            payload.update({k: snapshot[k] for k in (
+                "category", "source_of_ambiguity", "question_text", "reason", "impact",
+                "blocking", "status", "authorized_respondent", "answered_by",
+                "respondent_role", "answer", "answer_timestamp", "answer_revision",
+                "affected_tasks", "affected_verification_criteria", "requirement_ids")
+                if k in snapshot})
+            actor = snapshot.get("answered_by") if name == "answered" else None
+            status = snapshot.get("status") if snapshot else None
+            self._rec(state, kind, actor=actor or "orchestrator:clarification",
+                      status=status if contracts.OUTCOME.match(status or "") else "recorded",
+                      requirement_revision=entry.get("requirementRevision"),
+                      correlation_id=recorder.correlation(entry.get("questionId") or "ledger"),
+                      payload=payload, key="clarification:%s" % entry.get("seq"))
+
+    def _reconcile_recording(self, state):
+        """Compare the recording with the checkpoint being resumed and record the gaps."""
+        rec = self._recorder(state)
+        if rec is None:
+            return
+        for problem in rec.reconcile(state.get("recording")):
+            self._rec(state, "issue_raised", actor="recorder:main", status="failed",
+                      payload={"category": "recording-integrity", "reason": problem})
+        recorded = [e["payload"].get("checkpointSeq") for e in rec.events
+                    if e["event_type"] == "run_transition"]
+        recorded = [n for n in recorded if isinstance(n, int)]
+        last = max(recorded) if recorded else 0
+        if last < state["seq"]:
+            self._rec(state, "recording_gap", actor="recorder:main", status="gap",
+                      payload={"checkpointSeq": state["seq"], "lastRecordedCheckpointSeq": last},
+                      unavailable=[("transition", "checkpoint %d was saved but the process "
+                                    "stopped before its event was recorded; what changed "
+                                    "is not known" % state["seq"])])
+
+    def _rec_response(self, state, task_id, role, attempt, response):
+        """Record what a specialist session reported: outcome, usage and tool calls."""
+        response = response if isinstance(response, dict) else {}
+        observes = tuple(getattr(self.runtime, "observes", ()))
+        name = response.get("runtime") or getattr(self.runtime, "name", "unknown")
+        raw = response.get("usage") if isinstance(response.get("usage"), dict) else {}
+        usage, notes = {"calls": raw.get("calls")}, []
+        for field in ("tokens", "costUsd", "seconds", "turns"):
+            if field in observes and field in raw:
+                usage[field] = raw[field]
+            else:
+                notes.append(("usage.%s" % field, "the %s runtime does not report it" % name))
+        if not isinstance(response.get("exitCode"), int):
+            notes.append(("exitCode", "the runtime gave no exit code"))
+        observed = response.get("observed") if isinstance(response.get("observed"), dict) \
+            else {}
+        calls = observed.get("toolCalls")
+        if not isinstance(calls, list):
+            notes.append(("tool_calls", "the %s runtime output does not expose tool calls"
+                          % name))
+            calls = []
+        record = self._response_record(response)
+        correlation_id = recorder.correlation(task_id, role, "a%d" % attempt)
+        self._rec(state, "agent_completed", actor="specialist:%s" % role, task_id=task_id,
+                  status=response.get("status") if contracts.OUTCOME.match(
+                      str(response.get("status") or "")) else "error",
+                  correlation_id=correlation_id, unavailable=notes,
+                  key="complete:%s:%s:%d" % (task_id, role, attempt),
+                  payload={"role": role, "attempt": attempt, "runtime": name,
+                           "exitCode": response.get("exitCode"), "usage": usage,
+                           "verdict": record["verdict"], "summary": record["summary"],
+                           "claims": record["claims"],
+                           "permissionDenials": record["permissionDenials"],
+                           "outputSha256": record["outputSha256"],
+                           "toolCallsObserved": len(calls)})
+        for index, call in enumerate(calls[:MAX_RECORDED_TOOL_CALLS]):
+            if not isinstance(call, dict):
+                continue
+            outcome = str(call.get("status") or "")
+            self._rec(state, "tool_call", actor="specialist:%s" % role, task_id=task_id,
+                      status=outcome if contracts.OUTCOME.match(outcome) else None,
+                      correlation_id=correlation_id,
+                      key="tool:%s:%s:%d:%d" % (task_id, role, attempt, index),
+                      payload={"index": index, "tool": str(call.get("tool", ""))[:40],
+                               "target": self.redactor.text(str(call.get("target", "")), 300),
+                               "isError": bool(call.get("isError"))})
+
+    def _rec_verification(self, state, results, head, scope, task_id=None, attempt=None):
+        for result in results:
+            evidence = result.get("evidence") or {}
+            accepted = result.get("accepted", result.get("verdict") == verifier.PASSED)
+            verdict = result.get("verdict") or evidence.get("verdict")
+            status = "passed" if accepted and verdict == verifier.PASSED else (
+                verdict if verdict and verdict != verifier.PASSED else "rejected")
+            command = evidence.get("command") or ""
+            self._rec(state, "verification_run", actor="verifier:%s" % scope, task_id=task_id,
+                      status=status if contracts.OUTCOME.match(str(status)) else "unknown",
+                      correlation_id=recorder.correlation(task_id or "final", "a%s" % attempt
+                                                          if attempt else ""),
+                      payload={"scope": scope, "kind": check_kind(command),
+                               "criterionId": result.get("criterionId")
+                               or evidence.get("criterionId"),
+                               "command": command, "verdict": verdict,
+                               "accepted": bool(accepted),
+                               "reasons": list(result.get("reasons") or []),
+                               "failureClass": result.get("failureClass", ""),
+                               "executedTests": evidence.get("executedTests"),
+                               "exitCode": evidence.get("exitCode"), "revision": head,
+                               "evidenceSha256": evidence.get(evidencecheck.DIGEST_FIELD, "")})
+
+    def _rec_issue(self, state, task_id, reason, status, retrying, attempt):
+        record = state["tasks"][task_id]
+        correlation_id = recorder.correlation(task_id, "a%d" % attempt)
+        self._rec(state, "issue_raised", task_id=task_id, status=status,
+                  correlation_id=correlation_id,
+                  payload={"category": issue_category(reason), "reason": reason,
+                           "attempt": attempt, "failures": record["failures"],
+                           "maxAttempts": state["settings"]["maxAttempts"],
+                           "willRetry": retrying})
+        if retrying:
+            self._rec(state, "repair_attempt", task_id=task_id, status="retry",
+                      correlation_id=correlation_id,
+                      payload={"afterAttempt": attempt, "nextAttempt": attempt + 1,
+                               "feedback": record.get("feedback", "")})
+
     # Driving
 
     def _save(self, state, ctx, label, task_id=""):
@@ -658,8 +951,9 @@ class Orchestrator:
         state["scheduler"] = ctx.sched.to_dict()
         state["budget"] = ctx.budget.to_dict()
         state["metrics"]["calls"] = ctx.budget.used["calls"]
-        self.store.save(state, record_of(state))
+        self._store_save(state)
         self.store.event(state["runId"], label, task_id, seq=state["seq"])
+        self._rec_transition(state, label, task_id)
         self.hook("%s:%s" % (label, task_id) if task_id else label)
 
     def _workdir(self, state):
@@ -701,6 +995,7 @@ class Orchestrator:
             pool.shutdown(wait=True, cancel_futures=True)
         self._finish(state, ctx)
         self._cleanup_worktrees(ctx)
+        self._rec_summary(state)
         self.store.release(run_id)
         return state
 
@@ -757,6 +1052,9 @@ class Orchestrator:
                         state["stopReason"] = "budget exceeded: %s" % refusal
                         self.store.event(state["runId"], "budget-exceeded", task_id,
                                          ceiling=refusal)
+                        self._rec(state, "issue_raised", task_id=task_id, status="halted",
+                                  payload={"category": "budget", "reason": state["stopReason"],
+                                           "ceiling": refusal})
                         break
                     self._dispatch(state, ctx, pool, tasks[task_id], flow)
                 self._note_serialization(state, ctx, noted)
@@ -890,7 +1188,15 @@ class Orchestrator:
                  "dependencies": [], "checks": []}
         request = self._request(state, ctx, whole, "architect", 1, 0,
                                 state["baseRevision"], cwd)
+        self._rec(state, "agent_dispatched", actor="specialist:architect", status="dispatched",
+                  correlation_id="architect", key="dispatch:architect:%d" % state["seq"],
+                  payload={"role": "architect", "attempt": 1, "model": request.get("model"),
+                           "capability": state["capabilities"].get("architect"),
+                           "tools": request.get("tools"), "writes": request.get("writes"),
+                           "packetSha256": _sha(json.dumps(request.get("packet"),
+                                                           sort_keys=True))})
         response = self._call(request)
+        self._rec_response(state, "PLAN", "architect", 1, response)
         ctx.budget.charge(response.get("usage"))
         changed = self._changed(cwd)
         self._remove_worktree(ctx, cwd)
@@ -940,6 +1246,18 @@ class Orchestrator:
                                    "status": "dispatched", "reason": "",
                                    "startedAt": _now()})
         self._save(state, ctx, "dispatched", task["id"])
+        role = flow["taskRole"]
+        self._rec(state, "agent_dispatched", actor="specialist:%s" % role, task_id=task["id"],
+                  status="dispatched",
+                  correlation_id=recorder.correlation(task["id"], role, "a%d" % record["attempt"]),
+                  key="dispatch:%s:%d" % (task["id"], record["attempt"]),
+                  payload={"role": role, "attempt": record["attempt"], "leaseToken": token,
+                           "baseRevision": base, "model": request.get("model"),
+                           "capability": state["capabilities"].get(role),
+                           "tools": request.get("tools"), "writes": request.get("writes"),
+                           "allowedPaths": task["allowedPaths"],
+                           "packetSha256": _sha(json.dumps(packet, sort_keys=True)),
+                           "packetChars": len(json.dumps(packet, sort_keys=True))})
         future = pool.submit(self._call, request)
         ctx.inflight[future] = (request, cwd)
 
@@ -993,6 +1311,7 @@ class Orchestrator:
         attempt["response"] = self._response_record(response if isinstance(response, dict)
                                                     else {})
         attempt["finishedAt"] = _now()
+        self._rec_response(state, task_id, flow["taskRole"], record["attempt"], response)
         stale = runtime.stale_reasons(response, self.expected_identity(
             state, ctx, task_id, flow["taskRole"]))
         try:
@@ -1015,6 +1334,8 @@ class Orchestrator:
                 attempt.update(status="blocked", reason=attempt["response"]["summary"])
                 ctx.stop = "blocked"
                 state["stopReason"] = "the runtime is blocked: %s" % attempt["response"]["summary"]
+                self._rec_issue(state, task_id, state["stopReason"], "blocked", False,
+                                record["attempt"])
                 return self._save(state, ctx, "blocked", task_id)
             if status == runtime.PERMISSION_DENIED:
                 self._remove_worktree(ctx, cwd)
@@ -1066,7 +1387,10 @@ class Orchestrator:
             ctx.sched.reclaim(task_id)
             entry["state"] = sched.FAILED
         limit = state["settings"]["maxAttempts"]
-        if retry and record["failures"] < limit and ctx.sched.tasks[task_id]["state"] == sched.FAILED:
+        retrying = bool(retry and record["failures"] < limit
+                        and ctx.sched.tasks[task_id]["state"] == sched.FAILED)
+        self._rec_issue(state, task_id, reason, "failed", retrying, record["attempt"])
+        if retrying:
             ctx.sched.retry(task_id)
             state["metrics"]["retries"] += 1
             record["status"] = T_QUEUED
@@ -1120,8 +1444,12 @@ class Orchestrator:
             return results[-1]
         return verify
 
-    def independent_verification(self, state, ctx, checks, head, claim=None):
-        """Run every check again in a fresh worktree at `head`; gate each record."""
+    def independent_verification(self, state, ctx, checks, head, claim=None, task_id=None):
+        """Run every check again in a fresh worktree at `head`; gate each record.
+
+        Each result is recorded as a verification run of the task, or of the
+        final integrated result when `task_id` is None.
+        """
         options = {"timeout": self.verify_timeout, "pattern": state["plan"]["resultGlob"],
                    "allowed": state["plan"]["allowedTasks"]}
         path = self._add_worktree(ctx, head, "verify")
@@ -1145,6 +1473,9 @@ class Orchestrator:
                                 "evidence": result["evidence"]})
         finally:
             self._remove_worktree(ctx, path)
+        attempt = (state["tasks"].get(task_id) or {}).get("attempt") if task_id else None
+        self._rec_verification(state, results, head, "independent" if task_id else "final",
+                               task_id, attempt)
         return results
 
     def _review(self, state, ctx, task, role, head, digest):
@@ -1162,8 +1493,20 @@ class Orchestrator:
             changed = self._changed(path)
         finally:
             self._remove_worktree(ctx, path)
+        self._rec_response(state, task["id"], role, record["attempt"], response)
         note = self._response_record(response)
         note.update(role=role, patchSha256=digest)
+        verdict = response.get("verdict") if response.get("status") == runtime.COMPLETED \
+            else response.get("status")
+        self._rec(state, "verification_run", actor="specialist:%s" % role, task_id=task["id"],
+                  status=verdict if contracts.OUTCOME.match(str(verdict or "")) else "unknown",
+                  correlation_id=recorder.correlation(task["id"], role,
+                                                      "a%d" % record["attempt"]),
+                  payload={"scope": "review", "kind": "security" if "security" in role
+                           else "review", "role": role, "verdict": verdict,
+                           "patchSha256": digest, "revision": head,
+                           "readOnlyRespected": not changed,
+                           "exitCode": response.get("exitCode")})
         record["attempts"][-1].setdefault("reviews", []).append(note)
         stale = runtime.stale_reasons(response, self.expected_identity(
             state, ctx, task["id"], role))
@@ -1194,6 +1537,10 @@ class Orchestrator:
                                   lambda _task, _feedback: patch,
                                   self._checks_verify(state, task, collected),
                                   max_repairs=0, workroot=str(ctx.workdir))
+        for tested, evidence in collected.items():
+            self._rec_verification(state, [{"evidence": e, "verdict": e.get("verdict")}
+                                           for e in evidence], tested, "worker", task_id,
+                                   record["attempt"])
         if outcome["status"] != worker.VERIFIED:
             reason = outcome["reason"]
             if "allowed paths" in reason or "protected path" in reason:
@@ -1204,7 +1551,8 @@ class Orchestrator:
         head = outcome["head"]
         claim = {"status": "passed"} if (response.get("claims") or {}).get(
             "testsClaimed") else None
-        independent = self.independent_verification(state, ctx, task["checks"], head, claim)
+        independent = self.independent_verification(state, ctx, task["checks"], head, claim,
+                                                     task_id=task_id)
         record["independentVerification"] = [
             {k: v for k, v in r.items() if k != "evidence"}
             | {"evidenceSha256": r["evidence"].get(evidencecheck.DIGEST_FIELD, "")}
@@ -1230,6 +1578,7 @@ class Orchestrator:
                 ctx.sched.reclaim(task_id)
                 record["status"] = T_QUEUED
                 record["attempts"][-1].update(status="blocked", reason=note)
+                self._rec_issue(state, task_id, note, "blocked", False, record["attempt"])
                 return self._save(state, ctx, "blocked", task_id)
             if not approved:
                 return self._fail(state, ctx, task, note)
@@ -1305,6 +1654,19 @@ class Orchestrator:
                 ", ".join(failed) or "none",
                 "; not started: %s" % ", ".join(waiting) if waiting else "")
         self._save(state, ctx, state["state"])
+        final = state.get("final") or {}
+        tasks_out = {k: {"status": t["status"], "attempts": t["attempt"],
+                         "failures": t["failures"]} for k, t in sorted(tasks.items())}
+        self._rec(state, "run_finished", status=state["state"],
+                  key="finished:%d" % state["seq"],
+                  artifact_refs=[final["patch"]] if isinstance(final.get("patch"), dict) else (),
+                  payload={"stopReason": state["stopReason"], "tasks": tasks_out,
+                           "resumable": state["state"] in RESUMABLE,
+                           "verified": final.get("verified"),
+                           "patchSha256": final.get("patchSha256", ""),
+                           "metrics": dict(state["metrics"]),
+                           "budgetUsed": dict(state["budget"].get("used") or {}),
+                           "recordingProblems": list(state.get("recordingProblems") or [])})
 
     @staticmethod
     def _waiting_tasks(state):
