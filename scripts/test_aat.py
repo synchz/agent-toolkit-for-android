@@ -42,6 +42,9 @@ RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
 WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "bindings",
                      "evaluate", "device-matrix", "boundaries")
 INVENTORY_COMMANDS = ("inventory",)
+ORCHESTRATION_COMMANDS = ("orchestrate", "orchestrate-status", "orchestrate-pause",
+                          "orchestrate-resume", "orchestrate-cancel", "orchestrate-approve",
+                          "baseline-compare")
 DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
                       "discovery-benchmark")
 FORMATS = ("text", "json")
@@ -207,7 +210,7 @@ class VersionAndHelpCase(CliBase):
                     self.assertIn(option, done.stdout.decode())
         self.assertEqual(set(found), {""} | set(COMMANDS) | set(RUN_COMMANDS)
                          | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS)
-                         | set(DISCOVERY_COMMANDS))
+                         | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")
@@ -503,6 +506,18 @@ class ExitCodeCase(CliBase):
                         command, "--root", root, "--format", fmt, path=path)[0], code)
         for args, code in ((["--version"], 0), (["--help"], 0), (["--bogus"], 2)):
             self.assertEqual(self.in_process(*args)[0], code)
+
+    def test_worktree_inside_the_root_is_refused(self):
+        store = self.tmp / "store"
+        for inside in (self.fixture, self.fixture / "wt", self.fixture / "a" / ".."):
+            with self.subTest(inside=inside):
+                code, out, err = self.in_process(
+                    "orchestrate-resume", "--root", self.fixture, "--store", store,
+                    "--worktree", inside, "ORC-000000000000")
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("--worktree must lie outside the project root", err)
+        self.assertFalse(store.exists())
+        self.assertFalse((self.fixture / "wt").exists())
 
     def test_internal_errors_exit_3(self):
         secret = RuntimeError("secret /abs/path")

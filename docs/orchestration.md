@@ -1,0 +1,222 @@
+# Orchestration
+
+`aat orchestrate` runs a plan of tasks through specialists, each in an
+isolated git worktree of the project, and keeps the whole run durable in a
+run store outside the project. The commands are described in
+[cli.md](cli.md#orchestration). This page describes how it works and what it
+guarantees. What has been run, and at which evidence level, is in
+[status.md](status.md) and
+[verification/live-orchestration.md](verification/live-orchestration.md).
+
+## Modules
+
+| Module | Layer | Role |
+|---|---|---|
+| `scripts/runtime.py` | workflow | Runtime contract (`make_request`, `response_problems`, `stale_reasons`), `StubRuntime`, `ClaudeCodeRuntime`, modes, `Budget`, `allocate`, `Redactor` |
+| `scripts/checkpoint.py` | workflow | Atomic checkpoints, control requests, the driver lock, artifacts, `ProfileCache` |
+| `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review` and `evaluation` |
+
+The workflow modules import only the standard library and other workflow
+modules; `aat boundaries` checks this.
+
+## The runtime contract
+
+The control plane calls one method, `runtime.invoke(request)`. A request names
+the run, the task, the specialist `role`, the `attempt`, the `leaseToken`, the
+`baseRevision`, the task packet, the tools, the write rules, the working
+directory, a timeout and a dollar ceiling. A response echoes that identity and
+carries a `status` (`completed`, `failed`, `timeout`, `permission_denied`,
+`blocked` or `error`), a bounded redacted `summary`, optional `claims` and
+`verdict`, `permissionDenials`, `usage` (calls, cost, tokens, seconds) and the
+SHA-256 of the raw output. The raw output itself is not kept.
+
+- `StubRuntime` answers from a script and writes files the way a session
+  would, refusing writes outside the granted paths. Tests and `--runtime stub`
+  use it.
+- `ClaudeCodeRuntime` starts one `claude -p` per request in the request's
+  worktree, with a fixed argument array:
+  `--permission-mode dontAsk`, `--tools` limited to the role's tools,
+  `--allowedTools` with `Read`, `Grep`, `Glob` and, for a writer only,
+  `Edit(<path>)` and `Write(<path>)` rules built from the task's allowed paths,
+  `--disallowedTools` with `Bash`, `WebFetch`, `WebSearch`, `Agent`, `Task`
+  and `NotebookEdit` (and `Edit`, `Write` for a reader), `--strict-mcp-config`,
+  `--restricted`, `--no-session-persistence`, `--max-budget-usd` and
+  `--output-format json`. No permission bypass argument can be built. `GIT_*`
+  variables and the variables that tie a process to a running Claude Code
+  session are not passed on. The output is parsed as untrusted JSON.
+
+The orchestrator, not the model, builds and tests: specialists have no tool
+that runs commands.
+
+## Modes and budgets
+
+| Mode | Roster | Concurrency | Attempts per task | Calls | Seconds | Cost (USD) | Tokens |
+|---|---|---|---|---|---|---|---|
+| `quick` | implementer | 1 | 1 | 6 | 900 | 1.00 | 400 000 |
+| `standard` | implementer, reviewer | 2 | 2 | 20 | 1800 | 3.00 | 1 500 000 |
+| `thorough` | architect, implementer, reviewer | 3 | 3 | 40 | 3600 | 8.00 | 4 000 000 |
+| `enterprise` | architect, implementer, reviewer, security-reviewer | 4 | 3 | 80 | 7200 | 20.00 | 10 000 000 |
+
+`allocate` gives each task the workflow's task role, a reviewer when the
+roster has one, and a security reviewer when the roster has one and the task
+owns a security-sensitive path (`AndroidManifest.xml`, a network security
+configuration, ProGuard files, keystores). The architect runs once per run.
+When the estimated calls exceed the call ceiling, optional roles are dropped
+in the order security reviewer, architect, reviewer, and each drop is recorded
+in `allocation.dropped`.
+
+`Budget` charges every response. Before a dispatch, the calls of the task's
+roles plus the calls still owed by tasks in flight must fit the call ceiling,
+and the seconds, cost and token ceilings must not be reached. Otherwise no new
+task starts, the tasks in flight finish, and the run stops as `halted` with
+`stopReason` `budget exceeded: <calls|seconds|cost|tokens>`. The checkpoint
+stays consistent; `orchestrate-resume` with higher ceilings continues it.
+Each session also gets a timeout and a dollar ceiling no larger than what is
+left.
+
+Each role names the catalog entry whose guidance it follows (for example
+`android-architect` for the architect). The run records whether that entry is
+implemented; a role whose entry is missing uses its built-in instructions, and
+the record says so.
+
+## A task, step by step
+
+1. The scheduler leases a ready task: its dependencies are integrated, a lane
+   is free and no running task owns an overlapping path. The lease has a
+   fencing token that only grows.
+2. A worktree is added at the current integration head. The packet holds the
+   task, the cached project profile summary, the architect's notes,
+   accepted dependencies and the feedback of a rejected attempt, selected by
+   `packets.build` within a size budget.
+3. The implementer works in that worktree. Its answer must carry the run,
+   task, role, attempt, lease token and base revision the orchestrator still
+   holds; otherwise it is rejected as stale.
+4. The change is taken as a diff and given to `worker.run_task`, which applies
+   it in a second worktree and refuses any path outside the allowed paths, a
+   protected path (Gradle wrapper and build files, `gradle/`, `.github/` and
+   the task's own), a link, a submodule or an empty change. The worker runs the
+   checks on its commit.
+5. Independent verification: every check runs again through
+   `verifier.verify` in a fresh worktree at that commit, and every record goes
+   through `verifier.gate` with the specialist's claim, which is compared and
+   never trusted. A record with no executed test is rejected.
+6. `review.build_bundle` binds the patch and the evidence to one
+   `patchSha256`. Each reviewer gets a read-only worktree at that commit and
+   must answer `approve`; any change it makes to the worktree rejects it. The
+   approval records the digest it approves.
+7. The patch is integrated on the integration head. When other work was
+   integrated meanwhile, the patch is applied there; if it does not apply the
+   task runs again on the new base, and if the integrated diff no longer has
+   the approved digest the approval is stale and the task runs again.
+
+A rejected attempt is retried with feedback until the mode's attempts per
+task are used; the task then fails with `attempts exhausted`. A permission
+denial is not retried and is reported as a permission fallback: no patch is
+accepted and the task fails rather than being reported as done.
+
+When every task is accepted, all checks run once more on the integrated head,
+the final bundle is bound to its digest and the final patch is stored as an
+artifact. With `--require-approval` the run waits for
+`orchestrate-approve --digest`, which must name that digest and is refused when
+the bundle no longer matches the repository.
+
+## Parallel and sequential execution
+
+Tasks run in parallel up to the mode's concurrency. The run discloses every
+reason it runs sequentially, both in `execution.fallbacks` and in the text
+output:
+
+- `concurrency`: the mode or `--concurrency` allows one task at a time;
+- `runtime`: the runtime cannot run sessions in parallel;
+- `shared-files`: two independent tasks own a common path, so the second
+  waits for the first and starts from its integrated result. Each wait that
+  happens is also counted in `metrics.serializations`;
+- `single-agent-baseline`: the baseline runs one task.
+
+Gradle build files may be owned by tasks, which then serialize, but the
+worker still refuses to change them unless the defaults change.
+
+## Durable state
+
+The run store, outside the project, holds one directory per run:
+`checkpoint.json` (the full state), `record.json` (the redacted record),
+`events.jsonl`, `control.json`, `lock` and `artifacts/`. Every transition
+(dispatched, accepted, retry, task failed, blocked, final) saves the
+checkpoint atomically: a temporary file in the same directory, flushed and
+synced, then `os.replace`, then the directory is synced.
+
+On resume, worktrees left by a stopped process are removed, every lease still
+marked running is reclaimed with a new token (the attempt is recorded as
+`interrupted`, and a late answer for the old token is stale), and the loop
+continues. Accepted tasks are never dispatched again. A pause or cancel from
+another process is a request in `control.json`, read before each dispatch and
+after each answer: a pause lets the sessions in flight finish and be
+checkpointed; a cancel discards their answers.
+
+`record.json` holds the run without the plan text and without paths: states,
+attempts, bounded redacted summaries, digests, usage, metrics and artifact
+names. Summaries pass through `Redactor`, which replaces the project and home
+paths and removes text shaped like keys and tokens.
+
+## Profile cache
+
+The project profile from `inspect_project` is cached in the run store under a
+fingerprint of the git HEAD, the `git status --porcelain` digest and the
+SHA-256 of every Gradle build file (`settings.gradle*`, `build.gradle*`,
+`gradle/libs.versions.toml`, `gradle.properties` and the wrapper properties;
+`build/` and `.gradle/` directories are skipped). A changed part gives a new
+key, so a stale profile is never used; the run records `hit`, `miss` or
+`refreshed` with the reasons.
+
+## Workflows
+
+| Workflow | Kind | Task role |
+|---|---|---|
+| `feature`, `defect-fix`, `start-app` | Writing: verified patches | implementer |
+| `explain` | Reading | explainer |
+| `pr-review` | Reading, over `review.base`..`review.head` | reviewer |
+
+A reading specialist's answer is stored as a redacted summary artifact; a
+worktree it changed rejects the answer. Monitoring and resuming a run are
+`orchestrate-status` and `orchestrate-resume`.
+
+## Baseline comparison
+
+`--pattern single-agent` runs the plan as one task with the union of the
+allowed paths and checks, one implementer, no reviewer and concurrency 1.
+`baseline-compare` reads two records and refuses to call them comparable
+unless the baseline is single-agent, the candidate multi-agent, and both
+share the base commit, the runtime and the plan digest. It reports
+completion, verification, latency, calls, cost, tokens, conflicts, retries,
+serializations and whether the final patches are identical.
+
+## Requirements covered
+
+| Requirement | Where |
+|---|---|
+| D04, D06, D07 (workflow, verification and run-control commands) | `aat orchestrate*`, `baseline-compare`; [cli.md](cli.md#orchestration) |
+| O01 to O12 as a group (orchestration, DAG scheduling, lanes, leases, checkpoints, retries, invalidation, review, sequential fallback) | `orchestrator._loop` over `scheduler.Scheduler`; the rows below for the IDs the issue names |
+| O04, A07 (serialized shared-file ownership) | Path leases; `shared-files` fallback |
+| O07, O10, A08 (atomic checkpoints, resume reconciliation) | `checkpoint.RunStore.save`, `Orchestrator.resume` |
+| O08 (bounded retries) | `maxAttempts`; `attempts exhausted` |
+| T11 (independent verification) | Fresh-worktree verification, `review.build_bundle`, reviewers |
+| O12 (sequential fallback disclosure) | `execution.fallbacks` |
+| W01, W02, W03, W06, W07, W13 | `explain`, `start-app`, `feature`, `defect-fix`, `pr-review`; status and resume |
+| N03, N04 (external records, worktree safety) | Run store outside `--root`; isolated worktrees; `record.json` |
+| N06 (profile caching) | `checkpoint.ProfileCache` |
+| N07, A13 (budgets, budget routing) | `runtime.Budget`, `runtime.allocate` |
+| A11 (zero-test rejection) | Plan check; `evidencecheck.acceptance_problems` |
+| A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
+| A16 (stale responses, stale approvals) | `stale_reasons`; digest-bound approvals |
+
+## Limits
+
+- Only the `claude` CLI is a live runtime. Sessions in flight cannot be
+  interrupted by pause or cancel; they finish or reach their timeout.
+- A cancel request takes effect after the answers in flight come back.
+- The final result is a patch in the run store and a commit object in the
+  project's object database; no branch or ref is created and nothing is
+  pushed.
+- Gradle files stay protected by the worker; a task that must change them is
+  refused.
+- The token ceiling counts the tokens a runtime reports; the stub reports none.

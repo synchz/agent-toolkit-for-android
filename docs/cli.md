@@ -31,6 +31,10 @@ library. There is nothing to install. In this page `aat` means
 | `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
 | `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
 | `aat discovery-benchmark` | Runs the 40-prompt discovery benchmark and prints its accuracy |
+| `aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime stub\|claude] [--live] [--store DIR]` | Runs a plan of tasks through specialists in isolated worktrees; see [Orchestration](#orchestration) |
+| `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
+| `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |
+| `aat baseline-compare --root PATH --baseline RUN_ID --candidate RUN_ID` | Compares a single-agent baseline run with a multi-agent run |
 
 | Option | Meaning |
 |---|---|
@@ -48,8 +52,9 @@ not repeat the arguments. Output has no colour. No network connection is opened
 by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
 `discovery-benchmark`) write no file and never run Gradle; the run
-commands write their store; `verify`, `work` and `review` write only to an
-`--out` path that is given.
+commands write their store; the orchestration commands write only their run
+store outside the project and its worktrees; `verify`, `work` and `review`
+write only to an `--out` path that is given.
 
 ## validate
 
@@ -235,6 +240,83 @@ names no path.
   `--revision`. A malformed matrix exits 2.
 - `boundaries` checks `ROOT/scripts`; a root without it exits 2.
 
+## Orchestration
+
+`orchestrate`, `orchestrate-status`, `orchestrate-pause`, `orchestrate-resume`,
+`orchestrate-cancel`, `orchestrate-approve` and `baseline-compare` drive a
+plan of tasks through specialists with `scripts/orchestrator.py`. The design,
+the modes and the invariants are in [orchestration.md](orchestration.md).
+
+Every one of them takes `--root PATH` (the project, a git checkout with a
+commit), `--store DIR` and `--format text|json`. The run store holds the
+checkpoints, the redacted run records, patches and the profile cache. It must
+lie outside the project: a `--store` inside `--root` exits 2. The default is
+`$XDG_STATE_HOME/agent-toolkit-for-android/orchestrator`, or
+`~/.local/state/agent-toolkit-for-android/orchestrator` without
+`XDG_STATE_HOME`. Nothing is written in the project checkout: every
+specialist works in an isolated git worktree, kept below the run directory or
+below `--worktree DIR`, and removed afterwards.
+
+- `aat orchestrate --plan FILE` starts a run. The plan is JSON:
+
+  ```
+  {"version": 1, "workflow": "feature", "title": "Greeting",
+   "tasks": [{"id": "T1", "title": "...", "goal": "...",
+              "allowedPaths": ["app/src/main/java/<feature>/"],
+              "dependencies": [],
+              "checks": [{"criterionId": "C1", "task": ":app:testDebugUnitTest"}]}],
+   "resultGlob": "**/build/test-results/**/TEST-*.xml"}
+  ```
+
+  `workflow` is `feature`, `defect-fix` or `start-app` (writing: an
+  implementer per task, verified patches) or `explain` or `pr-review`
+  (reading: one read-only specialist per task; `pr-review` takes
+  `"review": {"base": SHA, "head": SHA}`). A writing task without an
+  automatic check is refused unless it sets `"requiresTests": false`, so no
+  task can pass on zero executed tests. A Gradle task outside the verifier's
+  allowed tasks (or the plan's `allowedTasks`) is refused.
+- `--mode quick|standard|thorough|enterprise` (default `standard`) picks the
+  roster, the concurrency, the attempts per task and the budget ceilings.
+  `--concurrency N`, `--max-attempts N`, `--max-calls N`, `--max-seconds N`,
+  `--max-cost-usd X` and `--max-tokens N` override them.
+- `--runtime stub|claude` (default `stub`). The stub answers from
+  `--stub-script FILE` and needs no model. `claude` starts real `claude -p`
+  sessions and is refused with exit 2 unless `--live` is given, and refused
+  when the `CI` variable is set. `--claude PATH` names the executable;
+  without it and without `claude` on PATH the command exits 3.
+- `--pattern single-agent` runs the whole plan as one task for one agent, the
+  baseline for `baseline-compare`. The default is `multi-agent`.
+- `--require-approval` stops a verified run in `waiting_approval` until
+  `aat orchestrate-approve --digest SHA RUN_ID` names the SHA-256 of the
+  verified final patch. Any other digest is refused as a stale approval.
+- `aat orchestrate-status RUN_ID` prints the run and, when the final patch is
+  bound, whether it is still current and its approval still valid.
+- `aat orchestrate-pause RUN_ID` and `aat orchestrate-cancel RUN_ID` ask a
+  live driver to stop after the sessions in flight (a cancel discards their
+  answers), or change the state at once when no driver is alive.
+- `aat orchestrate-resume RUN_ID` continues a `running` (interrupted),
+  `paused`, `halted` or `blocked` run from its last checkpoint, with the
+  runtime the run started with; a different `--runtime` exits 2. It takes the
+  other runtime options above and the budget options, which raise the
+  ceilings.
+  Accepted tasks are never run again.
+- `aat baseline-compare --baseline RUN_ID --candidate RUN_ID` compares a
+  single-agent run with a multi-agent run of the same plan, at the same base
+  commit, with the same runtime: completion, verification, latency, calls,
+  cost, tokens, conflicts, retries and the final patch digest.
+
+Text output starts with `run`, `state`, the workflow line and the
+`execution` line; every sequential fallback is printed as `fallback <reason>:
+<detail>`. `--format json` prints the redacted run record with `tool` set,
+for example `aat orchestrate`.
+
+Exit codes: 0 when the run is `completed`, `waiting_approval` or `paused`, and
+for status, pause, cancel and a comparable `baseline-compare`; 1 when the run
+is `failed`, `halted` (a budget ceiling) or `cancelled`, or the two runs are
+not comparable; 2 for a refused input (an invalid plan, an unknown run, a
+store inside the project, `claude` without `--live`, a stale approval); 3
+when `claude` is missing or the runtime is `blocked` (sign-in or usage limit).
+
 ## inventory
 
 Reads `ROOT/catalog/capability-inventory.v1.json`, checks it with
@@ -317,10 +399,10 @@ is missing, unreadable or invalid. JSON output adds `schemaVersion`, `tool`
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow commands when their result is good |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
-| 3 | Missing prerequisite, or an execution or environment error | `doctor`; any command after an unexpected error, as `aat: internal error (<class>)` |
+| 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; any command after an unexpected error, as `aat: internal error (<class>)` |
 
 Deviation: some validator findings describe an execution or environment
 problem, which the table above would place under 3. Examples are
@@ -351,4 +433,8 @@ python scripts/aat.py agents --status implemented
 python scripts/aat.py skills --pack pack-kmp
 python scripts/aat.py help aliases
 python scripts/aat.py discovery-benchmark
+python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stub.json --store DIR
+python scripts/aat.py orchestrate --root PATH --plan plan.json --mode quick --runtime claude --live --store DIR
+python scripts/aat.py orchestrate-status --root PATH --store DIR ORC-0123456789ab
+python scripts/aat.py baseline-compare --root PATH --store DIR --baseline ORC-... --candidate ORC-...
 ```

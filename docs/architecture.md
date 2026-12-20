@@ -53,6 +53,10 @@ scripts/
                                    by the verifier gate and the review bundle
   live_smoke.py                    opt-in live smoke runner, needs --live
   devicerunner.py                  story, worker, verifier and gate on one checkout
+  runtime.py                       runtime contract, stub and Claude Code
+                                   runtimes, modes, budgets (orchestration.md)
+  checkpoint.py                    atomic checkpoints, run store, profile cache
+  orchestrator.py                  wires the control plane to the runtimes
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
 schemas/
@@ -66,6 +70,7 @@ docs/
   security.md                      security boundaries
   development.md                   setup, tests and first task for contributors
   ci.md, cli.md, schemas.md        CI, command line and JSON schemas
+  orchestration.md                 live orchestration: modes, invariants
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read

@@ -22,6 +22,15 @@ class RealTreeCase(unittest.TestCase):
         names = {p.stem for p in HERE.glob("*.py") if not p.name.startswith("test_")}
         self.assertEqual({n for n in names if bd.classify(n) is None}, set())
 
+    def test_orchestration_modules_sit_in_their_layers(self):
+        # The runtime contract and the durable store are plain workflow code;
+        # only the orchestrator wiring may reach Android discovery and the registry.
+        self.assertEqual(bd.classify("runtime"), "workflow")
+        self.assertEqual(bd.classify("checkpoint"), "workflow")
+        self.assertEqual(bd.classify("orchestrator"), "wiring")
+        self.assertTrue(any("workflow module runtime imports wiring module orchestrator" == p
+                            for p in bd.check_module("runtime", "import orchestrator\n")))
+
     def test_layers_do_not_share_members(self):
         sets = [bd.WORKFLOW, bd.ANDROID, bd.WIRING, bd.TOOLKIT]
         for i, a in enumerate(sets):
