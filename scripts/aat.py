@@ -527,7 +527,7 @@ def _add_discovery(commands):
     command.add_argument("--kind", choices=inventory.KINDS, metavar="KIND",
                          help="only this kind (%s)" % ", ".join(inventory.KINDS))
     command.add_argument("--platform", metavar="NAME",
-                         help="only capabilities for this platform, such as android or ios")
+                         help="only capabilities for this platform, such as android or wear")
     command.add_argument("--category", metavar="NAME", help="only this category")
     command.add_argument("--limit", type=int, default=10, metavar="N",
                          help="results to show (default: 10)")

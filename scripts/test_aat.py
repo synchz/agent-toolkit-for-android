@@ -855,8 +855,8 @@ class SpecialistCommandsCase(CliBase):
         root = self.project()
         before = snapshot(root)
         for args in (("packs", "list"), ("packs", "status"), ("packs", "validate"),
-                     ("packs", "info", "pack-kmp"), ("packs", "enable", "pack-kmp",
-                                                     "--dry-run"),
+                     ("packs", "info", "pack-specialist-devices"),
+                     ("packs", "enable", "pack-specialist-devices", "--dry-run"),
                      ("workflow-plan", "W14"), ("pattern", "list")):
             with self.subTest(args=args):
                 code, out, err = self.in_process(*args, "--root", root)
@@ -866,7 +866,8 @@ class SpecialistCommandsCase(CliBase):
 
     def test_enable_writes_only_claude_files_and_the_state(self):
         root = self.project()
-        code, _, err = self.in_process("packs", "enable", "pack-apple", "--root", root)
+        code, _, err = self.in_process("packs", "enable", "pack-specialist-devices",
+                                       "--root", root)
         self.assertEqual((code, err), (0, ""))
         written = sorted(Path(p).relative_to(root).as_posix() for p in snapshot(root)
                          if Path(p).is_file())
@@ -887,7 +888,8 @@ class SpecialistCommandsCase(CliBase):
     def test_an_aat_file_blocks_enable(self):
         root = self.project()
         (root / ".aat").write_text("not a directory", encoding="utf-8")
-        code, out, err = self.in_process("packs", "enable", "pack-kmp", "--root", root)
+        code, out, err = self.in_process("packs", "enable", "pack-specialist-devices",
+                                         "--root", root)
         self.assertEqual((code, out), (2, ""))
         self.assertIn("ROOT/.aat exists and is not a directory", err)
 

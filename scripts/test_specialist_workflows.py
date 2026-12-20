@@ -196,19 +196,18 @@ class W14Case(unittest.TestCase):
         self.assertTrue(report["ok"])
         self.assertEqual(report["packs"], [])
 
-    def test_enabled_packs_and_stray_credentials(self):
-        environ = {"PATH": "x", "APP_STORE_CONNECT_ISSUER_ID": "zq7",
-                   "BACKEND_DATABASE_PASSWORD": "zq8", "KMP_FLAG": "1"}
-        report = flows.plan_w14(ROOT, ["pack-kmp", "pack-apple"], environ)
+    def test_enabled_pack_withholds_core_credentials(self):
+        environ = {"PATH": "x", "ANDROID_KEY_PASSWORD": "zq7", "AAT_DEVICES_FLAG": "1",
+                   "UNRELATED": "zq8"}
+        report = flows.plan_w14(ROOT, ["pack-specialist-devices"], environ)
+        self.assertTrue(report["ok"])
         rows = {r["pack"]: r for r in report["packs"]}
-        self.assertEqual(rows["pack-kmp"]["passed"], ["KMP_FLAG", "PATH"])
-        self.assertIn("APP_STORE_CONNECT_ISSUER_ID", rows["pack-kmp"]["withheld"])
-        self.assertIn("APP_STORE_CONNECT_ISSUER_ID", rows["pack-apple"]["passed"])
-        self.assertEqual(report["strayCredentials"],
-                         [{"pack": "pack-backend", "variable": "BACKEND_DATABASE_PASSWORD"}])
+        self.assertEqual(rows["pack-specialist-devices"]["passed"], ["AAT_DEVICES_FLAG", "PATH"])
+        self.assertEqual(rows["pack-specialist-devices"]["withheld"], ["ANDROID_KEY_PASSWORD"])
+        self.assertEqual(report["strayCredentials"], [])
         self.assertNotIn("zq7", json.dumps(report))
         self.assertNotIn("zq8", json.dumps(report))
-        self.assertIn("pack-apple", " ".join(flows.render(report)))
+        self.assertIn("pack-specialist-devices", " ".join(flows.render(report)))
 
 
 class RoutingCase(unittest.TestCase):
@@ -283,10 +282,10 @@ class CommandLineCase(unittest.TestCase):
 
     def test_w14_reads_the_enabled_packs_of_the_project(self):
         state_dir = self.dir / "state"
-        packs.enable(ROOT, self.dir, "pack-backend", packs.state_path(self.dir, state_dir))
+        packs.enable(ROOT, self.dir, "pack-specialist-devices", packs.state_path(self.dir, state_dir))
         code, out, _ = self.run_aat("W14", "--root", self.dir, "--state-dir", state_dir)
         self.assertEqual(code, 0)
-        self.assertIn("enabled pack-backend", out)
+        self.assertIn("enabled pack-specialist-devices", out)
 
     def test_usage_errors(self):
         for args, text in ((("W08",), "needs --log"), (("W09",), "needs --input"),

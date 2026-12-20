@@ -23,7 +23,7 @@
   "$defs": {
     "pack": {
       "type": "string",
-      "enum": ["core-android", "pack-kmp", "pack-apple", "pack-backend", "pack-specialist-devices"]
+      "enum": ["core-android", "pack-specialist-devices"]
     },
     "capability": {
       "type": "object",

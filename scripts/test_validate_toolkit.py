@@ -4784,7 +4784,7 @@ class PackRulesCase(FixtureBase):
     """Optional packs under packs/: AAT-STRUCT-120 to AAT-STRUCT-125 and the
     shared skill and agent rules applied to pack assets."""
 
-    PACK = "packs/pack-kmp"
+    PACK = "packs/pack-specialist-devices"
 
     def rules(self):
         with scrubbed_git_environ():
@@ -4812,15 +4812,16 @@ class PackRulesCase(FixtureBase):
         self.assertEqual(rules, [], errors)
 
     def test_pack_skill_location_is_accepted_and_others_are_not(self):
-        self.write("packs/pack-kmp/other/SKILL.md", "---\nname: other\n---\nbody\n")
+        self.write(self.PACK + "/other/SKILL.md", "---\nname: other\n---\nbody\n")
         errors = self.assert_rule("AAT-STRUCT-029")
-        self.assertTrue(any("packs/pack-kmp/other/SKILL.md" in e for e in errors))
+        self.assertTrue(any(self.PACK + "/other/SKILL.md" in e for e in errors))
         self.assert_rule("AAT-STRUCT-124", "a pack holds only pack.json")
 
     def test_invalid_manifest_120(self):
         self.manifest(lambda d: d.pop("targets"))
         self.assert_rule("AAT-STRUCT-120", "missing field 'targets'")
-        self.write(self.PACK + "/pack.json", '{"id": "pack-kmp", "id": "pack-kmp"}')
+        self.write(self.PACK + "/pack.json",
+                   '{"id": "pack-specialist-devices", "id": "pack-specialist-devices"}')
         self.assert_rule("AAT-STRUCT-120", "not strict JSON")
 
     def test_tool_permissions_121(self):
@@ -4849,34 +4850,35 @@ class PackRulesCase(FixtureBase):
     def test_catalog_traceability_124(self):
         path = self.fixture / "catalog" / "capability-inventory.v1.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        entry = next(e for e in data["capabilities"] if e["id"] == "SK-090")
-        entry["asset_path"] = "packs/pack-kmp/skills/kmp-navigation/SKILL.md"
+        entry = next(e for e in data["capabilities"] if e["id"] == "SK-185")
+        entry["asset_path"] = self.PACK + "/skills/projected-hardware/SKILL.md"
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        self.assert_rule("AAT-STRUCT-124", "SK-090 has asset_path")
+        self.assert_rule("AAT-STRUCT-124", "SK-185 has asset_path")
 
     def test_core_install_125(self):
         self.manifest(lambda d: d.update(default_enabled=True))
         self.assert_rule("AAT-STRUCT-125", "default_enabled must be false")
 
     def test_pack_asset_copied_into_core_125(self):
-        source = self.fixture / self.PACK / "skills" / "kmp-di" / "SKILL.md"
-        self.write(".claude/skills/kmp-di/SKILL.md", source.read_text(encoding="utf-8"))
-        self.assert_rule("AAT-STRUCT-125", "kmp-di is also a core asset name")
+        source = self.fixture / self.PACK / "skills" / "wear-compose-m3" / "SKILL.md"
+        self.write(".claude/skills/wear-compose-m3/SKILL.md", source.read_text(encoding="utf-8"))
+        self.assert_rule("AAT-STRUCT-125", "wear-compose-m3 is also a core asset name")
 
     def test_shared_rules_apply_to_pack_assets(self):
-        skill = self.PACK + "/skills/kmp-di/SKILL.md"
+        skill = self.PACK + "/skills/wear-compose-m3/SKILL.md"
         self.edit(skill, "allowed-tools: Read Glob Grep", "allowed-tools: Read Glob Grep Bash")
         self.assert_rule("AAT-STRUCT-113")
-        self.edit(skill, "name: kmp-di", "name: kmp-other")
+        self.edit(skill, "name: wear-compose-m3", "name: wear-other")
         self.assert_rule("AAT-STRUCT-034")
-        agent = self.PACK + "/agents/kmp-architect.md"
+        agent = self.PACK + "/agents/device-form-factor-reviewer.md"
         self.edit(agent, "tools: Read, Glob, Grep", "tools: Read, Glob, Grep, Write")
         self.assert_rule("AAT-STRUCT-046")
-        self.edit(agent, "  - kmp-di", "  - no-such-skill")
-        self.assert_rule("AAT-STRUCT-048", "packs/pack-kmp/skills/ or .claude/skills/")
+        self.edit(agent, "  - wear-compose-m3", "  - no-such-skill")
+        self.assert_rule("AAT-STRUCT-048", self.PACK + "/skills/ or .claude/skills/")
 
     def test_pack_skill_link_must_stay_in_its_directory(self):
-        self.append(self.PACK + "/skills/kmp-di/SKILL.md", "\nSee [other](../kmp-navigation/SKILL.md).\n")
+        self.append(self.PACK + "/skills/wear-compose-m3/SKILL.md",
+                    "\nSee [other](../projected-hardware/SKILL.md).\n")
         self.assert_rule("AAT-STRUCT-082")
 
 

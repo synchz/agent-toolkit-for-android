@@ -437,7 +437,7 @@ class ManifestCase(Base):
         kinds = {c["kind"] for c in manifest["components"]}
         self.assertEqual(kinds, {"agent", "skill", "command", "script"})
         packs = {c["pack"] for c in manifest["components"]}
-        self.assertLessEqual({"core", "pack-kmp", "pack-apple"}, packs)
+        self.assertEqual(packs, {"core", "pack-specialist-devices"})
         scripts = {c["id"][len("script:"):] for c in manifest["components"]
                    if c["kind"] == "script"}
         expected = {p.stem for p in (ROOT / "scripts").glob("*.py")

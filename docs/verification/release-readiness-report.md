@@ -9,22 +9,29 @@ run to show it. Not run means nothing was done.
 
 ## What was run
 
-Observed on 20 December 2026, Linux x86_64, Python 3.11.18, on the staged,
-uncommitted working tree of branch `feat/inc6-security-eval-release` based on
-`d938573`. Nothing was committed, so no commit SHA applies to these runs.
+Observed on 20 December 2026, Linux x86_64, Python 3.11.18, on the
+uncommitted working tree of branch `chore/pure-android-packs` based on
+`ef92e97`, after the Kotlin Multiplatform, Apple and backend packs were
+removed and the toolkit became Android only. Nothing was committed, so no
+commit SHA applies to these runs. The rows for `security-audit`,
+`eval-scorecard`, `release-readiness` and `discovery-benchmark` are from that
+tree. The full 44-module suite and the targeted module run below are from the
+earlier tree of branch `feat/inc6-security-eval-release` based on `d938573`,
+before the removal, and were not repeated in full; the tests run on the
+current tree are listed in the pull request that carries this change.
 
 | Command | Exit | Result |
 |---|---|---|
 | `python3 scripts/aat.py security-audit --root . --write-manifests` | 0 | Wrote `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json`; 7 of 7 checks passed |
 | `python3 scripts/validate_toolkit.py` | 0 | 0 errors, 0 warnings, file set git |
 | `python3 scripts/aat.py reliability-drills --root .` | 0 | 5 drills, 36 cases, 0 false passes |
-| `python3 scripts/aat.py eval-scorecard --root .` | 0 | 78 tasks per arm, every gate passed; see [evaluation-scorecard.md](evaluation-scorecard.md) |
+| `python3 scripts/aat.py eval-scorecard --root .` | 0 | 74 tasks per arm, every gate passed; see [evaluation-scorecard.md](evaluation-scorecard.md) |
 | `python3 scripts/aat.py release-readiness --root .` | 0 | Every automated gate passed; four manual gates pending; publication blocked |
 | `ruff check --no-cache .` (Ruff 0.17.6) | 0 | All checks passed |
 | `python3 scripts/aat.py boundaries --root .` | 0 | 50 scripts checked, boundaries respected |
-| `python3 scripts/aat.py discovery-benchmark` | 0 | 58 prompts, top-1 1.0000, top-3 1.0000, threshold 0.90 passed |
-| `python3 -m unittest` with all 44 test modules listed under Validation in `.claude/CLAUDE.md` | 0 | 1996 tests, OK, 790.9 s. Any `FAILED: 1 structural error(s)` lines in the log come from validator fixtures that are meant to fail |
-| `python3 -m unittest scripts/test_security_audit.py scripts/test_reliability.py scripts/test_evaluation.py scripts/test_release.py scripts/test_checkpoint.py scripts/test_maintenance.py scripts/test_aat.py scripts/test_boundaries.py scripts/test_orchestrator.py` | 0 | 304 tests, OK, 95.8 s |
+| `python3 scripts/aat.py discovery-benchmark` | 0 | 54 prompts, top-1 1.0000, top-3 1.0000, threshold 0.90 passed |
+| `python3 -m unittest` with all 44 test modules listed under Validation in `.claude/CLAUDE.md` (earlier tree) | 0 | 1996 tests, OK, 790.9 s. Any `FAILED: 1 structural error(s)` lines in the log come from validator fixtures that are meant to fail |
+| `python3 -m unittest scripts/test_security_audit.py scripts/test_reliability.py scripts/test_evaluation.py scripts/test_release.py scripts/test_checkpoint.py scripts/test_maintenance.py scripts/test_aat.py scripts/test_boundaries.py scripts/test_orchestrator.py` (earlier tree) | 0 | 304 tests, OK, 95.8 s |
 
 ## Automated gates
 
@@ -36,13 +43,13 @@ From the `release-readiness` run:
 | `boundaries` | pass | 50 scripts checked, 0 problems |
 | `security-audit` | pass | 7 of 7 checks passed: permission manifest, SBOM, secret scan, local-first privacy, read-only defaults, security policy, permission denial |
 | `reliability-drills` | pass | 5 drills, 36 cases, 0 false passes |
-| `evaluation` | pass | 78 tasks per arm; `allTasksRun`, `fullCrashRecovery`, `noToolkitErrors`, `routingAtLeast90`, `zeroFalseCompletions`, `zeroParallelConflicts`, `zeroStaleResponses` and `zeroUnauthorizedActions` passed |
+| `evaluation` | pass | 74 tasks per arm; `allTasksRun`, `fullCrashRecovery`, `noToolkitErrors`, `routingAtLeast90`, `zeroFalseCompletions`, `zeroParallelConflicts`, `zeroStaleResponses` and `zeroUnauthorizedActions` passed |
 
 ### Security audit
 
-- The permission manifest lists 135 components: 21 agents (16 core, 5 in
-  packs), 54 skills (41 core, 13 in packs), 10 plugin commands and 50
-  scripts. Every agent, skill and command is read-only; each command may run
+- The permission manifest lists 122 components: 17 agents (16 core, 1 in
+  `pack-specialist-devices`), 45 skills (41 core, 4 in
+  `pack-specialist-devices`), 10 plugin commands and 50 scripts. Every agent, skill and command is read-only; each command may run
   one read-only `aat` subcommand. Every script that writes, starts a process
   or could reach the network has a recorded justification; none reaches the
   network.
@@ -52,8 +59,8 @@ From the `release-readiness` run:
 - The secret scan found no secret-like text outside two made-up values in
   `scripts/test_devicematrix.py`, which are allowlisted by fingerprint.
 - The permission-denial probes tried 7 restricted actions against each of the
-  85 read-only agents, skills and commands, plus an unknown component; all
-  were denied.
+  72 read-only agents, skills and commands, plus an unknown component (505
+  probes); all were denied.
 
 ### Reliability drills
 

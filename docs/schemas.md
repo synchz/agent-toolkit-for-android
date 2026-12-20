@@ -186,7 +186,7 @@ and `python scripts/aat.py inventory --json` prints a summary; see
 | `schema_version` | integer | `1` |
 | `tool` | string | `android-agent-toolkit` |
 | `generated_from` | string | The requirements source the list was taken from |
-| `packs` | array | Declared packs, each one of `core-android`, `pack-kmp`, `pack-apple`, `pack-backend` or `pack-specialist-devices` |
+| `packs` | array | Declared packs, each one of `core-android` or `pack-specialist-devices` |
 | `capabilities` | array | One entry per capability, in ID order |
 
 Each capability has `id`, `kind` (`agent`, `skill` or `reference_doc`),

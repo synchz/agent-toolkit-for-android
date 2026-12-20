@@ -42,7 +42,7 @@ CAPABILITY_KEYS = ("id", "kind", "canonical_name", "aliases", "summary", "pack",
 EVIDENCE_LEVELS = ("structural_valid", "exercised_in_claude", "verified_on_target")
 PROVENANCE_KEYS = ("origin", "license", "notice_required")
 
-PACKS = ("core-android", "pack-kmp", "pack-apple", "pack-backend", "pack-specialist-devices")
+PACKS = ("core-android", "pack-specialist-devices")
 KINDS = ("agent", "skill", "reference_doc")
 STATUSES = ("implemented", "partially_implemented", "missing", "blocked", "verified")
 ORIGINS = ("original", "adapted", "planned")

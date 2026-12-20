@@ -62,7 +62,7 @@ STATE_NAME = "packs.json"
 TRACKED_PREFIXES = (".claude/agents/", ".claude/skills/")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 MAX_BYTES = 1024 * 1024
-PACK_IDS = ("pack-kmp", "pack-apple", "pack-backend", "pack-specialist-devices")
+PACK_IDS = ("pack-specialist-devices",)
 
 MANIFEST_KEYS = ("schema_version", "id", "name", "version", "description",
                  "default_enabled", "platforms", "targets", "agents", "skills",
@@ -429,7 +429,7 @@ def _check_assets(manifest, pack_id, toolkit_root, where):
                 found.append(Problem("asset", where, "%s path must be %s" % (label, expected)))
             if not _strings(entry["capabilities"], CAPABILITY_RE):
                 found.append(Problem("asset", where, "%s capabilities must list IDs such as "
-                                                     "SK-090" % label))
+                                                     "SK-185" % label))
     if found or toolkit_root is None:
         return found
     base = packs_dir(toolkit_root) / pack_id

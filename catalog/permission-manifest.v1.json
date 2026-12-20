@@ -11,7 +11,7 @@
       "pack": "core",
       "path": ".claude/agents/android-architect.md",
       "readOnly": true,
-      "sha256": "440e213f47274b282900e8831a16fb8981ab6edf274d5f825561ef48835108bf",
+      "sha256": "d33a4b89a7a4770a6e21b90668670dd2a876fbfcf1da04c538f233c03e025836",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -150,27 +150,6 @@
     {
       "declaresTools": true,
       "executes": "none",
-      "id": "agent:backend-contract-reviewer",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "agent",
-      "network": "none",
-      "pack": "pack-backend",
-      "path": "packs/pack-backend/agents/backend-contract-reviewer.md",
-      "readOnly": true,
-      "sha256": "95b4b4d1f98d113f28e93a36006db6d05bbde98aa24361452790d5f98e69ea45",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
       "id": "agent:data-impl",
       "inheritsAllTools": false,
       "justification": null,
@@ -222,48 +201,6 @@
       "path": ".claude/agents/feature-planner.md",
       "readOnly": true,
       "sha256": "bb307956b8c7e8a086fee73d491b10d3ed9270b1925807a534129d80f351e867",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "agent:ios-reviewer",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "agent",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/agents/ios-reviewer.md",
-      "readOnly": true,
-      "sha256": "41aac750c554972d03a1c2c5ad1c3cbcadc43b7f6fbb452ec04283f2f73df5b2",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "agent:kmp-architect",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "agent",
-      "network": "none",
-      "pack": "pack-kmp",
-      "path": "packs/pack-kmp/agents/kmp-architect.md",
-      "readOnly": true,
-      "sha256": "d245cee687ef07a8cb28f2d5315beca5d9cf86d549f8b94bb1f97fb377e9a430",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -411,27 +348,6 @@
       "path": ".claude/agents/wiring-impl.md",
       "readOnly": true,
       "sha256": "197ba8d74f4cda65df7cf4192281f4da63a0a18932392c221cb0a51c6ff20063",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "agent:xcode-build-resolver",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "agent",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/agents/xcode-build-resolver.md",
-      "readOnly": true,
-      "sha256": "924a45c6626fa900d9ad372ad4a8743754ffe6af8f9f4426045df264d14c9928",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -649,7 +565,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "2f19ea9195a55e8b76e2de47e2b1897f2585ad9d8d6b90bd4c1d4679755f4f36",
+      "sha256": "7640916b3f363388cd9d4a835b06fb5c8473bfba7bd9b14dfc1744afb1845285",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1145,7 +1061,7 @@
       "path": "scripts/inventory.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "b382120d02ec0cfc2ef287d09d8ebc93624d72c84780f3ddbb32ef1306972677",
+      "sha256": "3ee541c532ef58767ee3843dddf9941fef80369d75fe8dfeb899a86f684f9b46",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1325,7 +1241,7 @@
       "path": "scripts/packs.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "223292b6b5107243387193afb816ed2155e8f12f469a79e24cb3113cbb4de3d5",
+      "sha256": "3bed022310593e9a4789755a1a600cdbac220728f08f8004d0d13ff5e0e0ed70",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1877,7 +1793,7 @@
       "pack": "core",
       "path": ".claude/skills/android-select-architecture/",
       "readOnly": true,
-      "sha256": "2a10d9482539489c64e457a124607ab79cdf6801fc693dab5c4e883ee43e4171",
+      "sha256": "5fcfd47f0a40528a259d4ca6d304747cc44fb63f491eee86b7384c9d55bdbb1a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2062,7 +1978,7 @@
       "pack": "core",
       "path": ".claude/skills/expect-actual/",
       "readOnly": true,
-      "sha256": "3c78770dd3f5b8a2bbcc6c69defb357d4669603429dd9782de9208b361f664fa",
+      "sha256": "f24c38b764536a0aff1a82ce41040307493a04f58c038a735eac04cf54753bbe",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2201,48 +2117,6 @@
     {
       "declaresTools": true,
       "executes": "none",
-      "id": "skill:ios-testing",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/skills/ios-testing/",
-      "readOnly": true,
-      "sha256": "bd1bd86e12e691688f0b71c4206d350fd771c6d88435d31563efa559a8c0dd67",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:ios-to-android",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/skills/ios-to-android/",
-      "readOnly": true,
-      "sha256": "31ca0c2b271f9917cdcc38980f2442aeeed432cfb789c5e0f9911beda8fff8cf",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
       "id": "skill:jetpack-compose",
       "inheritsAllTools": false,
       "justification": null,
@@ -2264,69 +2138,6 @@
     {
       "declaresTools": true,
       "executes": "none",
-      "id": "skill:kmp-di",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-kmp",
-      "path": "packs/pack-kmp/skills/kmp-di/",
-      "readOnly": true,
-      "sha256": "52252928a52d2eedcf0f5a2b6e33a54ad1c319123faa4f2d0a8a63b4cebe9d28",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:kmp-navigation",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-kmp",
-      "path": "packs/pack-kmp/skills/kmp-navigation/",
-      "readOnly": true,
-      "sha256": "5d9b371ded53d4cd39d8103492e99e83fb33f28e26d2dbf0a0ebf6cfbcf04728",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:kmp-repositories",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-kmp",
-      "path": "packs/pack-kmp/skills/kmp-repositories/",
-      "readOnly": true,
-      "sha256": "61030e8421453c77cbbbe47475083f66013e8a73b29ced09ff52bc3f944b7052",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
       "id": "skill:kotlin-api-design",
       "inheritsAllTools": false,
       "justification": null,
@@ -2336,69 +2147,6 @@
       "path": ".claude/skills/kotlin-api-design/",
       "readOnly": true,
       "sha256": "4e3d2314b4157e21bfce12c02b4b22c15b4a9c7697888d27f246878b8d4dcd6a",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:kotlin-backend-jpa-entity-mapping",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-backend",
-      "path": "packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/",
-      "readOnly": true,
-      "sha256": "4d1d309e7be59d91f8fd883883e8eb3dca9821b54a15b27f02d5ab6221de16b9",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:kotlin-tooling-cocoapods-spm-migration",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/",
-      "readOnly": true,
-      "sha256": "6ae71bbc5c8abb7e6b09e28daa817fedda22e0c2bfd4a7e30d977dbd0d0a9ddb",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
-      "id": "skill:ktor-patterns",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-backend",
-      "path": "packs/pack-backend/skills/ktor-patterns/",
-      "readOnly": true,
-      "sha256": "868602084476219e5ba6b107e1c6f37c886fb04ee239125ebaf83869c02fb380",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2810,27 +2558,6 @@
     {
       "declaresTools": true,
       "executes": "none",
-      "id": "skill:swiftui-patterns",
-      "inheritsAllTools": false,
-      "justification": null,
-      "kind": "skill",
-      "network": "none",
-      "pack": "pack-apple",
-      "path": "packs/pack-apple/skills/swiftui-patterns/",
-      "readOnly": true,
-      "sha256": "5deb55ab72cca77ebd97befbe87908721eb3918ffdaf832257f1b69d0a399f5b",
-      "spawnsAgents": false,
-      "tools": [
-        "Glob",
-        "Grep",
-        "Read"
-      ],
-      "unknownTools": [],
-      "writes": false
-    },
-    {
-      "declaresTools": true,
-      "executes": "none",
       "id": "skill:testing",
       "inheritsAllTools": false,
       "justification": null,
@@ -2913,13 +2640,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "4d30f582d3be9459da66f659e3556b3c7e32b949f424da6cb43b8bdd5ef33e11",
+  "contentSha256": "262ad17680393f9cef403bdb368b6bd3025c9d63fc1e607de2ba840419779dea",
   "counts": {
-    "agent": 21,
+    "agent": 17,
     "command": 10,
     "script": 50,
-    "skill": 54,
-    "total": 135
+    "skill": 45,
+    "total": 122
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2933,7 +2660,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 114,
+  "readOnlyComponents": 101,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",

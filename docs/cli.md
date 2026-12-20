@@ -33,7 +33,7 @@ library. There is nothing to install. In this page `aat` means
 | `aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME] [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]` | Ranked capability search with short routing summaries |
 | `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
 | `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
-| `aat discovery-benchmark` | Runs the 58-prompt discovery benchmark and prints its accuracy |
+| `aat discovery-benchmark` | Runs the 54-prompt discovery benchmark and prints its accuracy |
 | `aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime stub\|claude] [--live] [--store DIR]` | Runs a plan of tasks through specialists in isolated worktrees; see [Orchestration](#orchestration) |
 | `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
 | `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |
@@ -686,7 +686,7 @@ python scripts/aat.py find make this screenshot interactive
 python scripts/aat.py find android-inspector --format json
 python scripts/aat.py find --select android-architecture
 python scripts/aat.py agents --status implemented
-python scripts/aat.py skills --pack pack-kmp
+python scripts/aat.py skills --pack pack-specialist-devices
 python scripts/aat.py help aliases
 python scripts/aat.py discovery-benchmark
 python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stub.json --store DIR

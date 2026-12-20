@@ -7,21 +7,11 @@
   },
   "pack_platforms": {
     "core-android": ["android"],
-    "pack-kmp": ["android", "ios", "kmp"],
-    "pack-apple": ["ios", "macos"],
-    "pack-backend": ["jvm", "server"],
     "pack-specialist-devices": ["android", "wear", "tv", "auto", "xr", "widget"]
   },
   "capability_platforms": {
     "SK-014": ["android", "auto"],
     "SK-060": ["android", "xr"],
-    "SK-087": ["android", "ios"],
-    "SK-090": ["android", "ios", "kmp"],
-    "SK-091": ["android", "ios", "kmp"],
-    "SK-092": ["android", "ios", "kmp"],
-    "SK-093": ["android", "ios", "kmp"],
-    "SK-099": ["ios", "kmp"],
-    "SK-101": ["ios", "kmp"],
     "SK-141": ["android", "ios", "kmp"],
     "SK-153": ["android", "xr"],
     "SK-164": ["android", "ios", "kmp"],
@@ -115,11 +105,6 @@
       "reason": "One agent asset covers both; it is implemented as part of android-build-resolver."
     },
     {
-      "from": "AG-029",
-      "into": "AG-028",
-      "reason": "One agent asset covers both; it is implemented as part of kmp-architect."
-    },
-    {
       "from": "AG-030",
       "into": "AG-013",
       "reason": "One agent asset covers both; it is implemented as part of android-architect."
@@ -128,11 +113,6 @@
       "from": "AG-031",
       "into": "AG-017",
       "reason": "One agent asset covers both; it is implemented as part of android-reviewer."
-    },
-    {
-      "from": "AG-032",
-      "into": "AG-027",
-      "reason": "One agent asset covers both; it is implemented as part of ios-reviewer."
     },
     {
       "from": "AG-033",
@@ -178,11 +158,6 @@
       "from": "AG-043",
       "into": "AG-023",
       "reason": "One agent asset covers both; it is implemented as part of data-impl."
-    },
-    {
-      "from": "AG-044",
-      "into": "AG-027",
-      "reason": "One agent asset covers both; it is implemented as part of ios-reviewer."
     },
     {
       "from": "SK-001",
@@ -315,11 +290,6 @@
       "reason": "One skill asset covers both; it is implemented as part of code-review-and-quality."
     },
     {
-      "from": "SK-035",
-      "into": "SK-174",
-      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
-    },
-    {
       "from": "SK-036",
       "into": "SK-088",
       "reason": "One skill asset covers both; it is implemented as part of jetpack-compose."
@@ -378,11 +348,6 @@
       "from": "SK-048",
       "into": "SK-129",
       "reason": "One skill asset covers both; it is implemented as part of mobile-memory."
-    },
-    {
-      "from": "SK-049",
-      "into": "SK-174",
-      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
     },
     {
       "from": "SK-050",
@@ -515,11 +480,6 @@
       "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
     },
     {
-      "from": "SK-092",
-      "into": "SK-093",
-      "reason": "One skill asset covers both; it is implemented as part of kmp-repositories."
-    },
-    {
       "from": "SK-094",
       "into": "SK-078",
       "reason": "One skill asset covers both; it is implemented as part of hilt-di."
@@ -533,11 +493,6 @@
       "from": "SK-098",
       "into": "SK-095",
       "reason": "One skill asset covers both; it is implemented as part of kotlin-api-design."
-    },
-    {
-      "from": "SK-099",
-      "into": "SK-101",
-      "reason": "One skill asset covers both; it is implemented as part of kotlin-tooling-cocoapods-spm-migration."
     },
     {
       "from": "SK-100",
@@ -583,11 +538,6 @@
       "from": "SK-110",
       "into": "SK-144",
       "reason": "One skill asset covers both; it is implemented as part of orchestrate."
-    },
-    {
-      "from": "SK-112",
-      "into": "SK-174",
-      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
     },
     {
       "from": "SK-113",
@@ -755,11 +705,6 @@
       "reason": "One skill asset covers both; it is implemented as part of room."
     },
     {
-      "from": "SK-163",
-      "into": "SK-093",
-      "reason": "One skill asset covers both; it is implemented as part of kmp-repositories."
-    },
-    {
       "from": "SK-164",
       "into": "SK-065",
       "reason": "One skill asset covers both; it is implemented as part of expect-actual."
@@ -798,11 +743,6 @@
       "from": "SK-172",
       "into": "SK-160",
       "reason": "One skill asset covers both; it is implemented as part of room."
-    },
-    {
-      "from": "SK-173",
-      "into": "SK-174",
-      "reason": "One skill asset covers both; it is implemented as part of swiftui-patterns."
     },
     {
       "from": "SK-175",
@@ -911,9 +851,7 @@
     "kmm": ["kmp", "multiplatform"],
     "multiplatform": ["kmp", "shared"],
     "cross platform": ["kmp", "multiplatform", "shared"],
-    "ios": ["apple", "swift", "kmp"],
-    "swift": ["ios", "apple"],
-    "xcode": ["ios", "apple", "build"],
+    "ios": ["kmp", "multiplatform"],
     "secure": ["security", "protect"],
     "security": ["secure", "hardening", "audit"],
     "vulnerability": ["security", "audit"],
@@ -1018,7 +956,7 @@
     },
     "networking": {
       "terms": "network api http client remote server request response",
-      "members": ["AG-005", "AG-039", "SK-044", "SK-092", "SK-109", "SK-139", "SK-159"]
+      "members": ["AG-005", "AG-039", "SK-044", "SK-139", "SK-159"]
     },
     "testing": {
       "terms": "test testing tests coverage verify assertion",
@@ -1050,7 +988,7 @@
     },
     "kmp": {
       "terms": "kmp multiplatform shared kotlin ios common",
-      "members": ["AG-028", "AG-029", "AG-043", "SK-065", "SK-090", "SK-091", "SK-092", "SK-093", "SK-141", "SK-163", "SK-164"]
+      "members": ["AG-043", "SK-065", "SK-141", "SK-164"]
     },
     "accessibility": {
       "terms": "accessibility a11y assistive semantics talkback",
@@ -1058,7 +996,7 @@
     },
     "review": {
       "terms": "review reviewer check audit changes",
-      "members": ["AG-017", "AG-018", "AG-020", "AG-022", "AG-027", "AG-031", "AG-036", "AG-037", "SK-033"]
+      "members": ["AG-017", "AG-018", "AG-020", "AG-022", "AG-031", "AG-036", "AG-037", "SK-033"]
     }
   },
   "terms": {
@@ -1074,8 +1012,6 @@
     "AG-022": "compose review recomposition state lifecycle stability",
     "AG-025": "gradle build scripts version catalog convention plugin",
     "AG-026": "gradle sync failure dependency resolution conflict configuration error",
-    "AG-028": "kmp kotlin multiplatform shared business logic android ios",
-    "AG-029": "kmp migration multiplatform incremental shared",
     "AG-031": "kotlin review idioms nullability coroutine code changes",
     "AG-036": "performance memory leak rendering jank trace profiling allocation",
     "AG-037": "security token secret session data storage network",
@@ -1083,7 +1019,6 @@
     "AG-040": "openspec sdd spec driven proposal",
     "AG-041": "room migration schema database preserve data",
     "AG-042": "security risks safeguards secrets keys audit",
-    "AG-044": "swiftui view layout state ios screen",
     "AG-045": "verification reviewer gates evidence baseline approval emulator physical device gap",
     "AG-046": "ui screen implement state compose",
     "AG-047": "ui test espresso compose test interaction screenshot user journey",
@@ -1143,20 +1078,14 @@
     "SK-162": "security hardening secrets tokens tamper",
     "SK-167": "launch release checklist play store shipping",
     "SK-172": "sqldelight sql database typed queries",
-    "SK-174": "swiftui ios views screen state settings form list layout",
     "SK-176": "testing unit tests android junit",
     "SK-181": "screenshot image mockup design figma interactive picture convert recreate wireframe sketch description",
     "SK-184": "viewmodel stateflow state screen",
     "SK-185": "wear os watch rotary tiles complications compose material",
-    "AG-051": "backend api contract openapi grpc protobuf schema auth oauth dto drift breaking change ktor server",
     "AG-052": "wear os watch tv auto car xr glasses widget foldable large screen form factor review",
-    "AG-050": "xcode xcodebuild build failure code signing entitlements provisioning spm swift package framework",
-    "AG-027": "ios swift swiftui review liquid glass apple",
     "SK-059": "migration migrate upgrade deprecated deprecation targetsdk target sdk behavior changes kapt ksp staged rollback checkpoint",
     "SK-144": "orchestration orchestrate pattern evaluator optimizer generator critic blackboard map reduce mapreduce hierarchical team model routing delegate subagents",
     "AG-049": "dependency injection wiring hilt koin modules qualifiers bindings scopes configuration",
-    "SK-111": "tv leanback compose for tv d-pad focus migration",
-    "SK-101": "cocoapods swift package manager spm kmp ios dependencies swift export xcframework",
-    "SK-109": "ktor client server openapi grpc protobuf contract sync codegen"
+    "SK-111": "tv leanback compose for tv d-pad focus migration"
   }
 }

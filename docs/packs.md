@@ -1,19 +1,18 @@
 # Optional capability packs
 
-The core install is Android only. Work that meets other platforms lives in
-four optional packs under `packs/`. They are never part of the plugin: the
-plugin manifest names `.claude/skills/` and `.claude/agents/` only, every pack
-sets `default_enabled` to `false`, and the validator refuses a pack path in
-the manifest or a pack asset copied into `.claude/` (AAT-STRUCT-125).
+The toolkit is Android only. The core install covers phones and tablets;
+Android form factors beyond them (Wear OS, Glance widgets, Android TV, Android
+Auto, Android XR and foldables) live in one optional pack under `packs/`,
+`pack-specialist-devices`. It is never part of the plugin: the plugin manifest
+names `.claude/skills/` and `.claude/agents/` only, the pack sets
+`default_enabled` to `false`, and the validator refuses a pack path in the
+manifest or a pack asset copied into `.claude/` (AAT-STRUCT-125).
 
 | Pack | Platforms | Agents | Skills | Workflows |
 |---|---|---|---|---|
-| `pack-kmp` | android, ios, kmp | `kmp-architect` | `kmp-repositories`, `kmp-di`, `kmp-navigation` | W08, W09, W14 |
-| `pack-apple` | ios, macos | `ios-reviewer`, `xcode-build-resolver` | `swiftui-patterns`, `kotlin-tooling-cocoapods-spm-migration`, `ios-testing`, `ios-to-android` | W08, W14 |
-| `pack-backend` | jvm, server | `backend-contract-reviewer` | `ktor-patterns`, `kotlin-backend-jpa-entity-mapping` | W09, W14 |
 | `pack-specialist-devices` | android, wear, tv, auto, xr, widget | `device-form-factor-reviewer` | `wear-compose-m3`, `glance-canonical-layouts`, `leanback-to-compose-tv-migration`, `projected-hardware` | W09, W10, W14 |
 
-Every pack agent and skill is read-only (Read, Glob, Grep), like the core
+The pack agent and skills are read-only (Read, Glob, Grep), like the core
 ones. The capability inventory maps each pack capability to its file under
 `packs/<pack-id>/`; `aat find` shows them with the invocation
 `aat packs enable <pack-id> --root <project>, then /<skill>`.
@@ -40,7 +39,7 @@ a pack agent may preload a skill of its own pack or a core skill.
 | `id`, `name`, `version`, `description` | The id equals the directory name; the version is semantic |
 | `default_enabled` | Always `false` |
 | `platforms` | Equal to the pack's platforms in `catalog/discovery-routing.v1.json` |
-| `targets` | Build targets or form factors, for example `iosArm64` or `wear-os` |
+| `targets` | Android form factors, for example `wear-os` or `android-tv` |
 | `agents`, `skills` | `{name, path, capabilities}`: the file, and the inventory IDs it implements |
 | `tool_permissions` | `allowed` (a subset of Read, Glob, Grep) and `denied` (at least Bash, Edit, Write, NotebookEdit, WebFetch, WebSearch, Agent, Task) |
 | `provenance` | `origin`, `license`, `notice_required`, `third_party_licenses` (name, license, source) and `attribution` |
@@ -53,8 +52,8 @@ Each manifest declares:
 
 - `env_prefixes`: the variables the pack's tools may see, besides `HOME`,
   `LANG`, `LC_ALL`, `PATH`, `SHELL`, `TERM`, `TMPDIR` and `USER`;
-- `credential_env`: the pack's own credentials, inside its own prefixes, for
-  example the App Store Connect key variables of `pack-apple`;
+- `credential_env`: the pack's own credentials, inside its own prefixes
+  (`pack-specialist-devices` declares none);
 - `forbidden_env`: at least the core Android signing and Play upload
   variables (`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
   `ANDROID_KEY_PASSWORD`, `ANDROID_SIGNING_STORE_FILE`,
@@ -63,8 +62,9 @@ Each manifest declares:
   `keystore.properties`;
 - `build_dirs` and `cache_dirs`: below `build/aat-packs/<pack-id>/`.
 
-The validator refuses a prefix shared by two packs, a prefix that would pass
-on a credential of core Android or of another pack, and a build or cache
+The validator refuses a prefix that would pass on a credential of core
+Android, and, should a second pack be added, a prefix shared by two packs or
+one that would pass on another pack's credential, and a build or cache
 directory outside the pack's own (AAT-STRUCT-123). At run time,
 `aat workflow-plan W14 --root <project>` reads the packs enabled in the
 project and reports, by variable name only, what each pack's tools would be
@@ -76,10 +76,10 @@ into the report.
 
 ```
 aat packs list --root <project>
-aat packs info pack-kmp --root <project>
-aat packs enable pack-kmp --root <project> [--dry-run] [--state-dir DIR]
+aat packs info pack-specialist-devices --root <project>
+aat packs enable pack-specialist-devices --root <project> [--dry-run] [--state-dir DIR]
 aat packs status --root <project>
-aat packs disable pack-kmp --root <project> [--dry-run]
+aat packs disable pack-specialist-devices --root <project> [--dry-run]
 aat packs validate [PACK] --root <project>
 ```
 

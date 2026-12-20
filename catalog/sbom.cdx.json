@@ -16,66 +16,6 @@
       "version": ">=3.11"
     },
     {
-      "bom-ref": "pack:pack-apple",
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "pack-apple",
-      "properties": [
-        {
-          "name": "aat:default_enabled",
-          "value": "false"
-        }
-      ],
-      "scope": "optional",
-      "type": "library",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "pack:pack-backend",
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "pack-backend",
-      "properties": [
-        {
-          "name": "aat:default_enabled",
-          "value": "false"
-        }
-      ],
-      "scope": "optional",
-      "type": "library",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "pack:pack-kmp",
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "pack-kmp",
-      "properties": [
-        {
-          "name": "aat:default_enabled",
-          "value": "false"
-        }
-      ],
-      "scope": "optional",
-      "type": "library",
-      "version": "0.1.0-alpha.1"
-    },
-    {
       "bom-ref": "pack:pack-specialist-devices",
       "licenses": [
         {
@@ -100,7 +40,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "440e213f47274b282900e8831a16fb8981ab6edf274d5f825561ef48835108bf"
+          "content": "d33a4b89a7a4770a6e21b90668670dd2a876fbfcf1da04c538f233c03e025836"
         }
       ],
       "licenses": [
@@ -334,40 +274,6 @@
       "version": "0.1.0-alpha.1"
     },
     {
-      "bom-ref": "agent:backend-contract-reviewer",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "95b4b4d1f98d113f28e93a36006db6d05bbde98aa24361452790d5f98e69ea45"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-backend/agents/backend-contract-reviewer.md",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "agent"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-backend"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
       "bom-ref": "agent:data-impl",
       "hashes": [
         {
@@ -466,74 +372,6 @@
         }
       ],
       "scope": "required",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "agent:ios-reviewer",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "41aac750c554972d03a1c2c5ad1c3cbcadc43b7f6fbb452ec04283f2f73df5b2"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/agents/ios-reviewer.md",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "agent"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "agent:kmp-architect",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d245cee687ef07a8cb28f2d5315beca5d9cf86d549f8b94bb1f97fb377e9a430"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-kmp/agents/kmp-architect.md",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "agent"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-kmp"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
       "type": "file",
       "version": "0.1.0-alpha.1"
     },
@@ -772,40 +610,6 @@
         }
       ],
       "scope": "required",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "agent:xcode-build-resolver",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "924a45c6626fa900d9ad372ad4a8743754ffe6af8f9f4426045df264d14c9928"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/agents/xcode-build-resolver.md",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "agent"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
       "type": "file",
       "version": "0.1.0-alpha.1"
     },
@@ -1154,7 +958,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2f19ea9195a55e8b76e2de47e2b1897f2585ad9d8d6b90bd4c1d4679755f4f36"
+          "content": "7640916b3f363388cd9d4a835b06fb5c8473bfba7bd9b14dfc1744afb1845285"
         }
       ],
       "licenses": [
@@ -1936,7 +1740,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b382120d02ec0cfc2ef287d09d8ebc93624d72c84780f3ddbb32ef1306972677"
+          "content": "3ee541c532ef58767ee3843dddf9941fef80369d75fe8dfeb899a86f684f9b46"
         }
       ],
       "licenses": [
@@ -2174,7 +1978,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "223292b6b5107243387193afb816ed2155e8f12f469a79e24cb3113cbb4de3d5"
+          "content": "3bed022310593e9a4789755a1a600cdbac220728f08f8004d0d13ff5e0e0ed70"
         }
       ],
       "licenses": [
@@ -2990,7 +2794,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2a10d9482539489c64e457a124607ab79cdf6801fc693dab5c4e883ee43e4171"
+          "content": "5fcfd47f0a40528a259d4ca6d304747cc44fb63f491eee86b7384c9d55bdbb1a"
         }
       ],
       "licenses": [
@@ -3296,7 +3100,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3c78770dd3f5b8a2bbcc6c69defb357d4669603429dd9782de9208b361f664fa"
+          "content": "f24c38b764536a0aff1a82ce41040307493a04f58c038a735eac04cf54753bbe"
         }
       ],
       "licenses": [
@@ -3530,74 +3334,6 @@
       "version": "0.1.0-alpha.1"
     },
     {
-      "bom-ref": "skill:ios-testing",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "bd1bd86e12e691688f0b71c4206d350fd771c6d88435d31563efa559a8c0dd67"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/skills/ios-testing/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:ios-to-android",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "31ca0c2b271f9917cdcc38980f2442aeeed432cfb789c5e0f9911beda8fff8cf"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/skills/ios-to-android/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
       "bom-ref": "skill:jetpack-compose",
       "hashes": [
         {
@@ -3632,108 +3368,6 @@
       "version": "0.1.0-alpha.1"
     },
     {
-      "bom-ref": "skill:kmp-di",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "52252928a52d2eedcf0f5a2b6e33a54ad1c319123faa4f2d0a8a63b4cebe9d28"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-kmp/skills/kmp-di/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-kmp"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:kmp-navigation",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "5d9b371ded53d4cd39d8103492e99e83fb33f28e26d2dbf0a0ebf6cfbcf04728"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-kmp/skills/kmp-navigation/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-kmp"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:kmp-repositories",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "61030e8421453c77cbbbe47475083f66013e8a73b29ced09ff52bc3f944b7052"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-kmp/skills/kmp-repositories/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-kmp"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
       "bom-ref": "skill:kotlin-api-design",
       "hashes": [
         {
@@ -3764,108 +3398,6 @@
         }
       ],
       "scope": "required",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:kotlin-backend-jpa-entity-mapping",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "4d1d309e7be59d91f8fd883883e8eb3dca9821b54a15b27f02d5ab6221de16b9"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-backend"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:kotlin-tooling-cocoapods-spm-migration",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "6ae71bbc5c8abb7e6b09e28daa817fedda22e0c2bfd4a7e30d977dbd0d0a9ddb"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
-      "bom-ref": "skill:ktor-patterns",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "868602084476219e5ba6b107e1c6f37c886fb04ee239125ebaf83869c02fb380"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-backend/skills/ktor-patterns/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-backend"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
       "type": "file",
       "version": "0.1.0-alpha.1"
     },
@@ -4516,40 +4048,6 @@
       "version": "0.1.0-alpha.1"
     },
     {
-      "bom-ref": "skill:swiftui-patterns",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "5deb55ab72cca77ebd97befbe87908721eb3918ffdaf832257f1b69d0a399f5b"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "name": "packs/pack-apple/skills/swiftui-patterns/",
-      "properties": [
-        {
-          "name": "aat:kind",
-          "value": "skill"
-        },
-        {
-          "name": "aat:pack",
-          "value": "pack-apple"
-        },
-        {
-          "name": "aat:readOnly",
-          "value": "true"
-        }
-      ],
-      "scope": "optional",
-      "type": "file",
-      "version": "0.1.0-alpha.1"
-    },
-    {
       "bom-ref": "skill:testing",
       "hashes": [
         {
@@ -4690,9 +4188,6 @@
     {
       "dependsOn": [
         "runtime:cpython",
-        "pack:pack-apple",
-        "pack:pack-backend",
-        "pack:pack-kmp",
         "pack:pack-specialist-devices",
         "agent:android-architect",
         "agent:android-build-resolver",
@@ -4816,34 +4311,6 @@
     },
     {
       "dependsOn": [
-        "agent:ios-reviewer",
-        "agent:xcode-build-resolver",
-        "skill:ios-testing",
-        "skill:ios-to-android",
-        "skill:kotlin-tooling-cocoapods-spm-migration",
-        "skill:swiftui-patterns"
-      ],
-      "ref": "pack:pack-apple"
-    },
-    {
-      "dependsOn": [
-        "agent:backend-contract-reviewer",
-        "skill:kotlin-backend-jpa-entity-mapping",
-        "skill:ktor-patterns"
-      ],
-      "ref": "pack:pack-backend"
-    },
-    {
-      "dependsOn": [
-        "agent:kmp-architect",
-        "skill:kmp-di",
-        "skill:kmp-navigation",
-        "skill:kmp-repositories"
-      ],
-      "ref": "pack:pack-kmp"
-    },
-    {
-      "dependsOn": [
         "agent:device-form-factor-reviewer",
         "skill:glance-canonical-layouts",
         "skill:leanback-to-compose-tv-migration",
@@ -4905,7 +4372,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:fc7f50de-ac2e-5af2-907e-073786c0779c",
+  "serialNumber": "urn:uuid:1e90429b-cb0c-5dfc-a4da-b21e1631d071",
   "specVersion": "1.5",
   "version": 1
 }

@@ -29,11 +29,12 @@ Never copy this file into a consumer project.
   not loaded as project commands of this repository and never shadow
   built-in commands such as `/help`. Each one runs a read-only `aat`
   subcommand; the manifest `commands` value is `./commands/`.
-- `packs/<pack-id>/` - optional capability packs (`pack-kmp`, `pack-apple`,
-  `pack-backend`, `pack-specialist-devices`): a `pack.json` manifest and the
-  pack's own `agents/` and `skills/`. They are not part of the plugin; the
-  manifest never names them and every pack is `default_enabled: false`.
-  `aat packs enable` copies one into a consumer project on request.
+- `packs/<pack-id>/` - optional capability packs. The toolkit is Android
+  only; the one pack is `pack-specialist-devices` (Wear OS, Glance widgets,
+  Android TV, Android Auto, Android XR and foldables): a `pack.json` manifest
+  and the pack's own `agents/` and `skills/`. It is not part of the plugin;
+  the manifest never names it and it is `default_enabled: false`.
+  `aat packs enable` copies it into a consumer project on request.
   `scripts/packs.py` holds the rules; see [docs/packs.md](../docs/packs.md).
 - `catalog/` - the capability inventory, the discovery routing metadata and
   the discovery benchmark; `scripts/registry.py` searches them.

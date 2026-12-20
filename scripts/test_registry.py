@@ -27,6 +27,7 @@ import boundaries  # noqa: E402
 import inventory  # noqa: E402
 import registry  # noqa: E402
 import validate_toolkit  # noqa: E402
+from test_inventory import EXPECTED_IDS  # noqa: E402
 from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E402
 
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
@@ -113,10 +114,9 @@ class RoutingCase(unittest.TestCase):
 
     def test_every_requirement_id_resolves_to_an_installed_asset(self):
         registry_ = build()
-        for number in range(1, 53):
-            self.assert_resolves(registry_, "AG-%03d" % number)
-        for number in range(1, 187):
-            self.assert_resolves(registry_, "SK-%03d" % number)
+        for entry_id in EXPECTED_IDS:
+            if not entry_id.startswith("REF-"):
+                self.assert_resolves(registry_, entry_id)
 
     def assert_resolves(self, registry_, entry_id):
         with self.subTest(entry_id):
@@ -136,7 +136,7 @@ class RoutingCase(unittest.TestCase):
                        lambda r: r.update(tool="other"),
                        lambda r: r["synonyms"].update({"x": "not a list"}),
                        lambda r: r["pack_platforms"].update({"core-android": []}),
-                       lambda r: r["pack_platforms"].pop("pack-kmp"),
+                       lambda r: r["pack_platforms"].pop("pack-specialist-devices"),
                        lambda r: r["categories"].update({"Bad Name": {"terms": "", "members": []}}),
                        lambda r: r["consolidations"].append({"from": "SK-001"})):
             with self.subTest():
@@ -189,7 +189,7 @@ class SearchCase(unittest.TestCase):
             "memory leak": {"AG-036", "SK-020", "SK-146"},
             "room database schema change": {"AG-041", "SK-161", "SK-160"},
             "hilt": {"SK-078"},
-            "kotlin multiplatform shared code": {"AG-028", "SK-141", "SK-164", "SK-163"},
+            "kotlin multiplatform shared code": {"SK-141", "SK-164", "SK-065"},
             "workmanager periodic job": {"SK-008"},
             "harden app security": {"SK-162", "SK-130", "AG-042"},
             "gradle build fails": {"AG-026", "SK-076", "AG-014"},
@@ -207,7 +207,7 @@ class SearchCase(unittest.TestCase):
         held_out = [
             ("convert a design screenshot to jetpack compose code", {"SK-181"}),
             ("app is laggy when scrolling a list", {"SK-089", "SK-040", "AG-036"}),
-            ("ktor http client", {"SK-109"}),
+            ("ktor http client", {"SK-139"}),
             ("paging library load more items", {"SK-145"}),
             ("home screen widget with glance", {"SK-072", "SK-071"}),
             ("take a photo with the camera", {"SK-028"}),
@@ -229,8 +229,9 @@ class SearchCase(unittest.TestCase):
     def test_filters(self):
         for kwargs, check in (
                 ({"kind": "agent"}, lambda r: r["kind"] == "agent"),
-                ({"pack": "pack-apple"}, lambda r: r["pack"] == "pack-apple"),
-                ({"platform": "ios"}, lambda r: "ios" in r["platforms"]),
+                ({"pack": "pack-specialist-devices"},
+                 lambda r: r["pack"] == "pack-specialist-devices"),
+                ({"platform": "wear"}, lambda r: "wear" in r["platforms"]),
                 ({"status": "implemented"}, lambda r: r["status"] == "implemented"),
                 ({"category": "testing"}, lambda r: r["id"] in self.registry.categories[
                     "testing"][1])):
@@ -284,11 +285,12 @@ class SearchCase(unittest.TestCase):
 
     def test_pack_entries_are_invoked_after_enabling_the_pack(self):
         rows = {r["id"]: r for r in self.registry.browse()}
-        self.assertEqual(rows["SK-093"]["invocation"],
-                         "aat packs enable pack-kmp --root <project>, then /kmp-repositories")
-        self.assertEqual(rows["AG-050"]["invocation"],
-                         "aat packs enable pack-apple --root <project>, then ask for the "
-                         "xcode-build-resolver agent")
+        self.assertEqual(rows["SK-185"]["invocation"],
+                         "aat packs enable pack-specialist-devices --root <project>, "
+                         "then /wear-compose-m3")
+        self.assertEqual(rows["AG-052"]["invocation"],
+                         "aat packs enable pack-specialist-devices --root <project>, then ask "
+                         "for the device-form-factor-reviewer agent")
         self.assertNotIn("agent-toolkit-for-android:", rows["AG-052"]["invocation"])
 
 
@@ -428,9 +430,9 @@ class BenchmarkCase(unittest.TestCase):
         cls.dataset = registry.load_benchmark(ROOT)
         cls.registry = build()
 
-    def test_dataset_is_valid_and_has_fifty_eight_prompts(self):
+    def test_dataset_is_valid_and_has_fifty_four_prompts(self):
         self.assertEqual(registry.check_benchmark(self.dataset, self.document), [])
-        self.assertEqual(len(self.dataset["prompts"]), 58)
+        self.assertEqual(len(self.dataset["prompts"]), 54)
         self.assertEqual(self.dataset["top_k"], 3)
         self.assertEqual(self.dataset["threshold"], 0.9)
         scenarios = {p.get("scenario") for p in self.dataset["prompts"]}
@@ -443,7 +445,7 @@ class BenchmarkCase(unittest.TestCase):
 
     def test_top3_accuracy_meets_the_gate(self):
         result = self.registry.benchmark(self.dataset)
-        self.assertEqual((result["prompts"], result["k"]), (58, 3))
+        self.assertEqual((result["prompts"], result["k"]), (54, 3))
         misses = [(r["id"], r["top"]) for r in result["rows"] if r["rank"] is None]
         self.assertGreaterEqual(result["topk"], 0.90, misses)
         self.assertTrue(result["passed"])
@@ -478,7 +480,7 @@ class BenchmarkCase(unittest.TestCase):
         self.assertEqual(code, 0)
         printed = "".join(call.args[0] for call in out.write.call_args_list)
         document = json.loads(printed)
-        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 58))
+        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 54))
 
 
 class PluginCommandsCase(unittest.TestCase):

@@ -192,7 +192,6 @@ new-project-android, new-project-kmm.
   project gets the recorded variant's modules, a version catalog and a
   passing `./gradlew assembleDebug` and `./gradlew testDebugUnitTest`.
 - **new-project-kmm**: when the decision includes shared Kotlin code for
-  other platforms, record that in the decision, scaffold only the Android
-  side here, and enable the optional Kotlin Multiplatform pack
-  (`aat packs enable pack-kmp --root .`) for the shared module layout. The
+  other platforms, record that in the decision and scaffold only the Android
+  side here; the layout of the other targets is outside this toolkit. The
   `expect-actual` core skill covers shared declarations and models.
