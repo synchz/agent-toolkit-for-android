@@ -56,6 +56,8 @@ scripts/
   runtime.py                       runtime contract, stub and Claude Code
                                    runtimes, modes, budgets (orchestration.md)
   checkpoint.py                    atomic checkpoints, run store, profile cache
+  clarification.py                 business questions, answers and requirement
+                                   revision binding (clarification.md)
   orchestrator.py                  wires the control plane to the runtimes
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs

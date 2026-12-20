@@ -122,6 +122,63 @@ class RecoveryCase(Base):
         self.assertEqual(state["seq"], 1)
         self.assertEqual(len(info["quarantined"]), 1)
 
+    def test_a_waiting_clarification_state_survives_a_restart(self):
+        import clarification
+        ledger = clarification.open_ledger(RUN, {"requirements": [
+            {"id": "R1", "text": "The list works offline.", "tasks": ["T1"]}]},
+            [{"id": "owner:example", "role": "owner"}], now="2026-01-01T00:00:00Z")
+        self.store.save(self.state(state="waiting_for_input", clarification=ledger))
+        loaded = cp.RunStore(self.tmp / "store").load(RUN)
+        self.assertEqual(loaded["state"], "waiting_for_input")
+        self.assertEqual(loaded["clarification"], ledger)
+        self.assertEqual(cp.waiting_for_input(loaded),
+                         sorted(q["question_id"] for q in ledger["questions"]
+                                if q["blocking"]))
+        self.assertEqual(cp.waiting_for_input(self.state()), [])
+
+    def test_a_tampered_clarification_state_is_refused_on_load(self):
+        import clarification
+        owner = "owner:example"
+        ledger = clarification.open_ledger(RUN, {"requirements": [
+            {"id": "R1", "text": "The list works offline.", "tasks": ["T1"]}]},
+            [{"id": owner, "role": "owner"}], now="2026-01-01T00:00:00Z")
+        item = clarification.open_questions(ledger, True)[0]
+        ledger, _ = clarification.apply_answers(ledger, [{
+            "question_id": item["question_id"], "answer": "Last write wins.",
+            "answered_by": owner, "respondent_role": "owner",
+            "requirement_revision": ledger["requirementRevision"],
+            "requirement_digest": ledger["requirementDigest"]}],
+            now="2026-01-01T00:00:01Z")
+        self.assertEqual(cp.clarification_problems({"clarification": ledger}), [])
+
+        def forged(book):
+            clarification.question(book, item["question_id"]).update(
+                answered_by="worker:impl", respondent_role="owner")
+
+        def digest(book):
+            book["requirementDigest"] = "0" * 64
+
+        def renumbered(book):
+            book["history"][-1]["seq"] = len(book["history"]) + 1
+
+        for change in (forged, digest, renumbered):
+            with self.subTest(change.__name__):
+                book = json.loads(json.dumps(ledger))
+                change(book)
+                self.store.save(self.state(clarification=book))
+                with self.assertRaises(cp.CheckpointError) as caught:
+                    cp.RunStore(self.tmp / "store").load(RUN)
+                self.assertIn("clarification state is malformed", str(caught.exception))
+
+    def test_a_malformed_clarification_state_is_refused(self):
+        self.store.save(self.state(clarification={"questions": [{"status": "open"}],
+                                                  "history": [], "requirementRevision": 1}))
+        with self.assertRaises(cp.CheckpointError) as caught:
+            self.store.load(RUN)
+        self.assertIn("clarification state is malformed", str(caught.exception))
+        self.assertEqual(cp.clarification_problems({"clarification": []}),
+                         ["checkpoint clarification state is malformed"])
+
     def test_stray_temporaries_are_removed_on_recovery_and_on_lock(self):
         self.store.save(self.state())
         directory = self.store.run_dir(RUN)

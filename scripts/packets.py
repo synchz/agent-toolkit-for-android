@@ -9,7 +9,7 @@ read from disk.
 
 from __future__ import annotations
 
-from contracts import task_paths
+from contracts import BINDING_KEYS, requirement_binding_problems, task_paths
 
 PRIORITY = {"decision": 0, "interface": 1, "criterion": 2, "code": 3, "note": 4}
 
@@ -25,13 +25,16 @@ def _relevant(record, task):
     return any(_overlap(a, b) for a in record.get("paths", []) for b in task_paths(task))
 
 
-def build(task, project, records, budget_chars=4000):
+def build(task, project, records, budget_chars=4000, requirement=None):
     """Select records for `task` of `project`.
 
     Records need `id`, `project`, `kind` and `text`; `paths` and `tasks` say
     what they are relevant to. Returns a dictionary with the chosen records,
     `chars`, `omitted` (relevant but over budget) and `foreign` (records of
-    another project that were refused).
+    another project that were refused). With a `requirement` binding (see
+    `contracts.requirement_binding`) the packet carries the requirement
+    revision and digest it was built for, so a packet built before a
+    requirement or an answer changed is detected as stale.
     """
     own = [r for r in records if r.get("project") == project]
     foreign = len(records) - len(own)
@@ -46,6 +49,14 @@ def build(task, project, records, budget_chars=4000):
         chosen.append({"id": record["id"], "kind": record.get("kind"),
                        "text": record["text"]})
         used += size
-    return {"task": task["id"], "project": project, "records": chosen,
-            "chars": used, "budget": budget_chars, "omitted": omitted,
-            "foreign": foreign, "totalRelevant": len(relevant)}
+    packet = {"task": task["id"], "project": project, "records": chosen,
+              "chars": used, "budget": budget_chars, "omitted": omitted,
+              "foreign": foreign, "totalRelevant": len(relevant)}
+    if requirement is not None:
+        packet.update({k: requirement[k] for k in BINDING_KEYS})
+    return packet
+
+
+def requirement_problems(packet, requirement):
+    """Why a packet is not bound to the current `requirement` binding. Empty means it is."""
+    return requirement_binding_problems(packet, requirement)

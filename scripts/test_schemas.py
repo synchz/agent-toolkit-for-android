@@ -36,6 +36,7 @@ REPORT = "validation-report.v1.schema.json"
 DOCTOR = "doctor-report.v1.schema.json"
 PROFILE = "project-profile.v1.schema.json"
 INVENTORY = "capability-inventory.v1.schema.json"  # an input; see test_inventory.py
+CLARIFICATION = "clarification.v1.schema.json"  # a record; see test_contracts.py
 SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR, "profile": PROFILE}  # by name prefix
 VALID = SCHEMAS / "examples" / "valid"
 INVALID = SCHEMAS / "examples" / "invalid"
@@ -593,6 +594,18 @@ class EvaluatorCase(unittest.TestCase):
 
 
 class SchemaFilesCase(unittest.TestCase):
+    def test_record_schemas_include_the_clarification_record(self):
+        records = sorted(p.name for p in (SCHEMAS / "records").iterdir())
+        self.assertIn(CLARIFICATION, records)
+        schema = load(SCHEMAS / "records" / CLARIFICATION)
+        self.assertEqual(schema["$schema"], DIALECT)
+        self.assertEqual(schema["properties"]["schemaVersion"]["const"], 1)
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(sorted(schema["required"]), sorted(schema["properties"]))
+        then = schema["allOf"][0]["then"]["properties"]
+        self.assertLessEqual({"answered_by", "respondent_role"}, set(then))
+        self.assertEqual(len(schema["properties"]["category"]["enum"]), 13)
+
     def test_schema_directory_holds_exactly_the_known_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
                          sorted([REPORT, DOCTOR, PROFILE, INVENTORY, "examples", "records"]))

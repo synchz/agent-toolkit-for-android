@@ -1,7 +1,7 @@
 """Versioned records of the delivery loop and the rules that bind them.
 
-The records are WorkItem, TaskSpec, Run, Evidence and Policy. They are plain
-dictionaries. This module reads and writes nothing and imports only the
+The records are WorkItem, TaskSpec, Run, Evidence, Policy and Clarification.
+They are plain dictionaries. This module reads and writes nothing and imports only the
 standard library, so any caller can use it: a command line, a CI job or a
 service.
 
@@ -21,7 +21,7 @@ import posixpath
 import re
 
 SCHEMA_VERSION = 1
-KINDS = ("workitem", "taskspec", "run", "evidence", "policy")
+KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification")
 
 VERDICTS = ("passed", "failed", "blocked", "skipped", "unavailable")
 VERIFICATIONS = ("test", "manual")
@@ -30,11 +30,11 @@ CHECK_KINDS = ("automatic", "manual")
 STATES = ("received", "refined", "ready", "designed", "planned", "running",
           "integrated", "verified", "in_review", "merged", "released",
           "observed", "closed", "needs_input", "blocked", "waiting_approval",
-          "cancelled", "superseded", "failed")
+          "cancelled", "superseded", "failed", "waiting_for_input")
 TERMINAL_STATES = ("closed", "cancelled", "superseded", "failed")
 # Every non terminal state may also move to these.
 ANYTIME = ("cancelled", "superseded", "failed", "needs_input", "blocked",
-           "waiting_approval")
+           "waiting_approval", "waiting_for_input")
 FORWARD = {
     "received": ("refined",), "refined": ("ready",), "ready": ("designed",),
     "designed": ("planned",), "planned": ("running",),
@@ -44,11 +44,35 @@ FORWARD = {
     "observed": ("closed",),
 }
 # A paused state returns to the work that was waiting.
-RESUME_FROM = ("needs_input", "blocked", "waiting_approval")
+RESUME_FROM = ("needs_input", "blocked", "waiting_approval", "waiting_for_input")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# `<kind>:<id>`, for example `owner:example` or `delegate:architect-review`.
+RESPONDENT = re.compile(r"^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+UTC_TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                           r"(?:\.[0-9]{1,6})?Z$")
+
+# Business clarification questions. See docs/clarification.md.
+CLARIFICATION_CATEGORIES = (
+    "user_roles_and_permissions", "business_rules_and_invariants",
+    "state_transitions_and_failure_states", "validation_and_duplicate_actions",
+    "offline_and_sync", "data_ownership_and_retention", "privacy_and_consent",
+    "authentication_and_authorization", "payments_and_financial",
+    "notifications_and_background", "accessibility_and_ui",
+    "mvp_boundaries_and_out_of_scope", "acceptance_criteria_and_edge_cases")
+AMBIGUITY_SOURCES = ("missing_requirement", "conflicting_requirement",
+                     "underspecified_invariant", "semantic_gap", "edge_case_gap",
+                     "scope_boundary_gap")
+QUESTION_STATUSES = ("open", "answered", "invalidated", "superseded")
+RESPONDENT_ROLES = ("owner", "delegated_architect")
+# Fields that must hold a value once a question is answered, so an answer is
+# always attributed to the person who gave it, in the role they hold.
+ANSWERED_REQUIRED = ("answer", "answered_by", "respondent_role", "answer_timestamp",
+                     "answer_revision")
+# Field names of a requirement binding on packets, tasks and evidence.
+BINDING_KEYS = ("requirementRevision", "requirementDigest")
 
 _STR, _INT, _BOOL = "str", "int", "bool"
 
@@ -118,11 +142,49 @@ FIELDS = {
         "approvalRequiredFor": {"type": "list", "item": {"type": _STR}},
     },
 }
+FIELDS["clarification"] = {
+    "question_id": _ident(), "run_id": _ident(),
+    "requirement_ids": {"type": "list", "item": _ident()},
+    "epic_id": dict(_ident(), nullable=True), "story_id": dict(_ident(), nullable=True),
+    "requirement_revision": {"type": _INT, "min": 1},
+    "requirement_digest": {"type": _STR, "pattern": SHA256.pattern},
+    "category": {"type": _STR, "enum": CLARIFICATION_CATEGORIES},
+    "source_of_ambiguity": {"type": _STR, "enum": AMBIGUITY_SOURCES},
+    "question_text": {"type": _STR}, "reason": {"type": _STR}, "impact": {"type": _STR},
+    "options": {"type": "list", "item": {"type": "union", "options": [
+        {"type": _STR},
+        {"type": "object", "fields": {"option_id": _ident(), "label": {"type": _STR}}}]}},
+    "allow_custom_answer": {"type": _BOOL},
+    "recommended_option": {
+        "type": _STR, "nullable": True,
+        "description": "A recommendation only. It is never an approved business answer "
+                       "and never counts as one."},
+    "blocking": {"type": _BOOL},
+    "status": {"type": _STR, "enum": QUESTION_STATUSES},
+    "authorized_respondent": {"type": _STR, "pattern": RESPONDENT.pattern},
+    "respondent_role": {"type": _STR, "enum": RESPONDENT_ROLES, "nullable": True},
+    "answered_by": {"type": _STR, "pattern": RESPONDENT.pattern, "nullable": True},
+    "answer": {"type": "union", "nullable": True, "options": [
+        {"type": _STR},
+        {"type": "object", "fields": {"option_id": dict(_ident(), nullable=True),
+                                      "text": {"type": _STR, "nullable": True}}}]},
+    "answer_timestamp": {"type": _STR, "pattern": UTC_TIMESTAMP.pattern, "nullable": True},
+    "answer_revision": {"type": _INT, "min": 1, "nullable": True},
+    "affected_tasks": {"type": "list", "item": _ident()},
+    "affected_verification_criteria": {"type": "list", "item": {"type": _STR}},
+}
 FIELDS["policy"]["version"]["required"] = True
+# Rules between fields of one record: when `field` has `value`, each of
+# `require` must hold a value (not null). Shape checks and schemas use them.
+CONDITIONS = {
+    "clarification": [{"field": "status", "value": "answered", "require": ANSWERED_REQUIRED}],
+}
 
 
 def _type_ok(spec, value):
     kind = spec["type"]
+    if kind == "union":
+        return any(_type_ok(option, value) for option in spec["options"])
     if kind == _STR:
         return isinstance(value, str) and value != ""
     if kind == _INT:
@@ -135,6 +197,18 @@ def _type_ok(spec, value):
 
 
 def _value_problems(spec, value, at):
+    if value is None and spec.get("nullable"):
+        return []
+    if spec["type"] == "union":
+        best = None
+        for option in spec["options"]:
+            if _type_ok(option, value):
+                found = _value_problems(option, value, at)
+                if not found:
+                    return []
+                best = best if best is not None else found
+        return best if best is not None else [
+            "%s: expected one of %s" % (at, ", ".join(o["type"] for o in spec["options"]))]
     if not _type_ok(spec, value):
         return ["%s: expected %s" % (at, spec["type"])]
     found = []
@@ -151,6 +225,11 @@ def _value_problems(spec, value, at):
     if spec["type"] == "object":
         found += _object_problems(spec["fields"], value, at)
     return found
+
+
+def field_problems(kind, name, value):
+    """Problems of one field value of a record kind, checked on its own."""
+    return _value_problems(FIELDS[kind][name], value, name)
 
 
 def _object_problems(fields, record, at):
@@ -175,21 +254,33 @@ def shape_problems(kind, record):
     found = []
     if record.get("schemaVersion") != SCHEMA_VERSION:
         found.append("schemaVersion: expected %d" % SCHEMA_VERSION)
-    return found + _object_problems(FIELDS[kind], body, kind)
+    found += _object_problems(FIELDS[kind], body, kind)
+    for rule in CONDITIONS.get(kind, ()):
+        if body.get(rule["field"]) == rule["value"]:
+            found += ["%s.%s: required when %s is %s" % (kind, name, rule["field"], rule["value"])
+                      for name in rule["require"] if body.get(name) is None]
+    return found
 
 
 def json_schema(kind):
     """The JSON Schema (draft 2020-12) generated from the field table."""
     def node(spec):
+        if spec["type"] == "union":
+            options = [node(o) for o in spec["options"]]
+            if spec.get("nullable"):
+                options.append({"type": "null"})
+            return {"anyOf": options}
         kind_name = {_STR: "string", _INT: "integer", _BOOL: "boolean",
                      "list": "array", "object": "object"}[spec["type"]]
-        out = {"type": kind_name}
+        out = {"type": [kind_name, "null"] if spec.get("nullable") else kind_name}
+        if spec.get("description"):
+            out["description"] = spec["description"]
         if spec["type"] == _STR:
             out["minLength"] = 1
         if "min" in spec:
             out["minimum"] = spec["min"]
         if "enum" in spec:
-            out["enum"] = list(spec["enum"])
+            out["enum"] = list(spec["enum"]) + ([None] if spec.get("nullable") else [])
         if "pattern" in spec:
             out["pattern"] = spec["pattern"]
         if spec["type"] == "list":
@@ -209,7 +300,50 @@ def json_schema(kind):
     schema.update(body(dict(FIELDS[kind], schemaVersion={
         "type": _INT, "min": SCHEMA_VERSION})))
     schema["properties"]["schemaVersion"]["const"] = SCHEMA_VERSION
+    rules = CONDITIONS.get(kind)
+    if rules:
+        schema["allOf"] = [
+            {"if": {"properties": {r["field"]: {"const": r["value"]}}, "required": [r["field"]]},
+             "then": {"properties": {n: {"not": {"type": "null"}} for n in r["require"]}}}
+            for r in rules]
     return schema
+
+
+def requirement_binding(revision, digest):
+    """The requirement binding a packet, task or evidence record carries."""
+    return {BINDING_KEYS[0]: revision, BINDING_KEYS[1]: digest}
+
+
+def requirement_binding_problems(record, expected, keys=BINDING_KEYS):
+    """Why `record` is not bound to the `expected` requirement revision and digest.
+
+    `expected` is a binding from `requirement_binding`. `keys` names the
+    revision and digest fields of `record`; clarification records use
+    `requirement_revision` and `requirement_digest`. A record with no binding,
+    an older revision or another digest is stale and satisfies no gate. An
+    empty list means the record is bound to the current requirements.
+    """
+    if not isinstance(record, dict):
+        return ["record is missing"]
+    revision_key, digest_key = keys
+    revision, digest = record.get(revision_key), record.get(digest_key)
+    want_revision, want_digest = expected[BINDING_KEYS[0]], expected[BINDING_KEYS[1]]
+    if revision is None and digest is None:
+        return ["record is not bound to a requirement revision"]
+    found = []
+    if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
+        found.append("requirement revision is not a positive integer")
+    elif revision < want_revision:
+        found.append("requirement revision %d is stale, current is %d"
+                     % (revision, want_revision))
+    elif revision != want_revision:
+        found.append("requirement revision %d is unknown, current is %d"
+                     % (revision, want_revision))
+    if not (isinstance(digest, str) and SHA256.match(digest)):
+        found.append("requirement digest is not a SHA-256 digest")
+    elif digest != want_digest:
+        found.append("requirement digest does not match the current requirements")
+    return found
 
 
 def scope_hash(title, criteria):

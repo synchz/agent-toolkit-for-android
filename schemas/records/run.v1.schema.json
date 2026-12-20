@@ -77,7 +77,8 @@
         "waiting_approval",
         "cancelled",
         "superseded",
-        "failed"
+        "failed",
+        "waiting_for_input"
       ],
       "minLength": 1,
       "type": "string"
