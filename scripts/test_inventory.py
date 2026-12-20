@@ -31,32 +31,122 @@ from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E40
 
 CATALOG = ROOT / inventory.CATALOG_PATH
 SCHEMA = ROOT / "schemas" / "capability-inventory.v1.schema.json"
-IMPLEMENTED = {
-    "AG-013": ".claude/agents/android-architect.md",
-    "AG-045": ".claude/agents/test-engineer.md",
-    "AG-046": ".claude/agents/ui-impl.md",
-    "AG-047": ".claude/agents/ui-test-writer.md",
-    "SK-006": ".claude/skills/android-accessibility/SKILL.md",
-    "SK-015": ".claude/skills/android-inspect-project/SKILL.md",
-    "SK-021": ".claude/skills/android-select-architecture/SKILL.md",
-    "SK-022": ".claude/skills/android-ui-engineering/SKILL.md",
-    "SK-043": ".claude/skills/compose-ui-testing-patterns/SKILL.md",
-    "SK-088": ".claude/skills/jetpack-compose/SKILL.md",
-    "SK-132": ".claude/skills/mobile-verification/SKILL.md",
-    "SK-181": ".claude/skills/ui-from-image/SKILL.md",
+# Every agent and skill requirement ID, by the asset that implements it:
+# owner ID -> (asset path, IDs consolidated into the owner). Written out here
+# rather than read from the catalog, so the catalog is checked against it.
+TRACEABILITY = {
+    "AG-008": (".claude/agents/android-code-fixer.md", []),
+    "AG-010": (".claude/agents/android-release-engineer.md", ["AG-007"]),
+    "AG-013": (".claude/agents/android-architect.md", ["AG-006", "AG-030", "AG-034"]),
+    "AG-014": (".claude/agents/android-build-resolver.md", ["AG-009", "AG-025", "AG-026"]),
+    "AG-015": (".claude/agents/android-developer.md", ["AG-001", "AG-002", "AG-016", "AG-019"]),
+    "AG-017": (".claude/agents/android-reviewer.md", ["AG-020", "AG-022", "AG-031"]),
+    "AG-018": (".claude/agents/android-security-reviewer.md", ["AG-011", "AG-037", "AG-042"]),
+    "AG-023": (".claude/agents/data-impl.md", ["AG-004", "AG-005", "AG-039", "AG-043"]),
+    "AG-024": (".claude/agents/feature-planner.md", ["AG-040"]),
+    "AG-027": ("packs/pack-apple/agents/ios-reviewer.md", ["AG-032", "AG-044"]),
+    "AG-028": ("packs/pack-kmp/agents/kmp-architect.md", ["AG-029"]),
+    "AG-036": (".claude/agents/mobile-performance-reviewer.md", []),
+    "AG-041": (".claude/agents/room-migration-planner.md", []),
+    "AG-045": (".claude/agents/test-engineer.md", ["AG-035"]),
+    "AG-046": (".claude/agents/ui-impl.md", ["AG-003", "AG-021", "AG-033"]),
+    "AG-047": (".claude/agents/ui-test-writer.md", []),
+    "AG-048": (".claude/agents/unit-test-writer.md", ["AG-012", "AG-038"]),
+    "AG-049": (".claude/agents/wiring-impl.md", []),
+    "AG-050": ("packs/pack-apple/agents/xcode-build-resolver.md", []),
+    "AG-051": ("packs/pack-backend/agents/backend-contract-reviewer.md", []),
+    "AG-052": ("packs/pack-specialist-devices/agents/device-form-factor-reviewer.md", []),
+    "SK-003": (".claude/skills/adaptive/SKILL.md", ["SK-063"]),
+    "SK-006": (".claude/skills/android-accessibility/SKILL.md", ["SK-001", "SK-002"]),
+    "SK-008": (".claude/skills/android-background-work/SKILL.md", []),
+    "SK-015": (".claude/skills/android-inspect-project/SKILL.md", []),
+    "SK-021": (".claude/skills/android-select-architecture/SKILL.md",
+               ["SK-007", "SK-027", "SK-032", "SK-140", "SK-141"]),
+    "SK-022": (".claude/skills/android-ui-engineering/SKILL.md", ["SK-042", "SK-180"]),
+    "SK-030": (".claude/skills/ci-cd-and-automation/SKILL.md", ["SK-031", "SK-070"]),
+    "SK-033": (".claude/skills/code-review-and-quality/SKILL.md", ["SK-034", "SK-168"]),
+    "SK-043": (".claude/skills/compose-ui-testing-patterns/SKILL.md", []),
+    "SK-051": (".claude/skills/coroutines-patterns/SKILL.md", ["SK-044", "SK-050", "SK-097"]),
+    "SK-056": (".claude/skills/debugging-and-error-recovery/SKILL.md", []),
+    "SK-059": (".claude/skills/deprecation-and-migration/SKILL.md",
+               ["SK-004", "SK-100", "SK-102", "SK-103", "SK-104", "SK-105", "SK-120", "SK-150"]),
+    "SK-061": (".claude/skills/documentation-and-adrs/SKILL.md", ["SK-077", "SK-170"]),
+    "SK-065": (".claude/skills/expect-actual/SKILL.md", ["SK-164"]),
+    "SK-068": (".claude/skills/feature-vertical-slice/SKILL.md", ["SK-066", "SK-082"]),
+    "SK-069": (".claude/skills/fundamentals/SKILL.md", ["SK-018", "SK-025"]),
+    "SK-072": ("packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
+               ["SK-071"]),
+    "SK-073": (".claude/skills/gradle-build/SKILL.md", ["SK-074", "SK-106", "SK-107", "SK-179"]),
+    "SK-076": (".claude/skills/gradle-troubleshooting/SKILL.md", ["SK-010", "SK-075", "SK-108"]),
+    "SK-078": (".claude/skills/hilt-di/SKILL.md", ["SK-094"]),
+    "SK-086": ("packs/pack-apple/skills/ios-testing/SKILL.md", []),
+    "SK-087": ("packs/pack-apple/skills/ios-to-android/SKILL.md", []),
+    "SK-088": (".claude/skills/jetpack-compose/SKILL.md",
+               ["SK-036", "SK-037", "SK-038", "SK-039", "SK-041"]),
+    "SK-090": ("packs/pack-kmp/skills/kmp-di/SKILL.md", []),
+    "SK-091": ("packs/pack-kmp/skills/kmp-navigation/SKILL.md", []),
+    "SK-093": ("packs/pack-kmp/skills/kmp-repositories/SKILL.md", ["SK-092", "SK-163"]),
+    "SK-095": (".claude/skills/kotlin-api-design/SKILL.md", ["SK-024", "SK-098"]),
+    "SK-096": ("packs/pack-backend/skills/kotlin-backend-jpa-entity-mapping/SKILL.md", []),
+    "SK-101": ("packs/pack-apple/skills/kotlin-tooling-cocoapods-spm-migration/SKILL.md",
+               ["SK-099"]),
+    "SK-109": ("packs/pack-backend/skills/ktor-patterns/SKILL.md", []),
+    "SK-111": ("packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
+               []),
+    "SK-115": (".claude/skills/localization-patterns/SKILL.md", []),
+    "SK-117": (".claude/skills/material3/SKILL.md", ["SK-116", "SK-118"]),
+    "SK-121": (".claude/skills/ml-kit-genai-decision/SKILL.md",
+               ["SK-113", "SK-114", "SK-122", "SK-123", "SK-124"]),
+    "SK-129": (".claude/skills/mobile-memory/SKILL.md",
+               ["SK-047", "SK-048", "SK-125", "SK-126", "SK-127", "SK-128"]),
+    "SK-132": (".claude/skills/mobile-verification/SKILL.md", ["SK-155"]),
+    "SK-133": (".claude/skills/modularization/SKILL.md", []),
+    "SK-135": (".claude/skills/navigation/SKILL.md", ["SK-057", "SK-136", "SK-137", "SK-138"]),
+    "SK-139": (".claude/skills/networking/SKILL.md", ["SK-080", "SK-159"]),
+    "SK-142": (".claude/skills/observability-and-instrumentation/SKILL.md", ["SK-005"]),
+    "SK-143": (".claude/skills/offline-first/SKILL.md", ["SK-145"]),
+    "SK-144": (".claude/skills/orchestrate/SKILL.md",
+               ["SK-046", "SK-058", "SK-081", "SK-110", "SK-166", "SK-169", "SK-182"]),
+    "SK-146": (".claude/skills/performance-optimization/SKILL.md",
+               ["SK-009", "SK-020", "SK-023", "SK-040", "SK-089"]),
+    "SK-148": (".claude/skills/planning-and-task-breakdown/SKILL.md",
+               ["SK-045", "SK-062", "SK-079", "SK-085", "SK-165", "SK-171", "SK-178"]),
+    "SK-149": (".claude/skills/platform/SKILL.md",
+               ["SK-014", "SK-026", "SK-028", "SK-060", "SK-064", "SK-083", "SK-084", "SK-119",
+                "SK-154"]),
+    "SK-153": ("packs/pack-specialist-devices/skills/projected-hardware/SKILL.md", []),
+    "SK-160": (".claude/skills/room/SKILL.md", ["SK-011", "SK-055", "SK-161", "SK-172"]),
+    "SK-162": (".claude/skills/security-and-hardening/SKILL.md",
+               ["SK-016", "SK-017", "SK-019", "SK-052", "SK-053", "SK-054", "SK-130", "SK-147",
+                "SK-158", "SK-183"]),
+    "SK-167": (".claude/skills/shipping-and-launch/SKILL.md",
+               ["SK-029", "SK-067", "SK-151", "SK-152", "SK-156", "SK-157"]),
+    "SK-174": ("packs/pack-apple/skills/swiftui-patterns/SKILL.md",
+               ["SK-035", "SK-049", "SK-112", "SK-173"]),
+    "SK-176": (".claude/skills/testing/SKILL.md",
+               ["SK-012", "SK-013", "SK-131", "SK-175", "SK-177"]),
+    "SK-181": (".claude/skills/ui-from-image/SKILL.md", []),
+    "SK-184": (".claude/skills/viewmodel-stateflow/SKILL.md", ["SK-134"]),
+    "SK-185": ("packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md", ["SK-186"]),
 }
+# Owner -> path, and every ID -> the path of its owner's asset.
+IMPLEMENTED = {}
+for _owner, (_path, _members) in TRACEABILITY.items():
+    for _entry_id in [_owner] + _members:
+        IMPLEMENTED[_entry_id] = _path
+ASSET_OWNERS = {path: owner for owner, (path, _) in TRACEABILITY.items()}
+CONSOLIDATED = {member: owner for owner, (_, members) in TRACEABILITY.items()
+                for member in members}
 # (structural_valid, exercised_in_claude, verified_on_target), per docs/status.md.
-IMPLEMENTED_EVIDENCE = {
-    "AG-013": (True, True, False),
-    "SK-015": (True, False, False),
-    "SK-021": (True, True, False),
-}
-# The UI pipeline assets of increment 4 are structurally valid only.
-IMPLEMENTED_EVIDENCE.update({entry_id: (True, False, False) for entry_id in IMPLEMENTED
-                             if entry_id not in IMPLEMENTED_EVIDENCE})
-EXPECTED_IDS = (["AG-%03d" % n for n in range(1, 51)]
+IMPLEMENTED_EVIDENCE = {entry_id: (True, False, False) for entry_id in IMPLEMENTED}
+IMPLEMENTED_EVIDENCE.update({"AG-013": (True, True, False), "SK-021": (True, True, False)})
+# The renamed owners keep their catalog names as aliases.
+RENAMED = {"AG-008": "and-code-fixer", "AG-010": "and-release-engineer"}
+# AG-051 and AG-052 were added for the backend and specialist devices packs.
+EXPECTED_IDS = (["AG-%03d" % n for n in range(1, 53)]
                 + ["SK-%03d" % n for n in range(1, 187)]
                 + ["REF-%03d" % n for n in range(1, 4)])
+PLANNED = ("REF-001", "REF-002", "REF-003")
 
 
 def real_document():
@@ -78,14 +168,16 @@ class RealCatalogCase(unittest.TestCase):
 
     def test_counts(self):
         summary = inventory.summarize(self.document)
-        self.assertEqual(summary["total"], 239)
-        self.assertEqual(summary["kind"], {"agent": 50, "skill": 186, "reference_doc": 3})
-        self.assertEqual(summary["status"]["implemented"], 12)
-        self.assertEqual(summary["status"]["missing"], 227)
-        self.assertEqual(summary["evidence"], {"structural_valid": 12,
+        self.assertEqual(summary["total"], 241)
+        self.assertEqual(summary["kind"], {"agent": 52, "skill": 186, "reference_doc": 3})
+        self.assertEqual(summary["status"]["implemented"], 238)
+        self.assertEqual(summary["status"]["missing"], 3)
+        self.assertEqual(summary["evidence"], {"structural_valid": 238,
                                                "exercised_in_claude": 2,
                                                "verified_on_target": 0})
-        self.assertEqual(sum(summary["pack"].values()), 239)
+        self.assertEqual(sum(summary["pack"].values()), 241)
+        self.assertEqual(summary["pack"], {"core-android": 211, "pack-kmp": 7, "pack-apple": 13,
+                                           "pack-backend": 3, "pack-specialist-devices": 7})
 
     def test_every_id_once_in_canonical_order(self):
         self.assertEqual([e["id"] for e in self.entries], EXPECTED_IDS)
@@ -124,15 +216,65 @@ class RealCatalogCase(unittest.TestCase):
                                                        "notice_required": False})
 
     def test_implemented_names_match_their_assets(self):
+        """The owner of an asset carries the asset's name; every other entry
+        on that asset is consolidated into the owner."""
+        by_id = {e["id"]: e for e in self.entries}
         for entry in self.entries:
             if entry["asset_path"] is None:
                 continue
             with self.subTest(entry["id"]):
                 path = Path(entry["asset_path"])
                 name = path.stem if entry["kind"] == "agent" else path.parent.name
-                self.assertEqual(entry["canonical_name"], name)
+                owner = by_id[ASSET_OWNERS[entry["asset_path"]]]
+                self.assertEqual(owner["canonical_name"], name)
+                if entry["id"] != owner["id"]:
+                    self.assertEqual(CONSOLIDATED[entry["id"]], owner["id"])
+                    self.assertEqual(entry["kind"], owner["kind"])
+                    self.assertEqual(entry["pack"], owner["pack"])
+
+    def test_every_requirement_id_is_traced_to_an_implemented_asset(self):
+        """AG-001 to AG-052 and SK-001 to SK-186 each name a real asset file."""
+        by_id = {e["id"]: e for e in self.entries}
+        required = (["AG-%03d" % n for n in range(1, 53)]
+                    + ["SK-%03d" % n for n in range(1, 187)])
+        self.assertEqual(sorted(set(required) - set(IMPLEMENTED)), [])
+        for entry_id in required:
+            with self.subTest(entry_id):
+                entry = by_id[entry_id]
+                self.assertEqual(entry["status"], "implemented")
+                self.assertEqual(entry["asset_path"], IMPLEMENTED[entry_id])
+                self.assertTrue((ROOT / entry["asset_path"]).is_file())
+
+    def test_assets_name_every_capability_they_cover(self):
+        """A consolidated name is findable in the text of its asset."""
+        for entry in self.entries:
+            if entry["asset_path"] is None:
+                continue
+            with self.subTest(entry["id"]):
+                text = (ROOT / entry["asset_path"]).read_text(encoding="utf-8")
+                names = [entry["canonical_name"]] + entry["aliases"]
+                self.assertTrue(any(name in text for name in names), names)
+
+    def test_pack_entries_live_in_their_pack(self):
+        for entry in self.entries:
+            if entry["asset_path"] is None:
+                continue
+            with self.subTest(entry["id"]):
+                if entry["pack"] == "core-android":
+                    self.assertTrue(entry["asset_path"].startswith(".claude/"))
+                else:
+                    self.assertTrue(entry["asset_path"].startswith(
+                        "packs/%s/" % entry["pack"]))
+
+    def test_renamed_owners_keep_their_old_names_as_aliases(self):
+        by_id = {e["id"]: e for e in self.entries}
+        for entry_id, old in RENAMED.items():
+            with self.subTest(entry_id):
+                self.assertEqual(by_id[entry_id]["aliases"], [old])
 
     def test_missing_entries_are_planned(self):
+        self.assertEqual([e["id"] for e in self.entries if e["id"] not in IMPLEMENTED],
+                         list(PLANNED))
         for entry in self.entries:
             if entry["id"] in IMPLEMENTED:
                 continue
@@ -149,7 +291,11 @@ class RealCatalogCase(unittest.TestCase):
         on_disk_assets = ({p.relative_to(ROOT).as_posix()
                            for p in (ROOT / ".claude" / "agents").glob("*.md")}
                           | {p.relative_to(ROOT).as_posix()
-                             for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md")})
+                             for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md")}
+                          | {p.relative_to(ROOT).as_posix()
+                             for p in (ROOT / "packs").glob("*/agents/*.md")}
+                          | {p.relative_to(ROOT).as_posix()
+                             for p in (ROOT / "packs").glob("*/skills/*/SKILL.md")})
         self.assertEqual(paths, on_disk_assets)
 
     def test_catalog_is_strict_json_and_stable(self):
@@ -261,7 +407,7 @@ class NegativeCase(unittest.TestCase):
     def test_pack_not_declared_at_the_top_level(self):
         self.document["packs"].remove("pack-backend")
         found = self.assert_codes({"invalid-pack"})
-        self.assertEqual(len(found), 2)  # the two pack-backend entries
+        self.assertEqual(len(found), 3)  # the three pack-backend entries
 
     def test_unknown_top_level_pack(self):
         self.document["packs"].append("pack-windows")
@@ -313,9 +459,9 @@ class NegativeCase(unittest.TestCase):
 
     def test_status_and_evidence_disagree(self):
         cases = [
-            ("SK-001", "evidence", {"structural_valid": True, "exercised_in_claude": False,
-                                    "verified_on_target": False}),
-            ("SK-001", "asset_path", IMPLEMENTED["SK-015"]),
+            ("REF-001", "evidence", {"structural_valid": True, "exercised_in_claude": False,
+                                     "verified_on_target": False}),
+            ("REF-001", "asset_path", IMPLEMENTED["SK-015"]),
             ("AG-013", "status", "verified"),
             ("AG-013", "evidence", {"structural_valid": False, "exercised_in_claude": True,
                                     "verified_on_target": False}),
@@ -396,16 +542,18 @@ class ParseCase(unittest.TestCase):
         self.assertEqual(summary["total"], 13)
         self.assertEqual(summary["pack"]["core-android"], 0)
         summary = inventory.summarize(document, status="implemented")
-        self.assertEqual(summary["total"], 12)
-        self.assertEqual(summary["kind"], {"agent": 4, "skill": 8, "reference_doc": 0})
+        self.assertEqual(summary["total"], 238)
+        self.assertEqual(summary["kind"], {"agent": 52, "skill": 186, "reference_doc": 0})
         summary = inventory.summarize(document, pack="pack-apple", status="implemented")
-        self.assertEqual(summary["total"], 0)
+        self.assertEqual(summary["total"], 13)
+        summary = inventory.summarize(document, status="missing")
+        self.assertEqual(summary["kind"], {"agent": 0, "skill": 0, "reference_doc": 3})
         self.assertEqual(list(summary["status"]), list(inventory.STATUSES))
 
     def test_validate_root(self):
         document, problems = inventory.validate_root(ROOT)
         self.assertEqual(problems, [])
-        self.assertEqual(len(document["capabilities"]), 239)
+        self.assertEqual(len(document["capabilities"]), 241)
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(inventory.InventoryError):
                 inventory.validate_root(tmp)
@@ -447,11 +595,11 @@ class CliCase(unittest.TestCase):
         self.assertEqual((body["schemaVersion"], body["tool"], body["ok"]),
                          (1, "aat inventory", True))
         self.assertEqual(body["problems"], [])
-        self.assertEqual(body["summary"]["total"], 239)
+        self.assertEqual(body["summary"]["total"], 241)
         self.assertEqual(body["summary"]["kind"],
-                         {"agent": 50, "skill": 186, "reference_doc": 3})
+                         {"agent": 52, "skill": 186, "reference_doc": 3})
         self.assertEqual(body["filters"], {"pack": None, "status": None})
-        self.assertEqual(len(body["capabilities"]), 239)
+        self.assertEqual(len(body["capabilities"]), 241)
         self.assertEqual(body["catalog"], inventory.CATALOG_PATH)
         self.assertEqual(out, self.run_aat("inventory", "--format", "json")[1])
         self.assertEqual(out, self.run_aat("inventory", "--root", str(ROOT), "--json")[1])
@@ -472,9 +620,9 @@ class CliCase(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
         self.assertEqual(lines[0], "inventory valid")
-        self.assertIn("total 239", lines)
+        self.assertIn("total 241", lines)
         self.assertIn("kind skill 186", lines)
-        self.assertIn("status implemented 12", lines)
+        self.assertIn("status implemented 238", lines)
         self.assertIn("evidence verified_on_target 0", lines)
 
     def test_invalid_catalog_exits_1(self):
@@ -487,9 +635,8 @@ class CliCase(unittest.TestCase):
         # The assets of the implemented entries are not in the fixture either.
         self.assertEqual({p["code"] for p in body["problems"]},
                          {"invalid-pack", "missing-asset"})
-        self.assertEqual(body["problems"][0], {
-            "code": "invalid-pack", "where": "AG-002",
-            "message": "pack 'pack-windows' is not a known pack"})
+        self.assertIn({"code": "invalid-pack", "where": "AG-002",
+                       "message": "pack 'pack-windows' is not a known pack"}, body["problems"])
         code, out, _ = self.run_aat("inventory", "--root", str(root))
         self.assertEqual(code, 1)
         self.assertIn("inventory invalid", out)
@@ -554,7 +701,7 @@ class ValidatorCase(FixtureBase):
             "AAT-STRUCT-105": lambda d: entry(d, "SK-001").pop("provenance"),
             "AAT-STRUCT-106": lambda d: entry(d, "SK-015").update(
                 asset_path=".claude/skills/no-such-skill/SKILL.md"),
-            "AAT-STRUCT-107": lambda d: entry(d, "SK-001")["evidence"].update(
+            "AAT-STRUCT-107": lambda d: entry(d, "REF-001")["evidence"].update(
                 structural_valid=True),
         }
         for rule, mutate in cases.items():

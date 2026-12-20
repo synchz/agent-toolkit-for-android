@@ -232,6 +232,16 @@ A project copy of the agent at `.claude/agents/android-architect.md` shadows
 the plugin agent (Documented), and the skill could then be listed under
 both names. Pick one path per app.
 
+## Optional packs
+
+The plugin and the manual copy install the core Android assets only. The
+Kotlin Multiplatform, Apple, backend and specialist device packs under
+`packs/` are never installed by default. To add one to an app, run
+`aat packs enable <pack-id> --root <app>` from the toolkit; it copies that
+pack's agents and skills into the app's `.claude/` and records them, and
+`aat packs disable <pack-id> --root <app>` removes the unchanged copies. See
+[packs.md](packs.md).
+
 ## What gets installed (manual copy)
 
 This section and the ones after it describe the manual-copy path. The Bash

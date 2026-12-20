@@ -24,11 +24,22 @@ Usage:
     python scripts/aat.py show NAME
     python scripts/aat.py agents|skills [QUERY...] [--pack PACK] [--status STATUS]
     python scripts/aat.py discovery-benchmark
+    python scripts/aat.py packs list|info|enable|disable|status|validate [PACK]
+        --root PATH [--state-dir DIR] [--dry-run]
+    python scripts/aat.py perf-record --root PATH (--input FILE | --macrobenchmark FILE)
+        --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME]
+    python scripts/aat.py perf-compare --root PATH --baseline FILE --candidate FILE
+        [--thresholds FILE] [--strict-environment] [--fail-on-warn]
+    python scripts/aat.py workflow-plan W08|W09|W10|W14 --root PATH [--input FILE]
+        [--log FILE] [--state-dir DIR]
+    python scripts/aat.py pattern list|route|run [NAME] [--input FILE]
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
-discovery-benchmark) and the UI commands (ui, ui-test, visual-diff)
-write nothing and never run Gradle;
+discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
+perf-compare, workflow-plan, pattern and packs list|info|status|validate
+write nothing and never run Gradle; packs enable and disable write only
+ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 the run commands write their store, the orchestration commands write only
 their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
@@ -216,6 +227,16 @@ def build_parser():
                "  aat show NAME\n"
                "  aat agents|skills [QUERY...] [--pack PACK] [--status STATUS]\n"
                "  aat discovery-benchmark\n"
+               "  aat packs list|info|enable|disable|status|validate [PACK] --root PATH\n"
+               "      [--toolkit PATH] [--state-dir DIR] [--dry-run]\n"
+               "  aat perf-record --root PATH (--input FILE | --macrobenchmark FILE)\n"
+               "      --label NAME --out FILE [--device NAME] [--abi ABI] [--variant NAME]\n"
+               "      [--git-sha SHA]\n"
+               "  aat perf-compare --root PATH --baseline FILE --candidate FILE\n"
+               "      [--thresholds FILE] [--strict-environment] [--fail-on-warn]\n"
+               "  aat workflow-plan W08|W09|W10|W14 --root PATH [--input FILE] [--log FILE]\n"
+               "      [--toolkit PATH] [--state-dir DIR]\n"
+               "  aat pattern list|route|run [NAME] [--root PATH] [--input FILE]\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -271,7 +292,92 @@ def build_parser():
     _add_orchestration(commands)
     _add_inventory(commands)
     _add_discovery(commands)
+    _add_specialists(commands)
     return parser
+
+
+PACK_ACTIONS = ("list", "info", "enable", "disable", "status", "validate")
+PATTERN_ACTIONS = ("list", "route", "run")
+WORKFLOW_IDS = ("W08", "W09", "W10", "W14")
+
+
+def _add_specialists(commands):
+    """Optional packs, the T09 performance comparison, the W08, W09, W10 and
+    W14 planners and the orchestration patterns."""
+    fmt = {"choices": FORMATS, "default": "text", "help": "output format (default: text)"}
+    summary = "list, inspect, enable, disable and validate the optional capability packs"
+    command = commands.add_parser("packs", help=summary, description=summary)
+    command.add_argument("action", choices=PACK_ACTIONS, metavar="ACTION",
+                         help="one of: %s" % ", ".join(PACK_ACTIONS))
+    command.add_argument("pack", nargs="?", metavar="PACK",
+                         help="pack id (required by info, enable and disable)")
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory that receives an enabled pack")
+    command.add_argument("--toolkit", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="toolkit root holding packs/ (default: this toolkit)")
+    command.add_argument("--state-dir", metavar="DIR",
+                         help="directory of packs.json (default: ROOT/.aat)")
+    command.add_argument("--dry-run", action="store_true",
+                         help="show what enable or disable would change, change nothing")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_packs)
+
+    summary = "record performance measurements with environment metadata (T09)"
+    command = commands.add_parser("perf-record", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", metavar="FILE",
+                        help="samples, JSON: {\"metrics\": [{name, unit, direction, samples}]}")
+    source.add_argument("--macrobenchmark", metavar="FILE",
+                        help="a Jetpack Macrobenchmark result JSON")
+    command.add_argument("--label", required=True, metavar="NAME", help="baseline, after, ...")
+    command.add_argument("--out", required=True, metavar="FILE", help="measurement set to write")
+    command.add_argument("--device", metavar="NAME", help="device model or emulator image")
+    command.add_argument("--abi", metavar="ABI", help="for example arm64-v8a")
+    command.add_argument("--variant", metavar="NAME", help="build variant, such as benchmark")
+    command.add_argument("--git-sha", metavar="SHA",
+                         help="revision measured (default: HEAD of --root when it is git)")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_perf_record)
+
+    summary = "compare a baseline and a post-change measurement set (T09)"
+    command = commands.add_parser("perf-compare", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    command.add_argument("--baseline", required=True, metavar="FILE", help="measurement set")
+    command.add_argument("--candidate", required=True, metavar="FILE", help="measurement set")
+    command.add_argument("--thresholds", metavar="FILE", help="thresholds, JSON")
+    command.add_argument("--strict-environment", action="store_true",
+                         help="fail, not warn, when the environments differ")
+    command.add_argument("--fail-on-warn", action="store_true",
+                         help="exit 1 on a warn verdict too")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_perf_compare)
+
+    summary = "plan W08 build recovery, W09 migration, W10 performance or W14 isolation"
+    command = commands.add_parser("workflow-plan", help=summary, description=summary)
+    command.add_argument("workflow", choices=WORKFLOW_IDS, metavar="WORKFLOW",
+                         help="one of: %s" % ", ".join(WORKFLOW_IDS))
+    command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+    command.add_argument("--input", metavar="FILE", help="workflow input, JSON")
+    command.add_argument("--log", metavar="FILE", help="W08: the failing build output")
+    command.add_argument("--toolkit", default=str(SCRIPTS.parent), metavar="PATH",
+                         help="W14: toolkit root holding packs/ (default: this toolkit)")
+    command.add_argument("--state-dir", metavar="DIR",
+                         help="W14: directory of packs.json (default: ROOT/.aat)")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_workflow_plan)
+
+    summary = "list, route or run the orchestration patterns with scripted specialists"
+    command = commands.add_parser("pattern", help=summary, description=summary)
+    command.add_argument("action", choices=PATTERN_ACTIONS, metavar="ACTION",
+                         help="one of: %s" % ", ".join(PATTERN_ACTIONS))
+    command.add_argument("name", nargs="?", metavar="NAME", help="pattern to run")
+    command.add_argument("--root", default=".", metavar="PATH",
+                         help="project directory (default: the current directory)")
+    command.add_argument("--input", metavar="FILE",
+                         help="route: a task, JSON; run: a pattern spec, JSON")
+    command.add_argument("--format", **fmt)
+    command.set_defaults(handler=run_pattern)
 
 
 def _budget_options(command):
@@ -1308,8 +1414,12 @@ def _start(args):
     for pack in registry.routing["pack_platforms"]:
         members = [e for e in registry.entries if e["pack"] == pack]
         installed = sum(1 for e in members if e["status"] in implemented)
+        # An optional pack is never part of the core install: its assets are
+        # available after `aat packs enable`, so its state is "optional".
+        state = ("installed" if pack == "core-android" else "optional") if installed \
+            else "planned"
         packs.append({"pack": pack, "installed": installed, "planned": len(members) - installed,
-                      "state": "installed" if installed else "planned"})
+                      "state": state})
     tools = [{"id": name, "status": status, "detail": detail}
              for name, (status, detail) in (
                  ("python", _python_check()), ("platform", _platform_check()),
@@ -1333,8 +1443,14 @@ def _start(args):
         row["reason"] = reason
         steps.append(row)
     lines = ["toolkit %s %s" % (registry.plugin, toolkit_version())]
-    lines += ["pack %s %s (%d installed, %d planned)" % (p["pack"], p["state"], p["installed"],
-                                                         p["planned"]) for p in packs]
+    for p in packs:
+        if p["state"] == "optional":
+            lines.append("pack %s optional (%d available, %d planned); off by default, enable "
+                         "with aat packs enable %s --root <project>"
+                         % (p["pack"], p["installed"], p["planned"], p["pack"]))
+        else:
+            lines.append("pack %s %s (%d installed, %d planned)"
+                         % (p["pack"], p["state"], p["installed"], p["planned"]))
     lines += ["tool %s %s %s" % (t["id"], t["status"], t["detail"]) for t in tools]
     lines.append("project gradle %s, support %s, %d module(s), %d finding(s)"
                  % ("found" if android else "not found", project["supportStatus"],
@@ -1361,6 +1477,199 @@ def _registry_for_toolkit():
         raise InputError(str(exc)) from None
 
 
+
+# Optional packs, performance comparison, workflow plans and patterns
+
+def _pack_state(args, packs):
+    return packs.state_path(args.root, args.state_dir)
+
+
+def _packs(args):
+    packs = _sibling("packs")
+    state_file = _pack_state(args, packs)
+    try:
+        if args.action in ("info", "enable", "disable") and not args.pack:
+            raise InputError("packs %s needs a PACK (one of %s)"
+                             % (args.action, ", ".join(packs.PACK_IDS)))
+        if args.pack is not None and args.pack not in packs.PACK_IDS:
+            raise InputError("unknown pack (choose from %s)" % ", ".join(packs.PACK_IDS))
+        if args.dry_run and args.action not in ("enable", "disable"):
+            raise InputError("--dry-run applies to enable and disable only")
+        if args.action in ("enable", "disable") and not args.state_dir:
+            problem = aat_dir_problem(args.root)
+            if problem:
+                raise InputError(problem)
+        if args.action == "list":
+            manifests, problems = packs.load_all(args.toolkit)
+            enabled = packs.enabled_packs(packs.load_state(state_file))
+            rows = [packs.summary(m, pid, pid in enabled) for pid, m in sorted(manifests.items())]
+            lines = ["pack %s %s %s (%s, default %s) agents %d skills %d platforms %s"
+                     % (r["id"], r["version"], "enabled" if r["enabled"] else "disabled",
+                        r["name"], "on" if r["defaultEnabled"] else "off", len(r["agents"]),
+                        len(r["skills"]), ", ".join(r["platforms"])) for r in rows]
+            lines.append("%d pack(s); the core install includes none of them" % len(rows))
+            return _emit(args, not problems, {"packs": rows,
+                                              "problems": [p._asdict() for p in problems]},
+                         lines)
+        if args.action == "info":
+            manifest, problems = packs.load_manifest(args.toolkit, args.pack)
+            if manifest is None:
+                raise InputError("pack %s has no usable manifest" % args.pack)
+            enabled = args.pack in packs.enabled_packs(packs.load_state(state_file))
+            row = packs.summary(manifest, args.pack, enabled)
+            row.update({"description": manifest.get("description"),
+                        "toolPermissions": manifest.get("tool_permissions"),
+                        "provenance": manifest.get("provenance"),
+                        "isolation": manifest.get("isolation"),
+                        "capabilities": packs.capabilities_of(manifest)})
+            lines = ["pack %s %s (%s)" % (row["id"], row["version"], row["name"]),
+                     row["description"] or "",
+                     "enabled %s, default %s" % ("yes" if enabled else "no",
+                                                 "on" if row["defaultEnabled"] else "off"),
+                     "platforms %s; targets %s" % (", ".join(row["platforms"]),
+                                                   ", ".join(row["targets"])),
+                     "agents %s" % (", ".join(row["agents"]) or "none"),
+                     "skills %s" % ", ".join(row["skills"]),
+                     "workflows %s" % ", ".join(row["workflows"]),
+                     "tools allowed %s; denied %s"
+                     % (", ".join(row["toolPermissions"]["allowed"]),
+                        ", ".join(row["toolPermissions"]["denied"])),
+                     "license %s, notice required %s"
+                     % (row["provenance"]["license"],
+                        "yes" if row["provenance"]["notice_required"] else "no")]
+            return _emit(args, True, {"pack": row}, lines)
+        if args.action == "enable":
+            report = packs.enable(args.toolkit, args.root, args.pack, state_file, args.dry_run)
+        elif args.action == "disable":
+            report = packs.disable(args.root, args.pack, state_file, args.dry_run)
+        elif args.action == "status":
+            rows = packs.status(args.toolkit, args.root, state_file)
+            lines = []
+            for row in rows:
+                lines.append("pack %s %s" % (row["pack"], "enabled" if row["enabled"]
+                                             else "disabled"))
+                lines += ["  %s %s" % (f["state"], f["path"]) for f in row["files"]]
+            ok = all(f["state"] == "ok" for r in rows if r["enabled"] for f in r["files"])
+            return _emit(args, ok, {"packs": rows}, lines)
+        else:
+            routing = _sibling("registry").load_routing(args.toolkit)
+            problems = packs.validate(args.toolkit, args.pack, routing.get("pack_platforms"))
+            lines = ["packs %s" % ("valid" if not problems else "invalid")]
+            lines += ["problem %s %s: %s" % (p.code, p.where, p.message) for p in problems]
+            return _emit(args, not problems, {"problems": [p._asdict() for p in problems]},
+                         lines)
+    except packs.PackError as exc:
+        raise InputError(str(exc)) from None
+    except OSError:
+        raise InputError("the pack files or the project cannot be written") from None
+    lines = ["%s %s%s" % (args.action, args.pack, " (dry run)" if args.dry_run else "")]
+    lines += ["  %s %s" % (c["action"], c["path"]) for c in report["changes"]]
+    if report.get("note"):
+        lines.append(report["note"])
+    return _emit(args, True, report, lines)
+
+
+def _perf_record(args):
+    perf = _sibling("perfcompare")
+    try:
+        if args.macrobenchmark:
+            metrics = perf.from_macrobenchmark(_read_json(args.macrobenchmark, "benchmark result",
+                                                          dict))
+        else:
+            metrics = _read_json(args.input, "samples", dict).get("metrics") or []
+        if args.git_sha is not None and not SHA.match(args.git_sha):
+            raise InputError("--git-sha must be a full commit id")
+        environment = perf.capture_environment(args.device, args.abi, args.variant,
+                                               args.git_sha, args.root)
+        measurement = perf.record(args.label, metrics, environment)
+    except perf.PerfError as exc:
+        raise InputError(str(exc)) from None
+    _write_json(args.out, measurement)
+    lines = ["recorded %s: %d metric(s) at %s" % (measurement["label"],
+                                                   len(measurement["metrics"]),
+                                                   environment["gitSha"] or "unknown revision")]
+    for metric in measurement["metrics"]:
+        stats = perf.summarize(metric["samples"])
+        lines.append("%s %s median %s p95 %s n %d" % (metric["name"], metric["unit"],
+                                                      stats["median"], stats["p95"], stats["n"]))
+    return _emit(args, True, {"measurement": measurement}, lines)
+
+
+def _perf_compare(args):
+    perf = _sibling("perfcompare")
+    try:
+        baseline = perf.load_set(_read_json(args.baseline, "baseline", dict), "baseline")
+        candidate = perf.load_set(_read_json(args.candidate, "candidate", dict), "candidate")
+        settings = _read_json(args.thresholds, "thresholds", dict) if args.thresholds else {}
+        if args.strict_environment:
+            settings = dict(settings, strictEnvironment=True)
+        result = perf.compare(baseline, candidate, perf.thresholds_from(settings))
+    except perf.PerfError as exc:
+        raise InputError(str(exc)) from None
+    ok = result["verdict"] == perf.PASS or (result["verdict"] == perf.WARN
+                                            and not args.fail_on_warn)
+    return _emit(args, ok, {"comparison": result}, perf.render(result))
+
+
+def _workflow_plan(args):
+    flows = _sibling("specialist_workflows")
+    try:
+        if args.workflow == "W08":
+            if not args.log and not args.input:
+                raise InputError("W08 needs --log FILE (and optionally --input facts)")
+            text = _read_text(args.log, "build log") if args.log else ""
+            facts = _read_json(args.input, "input", dict) if args.input else {}
+            if not args.log:
+                text = str(facts.pop("log", ""))
+            plan = flows.plan_w08(text, facts)
+        elif args.workflow in ("W09", "W10"):
+            if not args.input:
+                raise InputError("%s needs --input FILE" % args.workflow)
+            spec = _read_json(args.input, "input", dict)
+            plan = flows.plan_w09(spec) if args.workflow == "W09" else flows.plan_w10(spec)
+        else:
+            packs = _sibling("packs")
+            state = packs.load_state(packs.state_path(args.root, args.state_dir))
+            plan = flows.plan_w14(args.toolkit, packs.enabled_packs(state), dict(os.environ),
+                                  args.root)
+    except (flows.WorkflowError, _sibling("packs").PackError) as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, plan["ok"], {"plan": plan}, flows.render(plan))
+
+
+def _pattern(args):
+    patterns = _sibling("orchestration_patterns")
+    orchestrator = _sibling("orchestrator")
+    if args.action == "list":
+        rows = [dict(meta, name=name) for name, meta in sorted(patterns.PATTERNS.items())]
+        lines = ["%s %s: %s; stop when %s" % (r["priority"], r["name"], r["summary"], r["stop"])
+                 for r in rows]
+        return _emit(args, True, {"patterns": rows}, lines)
+    if not args.input:
+        raise InputError("pattern %s needs --input FILE" % args.action)
+    spec = _read_json(args.input, "input", dict)
+    try:
+        if args.action == "route":
+            chosen, reason = patterns.select_pattern(spec)
+            decision = patterns.route_model(spec.get("task", spec), spec.get("budgetUnits"))
+            result = {"pattern": chosen, "reason": reason, "modelRoute": decision}
+            lines = ["pattern %s: %s" % (chosen, reason)] + patterns.render(decision)[1:]
+            return _emit(args, not decision["refused"], result, lines)
+        if args.name not in patterns.PATTERNS:
+            raise InputError("pattern run needs NAME (one of %s)"
+                             % ", ".join(sorted(patterns.PATTERNS)))
+        result = orchestrator.run_pattern(args.name, spec)
+    except (patterns.PatternError, orchestrator.OrchestratorError) as exc:
+        raise InputError(str(exc)) from None
+    ok = {"evaluator_optimizer": lambda r: r["accepted"],
+          "generator_critic": lambda r: r["approved"],
+          "mapreduce": lambda r: r["complete"],
+          "blackboard": lambda r: r["converged"],
+          "hierarchical_team": lambda r: True,
+          "adaptive_model_routing": lambda r: not r["refused"]}[args.name](result)
+    return _emit(args, ok, {"result": result}, patterns.render(result))
+
+
 run_start = _guarded(_start)
 run_help = _guarded(_help)
 run_find = _guarded(_find)
@@ -1381,6 +1690,11 @@ run_ui = _guarded(_ui)
 run_ui_test = _guarded(_ui_test)
 run_visual_diff = _guarded(_visual_diff)
 run_inventory = _guarded(_inventory)
+run_packs = _guarded(_packs)
+run_perf_record = _guarded(_perf_record)
+run_perf_compare = _guarded(_perf_compare)
+run_workflow_plan = _guarded(_workflow_plan)
+run_pattern = _guarded(_pattern)
 
 # Orchestration. The run store lies outside the project; see docs/cli.md.
 

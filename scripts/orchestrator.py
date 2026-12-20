@@ -52,6 +52,7 @@ import contracts  # noqa: E402
 import evaluation  # noqa: E402
 import evidencecheck  # noqa: E402
 import gitenv  # noqa: E402
+import orchestration_patterns  # noqa: E402
 import packets  # noqa: E402
 import review  # noqa: E402
 import runtime  # noqa: E402
@@ -71,7 +72,11 @@ TERMINAL = (COMPLETED, FAILED, CANCELLED)
 # Task states in the run record.
 T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
 T_FAILED, T_CANCELLED = "failed", "cancelled"
-PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review"}
+PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review",
+             "modelRouting"}
+# "fixed" sends every session to runtime.DEFAULT_MODEL; "adaptive" lets
+# orchestration_patterns.route_model pick a tier per task and role.
+MODEL_ROUTING = ("fixed", "adaptive")
 TASK_KEYS = {"id", "title", "goal", "allowedPaths", "dependencies", "checks",
              "requiresTests", "protectedPaths", "heavy"}
 GIT_TIMEOUT = 120
@@ -185,6 +190,10 @@ def load_plan(data):
     graph = contracts.check_graph([{"id": t["id"], "dependencies": t["dependencies"],
                                     "allowedPaths": t["allowedPaths"]} for t in out])
     problems += [p for p in graph if " both own " not in p]
+    routing = data.get("modelRouting", "fixed")
+    if routing not in MODEL_ROUTING:
+        problems.append("plan modelRouting must be one of %s" % ", ".join(MODEL_ROUTING))
+        routing = "fixed"
     review_range = data.get("review")
     if review_range is not None and not (
             isinstance(review_range, dict)
@@ -196,6 +205,8 @@ def load_plan(data):
             else verifier.RESULT_GLOB, "allowedTasks": allowed_tasks}
     if review_range is not None:
         plan["review"] = review_range
+    if routing != "fixed":
+        plan["modelRouting"] = routing
     return plan, problems
 
 
@@ -683,6 +694,19 @@ class Orchestrator:
                          "checks": [c["criterionId"] for c in task["checks"]]},
                 "workflow": state["workflow"], "role": role, "context": context}
 
+    def _model_for(self, state, ctx, task, role):
+        """The model of one session: the runtime default, or with adaptive
+        routing the tier route_model picks from the task's size, risk and the
+        tokens left in the budget. Each decision is kept in the run state."""
+        if state["plan"].get("modelRouting") != "adaptive":
+            return None
+        decision = route_task(task, role, ctx.budget.limits["maxTokens"]
+                              - ctx.budget.used["tokens"])
+        state.setdefault("modelRoutes", {})["%s/%s" % (task["id"], role)] = {
+            k: decision[k] for k in ("tier", "model", "requestedTier", "downgraded",
+                                     "refused", "rationale")}
+        return decision["model"]
+
     def _request(self, state, ctx, task, role, attempt, token, base, cwd, extra=()):
         timeout, budget_usd = self._session_limits(state, ctx)
         return runtime.make_request(
@@ -690,7 +714,7 @@ class Orchestrator:
             lease_token=token, base_revision=base,
             packet=self._packet(state, task, role, extra), cwd=cwd,
             allowed_paths=task["allowedPaths"], timeout_seconds=timeout,
-            budget_usd=budget_usd)
+            budget_usd=budget_usd, model=self._model_for(state, ctx, task, role))
 
     def _run_architect(self, state, ctx, tasks):
         if ctx.budget.dispatch_refusal(1):
@@ -1122,6 +1146,42 @@ class Orchestrator:
 
 
 # Records and rendering
+
+def route_task(task, role, tokens_left):
+    """The adaptive model decision for one task and role. Reviewers of a
+    security-sensitive task are treated as high risk; the budget left is in
+    thousands of tokens (cost units of route_model). When route_model
+    refuses on budget, the decision keeps refused=True but names the risk
+    floor tier, the cheapest one allowed."""
+    paths = list(task.get("allowedPaths") or [])
+    features = {"files": len(paths), "dependencies": len(task.get("dependencies") or []),
+                "paths": paths, "goal": "%s %s" % (task.get("title", ""), task.get("goal", "")),
+                "estimatedTokens": 60000 if task.get("heavy") else 20000}
+    if role == "security-reviewer":
+        features["risk"] = "high"
+    decision = orchestration_patterns.route_model(features, max(0.0, tokens_left / 1000.0))
+    if decision["refused"]:
+        # Too little budget even for the risk floor: use the cheapest tier the
+        # risk allows, never the runtime default, which may cost more. The
+        # budget ceiling still stops the run if it is really spent.
+        floor = decision["riskFloor"]
+        decision = dict(decision, tier=floor,
+                        model=orchestration_patterns.TIERS[floor]["model"],
+                        rationale=decision["rationale"] + [
+                            "dispatched at the risk floor %s, the cheapest allowed tier"
+                            % floor])
+    return decision
+
+
+def run_pattern(name, spec):
+    """Run one orchestration pattern from a scripted spec (see
+    orchestration_patterns.run_spec). Raises OrchestratorError for a spec the
+    pattern refuses."""
+    try:
+        return orchestration_patterns.run_spec(name, spec)
+    except orchestration_patterns.PatternError as exc:
+        raise OrchestratorError(str(exc)) from None
+
 
 def record_of(state):
     """The redacted summary of a run: no plan text, no paths, no raw output."""

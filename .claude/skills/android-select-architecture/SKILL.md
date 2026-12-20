@@ -179,3 +179,20 @@ End with a report in this shape:
 
 State plainly whether the architecture is "scaffolded and built", "scaffolded,
 not built" or "decided only". Files existing is not evidence that they compile.
+
+## Related requirement names
+
+Covers: android-architecture, architecture, clean-architecture,
+new-project-android, new-project-kmm.
+
+- **android-architecture, architecture and clean-architecture** are the
+  layer, state ownership and dependency boundary rules this skill applies
+  from its reference.
+- **new-project-android** is step "scaffold" of this skill: a new native
+  project gets the recorded variant's modules, a version catalog and a
+  passing `./gradlew assembleDebug` and `./gradlew testDebugUnitTest`.
+- **new-project-kmm**: when the decision includes shared Kotlin code for
+  other platforms, record that in the decision, scaffold only the Android
+  side here, and enable the optional Kotlin Multiplatform pack
+  (`aat packs enable pack-kmp --root .`) for the shared module layout. The
+  `expect-actual` core skill covers shared declarations and models.

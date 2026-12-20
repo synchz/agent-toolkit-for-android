@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "id": "pack-specialist-devices",
+  "name": "Specialist devices pack",
+  "version": "0.1.0-alpha.1",
+  "description": "Form factors beyond phones: Wear OS with Compose Material 3, tiles and Wear widgets, Glance app widgets, Compose for TV migration from Leanback, Android Auto, Android XR and projected devices, and foldable and large-screen review.",
+  "default_enabled": false,
+  "platforms": [
+    "android",
+    "wear",
+    "tv",
+    "auto",
+    "xr",
+    "widget"
+  ],
+  "targets": [
+    "wear-os",
+    "android-tv",
+    "android-auto",
+    "android-xr",
+    "glance-widgets",
+    "large-screens"
+  ],
+  "agents": [
+    {
+      "name": "device-form-factor-reviewer",
+      "path": "agents/device-form-factor-reviewer.md",
+      "capabilities": [
+        "AG-052"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "wear-compose-m3",
+      "path": "skills/wear-compose-m3/SKILL.md",
+      "capabilities": [
+        "SK-185",
+        "SK-186"
+      ]
+    },
+    {
+      "name": "glance-canonical-layouts",
+      "path": "skills/glance-canonical-layouts/SKILL.md",
+      "capabilities": [
+        "SK-072",
+        "SK-071"
+      ]
+    },
+    {
+      "name": "leanback-to-compose-tv-migration",
+      "path": "skills/leanback-to-compose-tv-migration/SKILL.md",
+      "capabilities": [
+        "SK-111"
+      ]
+    },
+    {
+      "name": "projected-hardware",
+      "path": "skills/projected-hardware/SKILL.md",
+      "capabilities": [
+        "SK-153"
+      ]
+    }
+  ],
+  "tool_permissions": {
+    "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+    ],
+    "denied": [
+      "Bash",
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "Agent",
+      "Task"
+    ]
+  },
+  "provenance": {
+    "origin": "original",
+    "license": "Apache-2.0",
+    "notice_required": false,
+    "third_party_licenses": [],
+    "attribution": "Written for Agent Toolkit for Android under its Apache-2.0 license. It names Google products and tools for interoperability only; no third-party text, code or artwork is included."
+  },
+  "isolation": {
+    "env_prefixes": [
+      "AAT_DEVICES_"
+    ],
+    "credential_env": [],
+    "forbidden_env": [
+      "ANDROID_KEYSTORE_PASSWORD",
+      "ANDROID_KEY_ALIAS",
+      "ANDROID_KEY_PASSWORD",
+      "ANDROID_SIGNING_STORE_FILE",
+      "PLAY_SERVICE_ACCOUNT_JSON"
+    ],
+    "forbidden_paths": [
+      "local.properties",
+      "*.jks",
+      "*.keystore",
+      "keystore.properties",
+      "*.mobileprovision",
+      "*.p12"
+    ],
+    "build_dirs": [
+      "build/aat-packs/pack-specialist-devices/build"
+    ],
+    "cache_dirs": [
+      "build/aat-packs/pack-specialist-devices/avd-cache"
+    ]
+  },
+  "workflows": [
+    "W09",
+    "W10",
+    "W14"
+  ]
+}

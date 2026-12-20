@@ -115,6 +115,20 @@ Toolkit conventions checked (stricter than Claude Code):
       metadata (catalog/discovery-routing.v1.json), only when it exists:
       known IDs and packs, no consolidation chain (scripts/registry.py holds
       the rules)
+    - optional packs (packs/<pack-id>/), only when packs/ exists: the
+      pack holds pack.json, agents/ and skills/ only; its skills and agents
+      pass the same frontmatter, name, tool and link rules as the core ones
+      (an agent may preload a skill of its own pack or a core skill); the
+      manifest is strict JSON with every field (AAT-STRUCT-120), read-only
+      allowed tools and every writing, command, network and delegation tool
+      denied (121), complete license provenance (122), W14 isolation: core
+      Android credentials and files forbidden, build and cache directories
+      below build/aat-packs/<pack-id>/, no shared or credential-leaking
+      environment prefix across packs (123), every asset listed, present,
+      named like its file, traced to inventory entries of the same pack and
+      not sharing a name with core or another pack (124), and
+      default_enabled false with no pack path in the plugin manifest (125);
+      scripts/packs.py holds the rules
     - plugin commands (commands/*.md, listed as 'commands' in the manifest,
       which must then be './commands/'): top-level Markdown files with
       frontmatter, documented command fields, a description and a
@@ -196,6 +210,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 import inventory  # noqa: E402
+import packs  # noqa: E402
 import registry  # noqa: E402
 
 REQUIRED_FILES = [
@@ -456,6 +471,13 @@ RULES = {
     "AAT-STRUCT-111": "Command description is missing",
     "AAT-STRUCT-112": "Command name format",
     "AAT-STRUCT-113": "Undeclared tool permission",
+    # 120 to 129: optional capability packs (packs/<pack-id>/)
+    "AAT-STRUCT-120": "Pack manifest is invalid",
+    "AAT-STRUCT-121": "Pack tool permissions are not least privilege",
+    "AAT-STRUCT-122": "Pack license provenance is incomplete",
+    "AAT-STRUCT-123": "Pack isolation rule is broken",
+    "AAT-STRUCT-124": "Pack asset is missing, unlisted or misplaced",
+    "AAT-STRUCT-125": "Pack would be part of the core install",
 }
 
 
@@ -1845,9 +1867,12 @@ class Validator:
         return data, text
 
     def check_skills(self):
-        """Return the set of skill directory names, or None when the skills
-        directory is a link or cannot be listed, so they are unknown."""
-        skills_dir = self.root / ".claude" / "skills"
+        """Return the set of skill directory names under .claude/skills, or
+        None when that directory is a link or cannot be listed."""
+        return self._check_skills_in(self.root / ".claude" / "skills")
+
+    def _check_skills_in(self, skills_dir):
+        """check_skills for one skills directory (.claude/skills or a pack's)."""
         names = set()
         if self.linked(skills_dir):
             return None
@@ -1951,7 +1976,12 @@ class Validator:
         """skill_names is None when check_skills failed or the skills are
         unknown; preloaded skills then cannot be judged and are not reported
         as missing."""
-        agents_dir = self.root / ".claude" / "agents"
+        self._check_agents_in(skill_names, self.root / ".claude" / "agents",
+                              ".claude/skills/")
+
+    def _check_agents_in(self, skill_names, agents_dir, skills_label):
+        """check_agents for one agents directory (.claude/agents or a
+        pack's), with the skills its agents may preload."""
         if self.linked(agents_dir) or not agents_dir.is_dir():
             return
         seen = {}
@@ -2021,7 +2051,7 @@ class Validator:
                 if skill_names is not None and skill not in skill_names:
                     self.error(agent_file,
                                "frontmatter: preloaded skill (fingerprint %s) does "
-                               "not exist under .claude/skills/" % fingerprint(skill),
+                               "not exist under %s" % (fingerprint(skill), skills_label),
                                rule="AAT-STRUCT-048")
 
     def _check_tool_permissions(self, path, value, declared, expectation):
@@ -2367,9 +2397,11 @@ class Validator:
         for path in self.walk():
             if path.name == "SKILL.md":
                 parts = self.rel(path).split("/")
-                if not (len(parts) == 4 and parts[:2] == [".claude", "skills"]):
-                    self.error(path, "SKILL.md outside .claude/skills/<name>/",
-                               rule="AAT-STRUCT-029")
+                if not ((len(parts) == 4 and parts[:2] == [".claude", "skills"])
+                        or (len(parts) == 5 and parts[0] == packs.PACKS_DIR
+                            and parts[2] == "skills")):
+                    self.error(path, "SKILL.md outside .claude/skills/<name>/ or "
+                               "packs/<pack-id>/skills/<name>/", rule="AAT-STRUCT-029")
 
     def iter_links(self, text):
         for number, line in enumerate(strip_code(text), start=1):
@@ -2379,6 +2411,7 @@ class Validator:
     def check_markdown(self):
         skills_dir = self.root / ".claude" / "skills"
         claude_dir = self.root / ".claude"
+        packs_dir = self.root / packs.PACKS_DIR
         for path in self.walk():
             if path.suffix.lower() != ".md":
                 continue
@@ -2386,7 +2419,8 @@ class Validator:
             if text is None:
                 continue
 
-            reusable = REUSABLE_PATTERNS if _inside(path, claude_dir) else []
+            reusable = (REUSABLE_PATTERNS if _inside(path, claude_dir) or _inside(path, packs_dir)
+                        else [])
             for number, line in enumerate(text.splitlines(), start=1):
                 for pattern, message in PORTABILITY_PATTERNS:
                     if pattern.search(line):
@@ -2402,6 +2436,10 @@ class Validator:
                 relative = path.relative_to(skills_dir)
                 if len(relative.parts) > 1:
                     boundary = skills_dir / relative.parts[0]
+            elif _inside(path, packs_dir):
+                relative = path.relative_to(packs_dir).parts
+                if len(relative) > 3 and relative[1] == "skills":
+                    boundary = packs_dir / relative[0] / "skills" / relative[2]
 
             for number, target in self.iter_links(text):
                 # The target is never printed; it may name something private.
@@ -2661,6 +2699,110 @@ class Validator:
                            "stale allowlist entry (%s); it suppresses nothing" % label,
                            rule="AAT-STRUCT-099")
 
+    def check_packs(self, core_skills):
+        """Optional packs under packs/: layout, assets and manifests. A pack
+        agent may preload a skill of its own pack or a core skill. Nothing
+        under .claude/ or .claude-plugin/ is read through a link."""
+        packs_dir = self.root / packs.PACKS_DIR
+        if self.linked(packs_dir) or not packs_dir.is_dir():
+            return
+        try:
+            pack_ids = list_directories(self.root, packs.PACKS_DIR, self.root_fd)
+        except (OSError, PathRefused):
+            self.error(packs_dir, "directory cannot be listed; the audit is incomplete",
+                       rule="AAT-STRUCT-004")
+            return
+        for relative in self.lexical_walk(packs_dir)[0]:
+            parts = relative.split("/")
+            allowed = (len(parts) == 2 and parts[1] == packs.MANIFEST_NAME
+                       or len(parts) == 3 and parts[1] == "agents" and parts[2].endswith(".md")
+                       or len(parts) >= 4 and parts[1] == "skills")
+            if not allowed:
+                self.error(packs_dir / relative, "a pack holds only pack.json, agents/<name>.md "
+                           "and skills/<name>/", rule="AAT-STRUCT-124")
+        for pack_id in sorted(pack_ids):
+            base = packs_dir / pack_id
+            if self.linked(base):
+                continue
+            names = set()
+            if not self.linked(base / "skills") and (base / "skills").is_dir():
+                names = self._check_skills_in(base / "skills")
+            known = None if names is None or core_skills is None else names | core_skills
+            self._check_agents_in(known, base / "agents",
+                                  "%s/%s/skills/ or .claude/skills/" % (packs.PACKS_DIR, pack_id))
+        manifests, load_problems = {}, []
+        for pack_id in sorted(pack_ids):
+            if self.linked(packs_dir / pack_id / packs.MANIFEST_NAME):
+                continue
+            manifest, found = packs.load_manifest(self.root, pack_id)
+            load_problems += found
+            if manifest is not None:
+                manifests[pack_id] = manifest
+        platforms = None
+        routing_file = self.root / registry.ROUTING_PATH
+        if not self.linked(routing_file) and routing_file.is_file():
+            try:
+                platforms = inventory.parse(self.read(routing_file) or "").get("pack_platforms")
+            except (inventory.InventoryError, AttributeError):
+                platforms = None
+        found = list(load_problems)
+        for pack_id, manifest in sorted(manifests.items()):
+            found += packs.check_manifest(manifest, pack_id, self.root,
+                                          (platforms or {}).get(pack_id) if platforms else None)
+        found += packs.check_isolation(manifests)
+        core_agents = set()
+        agents_dir = self.root / ".claude" / "agents"
+        if not self.linked(agents_dir) and agents_dir.is_dir():
+            core_agents = {r[:-len(".md")] for r in self.lexical_walk(agents_dir)[0]
+                           if "/" not in r and r.endswith(".md")}
+        for problem in packs.name_collisions(manifests, core_agents, core_skills or set()):
+            where = self.root / problem.where
+            if "also a core asset name" in problem.message:
+                self.error(where, "pack: %s; a pack asset is never part of the core "
+                           "install" % problem.message, rule="AAT-STRUCT-125")
+            else:
+                self.error(where, "pack: %s" % problem.message, rule="AAT-STRUCT-124")
+        for problem in found:
+            where = self.root / problem.where
+            message = "pack: %s" % problem.message
+            if problem.code == "permissions":
+                self.error(where, message, rule="AAT-STRUCT-121")
+            elif problem.code == "provenance":
+                self.error(where, message, rule="AAT-STRUCT-122")
+            elif problem.code == "isolation":
+                self.error(where, message, rule="AAT-STRUCT-123")
+            elif problem.code in ("asset", "collision"):
+                self.error(where, message, rule="AAT-STRUCT-124")
+            elif problem.code == "default":
+                self.error(where, message, rule="AAT-STRUCT-125")
+            else:
+                self.error(where, message, rule="AAT-STRUCT-120")
+        manifest_file = self.root / ".claude-plugin" / "plugin.json"
+        if not self.linked(manifest_file) and manifest_file.is_file():
+            try:
+                data = json.loads(self.read(manifest_file) or "{}")
+            except ValueError:
+                data = None  # reported by check_plugin_manifest
+            values = []
+            for key in ("skills", "agents", "commands"):
+                value = data.get(key) if isinstance(data, dict) else None
+                values += value if isinstance(value, list) else [value]
+            if any(isinstance(v, str) and v.lstrip("./").startswith(packs.PACKS_DIR + "/")
+                   for v in values):
+                self.error(manifest_file, "pack: the plugin manifest names a path under "
+                           "packs/; packs are never part of the core install",
+                           rule="AAT-STRUCT-125")
+        catalog = self.root / inventory.CATALOG_PATH
+        if not self.linked(catalog) and catalog.is_file():
+            try:
+                document = inventory.parse(self.read(catalog) or "")
+            except inventory.InventoryError:
+                return  # reported by check_capability_inventory
+            for problem in packs.catalog_problems(document, manifests):
+                where = (packs_dir / problem.where if problem.where.startswith("pack-")
+                         else catalog)
+                self.error(where, "pack: %s" % problem.message, rule="AAT-STRUCT-124")
+
     def check_capability_inventory(self):
         """Check the capability inventory when it exists. A link is reported
         by check_links and never read."""
@@ -2787,6 +2929,7 @@ class Validator:
         self._guarded("check_distributable", self.check_distributable)
         self._guarded("check_allowlist", self.check_allowlist)
         self._guarded("check_capability_inventory", self.check_capability_inventory)
+        self._guarded("check_packs", self.check_packs, skill_names)
         # Only the comparison with the opened root, after the last check.
         self._guarded("root", lambda: None)
         return self.errors

@@ -48,6 +48,13 @@ def ids(result):
     return [row["id"] for row in result["results"]]
 
 
+def resolved(registry_, expected):
+    """The expected IDs and the entries they were consolidated into: search
+    lists only the entry that replaced a consolidated one."""
+    return set(expected) | {registry_.consolidated[e]["into"] for e in expected
+                            if e in registry_.consolidated}
+
+
 class RoutingCase(unittest.TestCase):
     def setUp(self):
         self.document, self.routing = documents()
@@ -86,6 +93,37 @@ class RoutingCase(unittest.TestCase):
         self.routing["consolidations"].append(
             {"from": "SK-015", "into": "SK-021", "reason": "x"})
         self.assertIn("implemented", self.codes())
+
+    def test_an_entry_sharing_its_owners_asset_may_be_consolidated(self):
+        # SK-094 koin-patterns is implemented by the hilt-di asset (SK-078).
+        entry = next(e for e in self.document["capabilities"] if e["id"] == "SK-094")
+        self.assertEqual(entry["status"], "implemented")
+        self.assertEqual(entry["asset_path"], ".claude/skills/hilt-di/SKILL.md")
+        self.assertEqual(self.problems(), [])
+        # Into an entry with another asset, it is refused.
+        item = next(c for c in self.routing["consolidations"] if c["from"] == "SK-094")
+        item["into"] = "SK-015"
+        self.assertIn("implemented", self.codes())
+
+    def test_a_shared_asset_needs_a_consolidation_into_its_owner(self):
+        self.routing["consolidations"] = [c for c in self.routing["consolidations"]
+                                          if c["from"] != "SK-094"]
+        found = self.problems()
+        self.assertEqual([(p.code, p.where) for p in found], [("asset", "SK-094")])
+
+    def test_every_requirement_id_resolves_to_an_installed_asset(self):
+        registry_ = build()
+        for number in range(1, 53):
+            self.assert_resolves(registry_, "AG-%03d" % number)
+        for number in range(1, 187):
+            self.assert_resolves(registry_, "SK-%03d" % number)
+
+    def assert_resolves(self, registry_, entry_id):
+        with self.subTest(entry_id):
+            entry = registry_.by_id[entry_id]
+            resolution = registry_.resolve(entry["canonical_name"])
+            self.assertTrue(registry.Registry.invocation(registry_, resolution.entry))
+            self.assertEqual(resolution.entry["asset_path"], entry["asset_path"])
 
     def test_legacy_plugin_name_must_differ(self):
         self.routing["plugin"]["legacy_names"].append("Agent-Toolkit-For-Android")
@@ -140,8 +178,10 @@ class SearchCase(unittest.TestCase):
         result = self.search("inject dependencies with dagger")
         self.assertEqual(ids(result)[0], "SK-078")
         self.assertTrue(any("synonym of 'dagger'" in r for r in result["results"][0]["reasons"]))
-        self.assertIn("SK-156", ids(self.search("obfuscate my release apk", limit=3)))
-        self.assertIn("SK-023", ids(self.search("the app hangs", limit=3)))
+        self.assertIn(self.registry.consolidated["SK-156"]["into"],
+                      ids(self.search("obfuscate my release apk", limit=3)))
+        self.assertIn(self.registry.consolidated["SK-023"]["into"],
+                      ids(self.search("the app hangs", limit=3)))
 
     def test_domain_routing(self):
         cases = {
@@ -159,7 +199,8 @@ class SearchCase(unittest.TestCase):
         }
         for query, expected in cases.items():
             with self.subTest(query=query):
-                self.assertTrue(set(ids(self.search(query, limit=3))) & expected, query)
+                self.assertTrue(set(ids(self.search(query, limit=3)))
+                                & resolved(self.registry, expected), query)
 
     def test_held_out_paraphrases(self):
         # Prompts written after the routing metadata and not in the benchmark.
@@ -181,7 +222,8 @@ class SearchCase(unittest.TestCase):
             ("main thread blocked", {"SK-023"}),
             ("what does this project contain", {"SK-015"}),
         ]
-        hits = sum(bool(set(ids(self.search(q, limit=3))) & e) for q, e in held_out)
+        hits = sum(bool(set(ids(self.search(q, limit=3))) & resolved(self.registry, e))
+                   for q, e in held_out)
         self.assertGreaterEqual(hits / len(held_out), 0.85)
 
     def test_filters(self):
@@ -233,8 +275,21 @@ class SearchCase(unittest.TestCase):
                          "/agent-toolkit-for-android:ui-from-image")
         self.assertTrue(rows["SK-181"]["installed"])
         self.assertIn("agent-toolkit-for-android:test-engineer", rows["AG-045"]["invocation"])
-        self.assertIsNone(rows["SK-037"]["invocation"])
-        self.assertFalse(rows["SK-037"]["installed"])
+        self.assertIsNone(rows["REF-001"]["invocation"])
+        self.assertFalse(rows["REF-001"]["installed"])
+        self.assertEqual(rows["SK-076"]["invocation"],
+                         "/agent-toolkit-for-android:gradle-troubleshooting")
+        self.assertIn("agent-toolkit-for-android:android-build-resolver",
+                      rows["AG-014"]["invocation"])
+
+    def test_pack_entries_are_invoked_after_enabling_the_pack(self):
+        rows = {r["id"]: r for r in self.registry.browse()}
+        self.assertEqual(rows["SK-093"]["invocation"],
+                         "aat packs enable pack-kmp --root <project>, then /kmp-repositories")
+        self.assertEqual(rows["AG-050"]["invocation"],
+                         "aat packs enable pack-apple --root <project>, then ask for the "
+                         "xcode-build-resolver agent")
+        self.assertNotIn("agent-toolkit-for-android:", rows["AG-052"]["invocation"])
 
 
 class AliasCase(unittest.TestCase):
@@ -272,7 +327,9 @@ class AliasCase(unittest.TestCase):
     def test_search_for_an_alias_ranks_the_canonical_entry_first(self):
         for query, expected in (("android-inspector", "SK-015"),
                                 ("Android Architecture", "SK-021"),
-                                ("OpenSpec SDD Planner", "AG-040")):
+                                ("OpenSpec SDD Planner", "AG-024"),
+                                ("and-code-fixer", "AG-008"),
+                                ("gradle-resolver", "AG-014")):
             with self.subTest(query=query):
                 row = self.registry.search(query)["results"][0]
                 self.assertEqual(row["id"], expected)
@@ -334,7 +391,7 @@ class ProgressiveDisclosureCase(unittest.TestCase):
         self.assertEqual(detail["supporting_files"], [])
 
     def test_select_reports_a_planned_capability_from_the_catalog(self):
-        detail = self.registry.select("compose-best-practices")
+        detail = self.registry.select("mobile-compactor")
         self.assertFalse(detail["available"])
         self.assertIsNone(detail["instructions"])
         self.assertIsNone(detail["asset_path"])
@@ -346,7 +403,8 @@ class ProgressiveDisclosureCase(unittest.TestCase):
     def test_select_of_a_consolidated_name_loads_the_replacement(self):
         detail = self.registry.select("android-architecture")
         self.assertEqual((detail["id"], detail["matched_by"]), ("SK-021", "consolidation"))
-        self.assertEqual(detail["consolidates"], ["SK-007"])
+        self.assertEqual(detail["consolidates"],
+                         ["SK-007", "SK-027", "SK-032", "SK-140", "SK-141"])
         self.assertTrue(detail["available"])
 
     def test_select_unknown_raises(self):
@@ -370,9 +428,9 @@ class BenchmarkCase(unittest.TestCase):
         cls.dataset = registry.load_benchmark(ROOT)
         cls.registry = build()
 
-    def test_dataset_is_valid_and_has_forty_prompts(self):
+    def test_dataset_is_valid_and_has_fifty_eight_prompts(self):
         self.assertEqual(registry.check_benchmark(self.dataset, self.document), [])
-        self.assertEqual(len(self.dataset["prompts"]), 40)
+        self.assertEqual(len(self.dataset["prompts"]), 58)
         self.assertEqual(self.dataset["top_k"], 3)
         self.assertEqual(self.dataset["threshold"], 0.9)
         scenarios = {p.get("scenario") for p in self.dataset["prompts"]}
@@ -385,7 +443,7 @@ class BenchmarkCase(unittest.TestCase):
 
     def test_top3_accuracy_meets_the_gate(self):
         result = self.registry.benchmark(self.dataset)
-        self.assertEqual((result["prompts"], result["k"]), (40, 3))
+        self.assertEqual((result["prompts"], result["k"]), (58, 3))
         misses = [(r["id"], r["top"]) for r in result["rows"] if r["rank"] is None]
         self.assertGreaterEqual(result["topk"], 0.90, misses)
         self.assertTrue(result["passed"])
@@ -420,7 +478,7 @@ class BenchmarkCase(unittest.TestCase):
         self.assertEqual(code, 0)
         printed = "".join(call.args[0] for call in out.write.call_args_list)
         document = json.loads(printed)
-        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 40))
+        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 58))
 
 
 class PluginCommandsCase(unittest.TestCase):
@@ -591,7 +649,7 @@ class ValidatorCase(FixtureBase):
         path = self.fixture / registry.ROUTING_PATH
         routing = json.loads(path.read_text(encoding="utf-8"))
         routing["terms"]["SK-999"] = "dangling"
-        routing["consolidations"].append({"from": "SK-027", "into": "SK-007", "reason": "x"})
+        routing["consolidations"].append({"from": "REF-001", "into": "SK-007", "reason": "x"})
         path.write_text(json.dumps(routing), encoding="utf-8")
         rules, errors = self.rules()
         self.assertEqual(rules.count("AAT-STRUCT-108"), 2, errors)

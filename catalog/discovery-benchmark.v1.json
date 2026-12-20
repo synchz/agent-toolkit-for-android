@@ -44,6 +44,24 @@
     {"id": "DB-37", "prompt": "open the app from a web link to a product page", "expected": ["SK-057"], "topic": "navigation"},
     {"id": "DB-38", "prompt": "migrate XML layouts to Jetpack Compose", "expected": ["SK-120"], "topic": "compose"},
     {"id": "DB-39", "prompt": "review my code changes", "expected": ["AG-017", "AG-020", "AG-031"], "topic": "review", "filters": {"kind": "agent"}},
-    {"id": "DB-40", "prompt": "build a settings screen", "expected": ["SK-174", "AG-044"], "topic": "ui", "filters": {"platform": "ios"}}
+    {"id": "DB-40", "prompt": "build a settings screen", "expected": ["SK-174", "AG-044"], "topic": "ui", "filters": {"platform": "ios"}},
+    {"id": "DB-41", "prompt": "gradle build fails with Could not resolve all files for configuration after an upgrade", "expected": ["AG-014", "SK-076"], "topic": "build", "scenario": "W08"},
+    {"id": "DB-42", "prompt": "gradle daemon runs out of memory and the build cache is corrupted", "expected": ["SK-076", "AG-014"], "topic": "build", "scenario": "W08"},
+    {"id": "DB-43", "prompt": "migrate from kapt to KSP for Room and Hilt", "expected": ["SK-059", "SK-078", "AG-014"], "topic": "migration", "scenario": "W09"},
+    {"id": "DB-44", "prompt": "raise targetSdk and handle the platform behavior changes", "expected": ["SK-059"], "topic": "migration", "scenario": "W09"},
+    {"id": "DB-45", "prompt": "compare startup time before and after my change with Macrobenchmark", "expected": ["SK-146", "AG-036"], "topic": "performance", "scenario": "W10"},
+    {"id": "DB-46", "prompt": "generate a baseline profile to speed up cold start", "expected": ["SK-146", "AG-036"], "topic": "performance", "scenario": "W10"},
+    {"id": "DB-47", "prompt": "split the app into feature modules with a clean dependency graph", "expected": ["SK-133", "AG-013"], "topic": "architecture"},
+    {"id": "DB-48", "prompt": "wire repositories into ViewModels with Hilt modules and qualifiers", "expected": ["AG-049", "SK-078"], "topic": "di"},
+    {"id": "DB-49", "prompt": "plan a feature into ordered tasks with acceptance criteria", "expected": ["AG-024", "SK-148"], "topic": "planning"},
+    {"id": "DB-50", "prompt": "choose an orchestration pattern such as map reduce or evaluator optimizer", "expected": ["SK-144"], "topic": "orchestration"},
+    {"id": "DB-51", "prompt": "sync the OpenAPI contract between the Ktor backend and the Android client", "expected": ["AG-051", "SK-109"], "topic": "backend", "scenario": "W14"},
+    {"id": "DB-52", "prompt": "build a Wear OS app with rotary input and tiles", "expected": ["SK-185", "AG-052"], "topic": "devices"},
+    {"id": "DB-53", "prompt": "migrate a Leanback TV app to Compose for TV", "expected": ["SK-111"], "topic": "devices", "scenario": "W09"},
+    {"id": "DB-54", "prompt": "home screen widget with Glance that updates without using too much memory", "expected": ["SK-072"], "topic": "devices"},
+    {"id": "DB-55", "prompt": "Xcode build of the shared framework fails with a code signing error", "expected": ["AG-050"], "topic": "apple", "scenario": "W08"},
+    {"id": "DB-56", "prompt": "move Kotlin Multiplatform iOS dependencies from CocoaPods to Swift Package Manager", "expected": ["SK-101"], "topic": "apple", "scenario": "W09"},
+    {"id": "DB-57", "prompt": "review support for foldables, TV, cars and XR glasses", "expected": ["AG-052", "SK-003"], "topic": "devices"},
+    {"id": "DB-58", "prompt": "store data offline first and sync with WorkManager when online", "expected": ["SK-143", "SK-008"], "topic": "persistence"}
   ]
 }

@@ -59,3 +59,24 @@ one first.
    still to run: the unit and UI tests, `aat ui-test` and, when there are
    reference images, `aat visual-diff`. Do not claim the screen builds, runs
    or matches a design until those ran.
+
+## Routing other UI work
+
+Covers: ui, compose-ui.
+
+This skill is also the entry point for general Android layout and interaction
+work. Route the parts it does not own:
+
+| Need | Use |
+|---|---|
+| Composable structure, state, effects, animation, focus | `jetpack-compose` skill |
+| Theme, color schemes, typography, Material 3 Expressive | `material3` skill |
+| Window size classes, foldables, edge-to-edge | `adaptive` skill |
+| Destinations, back stack, deep links | `navigation` skill |
+| Screen state holder and events | `viewmodel-stateflow` skill |
+| Accessibility checks | `android-accessibility` skill |
+| Interaction and visual tests | `compose-ui-testing-patterns` and `mobile-verification` skills |
+
+Verification stays the same: `./gradlew :<module>:assembleDebug`, the UI
+tests of the screen, and `aat ui-test --root . --input <request.json>` for the
+interaction and accessibility gates.

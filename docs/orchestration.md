@@ -14,7 +14,8 @@ guarantees. What has been run, and at which evidence level, is in
 |---|---|---|
 | `scripts/runtime.py` | workflow | Runtime contract (`make_request`, `response_problems`, `stale_reasons`), `StubRuntime`, `ClaudeCodeRuntime`, modes, `Budget`, `allocate`, `Redactor` |
 | `scripts/checkpoint.py` | workflow | Atomic checkpoints, control requests, the driver lock, artifacts, `ProfileCache` |
-| `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review` and `evaluation` |
+| `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review`, `evaluation` and `orchestration_patterns` (`run_pattern`, adaptive model routing) |
+| `scripts/orchestration_patterns.py` | workflow | The six P1 and P2 pattern engines, `route_model`, `select_pattern` and scripted runs (`run_spec`) |
 
 The workflow modules import only the standard library and other workflow
 modules; `aat boundaries` checks this.
@@ -180,6 +181,41 @@ A reading specialist's answer is stored as a redacted summary artifact; a
 worktree it changed rejects the answer. Monitoring and resuming a run are
 `orchestrate-status` and `orchestrate-resume`.
 
+## Patterns
+
+`scripts/orchestration_patterns.py` holds six deterministic engines. Each one
+takes plain data and the functions that do the specialist work, and decides
+only order, stop rules and gates; it returns a record of every step and its
+stop reason. The specialist functions are where a session would sit: in tests
+and in `aat pattern run` they replay scripted answers, the way the stub
+runtime does.
+
+| Pattern | Priority | What it does | Stop rule |
+|---|---|---|---|
+| `evaluator_optimizer` | P1 | Evaluates a candidate (score 0 to 1 and feedback) and refines it with the feedback | Score at or above the threshold, `max_iterations` reached, or a refinement that changes nothing. The best candidate is kept |
+| `generator_critic` | P1 | Generates a draft; a critic returns a structured defect list (`id`, `severity` critical, major, minor or info, `message`, `location`); the draft is revised | The approval gate opens when no critical or major defect is open; after `max_rounds` it stays closed |
+| `mapreduce` | P1 | Maps every shard, in shard id order, and reduces the outputs once | Shards must have unique ids and share no path, so they are independent; a failed shard is recorded and the run is not complete |
+| `blackboard` | P2 | Specialists, in name order, read a versioned board and write keyed entries; a write with a stale `expectedVersion` is a conflict | A round with no change (converged) or `max_rounds` |
+| `hierarchical_team` | P2 | A lead splits the task into packets (`id`, `team`, `goal`, `allowedPaths`) for sub-teams and synthesizes their results | At most `max_packets` packets, each goal bounded, each for a known team, no path shared by packets of different teams |
+| `adaptive_model_routing` | P2 | Scores complexity (files, lines, dependencies, tokens) and risk (keywords such as migration, security, signing; sensitive paths such as `AndroidManifest.xml` or schemas) and picks `fast` (haiku), `balanced` (sonnet) or `deep` (opus) | One decision with its rationale. Medium or high risk never goes below `balanced`; when the budget cannot pay for the tier it steps down one tier at a time, never below that floor, and refuses otherwise |
+
+`select_pattern` routes a task description to a pattern. `aat pattern list`,
+`route` and `run` expose them; see [cli.md](cli.md#orchestration-patterns).
+
+A plan may set `"modelRouting": "adaptive"`. Each session's model is then the
+tier `route_model` picks for the task and role, with the tokens left in the
+run budget as the guardrail; a security reviewer counts as high risk. When
+`route_model` refuses because even the risk floor exceeds the tokens left, the
+session uses the risk floor tier, the cheapest one allowed, not the runtime
+default; the budget ceiling still stops the run when it is spent. Each
+decision is kept in the run state under `modelRoutes`. Without the key, or
+with `"fixed"`, every session uses the runtime default model and the plan
+digest is unchanged.
+
+The engines run in one process with plain functions. They are not yet driven
+by live `claude -p` sessions; the live runtime is used by `aat orchestrate`
+only.
+
 ## Baseline comparison
 
 `--pattern single-agent` runs the plan as one task with the union of the
@@ -208,6 +244,7 @@ serializations and whether the final patches are identical.
 | A11 (zero-test rejection) | Plan check; `evidencecheck.acceptance_problems` |
 | A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
 | A16 (stale responses, stale approvals) | `stale_reasons`; digest-bound approvals |
+| P1 and P2 patterns (evaluator-optimizer, generator-critic, map-reduce, blackboard, hierarchical team, adaptive model routing) | `orchestration_patterns`; `orchestrator.run_pattern`; plan `modelRouting`; `scripts/test_orchestration_patterns.py` |
 
 ## Limits
 
