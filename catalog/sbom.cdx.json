@@ -1978,7 +1978,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "459bb6a63917d127e485aa906ea0e37c0bdfb7bba1ccc519bbe08460e0dad5e8"
+          "content": "2e2ec981b0605b05582343755d9852ecccebcab4a6d842862d05fc614222f63e"
         }
       ],
       "licenses": [
@@ -4617,7 +4617,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:868582ba-3b3d-5436-bde7-12547895261a",
+  "serialNumber": "urn:uuid:a4699fb9-ba80-5340-97a7-3333459cd7e2",
   "specVersion": "1.5",
   "version": 1
 }

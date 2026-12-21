@@ -333,6 +333,59 @@ class ConsensusAndVotingCase(unittest.TestCase):
         self.assertTrue(op.consensus_and_voting(ballots(a="x", b="x"), "p",
                                                 threshold=1.0)["consensus"])
 
+    def test_weight_overflow_is_a_pattern_error(self):
+        huge = {"a": 1e308, "b": 1e308}
+        for voters in (ballots(a="x", b="y"), ballots(a="x", b="x")):
+            with self.subTest(voters=voters), self.assertRaises(op.PatternError):
+                op.consensus_and_voting(voters, "p", weights=huge)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.json"
+            path.write_text(json.dumps({"voters": {"a": "x", "b": "y"}, "weights": huge}),
+                            encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = aat.main(["pattern", "run", "consensus_and_voting", "--input",
+                                 str(path), "--root", tmp])
+        self.assertEqual(code, 2)
+        self.assertIn("finite", err.getvalue())
+
+    def test_tiny_weights_are_not_a_tie(self):
+        result = op.consensus_and_voting(ballots(a="x", b="y"), "p",
+                                         weights={"a": 1e-10, "b": 2e-10})
+        self.assertEqual((result["stopReason"], result["winner"]), ("consensus", "y"))
+        equal = op.consensus_and_voting(ballots(a="x", b="y"), "p",
+                                        weights={"a": 1e-10, "b": 1e-10})
+        self.assertEqual(equal["stopReason"], "tie")
+
+    def test_unanimity_counts_every_dissenter(self):
+        voters = ballots(a="x", b="y")
+        result = op.consensus_and_voting(voters, "p", threshold=1,
+                                         weights={"a": 1e16, "b": 1})
+        self.assertEqual((result["stopReason"], result["winner"]), ("no_majority", None))
+        result = op.consensus_and_voting(voters, "p", threshold=1, strict_majority=False,
+                                         weights={"a": 1e16, "b": 1})
+        self.assertEqual(result["stopReason"], "no_majority")
+        abstaining = ballots(a="x", b="x", c={"abstain": True})
+        self.assertEqual(op.consensus_and_voting(abstaining, "p", threshold=1)["winner"], "x")
+
+    def test_voters_see_a_stable_proposal(self):
+        seen = []
+
+        def mutating(proposal):
+            seen.append(json.dumps(proposal, sort_keys=True))
+            proposal["title"] = "changed"
+            proposal["items"].append("extra")
+            return {"choice": "yes"}
+        proposal = {"title": "adopt KSP", "items": ["a"]}
+        result = op.consensus_and_voting({"a": mutating, "b": mutating, "c": mutating},
+                                         proposal)
+        original = {"title": "adopt KSP", "items": ["a"]}
+        self.assertEqual(seen, [json.dumps(original, sort_keys=True)] * 3)
+        self.assertEqual(result["proposal"], original)
+        self.assertIsNot(result["proposal"], proposal)
+        proposal["title"] = "later"
+        self.assertEqual(result["proposal"]["title"], "adopt KSP")
+
     def test_refusals(self):
         good = ballots(a="x", b="y")
         cases = [

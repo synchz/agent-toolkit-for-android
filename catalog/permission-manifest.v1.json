@@ -1237,7 +1237,7 @@
       "path": "scripts/orchestration_patterns.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "459bb6a63917d127e485aa906ea0e37c0bdfb7bba1ccc519bbe08460e0dad5e8",
+      "sha256": "2e2ec981b0605b05582343755d9852ecccebcab4a6d842862d05fc614222f63e",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "0d077e1e03a53c37b8bf4537da881cd516d5f2de4ff55ede418316083f6c6666",
+  "contentSha256": "121a36584c7280990cb3ef6478344d48c37f512ffb9efbcc719b7df1a29c0a4b",
   "counts": {
     "agent": 17,
     "command": 11,

@@ -469,6 +469,16 @@ def _ballot(name, value, weight):
             "rationale": rationale.strip(), "confidence": confidence}
 
 
+def _weight_sum(ballots):
+    try:
+        total = math.fsum(b["weight"] for b in ballots)
+    except OverflowError:
+        total = math.inf
+    if not math.isfinite(total):
+        raise PatternError("the total weight of the ballots must be a finite number")
+    return total
+
+
 def _passes(share, threshold, strict):
     if strict and threshold < 1.0:
         return share > threshold
@@ -486,10 +496,16 @@ def consensus_and_voting(voters, proposal, quorum=None, threshold=0.5, tie_break
     A choice's share is its weight over the weight of all non-abstaining
     ballots. With strict_majority (the default) a choice passes when its share
     is greater than threshold; without it, when its share is at least
-    threshold. A threshold of 1.0 always means a unanimous share (>= 1.0).
+    threshold. A threshold of 1.0 always means unanimity: every non-abstaining
+    ballot names the same choice.
+
+    Every voter receives its own deep copy of the proposal, and the record
+    returns a copy taken before voting, so a voter that changes its copy
+    changes neither the other ballots nor the record.
 
     The decision, in order: no quorum -> "no_quorum". Otherwise the leaders
-    are the choices with the greatest weight. Several leaders are a tie,
+    are the choices whose weight equals the greatest weight within a relative
+    tolerance of 1e-9 (so 0.1 + 0.2 ties 0.3). Several leaders are a tie,
     broken by tie_breaker: "reject" leaves it a tie, "lexicographical" picks
     the leader whose name sorts first, "chair" picks the leader the chair
     voted for (a chair who abstained or voted for another choice leaves it a
@@ -525,14 +541,16 @@ def consensus_and_voting(voters, proposal, quorum=None, threshold=0.5, tie_break
     if tie_breaker == "chair" and chair is None:
         raise PatternError("the chair tie breaker needs a chair")
 
-    ballots = [_ballot(name, voters[name](proposal), float(weights.get(name, 1)))
+    snapshot = copy.deepcopy(proposal)
+    ballots = [_ballot(name, voters[name](copy.deepcopy(snapshot)),
+                       float(weights.get(name, 1)))
                for name in names]
     active = [b for b in ballots if not b["abstain"]]
-    active_weight = math.fsum(b["weight"] for b in active)
+    active_weight = _weight_sum(active)
     tally, exact = {}, {}
     for choice in sorted({b["choice"] for b in active}):
         chosen = [b for b in active if b["choice"] == choice]
-        exact[choice] = math.fsum(b["weight"] for b in chosen)
+        exact[choice] = _weight_sum(chosen)
         tally[choice] = {"votes": len(chosen), "weight": round(exact[choice], 6),
                          "share": round(exact[choice] / active_weight, 6)}
     quorum_met = len(active) >= quorum
@@ -540,10 +558,12 @@ def consensus_and_voting(voters, proposal, quorum=None, threshold=0.5, tie_break
     if not quorum_met:
         stop = "no_quorum"
     else:
-        # Weights compare at 9 decimals so float sums such as 0.1 + 0.2 and
-        # 0.3 tie; the threshold compares the unrounded share.
-        top = max(round(w, 9) for w in exact.values())
-        leaders = [choice for choice in tally if round(exact[choice], 9) == top]
+        # Weights compare with a relative tolerance and no absolute floor, so
+        # float sums such as 0.1 + 0.2 and 0.3 tie while tiny weights such as
+        # 1e-10 and 2e-10 do not; the threshold compares the unrounded share.
+        top = max(exact.values())
+        leaders = [choice for choice in tally
+                   if math.isclose(exact[choice], top, rel_tol=1e-9, abs_tol=0.0)]
         candidate = leaders[0] if len(leaders) == 1 else None
         if candidate is None and tie_breaker == "lexicographical":
             candidate, broken_by = leaders[0], "lexicographical"
@@ -553,13 +573,17 @@ def consensus_and_voting(voters, proposal, quorum=None, threshold=0.5, tie_break
                 candidate, broken_by = vote, "chair"
         if candidate is None:
             stop = "tie"
+        elif threshold >= 1.0 and len(exact) > 1:
+            # Unanimity counts ballots, not a float share that can round a
+            # small dissenting weight away.
+            stop, broken_by = "no_majority", None
         elif _passes(exact[candidate] / active_weight, threshold, strict_majority):
             winner, stop = candidate, "consensus"
         else:
             stop, broken_by = "no_majority", None
     strict = strict_majority and threshold < 1.0
     return {"schemaVersion": SCHEMA_VERSION, "pattern": "consensus_and_voting",
-            "proposal": proposal, "ballots": ballots, "tally": tally, "quorum": quorum,
+            "proposal": snapshot, "ballots": ballots, "tally": tally, "quorum": quorum,
             "voters": len(names), "activeVoters": len(active), "quorumMet": quorum_met,
             "threshold": threshold, "strictMajority": strict_majority,
             "rule": "share %s %g" % (">" if strict else ">=", threshold),
