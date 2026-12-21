@@ -125,7 +125,10 @@ answer a question and never change the digest.
 - A change that invalidates accepted work, or the final result, moves the run
   to `replan_required`: approvals move to `invalidatedApproval`, and the work
   must be planned and verified again in a new run. `approve` refuses a final
-  result that is not bound to the current requirements.
+  result that is not bound to the current requirements, and one whose bundle
+  lacks the evidence of any check of the plan: every check is mandatory, and
+  `verification_problems(ledger, evidence, criteria)` reports a criterion
+  with no record as missing.
 
 There is no command line entry yet; the functions are called from Python.
 

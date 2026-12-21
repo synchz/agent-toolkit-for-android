@@ -111,8 +111,14 @@ aat export-run --out DIR [--store DIR] [--root PATH] [--username NAME]
 ```
 
 The command is local: it reads the run store and writes `DIR`, and it never
-uploads anything or opens a network connection. `DIR` must be new or empty
-and outside the recording. The options are described in
+uploads anything or opens a network connection. `DIR` must be a new or empty
+local directory outside the run store; `exporter.export_run` refuses one inside
+the recording or inside any `private_roots` its caller names. A destination
+that names a remote location, a URI such as `https://...`, `s3://...` or
+`file://...`, an `scp`-style `host:path` or a network share such as
+`//server/share`, is refused before anything is written
+(`exporter.remote_target`). Publishing a bundle is a person's decision; see
+[repository-boundaries.md](repository-boundaries.md#run-evidence). The options are described in
 [cli.md](cli.md#run-export).
 
 ### Two layers
@@ -176,5 +182,7 @@ handling, tamper detection, the summary, the orchestrator wiring with the
 stub runtime and the stream-json parsing of the `claude` runtime.
 `scripts/test_exporter.py` covers each redaction category, the fail-closed
 scan, the report, the manifest, the case study, `aat export-run` and an
-export of a real stub-runtime run. Neither was exercised in a live session;
+export of a real stub-runtime run. `scripts/test_vibe_acceptance.py` runs
+both with Vibe Mode and the orchestrator end to end, including refused remote
+and traversal export targets. None was exercised in a live session;
 see [status.md](status.md).

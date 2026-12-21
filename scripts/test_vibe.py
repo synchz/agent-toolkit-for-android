@@ -119,7 +119,7 @@ class FakeRunner:
                     tasks={t["id"]: {"status": state.get("taskStatus", "accepted")}
                            for t in plan["tasks"]})
 
-    def start(self, root, plan, mode, overrides, clarification=None):
+    def start(self, root, plan, mode, overrides, clarification=None, run_id=None):
         self.calls.append(("start", plan, mode, clarification))
         self.plan = plan
         return self._state(plan)

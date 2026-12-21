@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "b71d48fa5c3c1491a432bbf605a6a25d7e0f05f4a01af079467a2137f280a02d",
+      "sha256": "22b33fe53dee1619d6dcfc13b977eb10a59d31fb1610432f7b07eb735030215d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -703,7 +703,7 @@
       "path": "scripts/clarification.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "45e65c0803f23a62191271171a0842580d62f56a6fe7c482855114cb7ba25b7f",
+      "sha256": "02152a7723254772b1a902e1745e602e60481d993055e96d6ecdf6cfecc5776d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1039,7 +1039,7 @@
       "path": "scripts/exporter.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "1a470712459c42c1379918b5de1aece74002f095813a4edf69d04473a2360461",
+      "sha256": "275515c3995514846e131829e7baec5f8153840bee89325197890566c9e6c51a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1262,7 +1262,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "bb16d7e69e0c66f232f153258646e14164750b1044bca15432c131e98b87ace2",
+      "sha256": "13ce85f42c4f287b8a46eb5800f5a27e7143fe6bc933723ed56b42368e4968f4",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1756,7 +1756,7 @@
       "path": "scripts/vibe.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2ba1a81229088763866ee07a3fce778bb86c3660e7dff24f0ad4a1ce27ce7c7c",
+      "sha256": "b65066cce3199c8038b9a6b528b1588d3863c47a412d152b198bbf688f3a1699",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2756,7 +2756,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "dba47e18989326e867059345c266aacd8c72644014291e96bcb6a94c58a6bc6f",
+  "contentSha256": "cd297ff67300e3ec90d87a9fca3376a51af90bb3224a3b5aa6342a2d99c63fc4",
   "counts": {
     "agent": 17,
     "command": 11,

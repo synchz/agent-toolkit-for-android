@@ -502,6 +502,14 @@ class RevisionCase(unittest.TestCase):
         self.assertIn("requirement digest does not match the current requirements",
                       cl.packet_problems(mismatched, book))
 
+    def test_a_mandatory_criterion_without_evidence_is_reported(self):
+        record = cl.bind_evidence(evidence("AC1"), self.book)
+        self.assertEqual(cl.verification_problems(self.book, [record], criteria=["AC1"]), [])
+        self.assertEqual(cl.verification_problems(self.book, [record], criteria=["AC1", "AC3"]),
+                         ["AC3: mandatory verification evidence is missing"])
+        self.assertEqual(cl.missing_evidence([record], {"AC1"}), [])
+        self.assertEqual(cl.verification_problems(self.book, []), [])
+
     def test_unaffected_work_is_carried_forward_and_affected_work_is_not(self):
         record = cl.bind_evidence(evidence("AC1"), self.book)
         packet = cl.bind({"task": "T1"}, self.book)
