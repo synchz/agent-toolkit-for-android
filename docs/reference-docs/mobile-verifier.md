@@ -50,12 +50,22 @@ when the criterion asks for them.
 |---|---|---|---|
 | Behavior covered by unit or JVM tests | JUnit results with at least one executed test | `aat verify --gradle-task :<module>:testDebugUnitTest` | [verifier.md](../verifier.md) |
 | Behavior on a device or emulator | Connected test results | `aat verify --gradle-task :<module>:connectedDebugAndroidTest`, or `aat work` on the device runner | [verifier.md](../verifier.md), [device-runner.md](../device-runner.md) |
-| A build output exists (APK, AAB) | The assemble task passed at the revision, and for a release the artifact SHA-256 the checks are bound to | `aat verify --gradle-task :app:assembleRelease`; `release.check_release_plan` | [release-watch.md](../release-watch.md#release-plan) |
-| Lint or static analysis is clean | Lint task result at the revision | `aat verify --gradle-task :<module>:lintDebug` | [verifier.md](../verifier.md) |
+| A build output exists (APK, AAB) | Supporting only: the recorded build command with its exit code and output at the revision; for a release, the artifact SHA-256 that every required check is bound to | The Gradle wrapper task (for example `:app:assembleRelease`), run with approval and recorded; `release.check_release_plan` | [release-watch.md](../release-watch.md#release-plan) |
+| Lint or static analysis is clean | Supporting only: the recorded lint command with its exit code and report at the revision | The Gradle wrapper task (for example `:<module>:lintDebug`), run with approval and recorded | [verifier.md](../verifier.md) |
 | A screen looks as approved | Visual diff of rendered images against immutable reference images | `aat visual-diff` | [mobile-verification skill](../../.claude/skills/mobile-verification/SKILL.md), [cli.md](../cli.md#ui-pipeline) |
 | A screen behaves and is accessible | T05 interaction gate and T07 accessibility checks | `aat ui-test` | [cli.md](../cli.md#ui-pipeline) |
 | It works on the required API levels or hardware | Device matrix rows with evidence at the revision | `aat device-matrix` | [device-matrix.md](../device-matrix.md) |
 | Startup, frame or memory did not regress | Baseline and candidate measurements on the same device | `aat perf-compare` | [cli.md](../cli.md#performance-comparison) |
+
+The `aat verify` cells omit the other required options. The full form is
+`aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA`,
+with `--out FILE` to keep the sealed record.
+
+`aat verify` reads only JUnit `TEST-*.xml` results and removes old ones
+before the task runs, so an assemble or lint task ends `failed` as
+`no-results`, and `aat gate` refuses it because no test was executed. A build
+or lint result is therefore supporting evidence below gate level: report the
+command, exit code and output, never an accepted criterion.
 
 A screenshot proves appearance only. A criterion about behavior needs a test
 result even when every visual diff passes.
@@ -81,15 +91,17 @@ result even when every visual diff passes.
      least two approved pairs for a calibrated tolerance;
    - a physical device is available when a matrix row is
      `mandatory-hardware`; an emulator cannot stand in for it.
-4. Run the checks with the `aat` commands in the table, one criterion at a
+4. Run the checks with the commands in the table, one criterion at a
    time, only after the user approves each command. Keep the sealed record
-   of each (`--out FILE`).
+   of each `aat verify` run (`--out FILE`), and the command, exit code and
+   output of each build or lint run.
 5. Accept evidence only through the gate: `aat gate --evidence FILE
    --revision SHA` applies `evidencecheck.acceptance_problems` (seal intact,
    `passed`, the expected revision, exit code 0, at least one executed test,
    tracked files unchanged). With a business scope, also apply
    `clarification.verification_problems` with the criteria, so a criterion
-   without a record is reported missing.
+   without a record is reported missing. A recorded build or lint command
+   is not gate evidence; list it as supporting.
 6. Flag stale evidence. A record is stale when any of these holds, and a
    stale record satisfies no criterion:
    - its `revision` is not the expected revision;
@@ -110,7 +122,7 @@ result even when every visual diff passes.
 
 | Criterion | Proof | Check | Evidence (digest) | Revision | Verdict | Status |
 |---|---|---|---|---|---|---|
-| `<id>` | `<kind>` | `<command>` | `<evidenceSha256>` | `<sha>` | `passed` | accepted, stale, missing, failed or unmet prerequisite |
+| `<id>` | `<kind>` | `<command>` | `<evidenceSha256>` | `<sha>` | `passed` | accepted, supporting, stale, missing, failed or unmet prerequisite |
 
 Followed by: the unmet prerequisites, the stale records with the reason, the
 claims that were contradicted, the verification level reached and the checks
