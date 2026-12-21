@@ -230,6 +230,305 @@ class AdaptiveRoutingCase(unittest.TestCase):
                 op.route_model(bad)
 
 
+def ballots(**choices):
+    """Voters that answer a fixed ballot; a str value is the choice."""
+    return {name: (lambda value: lambda proposal: (
+        {"choice": value} if isinstance(value, str) else value))(value)
+        for name, value in choices.items()}
+
+
+class ConsensusAndVotingCase(unittest.TestCase):
+    def test_majority_reaches_consensus(self):
+        asked = []
+
+        def voter(name, choice):
+            return lambda proposal: asked.append((name, proposal)) or {
+                "choice": choice, "rationale": "because", "confidence": 0.8}
+        voters = {"c": voter("c", "room"), "a": voter("a", "room"),
+                  "b": voter("b", "datastore")}
+        result = op.consensus_and_voting(voters, "local storage")
+        self.assertEqual(asked, [("a", "local storage"), ("b", "local storage"),
+                                 ("c", "local storage")])
+        self.assertEqual((result["schemaVersion"], result["pattern"]),
+                         (op.SCHEMA_VERSION, "consensus_and_voting"))
+        self.assertEqual((result["winner"], result["consensus"], result["stopReason"]),
+                         ("room", True, "consensus"))
+        self.assertEqual((result["quorum"], result["activeVoters"], result["quorumMet"]),
+                         (2, 3, True))
+        self.assertEqual(result["rule"], "share > 0.5")
+        self.assertEqual(result["tally"]["room"], {"votes": 2, "weight": 2.0,
+                                                   "share": 0.666667})
+        self.assertEqual(result["dissenters"], ["b"])
+        self.assertEqual(result["abstentions"], [])
+        self.assertEqual([b["voter"] for b in result["ballots"]], ["a", "b", "c"])
+        self.assertEqual(result["ballots"][0]["confidence"], 0.8)
+        self.assertIsNone(result["tieBrokenBy"])
+        self.assertEqual(result, op.consensus_and_voting(voters, "local storage"))
+
+    def test_weights_change_the_winner(self):
+        voters = ballots(a="koin", b="koin", lead="hilt")
+        self.assertEqual(op.consensus_and_voting(voters, "di")["winner"], "koin")
+        result = op.consensus_and_voting(voters, "di", weights={"lead": 3})
+        self.assertEqual((result["winner"], result["tally"]["hilt"]["share"]), ("hilt", 0.6))
+        self.assertEqual(result["dissenters"], ["a", "b"])
+        float_tie = op.consensus_and_voting(ballots(a="x", b="x", c="y"), "p",
+                                            weights={"a": 0.1, "b": 0.2, "c": 0.3})
+        self.assertEqual(float_tie["stopReason"], "tie")
+
+    def test_tie_with_reject(self):
+        result = op.consensus_and_voting(ballots(a="x", b="y"), "p")
+        self.assertEqual((result["stopReason"], result["winner"], result["consensus"]),
+                         ("tie", None, False))
+        self.assertEqual(result["dissenters"], [])
+
+    def test_tie_with_lexicographical(self):
+        voters = ballots(a="beta", b="alpha", c="beta", d="alpha")
+        result = op.consensus_and_voting(voters, "p", tie_breaker="lexicographical",
+                                         strict_majority=False)
+        self.assertEqual((result["winner"], result["tieBrokenBy"], result["rule"]),
+                         ("alpha", "lexicographical", "share >= 0.5"))
+        self.assertEqual(result["dissenters"], ["a", "c"])
+        # A broken tie still has to pass the rule: 0.5 is not > 0.5.
+        strict = op.consensus_and_voting(voters, "p", tie_breaker="lexicographical")
+        self.assertEqual((strict["stopReason"], strict["winner"], strict["tieBrokenBy"]),
+                         ("no_majority", None, None))
+
+    def test_tie_with_chair(self):
+        voters = ballots(a="x", b="y", chair="y", d="x")
+        result = op.consensus_and_voting(voters, "p", tie_breaker="chair", chair="chair",
+                                         strict_majority=False)
+        self.assertEqual((result["winner"], result["tieBrokenBy"]), ("y", "chair"))
+        self.assertEqual(result["chair"], "chair")
+        abstaining = ballots(a="x", b="y", chair={"abstain": True})
+        result = op.consensus_and_voting(abstaining, "p", quorum=2, tie_breaker="chair",
+                                         chair="chair", strict_majority=False)
+        self.assertEqual((result["stopReason"], result["winner"]), ("tie", None))
+        outside = ballots(a="x", b="y", c="x", d="y", chair="z")
+        result = op.consensus_and_voting(outside, "p", tie_breaker="chair", chair="chair",
+                                         threshold=0.4, strict_majority=False)
+        self.assertEqual(result["stopReason"], "tie")
+
+    def test_abstentions_and_no_quorum(self):
+        voters = ballots(a="x", b={"abstain": True}, c={"abstain": True, "choice": "y"})
+        result = op.consensus_and_voting(voters, "p")
+        self.assertEqual((result["stopReason"], result["quorumMet"], result["winner"]),
+                         ("no_quorum", False, None))
+        self.assertEqual(result["abstentions"], ["b", "c"])
+        self.assertEqual(result["activeVoters"], 1)
+        self.assertEqual(result["ballots"][2]["choice"], None)
+        low = op.consensus_and_voting(voters, "p", quorum=1)
+        self.assertEqual((low["winner"], low["tally"]["x"]["share"]), ("x", 1.0))
+        everyone = op.consensus_and_voting(ballots(a={"abstain": True}), "p")
+        self.assertEqual((everyone["stopReason"], everyone["tally"]), ("no_quorum", {}))
+
+    def test_supermajority_threshold(self):
+        voters = ballots(a="ship", b="ship", c="hold")
+        self.assertEqual(op.consensus_and_voting(voters, "p", threshold=2 / 3)["stopReason"],
+                         "no_majority")
+        result = op.consensus_and_voting(voters, "p", threshold=2 / 3, strict_majority=False)
+        self.assertEqual(result["winner"], "ship")
+        unanimous = op.consensus_and_voting(voters, "p", threshold=1.0)
+        self.assertEqual((unanimous["stopReason"], unanimous["rule"]),
+                         ("no_majority", "share >= 1"))
+        self.assertTrue(op.consensus_and_voting(ballots(a="x", b="x"), "p",
+                                                threshold=1.0)["consensus"])
+
+    def test_refusals(self):
+        good = ballots(a="x", b="y")
+        cases = [
+            ({}, {}), ("voters", {}), ({"a": "not callable"}, {}),
+            (good, {"weights": {"z": 1}}), (good, {"weights": {"a": 0}}),
+            (good, {"weights": {"a": -1}}), (good, {"weights": {"a": True}}),
+            (good, {"weights": ["a"]}), (good, {"weights": {"a": 10 ** 400}}),
+            (good, {"threshold": 0}), (good, {"threshold": 1.5}), (good, {"threshold": "x"}),
+            (good, {"quorum": 0}), (good, {"quorum": 3}), (good, {"quorum": 1.5}),
+            (good, {"tie_breaker": "coin"}), (good, {"tie_breaker": "chair"}),
+            (good, {"tie_breaker": "chair", "chair": "z"}),
+            (good, {"tie_breaker": "chair", "chair": ["a"]}),
+            (good, {"strict_majority": "yes"}),
+            (ballots(a="  "), {}), (ballots(a={"rationale": "x"}), {}),
+            (ballots(a={"choice": "x", "confidence": 2}), {}),
+            (ballots(a={"choice": "x", "abstain": "no"}), {}),
+            (ballots(a={"choice": "x", "rationale": 3}), {}),
+            ({"a": lambda proposal: "x"}, {}),
+        ]
+        for voters, kwargs in cases:
+            with self.subTest(voters=voters, kwargs=kwargs), self.assertRaises(op.PatternError):
+                op.consensus_and_voting(voters, "p", **kwargs)
+
+    def test_run_spec(self):
+        result = op.run_spec("consensus_and_voting", {
+            "proposal": "adopt KSP", "voters": {"a": "yes", "b": {"choice": "yes"},
+                                                "c": {"choice": "no", "rationale": "kapt"}},
+            "weights": {"c": 1.5}, "threshold": 0.5, "tieBreaker": "chair", "chair": "c"})
+        self.assertEqual((result["winner"], result["proposal"]), ("yes", "adopt KSP"))
+        self.assertTrue(any("dissenters c" == line for line in op.render(result)))
+        for spec in ({}, {"voters": ["a"]}, {"voters": {"a": 3}},
+                     {"voters": {"a": "x"}, "strictMajority": "no"}):
+            with self.subTest(spec=spec), self.assertRaises(op.PatternError):
+                op.run_spec("consensus_and_voting", spec)
+
+
+class PeerToPeerCase(unittest.TestCase):
+    def test_messages_artifacts_and_convergence_quorum(self):
+        seen = {}
+
+        def data(inbox, artifacts, number):
+            seen[("data", number)] = (inbox, artifacts)
+            if number == 1:
+                return {"messages": [{"to": "ui", "body": "repository returns Flow",
+                                      "kind": "proposal"}],
+                        "artifacts": {"contract": "Flow<List<Item>>"}}
+            return {"converged": True}
+
+        def ui(inbox, artifacts, number):
+            seen[("ui", number)] = (inbox, artifacts)
+            if number == 1:
+                return {"messages": [{"to": "*", "body": "screen needs paging"}],
+                        "artifacts": {"screen": "list"}}
+            if number == 2:
+                return {"artifacts": {"contract": "Flow<PagingData<Item>>"},
+                        "messages": [{"to": "data", "body": "switched to paging"}]}
+            return {"converged": True}
+
+        def qa(inbox, artifacts, number):
+            seen[("qa", number)] = (inbox, artifacts)
+            return {"converged": number >= 2}
+        peers = {"ui": ui, "qa": qa, "data": data}
+        result = op.peer_to_peer_collaboration(peers, "offline list", max_rounds=5,
+                                               convergence_quorum=2)
+        self.assertEqual((result["schemaVersion"], result["pattern"], result["topic"]),
+                         (op.SCHEMA_VERSION, "peer_to_peer_collaboration", "offline list"))
+        self.assertEqual(result["peers"], ["data", "qa", "ui"])
+        self.assertEqual((result["stopReason"], result["converged"]), ("converged", True))
+        self.assertEqual(len(result["rounds"]), 2)
+        self.assertEqual(result["convergedPeers"], ["data", "qa"])
+        self.assertEqual(result["messageCount"], 3)
+        self.assertEqual([m["id"] for m in result["messages"]], ["M1", "M2", "M3"])
+        self.assertEqual(result["artifacts"], {"contract": "Flow<PagingData<Item>>",
+                                               "screen": "list"})
+        self.assertEqual(result["artifactVersion"], 3)
+        self.assertEqual([(e["key"], e["author"]) for e in result["artifactLog"]],
+                         [("contract", "data"), ("screen", "ui"), ("contract", "ui")])
+        # Round 1 inboxes are empty; round 2 gets round 1 messages only.
+        self.assertEqual(seen[("ui", 1)], ([], {}))
+        self.assertEqual([m["body"] for m in seen[("ui", 2)][0]], ["repository returns Flow"])
+        self.assertEqual([m["body"] for m in seen[("qa", 2)][0]], ["screen needs paging"])
+        self.assertEqual([m["body"] for m in seen[("data", 2)][0]], ["screen needs paging"])
+        # Every peer in a round sees the artifacts as they were at its start.
+        self.assertEqual(seen[("qa", 1)][1], {})
+        self.assertEqual(seen[("data", 2)][1]["contract"], "Flow<List<Item>>")
+        self.assertEqual(result, op.peer_to_peer_collaboration(
+            peers, "offline list", max_rounds=5, convergence_quorum=2))
+
+    def test_broadcast_skips_the_sender_and_targets_reach_one_peer(self):
+        inboxes = {}
+
+        def peer(name, outgoing):
+            def answer(inbox, artifacts, number):
+                inboxes[(name, number)] = [m["body"] for m in inbox]
+                return {"messages": outgoing} if number == 1 else {}
+            return answer
+        peers = {"a": peer("a", [{"to": "*", "body": "all"}]),
+                 "b": peer("b", [{"to": "c", "body": "only c"}]),
+                 "c": peer("c", [])}
+        result = op.peer_to_peer_collaboration(peers, "t")
+        self.assertEqual(inboxes[("a", 2)], [])
+        self.assertEqual(inboxes[("b", 2)], ["all"])
+        self.assertEqual(inboxes[("c", 2)], ["all", "only c"])
+        self.assertEqual((result["stopReason"], result["converged"]), ("quiescent", True))
+
+    def test_quiescent_round(self):
+        result = op.peer_to_peer_collaboration(
+            {"a": lambda inbox, artifacts, n: {"artifacts": {"k": 1}},
+             "b": lambda inbox, artifacts, n: None}, "t", max_rounds=4)
+        self.assertEqual((result["stopReason"], result["converged"]), ("quiescent", True))
+        self.assertEqual([r["artifactChanges"] for r in result["rounds"]], [1, 0])
+
+    def test_message_budget_stops_without_exceeding_it(self):
+        chatty = lambda inbox, artifacts, n: {"messages": [{"to": "*", "body": "x"},
+                                                           {"to": "*", "body": "y"}]}
+        late = []
+        peers = {"a": chatty, "b": chatty,
+                 "c": lambda inbox, artifacts, n: late.append(n) or {"converged": True}}
+        result = op.peer_to_peer_collaboration(peers, "t", max_messages=5)
+        self.assertEqual((result["stopReason"], result["converged"]),
+                         ("message_budget", False))
+        self.assertEqual((result["messageCount"], result["droppedMessages"]), (5, 1))
+        self.assertEqual(len(result["messages"]), 5)
+        self.assertEqual(result["rounds"][-1]["peers"], ["a"])
+        self.assertEqual(late, [1])
+        lines = op.render(result)
+        self.assertIn("dropped 1 message(s) over the budget", lines)
+
+    def test_max_rounds_without_convergence(self):
+        result = op.peer_to_peer_collaboration(
+            {"a": lambda inbox, artifacts, n: {"artifacts": {"n": n}},
+             "b": lambda inbox, artifacts, n: {"converged": True}}, "t", max_rounds=3)
+        self.assertEqual((result["stopReason"], result["converged"]), ("max_rounds", False))
+        self.assertEqual((len(result["rounds"]), result["artifacts"]), (3, {"n": 3}))
+
+    def test_initial_messages_and_artifacts(self):
+        got = {}
+
+        def a(inbox, artifacts, n):
+            got[n] = (inbox, artifacts)
+            return {"converged": True}
+        result = op.peer_to_peer_collaboration(
+            {"a": a, "b": lambda inbox, artifacts, n: {"converged": True}}, "t",
+            initial_artifacts={"spec": "v1"},
+            initial_messages=[{"to": "a", "body": "start here"}])
+        self.assertEqual(got[1][1], {"spec": "v1"})
+        self.assertEqual([(m["from"], m["body"], m["round"]) for m in got[1][0]],
+                         [("initial", "start here", 0)])
+        self.assertEqual((result["messageCount"], result["stopReason"]), (0, "converged"))
+
+    def test_refusals(self):
+        ok = lambda inbox, artifacts, n: {}
+
+        def says(**answer):
+            return {"a": lambda inbox, artifacts, n: answer, "b": ok}
+        cases = [
+            ({}, {}), ("peers", {}), ({"*": ok}, {}), ({"a": 1}, {}),
+            (says(messages=[{"to": "z", "body": "x"}]), {}),
+            (says(messages=[{"to": ["b"], "body": "x"}]), {}),
+            (says(messages=[{"to": "a", "body": "x"}]), {}),
+            (says(messages=[{"to": "b", "body": " "}]), {}),
+            (says(messages=[{"to": "b", "body": "x" * (op.MAX_PACKET_CHARS + 1)}]), {}),
+            (says(messages=[{"to": "b", "body": "x", "kind": ""}]), {}),
+            (says(messages="hi"), {}), (says(messages=["hi"]), {}),
+            (says(messages=""), {}), (says(messages={}), {}),
+            (says(artifacts=["k"]), {}), (says(artifacts={"": 1}), {}),
+            (says(artifacts=[]), {}), (says(artifacts=0), {}),
+            (says(converged="yes"), {}),
+            ({"a": lambda inbox, artifacts, n: "done"}, {}),
+            (says(), {"max_rounds": 0}), (says(), {"max_rounds": True}),
+            (says(), {"max_messages": 0}), (says(), {"max_messages": "8"}),
+            (says(), {"convergence_quorum": 0}), (says(), {"convergence_quorum": 3}),
+            (says(), {"initial_artifacts": []}), (says(), {"initial_messages": {}}),
+            (says(), {"initial_messages": [{"to": "q", "body": "x"}]}),
+        ]
+        for peers, kwargs in cases:
+            with self.subTest(kwargs=kwargs), self.assertRaises(op.PatternError):
+                op.peer_to_peer_collaboration(peers, "t", **kwargs)
+
+    def test_run_spec(self):
+        result = op.run_spec("peer_to_peer_collaboration", {
+            "topic": "sync", "maxRounds": 3, "maxMessages": 4, "convergenceQuorum": 1,
+            "initialArtifacts": {"plan": "draft"},
+            "initialMessages": [{"from": "lead-less", "to": "*", "body": "go"}],
+            "peers": {"a": [{"messages": [{"to": "b", "body": "ack"}],
+                             "artifacts": {"plan": "final"}}, {"converged": True}],
+                      "b": [{}]}})
+        self.assertEqual((result["stopReason"], result["artifacts"]["plan"]),
+                         ("converged", "final"))
+        self.assertEqual(len(result["rounds"]), 2)
+        for spec in ({}, {"peers": ["a"]}, {"peers": {"a": {}}},
+                     {"peers": {"a": [{}]}, "maxMessages": 0}):
+            with self.subTest(spec=spec), self.assertRaises(op.PatternError):
+                op.run_spec("peer_to_peer_collaboration", spec)
+
+
 class SelectionAndScriptCase(unittest.TestCase):
     def test_select_pattern(self):
         cases = [({"shards": [1, 2]}, "mapreduce"), ({"teams": ["ui", "data"]},
@@ -237,26 +536,40 @@ class SelectionAndScriptCase(unittest.TestCase):
                  ({"specialists": ["a", "b"]}, "blackboard"),
                  ({"approvalGate": True}, "generator_critic"),
                  ({"scoreThreshold": 0.8}, "evaluator_optimizer"),
+                 ({"voters": ["a", "b"]}, "consensus_and_voting"),
+                 ({"voting": True}, "consensus_and_voting"),
+                 ({"peers": ["a", "b"]}, "peer_to_peer_collaboration"),
+                 ({"peerCollaboration": True}, "peer_to_peer_collaboration"),
+                 ({"voters": ["a"], "peers": ["b"]}, "adaptive_model_routing"),
+                 ({"specialists": ["a", "b"], "voters": ["a", "b"]}, "blackboard"),
+                 ({"scoreThreshold": 0.5, "peers": ["a", "b"]}, "evaluator_optimizer"),
                  ({"goal": "x"}, "adaptive_model_routing")]
         for task, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(op.select_pattern(task)[0], expected)
 
+    SPECS = {
+        "evaluator_optimizer": {"initial": "v1", "threshold": 0.8, "maxIterations": 3,
+                                "evaluations": [{"score": 0.5}, {"score": 0.9}],
+                                "refinements": ["v2"]},
+        "generator_critic": {"draft": "d1", "maxRounds": 2, "revisions": ["d2"],
+                             "critiques": [[{"severity": "major", "message": "x"}], []]},
+        "mapreduce": {"reduce": "sum", "shards": [{"id": "a", "output": 2},
+                                                  {"id": "b", "output": 3}]},
+        "blackboard": {"maxRounds": 4, "specialists": {
+            "a": [[{"key": "k", "value": 1}]], "b": [[], [{"key": "j", "value": 2}]]}},
+        "hierarchical_team": {"task": "t", "packets": [
+            {"id": "p1", "team": "ui", "goal": "g"}], "answers": {"p1": "ok"}},
+        "adaptive_model_routing": {"task": {"files": 1}, "budgetUnits": 100},
+        "consensus_and_voting": {"proposal": "p", "voters": {"a": "x", "b": "x",
+                                                             "c": "y"}},
+        "peer_to_peer_collaboration": {"topic": "t", "peers": {
+            "a": [{"messages": [{"to": "b", "body": "hi"}]}, {"converged": True}],
+            "b": [{}, {"converged": True}]}},
+    }
+
     def test_every_pattern_runs_from_a_scripted_spec(self):
-        specs = {
-            "evaluator_optimizer": {"initial": "v1", "threshold": 0.8, "maxIterations": 3,
-                                    "evaluations": [{"score": 0.5}, {"score": 0.9}],
-                                    "refinements": ["v2"]},
-            "generator_critic": {"draft": "d1", "maxRounds": 2, "revisions": ["d2"],
-                                 "critiques": [[{"severity": "major", "message": "x"}], []]},
-            "mapreduce": {"reduce": "sum", "shards": [{"id": "a", "output": 2},
-                                                      {"id": "b", "output": 3}]},
-            "blackboard": {"maxRounds": 4, "specialists": {
-                "a": [[{"key": "k", "value": 1}]], "b": [[], [{"key": "j", "value": 2}]]}},
-            "hierarchical_team": {"task": "t", "packets": [
-                {"id": "p1", "team": "ui", "goal": "g"}], "answers": {"p1": "ok"}},
-            "adaptive_model_routing": {"task": {"files": 1}, "budgetUnits": 100},
-        }
+        specs = self.SPECS
         self.assertEqual(set(specs), set(op.PATTERNS))
         results = {name: op.run_spec(name, spec) for name, spec in specs.items()}
         self.assertTrue(results["evaluator_optimizer"]["accepted"])
@@ -266,6 +579,8 @@ class SelectionAndScriptCase(unittest.TestCase):
         self.assertEqual(results["blackboard"]["board"]["version"], 2)
         self.assertEqual(results["hierarchical_team"]["results"][0]["result"], "ok")
         self.assertEqual(results["adaptive_model_routing"]["tier"], "fast")
+        self.assertEqual(results["consensus_and_voting"]["winner"], "x")
+        self.assertTrue(results["peer_to_peer_collaboration"]["converged"])
         for name, result in results.items():
             with self.subTest(name):
                 self.assertEqual(result["pattern"], name)
@@ -273,7 +588,32 @@ class SelectionAndScriptCase(unittest.TestCase):
 
     def test_patterns_are_p1_or_p2(self):
         self.assertEqual({m["priority"] for m in op.PATTERNS.values()}, {"P1", "P2"})
-        self.assertEqual(len(op.PATTERNS), 6)
+        self.assertEqual(len(op.PATTERNS), 8)
+        self.assertEqual(sorted(n for n, m in op.PATTERNS.items() if m["priority"] == "P1"),
+                         ["evaluator_optimizer", "generator_critic", "mapreduce"])
+
+    def test_registry_dispatch_render_and_exit_codes_stay_in_step(self):
+        # Every registered pattern has a scripted spec, a run_spec branch that
+        # returns its own record (not the adaptive routing fallback), a
+        # pattern-specific render line and an exit-code rule in aat.
+        self.assertEqual(set(self.SPECS), set(op.PATTERNS))
+        self.assertEqual(set(aat.PATTERN_OK), set(op.PATTERNS))
+        for name in op.PATTERNS:
+            with self.subTest(name):
+                self.assertIn(name + ":", op.run_spec.__doc__)
+                meta = op.PATTERNS[name]
+                self.assertTrue(meta["summary"] and meta["stop"] and meta["roles"])
+                result = op.run_spec(name, json.loads(json.dumps(self.SPECS[name])))
+                self.assertEqual(result["pattern"], name)
+                lines = op.render(result)
+                self.assertEqual(lines[0], "pattern %s" % name)
+                self.assertGreater(len(lines), 1)
+                self.assertIsInstance(aat.PATTERN_OK[name](result), bool)
+
+    def test_select_pattern_rejects_counts_that_are_not_lists(self):
+        for key in ("shards", "teams", "specialists", "voters", "peers"):
+            with self.subTest(key=key), self.assertRaises(op.PatternError):
+                op.select_pattern({key: 3})
 
     def test_unknown_pattern_and_bad_spec(self):
         with self.assertRaises(op.PatternError):
@@ -374,6 +714,50 @@ class CommandLineCase(unittest.TestCase):
                                     "--root", self.dir)
         self.assertEqual(code, 1)
         self.assertIn("gate closed", out)
+
+    def test_list_has_all_eight_patterns(self):
+        code, out, _ = self.run_aat("list", "--root", self.dir)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 8)
+        self.assertIn("P2 consensus_and_voting:", out)
+        self.assertIn("P2 peer_to_peer_collaboration:", out)
+
+    def test_route_to_the_new_patterns(self):
+        for task, expected in (({"voters": ["a", "b", "c"]}, "consensus_and_voting"),
+                               ({"peerCollaboration": True}, "peer_to_peer_collaboration")):
+            with self.subTest(expected=expected):
+                code, out, _ = self.run_aat("route", "--input", self.spec(task),
+                                            "--root", self.dir, "--format", "json")
+                self.assertEqual(code, 0)
+                self.assertEqual(json.loads(out)["pattern"], expected)
+
+    def test_run_consensus_exit_codes(self):
+        cases = (({"voters": {"a": "x", "b": "x", "c": "y"}}, 0, "winner x"),
+                 ({"voters": {"a": "x", "b": "y"}}, 1, "stop tie"),
+                 ({"voters": {"a": "x"}, "threshold": 2}, 2, "threshold"),
+                 ({"voters": {"a": "x"}, "tieBreaker": "chair"}, 2, "chair"))
+        for spec, expected, text in cases:
+            with self.subTest(spec=spec):
+                code, out, err = self.run_aat("run", "consensus_and_voting", "--input",
+                                              self.spec(spec), "--root", self.dir)
+                self.assertEqual(code, expected)
+                self.assertIn(text, out if expected < 2 else err)
+
+    def test_run_peer_to_peer_exit_codes(self):
+        chatty = [{"messages": [{"to": "*", "body": "x"}]}] * 3
+        cases = (({"peers": {"a": [{"converged": True}], "b": [{"converged": True}]}}, 0,
+                  "stop converged"),
+                 ({"peers": {"a": chatty, "b": []}, "maxMessages": 2}, 1,
+                  "stop message_budget"),
+                 ({"peers": {"a": chatty, "b": []}, "maxRounds": 2}, 1, "stop max_rounds"),
+                 ({"peers": {"a": [{"messages": [{"to": "z", "body": "x"}]}]}}, 2,
+                  "known peer"))
+        for spec, expected, text in cases:
+            with self.subTest(spec=spec):
+                code, out, err = self.run_aat("run", "peer_to_peer_collaboration", "--input",
+                                              self.spec(spec), "--root", self.dir)
+                self.assertEqual(code, expected)
+                self.assertIn(text, out if expected < 2 else err)
 
     def test_usage_errors(self):
         path = self.spec({})

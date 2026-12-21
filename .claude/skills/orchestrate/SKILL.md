@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Coordinate Android repository work across skills, specialist agents and task leads, route a request to the right skill or specialist with aat find, select only the context each task needs, build bounded task packets, delegate and integrate results, lead one assigned task, follow open pull requests until blockers clear, and choose an orchestration pattern (evaluator_optimizer, generator_critic, blackboard, mapreduce, hierarchical_team, adaptive_model_routing) with aat pattern and aat orchestrate. Use when a request spans several layers or specialists, when work should run in parallel, or when deciding how to split, review and stop a multi-step effort.
+description: Coordinate Android repository work across skills, specialist agents and task leads, route a request to the right skill or specialist with aat find, select only the context each task needs, build bounded task packets, delegate and integrate results, lead one assigned task, follow open pull requests until blockers clear, and choose an orchestration pattern (evaluator_optimizer, generator_critic, blackboard, mapreduce, hierarchical_team, adaptive_model_routing, consensus_and_voting, peer_to_peer_collaboration) with aat pattern and aat orchestrate. Use when a request spans several layers or specialists, when work should run in parallel, or when deciding how to split, review and stop a multi-step effort.
 argument-hint: "<request-or-plan>"
 allowed-tools: Read Glob Grep
 ---
@@ -56,6 +56,8 @@ Run `aat pattern list` for the patterns and their spec fields,
 | `mapreduce` | Many independent shards (modules, files, screens) get the same operation | All shards done; a deterministic reducer merges results in a fixed order; failed shards are listed |
 | `hierarchical_team` | A large effort splits into sub-teams under a lead | The lead decomposes into bounded packets, sub-teams finish or block, the lead synthesizes one result |
 | `adaptive_model_routing` | Tasks differ in complexity, risk and token budget | Each task gets a fast, balanced or deep tier with a written rationale; budget guardrails stop or downgrade work when exceeded |
+| `consensus_and_voting` | Several independent voters must decide one proposal (for example accept or reject a design) | One ballot per voter; consensus when the quorum is met and one choice passes the weighted share threshold; ties follow the tie breaker; dissent and abstentions are reported |
+| `peer_to_peer_collaboration` | Peers of equal standing refine shared artifacts by messages, with no lead | Enough peers converge, a round sends no message and changes no artifact, or the message or round budget is spent |
 
 Choosing: start with the simplest pattern that fits. Use `mapreduce` only
 when shards share no files; use `generator_critic` for any change that will

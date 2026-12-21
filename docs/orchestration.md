@@ -17,7 +17,7 @@ guarantees. What has been run, and at which evidence level, is in
 | `scripts/recorder.py` | workflow | The append-only structured recording of a run: events, streams, summary, watermark and integrity checks |
 | `scripts/exporter.py` | workflow | The public-safe export of a recording, used by `aat export-run` |
 | `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review`, `evaluation` and `orchestration_patterns` (`run_pattern`, adaptive model routing) |
-| `scripts/orchestration_patterns.py` | workflow | The six P1 and P2 pattern engines, `route_model`, `select_pattern` and scripted runs (`run_spec`) |
+| `scripts/orchestration_patterns.py` | workflow | The eight P1 and P2 pattern engines, `route_model`, `select_pattern` and scripted runs (`run_spec`) |
 | `scripts/vibe.py` | wiring | Vibe Mode: a parent run over the orchestrator that turns a prompt or brief into clarified requirements, a dependency-ordered multi-epic plan with traceability, and one orchestrated run of that plan; see [vibe-mode.md](vibe-mode.md) |
 
 The workflow modules import only the standard library and other workflow
@@ -204,7 +204,7 @@ worktree it changed rejects the answer. Monitoring and resuming a run are
 
 ## Patterns
 
-`scripts/orchestration_patterns.py` holds six deterministic engines. Each one
+`scripts/orchestration_patterns.py` holds eight deterministic engines. Each one
 takes plain data and the functions that do the specialist work, and decides
 only order, stop rules and gates; it returns a record of every step and its
 stop reason. The specialist functions are where a session would sit: in tests
@@ -219,6 +219,8 @@ runtime does.
 | `blackboard` | P2 | Specialists, in name order, read a versioned board and write keyed entries; a write with a stale `expectedVersion` is a conflict | A round with no change (converged) or `max_rounds` |
 | `hierarchical_team` | P2 | A lead splits the task into packets (`id`, `team`, `goal`, `allowedPaths`) for sub-teams and synthesizes their results | At most `max_packets` packets, each goal bounded, each for a known team, no path shared by packets of different teams |
 | `adaptive_model_routing` | P2 | Scores complexity (files, lines, dependencies, tokens) and risk (keywords such as migration, security, signing; sensitive paths such as `AndroidManifest.xml` or schemas) and picks `fast` (haiku), `balanced` (sonnet) or `deep` (opus) | One decision with its rationale. Medium or high risk never goes below `balanced`; when the budget cannot pay for the tier it steps down one tier at a time, never below that floor, and refuses otherwise |
+| `consensus_and_voting` | P2 | Asks each voter once, in name order, for a ballot (`choice`, optional `rationale`, `confidence` 0 to 1, `abstain`) on one proposal, and tallies votes, weight (`weights`, default 1) and share of the non-abstaining weight | `no_quorum` when fewer than `quorum` voters (default a majority) cast a ballot; otherwise the leaders are the choices with the most weight, and several leaders are a tie that `tieBreaker` `reject` keeps, `lexicographical` breaks to the first name and `chair` breaks to the chair's choice if it is a leader (`tie`). The leader wins (`consensus`) when its share is greater than `threshold` (default 0.5) with `strictMajority` (default) or at least `threshold` without it; a threshold of 1 needs a unanimous share; otherwise `no_majority`. The record lists dissenters and abstentions |
+| `peer_to_peer_collaboration` | P2 | Peers without a lead run once per round, in name order; each gets the previous round's messages addressed to it or broadcast to `*` by another peer (round 1 gets `initialMessages`) and the artifacts as they were at the start of the round, and answers `messages` (`to`, `body` of at most 4000 characters, `kind`), `artifacts` updates and `converged` | `message_budget` when a peer tries to send past `maxMessages` (the messages that fit are kept, the rest dropped and counted, the round ends); `converged` when at least `convergenceQuorum` peers (default all) answered converged in a round; `quiescent` (converged) when a round sends no message and changes no artifact; otherwise `max_rounds` |
 
 `select_pattern` routes a task description to a pattern. `aat pattern list`,
 `route` and `run` expose them; see [cli.md](cli.md#orchestration-patterns).
@@ -266,7 +268,7 @@ serializations and whether the final patches are identical.
 | A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
 | A16 (stale responses, stale approvals) | `stale_reasons`; digest-bound approvals |
 | VM-01 to VM-03, VM-05 to VM-07 (Vibe Mode intake, normalization, traceability, clarification gate, revision-bound replanning, multi-epic orchestration) | `scripts/vibe.py`, `aat vibe`; [vibe-mode.md](vibe-mode.md) |
-| P1 and P2 patterns (evaluator-optimizer, generator-critic, map-reduce, blackboard, hierarchical team, adaptive model routing) | `orchestration_patterns`; `orchestrator.run_pattern`; plan `modelRouting`; `scripts/test_orchestration_patterns.py` |
+| P1 and P2 patterns (evaluator-optimizer, generator-critic, map-reduce, blackboard, hierarchical team, adaptive model routing, consensus and voting, peer-to-peer collaboration) | `orchestration_patterns`; `orchestrator.run_pattern`; plan `modelRouting`; `scripts/test_orchestration_patterns.py` |
 
 ## Limits
 
