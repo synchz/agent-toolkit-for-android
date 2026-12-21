@@ -920,6 +920,40 @@
       "version": "0.1.0-alpha.1"
     },
     {
+      "bom-ref": "command:vibe",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5bb1dc71f55533d6bedcc532c285518da43f845e11ddf97589fdd67ae4e13c10"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "commands/vibe.md",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "command"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
       "bom-ref": "command:visual-diff",
       "hashes": [
         {
@@ -958,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e6c06e0333249cac71f0c004479fb00ecc2062ab774ed40cb5cd9ef3d8a5999a"
+          "content": "b71d48fa5c3c1491a432bbf605a6a25d7e0f05f4a01af079467a2137f280a02d"
         }
       ],
       "licenses": [
@@ -1026,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c77bd4845ac1e3cc47dfd5fb049061a9c7ad921f2f37cbf97088f3d7d3bfbbe2"
+          "content": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3"
         }
       ],
       "licenses": [
@@ -1162,7 +1196,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a1bdd894c42f5efd647955f3a96c94f50e5d50f002610c4bc68e685f173cb328"
+          "content": "88f14023fda7a8568c608c1f96f0ba96bc70ef0007a675dec5692dd3f70e5ebc"
         }
       ],
       "licenses": [
@@ -2454,7 +2488,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "326794622a9bc96f57e89ff4ea62727b300a4ba9a2c54c2c693db938128af222"
+          "content": "6d4b327e85eea6110f530da70acc04cabdd8d68e2e9078562a37a1644e8b2d4b"
         }
       ],
       "licenses": [
@@ -2624,7 +2658,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2d5f95dd1750354bd2b4a9279a5d3d5da4dcb7ea51a8f9dc9bd7a174cca8e31f"
+          "content": "4fa289c2c7ae536c0273519586a4fac795576670d00ef4e78487be32e067c2f9"
         }
       ],
       "licenses": [
@@ -2669,6 +2703,40 @@
         }
       ],
       "name": "scripts/verifier.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
+      "bom-ref": "script:vibe",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2ba1a81229088763866ee07a3fce778bb86c3660e7dff24f0ad4a1ce27ce7c7c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/vibe.py",
       "properties": [
         {
           "name": "aat:kind",
@@ -4316,6 +4384,7 @@
         "command:start",
         "command:ui",
         "command:ui-test",
+        "command:vibe",
         "command:visual-diff",
         "script:aat",
         "script:background",
@@ -4368,6 +4437,7 @@
         "script:ui_pipeline",
         "script:validate_toolkit",
         "script:verifier",
+        "script:vibe",
         "script:worker",
         "script:worksource",
         "skill:adaptive",
@@ -4477,7 +4547,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:e9a82a09-cc86-5382-9420-0e55f84582ea",
+  "serialNumber": "urn:uuid:32dbc9e9-d8e7-503f-b600-9cf8f3251e5f",
   "specVersion": "1.5",
   "version": 1
 }

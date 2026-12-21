@@ -39,8 +39,8 @@ Each line of `events.jsonl` has these fields:
 | `seq` | 1, 2, 3 and so on with no gap |
 | `timestamp` | ISO-8601 UTC time the event was recorded |
 | `run_id` | The run |
-| `event_type` | One of the types listed in `contracts.RUN_EVENT_STREAMS` |
-| `actor` | `<kind>:<id>`: `orchestrator:main`, `specialist:<role>`, `verifier:<scope>`, `recorder:main`, or the respondent who answered a question, such as `owner:<id>` |
+| `event_type` | One of the types listed in `contracts.RUN_EVENT_STREAMS`. A Vibe Mode run also records `intake_recorded`, `plan_created`, `plan_invalidated`, `orchestration_progress` and `export_written` (see [vibe-mode.md](vibe-mode.md#recording-and-export)) |
+| `actor` | `<kind>:<id>`: `orchestrator:main`, `specialist:<role>`, `verifier:<scope>`, `recorder:main`, `vibe:main` or `vibe:clarification` for a Vibe Mode run, or the respondent who answered a question, such as `owner:<id>` |
 | `correlation_id` | Ties the events of one task attempt or one question together |
 | `requirement_revision` | The requirement revision in force, or null for a run without a business scope |
 | `task_id` | The task, or null |

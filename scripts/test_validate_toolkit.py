@@ -5214,6 +5214,15 @@ class UiPipelineAssetsCase(unittest.TestCase):
         for name in ("verify", "work", "review", "orchestrate", "run"):
             self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
 
+    def test_vibe_command_declares_only_its_read_only_actions(self):
+        for name in ("vibe preview", "vibe status"):
+            self.assertIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name,
+                          validate_toolkit.COMMAND_DECLARED_TOOLS)
+        for name in ("vibe", "vibe start", "vibe answer", "vibe resume", "vibe amend",
+                     "vibe export"):
+            self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+
     def test_ui_agents_are_read_only_and_listed_in_the_manifest(self):
         manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json")
                               .read_text(encoding="utf-8"))

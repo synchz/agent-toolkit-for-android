@@ -530,6 +530,26 @@
     },
     {
       "declaresTools": true,
+      "executes": "pinned:aat vibe preview,aat vibe status",
+      "id": "command:vibe",
+      "inheritsAllTools": false,
+      "justification": null,
+      "kind": "command",
+      "network": "none",
+      "pack": "core",
+      "path": "commands/vibe.md",
+      "readOnly": true,
+      "sha256": "5bb1dc71f55533d6bedcc532c285518da43f845e11ddf97589fdd67ae4e13c10",
+      "spawnsAgents": false,
+      "tools": [
+        "Bash(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/aat.py\" vibe preview *)",
+        "Bash(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/aat.py\" vibe status *)"
+      ],
+      "unknownTools": [],
+      "writes": false
+    },
+    {
+      "declaresTools": true,
       "executes": "pinned:aat visual-diff",
       "id": "command:visual-diff",
       "inheritsAllTools": false,
@@ -565,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "e6c06e0333249cac71f0c004479fb00ecc2062ab774ed40cb5cd9ef3d8a5999a",
+      "sha256": "b71d48fa5c3c1491a432bbf605a6a25d7e0f05f4a01af079467a2137f280a02d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -608,7 +628,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "c77bd4845ac1e3cc47dfd5fb049061a9c7ad921f2f37cbf97088f3d7d3bfbbe2",
+      "sha256": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -703,7 +723,7 @@
       "path": "scripts/contracts.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a1bdd894c42f5efd647955f3a96c94f50e5d50f002610c4bc68e685f173cb328",
+      "sha256": "88f14023fda7a8568c608c1f96f0ba96bc70ef0007a675dec5692dd3f70e5ebc",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1576,7 +1596,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "326794622a9bc96f57e89ff4ea62727b300a4ba9a2c54c2c693db938128af222",
+      "sha256": "6d4b327e85eea6110f530da70acc04cabdd8d68e2e9078562a37a1644e8b2d4b",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1687,7 +1707,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "2d5f95dd1750354bd2b4a9279a5d3d5da4dcb7ea51a8f9dc9bd7a174cca8e31f",
+      "sha256": "4fa289c2c7ae536c0273519586a4fac795576670d00ef4e78487be32e067c2f9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1718,6 +1738,31 @@
       "unknownTools": [],
       "writeEvidence": [
         "path.unlink"
+      ],
+      "writes": true
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:vibe",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "writes a Vibe Mode run's state, requirements, plan, traceability and recording only under the run directory it is given, outside the project, and an export only to the new or empty --out directory"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/vibe.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "2ba1a81229088763866ee07a3fce778bb86c3660e7dff24f0ad4a1ce27ce7c7c",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "os.replace",
+        "path.mkdir"
       ],
       "writes": true
     },
@@ -2711,13 +2756,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "d85d9f978863d7164ec9424da1ffdae799007c1b4ea00c1a23b91431cbab16bb",
+  "contentSha256": "dba47e18989326e867059345c266aacd8c72644014291e96bcb6a94c58a6bc6f",
   "counts": {
     "agent": 17,
-    "command": 10,
-    "script": 53,
+    "command": 11,
+    "script": 54,
     "skill": 45,
-    "total": 125
+    "total": 127
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2731,7 +2776,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 102,
+  "readOnlyComponents": 103,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",

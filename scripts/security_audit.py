@@ -49,10 +49,14 @@ NETWORK_TOOLS = frozenset({"WebFetch", "WebSearch"})
 SPAWN_TOOLS = frozenset({"Agent", "Task"})
 KNOWN_TOOLS = READ_TOOLS | WRITE_TOOLS | EXEC_TOOLS | NETWORK_TOOLS | SPAWN_TOOLS
 
-# aat subcommands a plugin command may run because they write nothing.
+# aat subcommands a plugin command may run because they write nothing. A
+# command with actions, such as `vibe`, is read-only only for the actions named.
 READ_ONLY_AAT = frozenset({
     "agents", "doctor", "find", "help", "inspect", "skills", "start", "ui", "ui-test",
-    "visual-diff", "validate", "inventory", "discovery-benchmark", "boundaries"})
+    "visual-diff", "validate", "inventory", "discovery-benchmark", "boundaries",
+    "vibe preview", "vibe status"})
+# A pinned aat subcommand, with an optional action word (`vibe status`).
+PINNED_AAT = re.compile(r'^Bash\(.*aat\.py"?\s+([a-z][a-z-]*(?:\s+[a-z][a-z-]*)?)\b')
 
 NETWORK_MODULES = frozenset({"socket", "ssl", "http", "ftplib", "smtplib", "poplib", "imaplib",
                              "telnetlib", "xmlrpc", "socketserver", "webbrowser"})
@@ -120,6 +124,9 @@ SCRIPT_JUSTIFICATIONS = {
     "stdio_guard": {"writes": "replaces an unwritable standard output with the null device"},
     "validate_toolkit": {"processes": "runs read-only git commands to list the publishable "
                                       "file set"},
+    "vibe": {"writes": "writes a Vibe Mode run's state, requirements, plan, traceability and "
+                       "recording only under the run directory it is given, outside the "
+                       "project, and an export only to the new or empty --out directory"},
     "verifier": {"writes": "removes stale Gradle result files under build/ before a check",
                  "processes": "runs one allowed Gradle task and read-only git commands"},
     "worker": {"writes": "applies a patch in a temporary git worktree",
@@ -229,9 +236,9 @@ def _assistant_entry(kind, ident, pack, rel, digest, tools, declared):
     names = sorted({_tool_name(t) for t in tools})
     pinned = []
     for tool in tools:
-        match = re.match(r'^Bash\(.*aat\.py"?\s+([a-z][a-z-]*)\b', tool)
+        match = PINNED_AAT.match(tool)
         if match:
-            pinned.append(match.group(1))
+            pinned.append(" ".join(match.group(1).split()))
     unknown = sorted(set(names) - KNOWN_TOOLS)
     writes = bool(set(names) & WRITE_TOOLS)
     network = bool(set(names) & NETWORK_TOOLS)
@@ -833,9 +840,14 @@ def check_permission_denial(component, action):
         command = str(action.get("command") or "")
         if executes.startswith("pinned:"):
             allowed = [p.strip() for p in executes[len("pinned:"):].split(",")]
-            sub = re.match(r'^python3?\s+\S*aat\.py"?\s+([a-z][a-z-]*)', command)
-            if not sub or "aat %s" % sub.group(1) not in allowed \
-                    or re.search(r"[;&|`$<>]", command.split(sub.group(1), 1)[1]):
+            sub = re.match(r'^python3?\s+\S*aat\.py"?\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?',
+                           command)
+            end = None
+            if sub and sub.group(2) and "aat %s %s" % sub.group(1, 2) in allowed:
+                end = sub.end(2)
+            elif sub and "aat %s" % sub.group(1) in allowed:
+                end = sub.end(1)
+            if end is None or re.search(r"[;&|`$<>]", command[end:]):
                 return decide(False, "command-not-pinned",
                               "only the pinned aat subcommand may run", kind, raw_path)
         elif executes == "none" or not component.get("justification"):

@@ -304,7 +304,7 @@ COMMANDS_DIR = "commands"
 # {tool: written reason}, like AGENT_TOOL_EXCEPTIONS.
 READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
 COMMAND_AAT_SUBCOMMANDS = ("agents", "doctor", "find", "help", "inspect", "skills", "start",
-                           "ui", "ui-test", "visual-diff")
+                           "ui", "ui-test", "visual-diff", "vibe preview", "vibe status")
 COMMAND_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS) | frozenset(
     'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name
     for name in COMMAND_AAT_SUBCOMMANDS)

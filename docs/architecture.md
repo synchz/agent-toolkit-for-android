@@ -63,6 +63,9 @@ scripts/
   exporter.py                      public-safe, redacted export of a recording
                                    (recording-and-export.md)
   orchestrator.py                  wires the control plane to the runtimes
+  vibe.py                          Vibe Mode: prompt or brief to clarified
+                                   requirements, a traced multi-epic plan and
+                                   an orchestrated run (vibe-mode.md)
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
 schemas/
@@ -77,6 +80,7 @@ docs/
   development.md                   setup, tests and first task for contributors
   ci.md, cli.md, schemas.md        CI, command line and JSON schemas
   orchestration.md                 live orchestration: modes, invariants
+  vibe-mode.md                     Vibe Mode workflow, commands and records
   recording-and-export.md          run recording and public-safe export
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content

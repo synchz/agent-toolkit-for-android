@@ -18,6 +18,7 @@ guarantees. What has been run, and at which evidence level, is in
 | `scripts/exporter.py` | workflow | The public-safe export of a recording, used by `aat export-run` |
 | `scripts/orchestrator.py` | wiring | Plan loading and the run loop; wires `inspect_project`, `registry`, `scheduler`, `packets`, `worker`, `verifier`, `evidencecheck`, `review`, `evaluation` and `orchestration_patterns` (`run_pattern`, adaptive model routing) |
 | `scripts/orchestration_patterns.py` | workflow | The six P1 and P2 pattern engines, `route_model`, `select_pattern` and scripted runs (`run_spec`) |
+| `scripts/vibe.py` | wiring | Vibe Mode: a parent run over the orchestrator that turns a prompt or brief into clarified requirements, a dependency-ordered multi-epic plan with traceability, and one orchestrated run of that plan; see [vibe-mode.md](vibe-mode.md) |
 
 The workflow modules import only the standard library and other workflow
 modules; `aat boundaries` checks this.
@@ -264,6 +265,7 @@ serializations and whether the final patches are identical.
 | A11 (zero-test rejection) | Plan check; `evidencecheck.acceptance_problems` |
 | A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
 | A16 (stale responses, stale approvals) | `stale_reasons`; digest-bound approvals |
+| VM-01 to VM-03, VM-05 to VM-07 (Vibe Mode intake, normalization, traceability, clarification gate, revision-bound replanning, multi-epic orchestration) | `scripts/vibe.py`, `aat vibe`; [vibe-mode.md](vibe-mode.md) |
 | P1 and P2 patterns (evaluator-optimizer, generator-critic, map-reduce, blackboard, hierarchical team, adaptive model routing) | `orchestration_patterns`; `orchestrator.run_pattern`; plan `modelRouting`; `scripts/test_orchestration_patterns.py` |
 
 ## Limits

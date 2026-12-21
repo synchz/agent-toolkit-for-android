@@ -40,7 +40,11 @@ import designcheck  # noqa: E402
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")
-PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
+VIBE_COMMANDS = ("vibe",)
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS + VIBE_COMMANDS
+VIBE_BRIEF = ("# Notes\n\n## Requirements\n\n- A person creates a note with a title of at most "
+              "80 characters\n  - When the title is empty the note is rejected with an error\n"
+              "\n## Out of scope\n\n- Sharing notes\n")
 BASE_CHECKS = ["python", "platform", "root", "git", "android-sdk", "java", "claude"]
 TOOL_CHECKS = ["os", "git-version", "jdk", "adb", "emulator"]
 
@@ -495,10 +499,14 @@ class CleanWorkspaceSmokeCase(Base):
         found = {}
         for name in PLUGIN_COMMANDS:
             text = (ROOT / "commands" / (name + ".md")).read_text(encoding="utf-8")
-            match = re.search(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (.+)$',
-                              text, re.MULTILINE)
+            match = re.search(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (%s.+)$'
+                              % ("vibe preview" if name == "vibe" else ""), text, re.MULTILINE)
             self.assertIsNotNone(match, name)
             line = match.group(1).replace("<search words>", "screenshot")
+            if name == "vibe":
+                brief = self.tmp / "vibe-brief.md"
+                brief.write_text(VIBE_BRIEF, encoding="utf-8")
+                line = line.replace("<brief-file>", shlex.quote(str(brief)))
             if name in UI_COMMANDS:
                 placeholder = "<spec-file>" if name == "visual-diff" else "<request-file>"
                 line = line.replace(placeholder, shlex.quote(str(self.ui_inputs()[name])))

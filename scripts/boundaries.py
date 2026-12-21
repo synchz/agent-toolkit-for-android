@@ -29,7 +29,7 @@ ANDROID = frozenset({
     "inspect_project", "verifier", "devicematrix", "designcheck", "background", "syncscenarios",
     "release", "maintenance", "ui_pipeline", "specialist_workflows", "reliability",
     "eval_harness"})
-WIRING = frozenset({"aat", "live_smoke", "devicerunner", "orchestrator"})
+WIRING = frozenset({"aat", "live_smoke", "devicerunner", "orchestrator", "vibe"})
 TOOLKIT = frozenset({"validate_toolkit", "check_claude_code", "stdio_guard", "boundaries",
                      "inventory", "registry", "packs"})
 CLASSES = {"workflow": WORKFLOW, "android": ANDROID, "wiring": WIRING, "toolkit": TOOLKIT}

@@ -32,7 +32,9 @@ from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E40
 
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")
-PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS + ("vibe",)
+# Read-only actions a command with actions may run; every other command runs itself.
+PINNED_ACTIONS = {"vibe": ("vibe preview", "vibe status")}
 
 
 def documents():
@@ -502,11 +504,14 @@ class PluginCommandsCase(unittest.TestCase):
             fm, body = validate_toolkit.split_frontmatter(text)
             data = validate_toolkit.parse_simple_yaml(fm)
             tools = validate_toolkit.tool_permission_entries(data["allowed-tools"])
+            pinned = PINNED_ACTIONS.get(name, (name,))
             self.assertEqual(tools, ['Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)'
-                                     % name])
-            runs = re.findall(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (\S+)',
-                              body, re.MULTILINE)
-            self.assertEqual(set(runs), {name})
+                                     % p for p in pinned])
+            runs = re.findall(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (\S+'
+                              r'(?: (?!-)\S+)?)', body, re.MULTILINE)
+            if name not in PINNED_ACTIONS:
+                runs = [r.split()[0] for r in runs]
+            self.assertEqual(set(runs), set(pinned))
             self.assertNotIn("gradlew", body.replace("never runs Gradle, the wrapper", ""))
 
     def test_no_project_command_directory(self):
@@ -571,6 +576,24 @@ class ValidatorCase(FixtureBase):
         self.edit("commands/find.md",
                   """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""",
                   "  - Read\n  - Grep")
+        self.assertEqual(self.rules()[0], [])
+
+    def test_vibe_command_may_pre_approve_only_its_read_only_actions(self):
+        line = """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" vibe status *)'"""
+        for action in ("start", "answer", "resume", "amend", "export"):
+            with self.subTest(action=action):
+                original = (self.fixture / "commands/vibe.md").read_text(encoding="utf-8")
+                self.edit("commands/vibe.md", line, line.replace("status", action))
+                try:
+                    self.assert_rule("AAT-STRUCT-113", "not a declared tool permission")
+                finally:
+                    self.write("commands/vibe.md", original)
+        original = (self.fixture / "commands/vibe.md").read_text(encoding="utf-8")
+        self.edit("commands/vibe.md", line, line.replace("vibe status", "vibe"))
+        try:
+            self.assert_rule("AAT-STRUCT-113", "not a declared tool permission")
+        finally:
+            self.write("commands/vibe.md", original)
         self.assertEqual(self.rules()[0], [])
 
     def test_ui_commands_may_pre_approve_only_their_read_only_subcommand(self):
