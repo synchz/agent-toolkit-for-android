@@ -67,6 +67,33 @@ Fields this toolkit uses:
   substitution in the body.
 - Agent: `name`, `description`, `tools`, `skills`.
 
+## Android CLI and Compose performance
+
+Read on 21 December 2026 for the `android-cli` and
+`jetpack-compose-performance` skills. Every command, flag and category in
+those skills was checked against these pages; anything the pages do not
+state was left out, and the skills tell the reader to run
+`android <command> -h` before using a subcommand whose arguments are not
+listed. No text was copied; the skills paraphrase and condense.
+
+| Page | Used for |
+|---|---|
+| [Overview of Android CLI](https://developer.android.com/tools/agents/android-cli) | Install check, `android update`, `android init`, `.androidrc` defaults, global options (`--sdk`, `-v`, `-V`, `--no-metrics`) |
+| [android preview list](https://developer.android.com/tools/agents/android-cli/commands/preview_list) | Build reference syntax, `--all`, `--build-*` options, `--format` |
+| [android preview render](https://developer.android.com/tools/agents/android-cli/commands/preview_render) | `--fqn`, `--component-tree`, `--no-image`, `--output`, `--daemon`, `--format`, `android preview release` |
+| [android profiler systemtrace](https://developer.android.com/tools/agents/android-cli/commands/profiler_systemtrace) | `prepare`, `start` and `stop`, `--package`, `--launch`, `--output`, `--keep-session`; what a trace captures |
+| [android profiler heapdump](https://developer.android.com/tools/agents/android-cli/commands/profiler_heapdump) | `capture`, `--process`, `--gc`, `--type`, `--output`; API level and debuggable-build requirements |
+| [android profiler session](https://developer.android.com/tools/agents/android-cli/commands/profiler_session) | `list`, `status` and `terminate` |
+| [android analyze](https://developer.android.com/tools/agents/android-cli/commands/analyze) | Supported artifacts, the `basic`, `permissions` and `optimization` categories, `--format` |
+| [android skills add](https://developer.android.com/tools/agents/android-cli/commands/skills_add) | `--all`, `--project`; installed skills are overwritten on update |
+| [What's new in Android CLI and skills](https://developer.android.com/blog/posts/android-cli-skills-compose-previews-crashlytics-profiling), 15 December 2026 | `android signals` (`context`, `crashes list`, `facets`, `samples`, `describe --include=stack`, `heaps list`, `describe`, `download`), `android auth login`, `android device remote` and `hub`, `android input` selectors, `android skills list`, `find` and `update --all` |
+| [jetpack-compose-performance](https://github.com/android/skills/blob/main/jetpack-compose/jetpack-compose-performance/SKILL.md) in android/skills | Foundational prerequisites, the audit workflow and the seven categories with their scope guards |
+
+Not verified, so not documented: the per-subcommand arguments of
+`android signals` (issue identifiers, dimensions, filters, limits and output
+paths) and of `android input`. The skills defer them to the command's own
+`-h` output.
+
 ## Projects that informed the design
 
 These were reviewed on 12 November 2026. They were not cloned or re-audited while building this

@@ -30,6 +30,24 @@ Never report a higher level from evidence of a lower one. When level 4 is
 missing, include the physical-device verification gap that `aat ui-test`
 prints.
 
+## Compose previews rendered with the Android CLI
+
+When the project uses Compose and the Android CLI is installed
+(`command -v android` prints a path; see the `android-cli` skill), a quick
+host-rendered check of a `@Preview` needs no emulator or IDE:
+
+1. `android preview list :<module>` prints the fully qualified preview names.
+2. `android preview render :<module> --fqn=<fqn> --component-tree --output=<dir>`
+   writes a PNG and a component tree JSON (bounds, component names, source
+   locations, semantics, parameters and modifiers) and prints their paths.
+
+These renders are level 2 evidence. Compare a render with `aat visual-diff`
+only against an approved reference image, read the component tree for
+missing semantics or wrong bounds, and never copy a render over a
+reference. A render is not an emulator or physical-device run and does not
+remove the device gap. When the CLI is missing or the render fails, use the
+project's screenshot tests and the procedure below; do not block on it.
+
 ## Rules
 
 - Reference images are immutable. A changed reference image needs an

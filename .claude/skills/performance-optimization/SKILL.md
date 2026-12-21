@@ -15,8 +15,12 @@ memory caches in depth (`mobile-memory`) or move work to the background
 (`android-background-work`).
 
 Covers: performance-optimization, android-benchmark-comparison,
-android-profiler, anr-audit-and-fix, compose-performance,
-jetpack-compose-performance.
+android-profiler, anr-audit-and-fix.
+
+Related skills: `jetpack-compose-performance` audits Compose code across its
+seven categories; `android-cli` gives the `android profiler`,
+`android analyze` and `android signals` command lines used below. Check
+`command -v android` first; every step here also works without the CLI.
 
 ## Procedure
 
@@ -45,6 +49,17 @@ jetpack-compose-performance.
      `Choreographer#doFrame`, `inflate`, binder calls, lock contention and
      GC on the main thread. Add `trace("<section>") { }` from
      `androidx.tracing` around suspect code.
+   - **Android CLI, when installed**: `android profiler systemtrace start
+     --package=<package>` and `android profiler systemtrace stop` record a
+     Perfetto trace that includes the frame lifecycle and Compose
+     composition (add `--launch` to trace startup);
+     `android profiler heapdump capture --process=<package> --output=dump.hprof`
+     takes a heap dump; `android profiler session terminate` ends a stuck
+     session and restores the device. These traces diagnose; they do not
+     replace the Macrobenchmark baseline and candidate.
+   - **Field data, when installed and signed in**: `android signals crashes list`
+     and `android signals heaps list` show Crashlytics ANR, crash and
+     out-of-memory issues; reproduce one locally before fixing it.
    - **Profiler**: Android Studio CPU profiler (system trace or sampled
      callstacks) and memory profiler on a profileable build
      (`<profileable android:shell="true"/>` in `AndroidManifest.xml`).
@@ -60,7 +75,12 @@ jetpack-compose-performance.
    - **Compose**: generate compiler reports
      (`composeCompiler { reportsDestination = layout.buildDirectory.dir("compose_compiler") }`),
      find unstable parameters and non-skippable composables, and check
-     recomposition counts in the Layout Inspector.
+     recomposition counts in the Layout Inspector. For a full code audit use
+     the `jetpack-compose-performance` skill.
+   - **Release artifact**: `android analyze --analysis=optimization -f json <apk-or-aab>`
+     reports DEX size and R8 shrinking and optimization ratios; run it on
+     the baseline and candidate artifacts to see a size or R8 change.
+     Without the CLI, use `apkanalyzer` or the Android Studio APK Analyzer.
 5. Apply the smallest fix that addresses the measured cause:
    - Startup: defer initializers, use App Startup lazily, avoid work in
      `Application.onCreate`, add a Baseline Profile
@@ -68,11 +88,13 @@ jetpack-compose-performance.
      `profileinstaller` dependency) and, where useful, a startup profile.
    - Main thread: move I/O to `Dispatchers.IO` through an injected dispatcher;
      use `apply` instead of `commit`; never block on `runBlocking` in UI code.
-   - Compose: pass immutable or `@Immutable`/`@Stable` types, use
-     `ImmutableList` or a stable wrapper for lists, give `LazyColumn` items a
-     stable `key` and a `contentType`, defer reads with lambda modifiers
-     (`Modifier.offset { }`, `graphicsLayer { }`), use `derivedStateOf` for
-     state derived from fast-changing state, and `remember` expensive work.
+   - Compose: follow the `jetpack-compose-performance` skill. In short: give
+     lazy items a primitive `key` and a `contentType`, defer fast state reads
+     with lambda modifiers (`Modifier.offset { }`, `graphicsLayer { }`), and
+     `remember` expensive work. Under strong skipping, do not add
+     `@Stable`, `@Immutable` or `ImmutableList` to models that hold
+     collections; structural equality on a collection can cost more than the
+     recomposition it skips.
    - Lists in Views: `DiffUtil` and stable ids in `RecyclerView`.
 6. Measure the candidate with the same device, ABI, variant, iteration count
    and journey, then record it with `--label candidate --out after.json`.
@@ -89,7 +111,7 @@ jetpack-compose-performance.
 - [ ] One change per comparison.
 - [ ] Baseline Profile generated and packaged when startup is in scope.
 - [ ] No I/O, network or lock waits on the main thread in the journey.
-- [ ] Lazy list items have stable keys; UI state types are stable.
+- [ ] Lazy list items have primitive keys and content types.
 - [ ] `aat perf-compare` verdict and environment flags recorded.
 
 ## Verification

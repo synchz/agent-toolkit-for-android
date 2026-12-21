@@ -57,9 +57,11 @@ compose-component-design, compose-animations, compose-focus-navigation.
   `derivedStateOf` only when a derived value changes less often than its
   inputs, and `snapshotFlow` to turn state into a Flow. Never launch a
   coroutine or write state during composition.
-- **Structure.** Keep composables small and named for what they show. Mark UI
-  state classes `@Immutable` or use immutable collections so they are stable;
-  give lazy list items a stable `key` and a `contentType`.
+- **Structure.** Keep composables small and named for what they show. Keep
+  UI state classes flat and immutable (`val` properties); under strong
+  skipping do not add `@Stable`, `@Immutable` or `ImmutableList` to models
+  that hold collections (see `jetpack-compose-performance`). Give lazy list
+  items a primitive `key` and a `contentType`.
 - **Component API.** A reusable component takes `modifier: Modifier =
   Modifier` first among optional parameters, slot lambdas
   (`content: @Composable () -> Unit`) for flexible content, explicit
@@ -78,13 +80,17 @@ compose-component-design, compose-animations, compose-focus-navigation.
 Checklist:
 
 - [ ] No state write or coroutine launch in composition
-- [ ] Lazy items have stable keys; UI state is stable
+- [ ] Lazy items have primitive keys and content types
 - [ ] Reusable components expose `modifier` and slot parameters
 - [ ] Each animation has a reduced-motion path
 - [ ] Keyboard and D-pad order checked with a hardware keyboard or emulator
 
 Verification: run `./gradlew :<module>:testDebugUnitTest` and the Compose UI
-tests (`./gradlew :<module>:connectedDebugAndroidTest`), and use the
-`performance-optimization` skill with the Compose compiler stability reports
-when recomposition is the concern. Record exit codes; do not claim a run that
-did not happen.
+tests (`./gradlew :<module>:connectedDebugAndroidTest`). When the Android CLI
+is installed, `android preview list :<module>` and
+`android preview render :<module> --fqn=<fqn> --component-tree` render the
+previews on the host as a quick check (see `android-cli`); that is host
+rendered evidence, not a device run. When recomposition or jank is the
+concern, use the `jetpack-compose-performance` skill for the code audit and
+`performance-optimization` for the measurement. Record exit codes; do not
+claim a run that did not happen.

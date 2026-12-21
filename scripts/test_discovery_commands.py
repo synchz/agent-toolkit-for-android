@@ -170,9 +170,9 @@ class FindCase(Base):
 
     def test_browse_all(self):
         _, document, _ = self.json_of("find", "--all")
-        # 241 entries; 163 are consolidated into the asset that implements them.
-        self.assertEqual(document["total"], 65)
-        self.assertEqual(len(document["results"]), 65)
+        # 241 entries; 161 are consolidated into the asset that implements them.
+        self.assertEqual(document["total"], 67)
+        self.assertEqual(len(document["results"]), 67)
 
     def test_select_loads_instructions(self):
         code, out, _ = self.in_process("find", "--select", "android-inspector")
@@ -254,7 +254,7 @@ class ShowCase(Base):
 class ListingCase(Base):
     def test_agents_and_skills(self):
         # Consolidated entries are listed through the entry that replaced them.
-        for command, kind, total in (("agents", "agent", 17), ("skills", "skill", 45)):
+        for command, kind, total in (("agents", "agent", 17), ("skills", "skill", 47)):
             with self.subTest(command=command):
                 code, document, _ = self.json_of(command)
                 self.assertEqual((code, document["total"]), (0, total))
@@ -264,7 +264,7 @@ class ListingCase(Base):
     def test_filters_and_query(self):
         _, document, _ = self.json_of("skills", "--status", "implemented")
         names = [r["canonical_name"] for r in document["results"]]
-        self.assertEqual(len(names), 45)
+        self.assertEqual(len(names), 47)
         self.assertLessEqual({"android-accessibility", "android-inspect-project",
                               "android-select-architecture", "android-ui-engineering",
                               "compose-ui-testing-patterns", "jetpack-compose",
@@ -307,7 +307,7 @@ class BenchmarkCommandCase(Base):
     def test_benchmark_passes_the_gate(self):
         code, document, _ = self.json_of("discovery-benchmark")
         self.assertEqual(code, 0)
-        self.assertEqual((document["prompts"], document["k"]), (54, 3))
+        self.assertEqual((document["prompts"], document["k"]), (62, 3))
         self.assertGreaterEqual(document["topk"], 0.9)
         code, out, _ = self.in_process("discovery-benchmark")
         self.assertRegex(out, r"(?m)^top-3 accuracy 1\.0000$|^top-3 accuracy 0\.9[0-9]{3}$")

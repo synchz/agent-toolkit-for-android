@@ -15,7 +15,7 @@ AGP, Gradle or Kotlin as a fix; a version upgrade is a migration and belongs
 to the `deprecation-and-migration` skill. Build configuration design belongs
 to the `gradle-build` skill.
 
-Covers: gradle-troubleshooting, gradle-run, android-cli,
+Covers: gradle-troubleshooting, gradle-run,
 kotlin-tooling-native-build-performance.
 
 ## Procedure
