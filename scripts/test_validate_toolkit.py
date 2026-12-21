@@ -104,6 +104,13 @@ SPECIALIST_SKILLS = [
     ".claude/skills/testing/SKILL.md",
     ".claude/skills/viewmodel-stateflow/SKILL.md",
 ]
+# The Android CLI and Compose performance skills, each with one reference.
+ANDROID_CLI_ASSETS = [
+    ".claude/skills/android-cli/SKILL.md",
+    ".claude/skills/android-cli/references/android-cli-commands.md",
+    ".claude/skills/jetpack-compose-performance/SKILL.md",
+    ".claude/skills/jetpack-compose-performance/references/compose-performance-categories.md",
+]
 
 def _git_supports_audit_options():
     """True when git is installed and accepts the validator's read options,
@@ -2507,7 +2514,7 @@ class BoundaryCase(FixtureBase):
         self.assertEqual(sorted(files), sorted([
             SKILL, SKILL_REF, INSPECT_SKILL, INSPECT_SKILL_REF, AGENT,
             "templates/consumer-claude-guidance.md"] + UI_PIPELINE_ASSETS
-            + SPECIALIST_AGENTS + SPECIALIST_SKILLS))
+            + SPECIALIST_AGENTS + SPECIALIST_SKILLS + ANDROID_CLI_ASSETS))
         for relative in files:
             # Optional packs are copied only by `aat packs enable`.
             self.assertFalse(relative.startswith("packs/"), relative)

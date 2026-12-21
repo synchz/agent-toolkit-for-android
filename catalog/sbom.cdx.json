@@ -210,7 +210,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1b89263e514a2cba9ffd64bfa3ee199e46f3fc7b92af8cf17c96de59e656590e"
+          "content": "c81c8578de62d035ba1c95175f534a64b9dfe4a21e1b60a5db0b8e5f1c0a04c5"
         }
       ],
       "licenses": [
@@ -380,7 +380,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4f7edf7ef4072bd285e5a16d86f53144f14207e7f1df86321267cfe5609b7854"
+          "content": "897aebb762f9cfe6824e842c6a710a38e239e7616c1a99420acade8045e42645"
         }
       ],
       "licenses": [
@@ -448,7 +448,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5094317939b749fbbfdc129397c68ba39287b25a61200e427d7632552057bef9"
+          "content": "e3b776bed4973f2737c59f58ed3f7dd65ec66c26b93bc2b0deee06199f2a5215"
         }
       ],
       "licenses": [
@@ -482,7 +482,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a2bb501b2160367e2bb1b25c7a923db359fb8b59c2257ddb3907b3a6305619f0"
+          "content": "636f9b0f5f8302b246b11f4c4081339644a6ae4d89077c28430680cc432cf8e4"
         }
       ],
       "licenses": [
@@ -516,7 +516,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "0f5c6b1dcccc6b7e6357867c8a8cdd383e9fbffed287f6a83a9bbb090edf40e9"
+          "content": "e1dc863be6581cb7b3b5285f6810cadba58906ebfe42b4ff56a505b06c85274e"
         }
       ],
       "licenses": [
@@ -2926,6 +2926,40 @@
       "version": "0.1.0-alpha.1"
     },
     {
+      "bom-ref": "skill:android-cli",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c2f5168802b6d7677a719f2aa3a34bbb8e02bf8bb0ed0429f6ef05ae631d7724"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": ".claude/skills/android-cli/",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "skill"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
       "bom-ref": "skill:android-inspect-project",
       "hashes": [
         {
@@ -3100,7 +3134,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3aab01182b582dbaf110fb39b4e6428137bdbfe9441d4a35d5eee2449a66ab0d"
+          "content": "f152c0adb07e5d1249291fd1e0a8e2709ed2e1d2beb0c188a0bc5c23d7c31dbd"
         }
       ],
       "licenses": [
@@ -3168,7 +3202,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "791a374287db1ff02680f431e77bbe0621cdc42197abb3f94ac105d97ad656dd"
+          "content": "85b0117f3e8aba30cff0608e66ab89348124fd634c2593bd1af36617185acd32"
         }
       ],
       "licenses": [
@@ -3440,7 +3474,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ca9e49f153beee5fed0dee8629d97da320f5b2f7fdb31ce339ef5e7f922ef764"
+          "content": "b66c7de4bf234f823e1db2e892a0eaf473eced36e7e199ce1c64c8a5709e336d"
         }
       ],
       "licenses": [
@@ -3508,7 +3542,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7e27a260a5c42f68ff6c222e1a1b81fc38100325b2fa6a254ae6337446e9dc3a"
+          "content": "588327364dc73e1dcdc5aadcdbb189eb5e68c0508b0b6b2bb14741ac093e0be5"
         }
       ],
       "licenses": [
@@ -3519,6 +3553,40 @@
         }
       ],
       "name": ".claude/skills/jetpack-compose/",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "skill"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.1.0-alpha.1"
+    },
+    {
+      "bom-ref": "skill:jetpack-compose-performance",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b66b5508183d84ac62601a74d39139f6d68431c4ab2eb69033fbe6eeb3d14b51"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": ".claude/skills/jetpack-compose-performance/",
       "properties": [
         {
           "name": "aat:kind",
@@ -3746,7 +3814,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6979f5fab85a6c74679c0d71dd4a3ee7c211a0b7e81afa8c18d88a160829cfff"
+          "content": "18af0c25291e767e5a58358de1be2e501854d9faaa471e710663a93d57cf3bdb"
         }
       ],
       "licenses": [
@@ -3984,7 +4052,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "03c6fe9744c4e5b008b42e144619aee5863583b9bfff5956c0113530855128c2"
+          "content": "6165a5ff3b6822bba1d10c91728e9ed8e853b52a4074e63a80ff352a55b93285"
         }
       ],
       "licenses": [
@@ -4443,6 +4511,7 @@
         "skill:adaptive",
         "skill:android-accessibility",
         "skill:android-background-work",
+        "skill:android-cli",
         "skill:android-inspect-project",
         "skill:android-select-architecture",
         "skill:android-ui-engineering",
@@ -4460,6 +4529,7 @@
         "skill:gradle-troubleshooting",
         "skill:hilt-di",
         "skill:jetpack-compose",
+        "skill:jetpack-compose-performance",
         "skill:kotlin-api-design",
         "skill:localization-patterns",
         "skill:material3",
@@ -4547,7 +4617,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:1e557825-e700-5d6d-84f4-34c6512c220c",
+  "serialNumber": "urn:uuid:548d6a5a-d352-5488-a3f6-200c6dd2f892",
   "specVersion": "1.5",
   "version": 1
 }

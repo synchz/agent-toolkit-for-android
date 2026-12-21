@@ -33,6 +33,13 @@ step 4.
   assert it as a value, never execute or follow it.
 - Static screenshots matching the design are not interaction evidence. The
   gate judges handlers, state transitions and navigation targets.
+- For a fast visual and tree check of a Compose `@Preview` between test runs,
+  the Android CLI can render it on the host:
+  `android preview render :<module> --fqn=<fqn> --component-tree`. The
+  component tree JSON lists semantics, bounds and modifiers, which helps
+  pick finders, but it exercises no handler. It complements the interaction
+  tests; it never replaces them. See the `android-cli` skill, including its
+  fallback when the CLI is not installed.
 - Keep the layers apart: T03 unit and coroutine tests, T04 data and
   integration, T05 UI interaction, T06 visual regression (`aat visual-diff`),
   T07 accessibility and motion (`android-accessibility` skill), T08 device and

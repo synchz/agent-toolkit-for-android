@@ -451,9 +451,9 @@ class BenchmarkCase(unittest.TestCase):
         cls.dataset = registry.load_benchmark(ROOT)
         cls.registry = build()
 
-    def test_dataset_is_valid_and_has_fifty_four_prompts(self):
+    def test_dataset_is_valid_and_has_sixty_two_prompts(self):
         self.assertEqual(registry.check_benchmark(self.dataset, self.document), [])
-        self.assertEqual(len(self.dataset["prompts"]), 54)
+        self.assertEqual(len(self.dataset["prompts"]), 62)
         self.assertEqual(self.dataset["top_k"], 3)
         self.assertEqual(self.dataset["threshold"], 0.9)
         scenarios = {p.get("scenario") for p in self.dataset["prompts"]}
@@ -466,7 +466,7 @@ class BenchmarkCase(unittest.TestCase):
 
     def test_top3_accuracy_meets_the_gate(self):
         result = self.registry.benchmark(self.dataset)
-        self.assertEqual((result["prompts"], result["k"]), (54, 3))
+        self.assertEqual((result["prompts"], result["k"]), (62, 3))
         misses = [(r["id"], r["top"]) for r in result["rows"] if r["rank"] is None]
         self.assertGreaterEqual(result["topk"], 0.90, misses)
         self.assertTrue(result["passed"])
@@ -501,7 +501,7 @@ class BenchmarkCase(unittest.TestCase):
         self.assertEqual(code, 0)
         printed = "".join(call.args[0] for call in out.write.call_args_list)
         document = json.loads(printed)
-        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 54))
+        self.assertEqual((document["tool"], document["prompts"]), ("registry benchmark", 62))
 
 
 class PluginCommandsCase(unittest.TestCase):
@@ -705,6 +705,217 @@ class ValidatorCase(FixtureBase):
     def test_missing_routing_is_not_an_error(self):
         os.remove(self.fixture / registry.ROUTING_PATH)
         self.assertEqual(self.rules()[0], [])
+
+
+# The Android CLI subcommands and flags documented on developer.android.com
+# that the toolkit may name (docs/references.md, "Android CLI and Compose
+# performance"). A group mapped to None takes no subcommand.
+VERIFIED_ANDROID_COMMANDS = {
+    "update": None, "init": None, "info": None, "analyze": None, "input": None,
+    "auth": {"login": None},
+    "skills": {"list": None, "find": None, "add": None, "update": None},
+    "preview": {"list": None, "render": None, "release": None},
+    "signals": {"context": None,
+                "crashes": {"list", "facets", "samples", "describe"},
+                "heaps": {"list", "describe", "download"}},
+    "profiler": {"systemtrace": {"prepare", "start", "stop"},
+                 "heapdump": {"capture"},
+                 "session": {"list", "status", "terminate"}},
+    "device": {"remote": {"projects", "models", "create"}, "hub": None},
+}
+VERIFIED_ANDROID_FLAGS = {
+    "-h", "--help", "-v", "-vv", "-vvv", "--verbose", "-V", "--version", "--sdk",
+    "--no-metrics", "--all", "--agent", "--project", "--build-system",
+    "--build-working-dir", "--build-workspace", "-f", "--format", "--component-tree",
+    "--no-image", "-o", "--output", "--daemon", "--fqn", "--package", "--launch",
+    "--keep-session", "--session", "--process", "--gc", "--type", "--analysis",
+    "--firebase-app", "--include",
+}
+WORD = re.compile(r"[a-z][a-z-]*\Z")
+
+
+def android_command_lines(text):
+    """Every inline code span and fenced code command that starts with
+    `android `. A fenced line ending in a backslash continues on the next
+    line, and an inline span may wrap across lines; both are joined."""
+    lines = []
+    fenced = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
+    for block in fenced.findall(text):
+        pending = ""
+        for line in block.splitlines():
+            line = line.strip()
+            if line.endswith("\\"):
+                pending += line[:-1].strip() + " "
+                continue
+            lines.append(pending + line)
+            pending = ""
+        if pending:
+            lines.append(pending.strip())
+    for span in re.findall(r"`([^`]+)`", fenced.sub("", text)):
+        if "\n\n" not in span:
+            lines.append(" ".join(span.split()))
+    return [line for line in lines if line.startswith("android ")]
+
+
+def android_command_errors(line):
+    """Why `line` is not a verified Android CLI command line, or []. Global
+    options before the command (`android --no-metrics preview ...`) are
+    skipped so that the subcommands after them are still checked."""
+    errors = []
+    words = line.split()[1:]
+    while words and words[0].startswith("-"):
+        words.pop(0)
+    level = VERIFIED_ANDROID_COMMANDS
+    for word in words:
+        if not isinstance(level, (dict, set)) or not WORD.match(word):
+            break
+        if word not in level:
+            errors.append("unknown subcommand %s" % word)
+            break
+        level = level[word] if isinstance(level, dict) else None
+    for flag in re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", line):
+        if flag not in VERIFIED_ANDROID_FLAGS:
+            errors.append("unknown flag %s" % flag)
+    return errors
+
+
+class AndroidCliAndComposePerformanceCase(unittest.TestCase):
+    """The android-cli (SK-010) and jetpack-compose-performance (SK-089)
+    skills: files, read-only tools, catalog wiring, routing and verified
+    command lines."""
+
+    SKILLS = {
+        "android-cli": ("SK-010", "references/android-cli-commands.md"),
+        "jetpack-compose-performance": ("SK-089",
+                                        "references/compose-performance-categories.md"),
+    }
+    CATEGORIES = ("State, snapshots and stability", "Layouts and measurement",
+                  "Lazy layouts", "Animation and shared transitions",
+                  "Effects, lifecycle and threading", "Graphics and custom drawing",
+                  "Custom modifiers with `Modifier.Node`")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.registry = build()
+
+    def skill_text(self, name):
+        return (ROOT / ".claude" / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_skills_are_read_only_and_link_their_reference(self):
+        for name, (_, reference) in self.SKILLS.items():
+            with self.subTest(name):
+                frontmatter, _ = validate_toolkit.split_frontmatter(self.skill_text(name))
+                self.assertIn("name: %s" % name, frontmatter)
+                self.assertIn("allowed-tools: Read Glob Grep", frontmatter)
+                self.assertIn("](%s)" % reference, self.skill_text(name))
+                self.assertTrue((ROOT / ".claude" / "skills" / name / reference).is_file())
+
+    def test_catalog_entries_own_the_new_assets(self):
+        for name, (entry_id, _) in self.SKILLS.items():
+            with self.subTest(name):
+                entry = self.registry.by_id[entry_id]
+                self.assertEqual(entry["canonical_name"], name)
+                self.assertEqual(entry["asset_path"], ".claude/skills/%s/SKILL.md" % name)
+                self.assertNotIn(entry_id, self.registry.consolidated)
+                detail = self.registry.select(name)
+                self.assertEqual((detail["id"], detail["matched_by"]),
+                                 (entry_id, "canonical_name"))
+                self.assertIn(".claude/skills/%s/%s" % (name, self.SKILLS[name][1]),
+                              detail["supporting_files"])
+        self.assertEqual(self.registry.consolidated["SK-040"]["into"], "SK-089")
+        self.assertEqual(self.registry.select("compose-performance")["id"], "SK-089")
+        self.assertNotIn("android-cli", self.skill_text("gradle-troubleshooting"))
+        covers = re.search(r"^Covers:[^\n]*(?:\n[^\n]+)*",
+                           self.skill_text("performance-optimization"), re.M).group(0)
+        self.assertNotIn("compose-performance", covers)
+
+    def test_discovery_routes_cli_and_compose_performance_prompts(self):
+        cases = {
+            "render compose preview png component tree": "SK-010",
+            "android preview": "SK-010",
+            "android signals": "SK-010",
+            "android cli": "SK-010",
+            "crashlytics field crashes and oom heap dumps": "SK-010",
+            "perfetto systemtrace with android profiler": "SK-010",
+            "android analyze apk r8 dex size permissions": "SK-010",
+            "compose performance audit strong skipping modifier node": "SK-089",
+        }
+        for query, expected in cases.items():
+            with self.subTest(query=query):
+                self.assertIn(expected, ids(self.search(query)))
+
+    def search(self, query):
+        return self.registry.search(query, limit=3)
+
+    def test_compose_performance_covers_the_seven_categories(self):
+        reference = (ROOT / ".claude" / "skills" / "jetpack-compose-performance" /
+                     self.SKILLS["jetpack-compose-performance"][1]).read_text(encoding="utf-8")
+        headings = re.findall(r"^## \d\. (.+)$", reference, re.M)
+        self.assertEqual(headings, list(self.CATEGORIES))
+        skill = self.skill_text("jetpack-compose-performance")
+        for prerequisite in ("Release-like build", "R8 enabled", "Baseline Profiles",
+                             "Compose Compiler", "aat perf-record", "aat perf-compare",
+                             "android profiler systemtrace"):
+            self.assertIn(prerequisite, skill)
+
+    def test_android_cli_skill_has_a_fallback(self):
+        skill = self.skill_text("android-cli")
+        self.assertIn("command -v android", skill)
+        self.assertIn("## Step 3: fallback without the Android CLI", skill)
+        for fallback in ("Macrobenchmark", "adb shell perfetto", "apkanalyzer",
+                         "Crashlytics console"):
+            self.assertIn(fallback, skill)
+
+    def test_agents_preload_the_new_skills_read_only(self):
+        expected = {
+            "ui-impl": {"jetpack-compose-performance"},
+            "mobile-performance-reviewer": {"jetpack-compose-performance", "android-cli"},
+            "android-reviewer": {"jetpack-compose-performance"},
+        }
+        for agent, skills in expected.items():
+            with self.subTest(agent):
+                text = (ROOT / ".claude" / "agents" / (agent + ".md")).read_text(
+                    encoding="utf-8")
+                frontmatter, _ = validate_toolkit.split_frontmatter(text)
+                self.assertIn("tools: Read, Glob, Grep", frontmatter)
+                listed = {line[4:] for line in frontmatter if line.startswith("  - ")}
+                self.assertLessEqual(skills, listed)
+        for agent in ("ui-test-writer", "test-engineer"):
+            text = (ROOT / ".claude" / "agents" / (agent + ".md")).read_text(encoding="utf-8")
+            self.assertIn("android preview render", text)
+
+    def test_every_android_command_line_is_verified(self):
+        files = sorted((ROOT / ".claude").rglob("*.md")) + [ROOT / "docs" / "references.md"]
+        checked = 0
+        for path in files:
+            for line in android_command_lines(path.read_text(encoding="utf-8")):
+                where = "%s: %s" % (path.relative_to(ROOT).as_posix(), line)
+                with self.subTest(where):
+                    self.assertEqual(android_command_errors(line), [], where)
+                    checked += 1
+        self.assertGreater(checked, 30)
+
+    def test_command_checker_joins_continuations_and_skips_global_options(self):
+        text = ("```\nandroid preview render :app --daemon \\\n"
+                "  --fqn=com.example.app.HomeKt.HomePreview \\\n"
+                "  --output=build/previews\n```\n"
+                "Run `android profiler systemtrace start\n--package=<package>` first.\n")
+        lines = android_command_lines(text)
+        self.assertEqual(lines, [
+            "android preview render :app --daemon "
+            "--fqn=com.example.app.HomeKt.HomePreview --output=build/previews",
+            "android profiler systemtrace start --package=<package>"])
+        for line in lines:
+            self.assertEqual(android_command_errors(line), [], line)
+        self.assertEqual(android_command_errors("android --no-metrics preveiw render :app"),
+                         ["unknown subcommand preveiw"])
+        self.assertEqual(android_command_errors("android -v --sdk=<path> preview rendr :app"),
+                         ["unknown subcommand rendr"])
+        continued = android_command_lines(
+            "```\nandroid preview render :app \\\n  --made-up-flag\n```\n")
+        self.assertEqual(continued, ["android preview render :app --made-up-flag"])
+        self.assertEqual(android_command_errors(continued[0]),
+                         ["unknown flag --made-up-flag"])
 
 
 if __name__ == "__main__":
