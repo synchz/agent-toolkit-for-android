@@ -259,6 +259,66 @@ class PureJvmModuleCase(Base):
         self.assertFalse((self.repo / "core/domain/build").exists())
 
 
+class BuildTaskCase(Base):
+    """Assemble and lint tasks write an APK or a lint report and no test results."""
+
+    def setUp(self):
+        super().setUp()
+        script = ("#!/bin/sh\n"
+                  "[ -f fail-build ] && exit 1\n"
+                  "case \"$1\" in\n"
+                  "  :app:assembleDebug) mkdir -p app/build/outputs/apk/debug && "
+                  "printf apk > app/build/outputs/apk/debug/app-debug.apk ;;\n"
+                  "  :app:lintDebug) mkdir -p app/build/reports && "
+                  "printf '<issues/>' > app/build/reports/lint-results-debug.xml ;;\n"
+                  "  *) exit 3 ;;\n"
+                  "esac\n")
+        (self.repo / "gradlew").write_text(script, encoding="utf-8")
+        (self.repo / ".gitignore").write_text("build/\nfail-build\n", encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "build stub")
+        self.base = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def verify(self, task):
+        return self.json_cli("verify", "--root", self.repo, "--gradle-task", task,
+                             "--criterion", "C1", "--revision", self.base)
+
+    def gate(self, evidence, name="build.json"):
+        return self.json_cli("gate", "--root", self.repo, "--evidence",
+                             self.file(name, evidence), "--revision", self.base)
+
+    def test_assemble_and_lint_pass_and_the_gate_accepts_them(self):
+        for task in (":app:assembleDebug", ":app:lintDebug"):
+            with self.subTest(task):
+                code, document, err = self.verify(task)
+                self.assertEqual(code, 0, (document, err))
+                evidence = document["evidence"]
+                self.assertEqual((document["verdict"], evidence["exitCode"],
+                                  evidence["executedTests"], evidence["taskKind"]),
+                                 ("passed", 0, 0, "build"))
+                code, document, _ = self.gate(evidence)
+                self.assertEqual((code, document["accepted"]), (0, True), document)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+    def test_a_failing_build_is_refused(self):
+        (self.repo / "fail-build").write_text("", encoding="utf-8")
+        code, document, _ = self.verify(":app:assembleDebug")
+        self.assertEqual((code, document["verdict"], document["failureClass"]),
+                         (1, "failed", "build-failure"))
+        code, document, _ = self.gate(document["evidence"])
+        self.assertEqual((code, document["accepted"]), (1, False))
+
+    def test_a_forged_test_record_with_a_build_kind_is_refused(self):
+        code, document, _ = self.verify(":app:assembleDebug")
+        self.assertEqual(code, 0)
+        forged = evidencecheck.seal(dict(document["evidence"], command="./gradlew " + TASK))
+        code, document, _ = self.gate(forged)
+        self.assertEqual((code, document["accepted"]), (1, False))
+        reasons = document["records"][0]["reasons"]
+        self.assertIn("task kind does not match the command", reasons)
+        self.assertIn("no test was executed", reasons)
+
+
 class GateCase(Base):
     def test_accepts_and_rejects(self):
         evidence = self.verified_evidence()

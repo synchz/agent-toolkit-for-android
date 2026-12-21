@@ -59,6 +59,22 @@ MVP boundaries, and acceptance criteria and edge cases.
   closes, the phone locks or sleeps, or survives a reboot); otherwise it
   raises the background question. Reminders, alarms, notifications and background or scheduled work
   always raise it.
+  "Order" used as a sequence (focus, navigation, traversal, sort, display or
+  reading order, "in alphabetical order", "the order of the tabs") is not a
+  purchase and raises neither the flow nor the duplicate question; "place an
+  order", "order status", "change the order", "set the order quantity",
+  "sort orders by date" and "orders" still do. Offline use raises no
+  conflict question when the scope explicitly rules out a network, server,
+  sync or INTERNET permission for the whole app ("no network or INTERNET
+  permission", "no server, no sync") or keeps data on a single device, and
+  names no sync, server, cloud, backend, API, network, upload, mirror,
+  replica, Bluetooth, phone, tablet, watch, Wear OS, desktop, laptop, web
+  app, browser, TV, companion app, nearby device, NFC, Wi-Fi or other device
+  once those negations ("no companion app" included) are removed. "No sync"
+  is not itself a sync mention, but "works without a network", "no network
+  calls while editing", "no network, except for nightly backups", "no
+  accounts" or "stays local and offline" alone does not rule out a later
+  sync, and the question is still asked.
 - Contradictory rules raise a `conflicting_requirement` question: use without
   an account against an account required for everything, device-only storage
   against mandatory server sync, different numbers for the same retention,

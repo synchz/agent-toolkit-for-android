@@ -2,7 +2,8 @@
 
 The verdict comes only from what this module observes: the exit code of a
 command it ran itself, the result files that run wrote, and the revision it
-tested. A claim made by anyone else, for example a worker saying "all tests
+tested. An assemble or lint task writes no result files and is judged on
+its exit code. A claim made by anyone else, for example a worker saying "all tests
 passed", is never an input to `verify`; `gate` compares such a claim with the
 evidence and rejects it when they differ.
 
@@ -70,6 +71,10 @@ FORBIDDEN_XML = (b"<!DOCTYPE", b"<!ENTITY")
 SKIPPED_DIRS = (".git", ".gradle")
 # Result files live under a Gradle build directory; nothing else is removed.
 BUILD_DIR = "build"
+# Outputs of an assemble or lint task that `artifactSha256` covers when they
+# are present: APKs and lint reports. They are read, never removed.
+BUILD_OUTPUT_GLOBS = ("**/build/outputs/apk/**/*.apk", "**/build/reports/lint*",
+                      "**/build/reports/lint*/**")
 
 
 # A task path: Gradle project and task names joined by `:`, never an option.
@@ -219,6 +224,28 @@ def parse_junit(data):
     return len(cases), failed, skipped
 
 
+def build_outputs_digest(root, patterns=BUILD_OUTPUT_GLOBS):
+    """The hash of the names and contents of the build outputs present now.
+
+    A task that Gradle reports as up to date rewrites nothing, so every
+    matching output is counted, whether this run wrote it or not. With no
+    output the hash is that of empty input.
+    """
+    root = Path(root)
+    found = set()
+    for pattern in patterns:
+        found.update(_scan(root, pattern)[0])
+    digest = hashlib.sha256()
+    for path in sorted(found, key=lambda p: p.relative_to(root).as_posix()):
+        try:
+            data = _file_digest(path)
+        except OSError:
+            continue
+        digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+        digest.update(data.encode("ascii"))
+    return digest.hexdigest()
+
+
 def read_results(root, pattern, before):
     """Counts over the files that are new or changed since `before` (a snapshot).
 
@@ -349,6 +376,13 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     are listed in `skippedTrackedResults`. A `pattern` refused by
     `result_glob_problem` is `blocked` as `result-glob-not-allowed` and nothing
     is removed or run.
+
+    An assemble or lint task (`evidencecheck.is_build_task`) writes no test
+    results. Its record carries `taskKind: "build"` and it is judged on its
+    exit code alone: 0 is `passed`, anything else `build-failure`. No result
+    file is removed or read for it, and `artifactSha256` covers the APKs and
+    lint reports present after the run. Revision, tree, wrapper, timeout and
+    infrastructure checks are the same as for a test task.
     """
     root = Path(root)
     command = list(prefix) + ["./gradlew", str(task)]
@@ -367,6 +401,9 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
 
     if not task_allowed(task, allowed):
         return done(BLOCKED, TASK_NOT_ALLOWED)
+    build = evidencecheck.is_build_task(task)
+    if build:
+        record["taskKind"] = evidencecheck.BUILD_KIND
     if result_glob_problem(pattern):
         return done(BLOCKED, RESULT_GLOB_NOT_ALLOWED)
     head, dirty = revision(root)
@@ -388,19 +425,25 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     # task that is then skipped as up to date writes nothing and fails as
     # `no-results` instead of passing on old files. A tracked file is never
     # removed; the snapshot below keeps it from counting unless it is rewritten.
-    try:
-        skipped = _remove_stale(root, pattern, state_before["files"])
-    except OSError:
-        return done(UNAVAILABLE, INFRASTRUCTURE)
-    record["skippedTrackedResults"] = skipped
-    before = _snapshot(root, pattern)
+    # A build or lint task writes no result files, so none are removed or read.
+    if not build:
+        try:
+            skipped = _remove_stale(root, pattern, state_before["files"])
+        except OSError:
+            return done(UNAVAILABLE, INFRASTRUCTURE)
+        record["skippedTrackedResults"] = skipped
+        before = _snapshot(root, pattern)
     try:
         code = runner(argv, root, timeout)
     except subprocess.TimeoutExpired:
         return done(FAILED, TIMEOUT)
     except (OSError, ValueError):
         return done(UNAVAILABLE, INFRASTRUCTURE)
-    results = read_results(root, pattern, before)
+    if build:
+        results = {"files": 0, "tests": 0, "failed": 0, "skipped": 0, "malformed": 0,
+                   "digest": build_outputs_digest(root)}
+    else:
+        results = read_results(root, pattern, before)
     executed = results["tests"] - results["skipped"]
     state_after = tree(root)
     changes = {"exitCode": code, "executedTests": max(executed, 0),
@@ -413,6 +456,10 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
         return done(BLOCKED, REVISION_MOVED, **changes)
     if state_after != state_before:
         return done(BLOCKED, TREE_CHANGED, **changes)
+    if build:
+        if code != 0:
+            return done(FAILED, BUILD_FAILURE, **changes)
+        return done(PASSED, "", **changes)
     if results["malformed"]:
         return done(FAILED, MALFORMED_RESULTS, **changes)
     if code != 0:

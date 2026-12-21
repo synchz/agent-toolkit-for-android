@@ -146,6 +146,7 @@ RULES = (
                        r"\bsync(?:s|ed|ing|hroni[sz]\w*)?\b|"
                        r"\bwithout (?:a |an )?(?:connection|network|internet)\b|"
                        r"\b(?:across|multiple|several) devices\b"),
+     "ignore": "single_device",
      "coverage": _words(r"\bconflicts?\b|\blast[- ]write[- ]wins\b|\b(?:server|client|device)"
                         r"[- ]wins\b|\bmerge (?:strateg\w*|rules?)\b|\bqueued (?:until|while)\b|"
                         r"\boffline (?:writes?|edits?|changes?) (?:are|is) (?:queued|rejected|"
@@ -227,6 +228,7 @@ RULES = (
                        r"\btransfers?\b|\bsign(?:s)?[- ]?up\b|\bregistration\b|"
                        r"\b(?:creates?|adds?|enters?) (?:a |an |new )?(?:\w+ )?(?:entr(?:y|ies)|"
                        r"items?|records?|posts?|requests?|tasks?|notes?)\b"),
+     "ignore": "sequence_order",
      "coverage": _words(r"\bvalidat\w*|\brequired fields?\b|\bmust (?:be|contain|have|not "
                         r"exceed|not be empty)\b|\bat (?:least|most) \d+|\b(?:maximum|minimum) "
                         r"(?:of )?\d+|\bduplicates?\b|\bidempoten\w*|\b(?:double|repeated)[- ]"
@@ -242,6 +244,7 @@ RULES = (
                        r"\bstatus(?:es)?\b|\bin progress\b|\bpending\b|\bdrafts?\b|"
                        r"\bupload(?:s|ed|ing)?\b|\bdownload(?:s|ed|ing)?\b|\bpayments?\b|"
                        r"\btransfers?\b"),
+     "ignore": "sequence_order",
      "coverage": _words(r"\bcancel\w*|\bfail(?:s|ed|ures?)?\b|\bretr(?:y|ies|ied)\b|"
                         r"\btime(?:s|d)? out\b|\btimeouts?\b|\bexpire[sd]?\b|\brecover\w*|"
                         r"\broll(?:s|ed)? back\b|\binterrupted\b|\babandon\w*|\berror states?\b"),
@@ -325,6 +328,66 @@ TIMER_BACKGROUND = _words(
     r"(?:screen|phone|device) (?:is |goes |turns )?off|even (?:if|when|while|after))\b")
 
 
+# "Order" as a sequence, not a purchase: focus, navigation, sort or display
+# order, "in alphabetical order", "the order of the tabs". Only a sequence
+# word right before "order" counts; a verb such as "change", "set" or "sort
+# the" before it, or a following "by", can name a purchase order.
+SEQUENCE_BEFORE = _words(
+    r"(?:\b(?:focus|navigation|traversal|tab|keyboard|reading|sort|sorting|sorted|display|"
+    r"alphabetical|chronological|numeric(?:al)?|ascending|descending|reverse|natural|"
+    r"logical|visual|stacking|drawing|z|layout|insertion|creation|column|row|lexical)"
+    r"(?:[\s-]+(?:focus|navigation|traversal|sort|display|reading|list|item|tab)){0,2}[\s-]+|"
+    r"\bin\s+(?:(?:the\s+)?(?:same|correct|right|wrong|given|original|expected|"
+    r"stable|deterministic|predictable|logical|sorted|reverse|random|ascending|descending|"
+    r"alphabetical|chronological|numeric(?:al)?)\s+)?)\Z")
+SEQUENCE_AFTER = _words(
+    r"\s+(?:of\s+(?:the\s+)?(?:items?|elements?|entries|notes?|cards?|rows?|columns?|"
+    r"screens?|tabs?|fields?|steps?|focus|navigation|appearance|operations?|traversal|"
+    r"list|results?))\b|\s+(?:in\s+which|is\s+(?:sorted|alphabetical|chronological|"
+    r"ascending|descending|preserved|kept))\b")
+# A noun after "order" that names a purchase: "display order details".
+PURCHASE_AFTER = _words(
+    r"\s+(?:details?|history|status(?:es)?|items?|lines?|quantit(?:y|ies)|totals?|"
+    r"numbers?|ids?|summar(?:y|ies)|confirmations?|forms?|receipts?|tracking)\b")
+# Remote storage, a network or another device, named in a brief. Used only
+# after negated phrases ("no network", "without a server") are removed.
+REMOTE = _words(
+    r"\bsync\w*|\bsynchroni[sz]\w*|\bservers?\b|\bbackends?\b|\bcloud\b|\bremote\b|"
+    r"\bonline\b|\bnetwork\w*|\binternet\b|\bconnectivity\b|\bconnections?\b|"
+    r"\bhttps?\b|\b(?:rest|web|remote|backend|server) apis?\b|\bwebsockets?\b|"
+    r"\bupload\w*|\bfirebase\b|\bmulti[- ]?devices?\b|\bapis?\b|\bphones?\b|"
+    r"\btablets?\b|\bmirror\w*|\breplicat\w*|\bpush(?:ed|es)? to\b|\bbluetooth\b|"
+    r"\b(?:across|multiple|several|other|many|between|all (?:of )?(?:their|my|your)) devices\b|"
+    r"\bwatch\w*|\bwear(?:ables?|\s+os)?\b|\bsmartwatch\w*|\bdesktops?\b|\blaptop\w*|"
+    r"\bweb(?:\s*apps?|sites?)?\b|\bcompanion\b|\bnearby\b|\bnfc\b|\bwi-?fi\b|\btvs?\b|"
+    r"\bbrowser\w*|\bcomputers?\b")
+_REMOTE_NOUN = (r"(?:network(?:ing)?(?:\s+(?:access|calls?|requests?|permission))?|"
+                r"internet(?:\s+(?:access|permission|connection))?|connectivity|"
+                r"(?:network\s+|internet\s+)?connections?|sync(?:s|ed|ing|hroni[sz]\w*)?|"
+                r"cloud(?:\s+(?:sync\w*|storage|backups?))?|servers?|backends?|"
+                r"remote\s+(?:storage|databases?|apis?|cop(?:y|ies))|multi[- ]?devices?"
+                r"(?:\s+(?:sync\w*|use|support))?)")
+NEGATED_REMOTE = _words(
+    r"\b(?:no|without|never|nor|not|zero)[\s-]+(?:an?\s+|any\s+|the\s+)?" + _REMOTE_NOUN +
+    r"(?:(?:\s*,\s*|\s*,?\s+(?:or|and|nor)\s+)(?:no\s+|an?\s+|any\s+)?" + _REMOTE_NOUN +
+    r")*\b")
+# Another device or surface ruled out ("no companion app", "without Wi-Fi").
+# Removed before REMOTE is searched; unlike NEGATED_REMOTE it does not by
+# itself rule a network out for the whole app.
+_DEVICE_NOUN = (r"(?:companion(?:\s+(?:apps?|devices?))?|(?:web|desktop|watch|wear\s+os|tv)"
+                r"(?:\s+(?:apps?|versions?|clients?))|websites?|wi-?fi|nfc|bluetooth|"
+                r"smartwatch(?:es)?|laptops?|computers?|browsers?|nearby\s+devices?)")
+NEGATED_DEVICE = _words(
+    r"\b(?:no|without|never|nor|not|zero)[\s-]+(?:an?\s+|any\s+|the\s+)?" + _DEVICE_NOUN +
+    r"(?:(?:\s*,\s*|\s*,?\s+(?:or|and|nor)\s+)(?:no\s+|an?\s+|any\s+)?" + _DEVICE_NOUN +
+    r")*\b")
+# A statement that data stays on one device.
+SINGLE_DEVICE = _words(r"\bsingle[- ]device\b|\b(?:on )?one device only\b|"
+                       r"\bnever (?:leaves?|leave|left) (?:the |this |one )?(?:device|phone)\b")
+# A negation limited to a moment: "no network calls while editing".
+LIMITED = _words(r"\b(?:while|when|whenever|during|until|before|after|unless|if|except)\b")
+
+
 def _sentence(text, match, following=0):
     """The sentence of a match, and the `following` sentences after it."""
     start = max(text.rfind(".", 0, match.start()), text.rfind("\n", 0, match.start())) + 1
@@ -360,7 +423,44 @@ def _in_app_timer(text, match, corpus):
     return not TIMER_BACKGROUND.search(_sentence(text, match, following=1))
 
 
-IGNORE = {"local_sharing": _local_sharing, "in_app_timer": _in_app_timer}
+def _sequence_order(text, match, corpus):
+    """"order" used as a sequence (focus, navigation or sort order), not a purchase."""
+    if match.group(0).lower() != "order":
+        return False
+    after = text[match.end():]
+    if SEQUENCE_AFTER.match(after):
+        return True
+    return (bool(SEQUENCE_BEFORE.search(text[max(0, match.start() - 60):match.start()]))
+            and not PURCHASE_AFTER.match(after))
+
+
+def _single_device(text, match, corpus):
+    """An offline word in a brief that keeps data on one device with no network.
+
+    A sync or devices word inside a negation ("no sync", "without a network")
+    is not a sync mention. Any other offline word is ignored only when the
+    brief explicitly rules out a network, server, sync or INTERNET permission
+    ("no network", "no server sync") or keeps data on a single device, and
+    names no remote storage, network or other device once those negations are
+    removed. "Stays local" alone does not rule out a later sync.
+    """
+    word = match.group(0).lower()
+    if word.startswith("sync") or word.endswith("devices"):
+        return any(n.start() <= match.start() and match.end() <= n.end()
+                   for n in NEGATED_REMOTE.finditer(text))
+    # "works without a network" asks for offline use and "no network calls
+    # while editing" rules a network out only for a moment; neither rules
+    # one out for the whole app.
+    stated = SINGLE_DEVICE.search(corpus) or any(
+        not n.group(0).lower().startswith("without")
+        and not LIMITED.search(re.split(r"[.;\n]", corpus[n.end():], maxsplit=1)[0])
+        for n in NEGATED_REMOTE.finditer(corpus))
+    rest = SINGLE_DEVICE.sub(" ", NEGATED_DEVICE.sub(" ", NEGATED_REMOTE.sub(" ", corpus)))
+    return bool(stated) and not REMOTE.search(rest)
+
+
+IGNORE = {"local_sharing": _local_sharing, "in_app_timer": _in_app_timer,
+          "sequence_order": _sequence_order, "single_device": _single_device}
 MVP_COVERAGE = _words(r"\bout of scope\b|\bnot in (?:the )?(?:mvp|first release|v1|scope)\b|"
                       r"\bexcluded\b|\b(?:a )?later release\b|\bnon[- ]goals?\b|"
                       r"\bmvp (?:includes|excludes|is limited to)\b")

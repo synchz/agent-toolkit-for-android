@@ -20,6 +20,10 @@ given the expected binding refuses a record for an older revision or another
 digest: evidence gathered before a requirement or an answer changed cannot
 satisfy the gate.
 
+A build or lint record carries `taskKind: "build"`; `acceptance_problems`
+accepts it without an executed test only when its own command runs an
+assemble or lint task.
+
 Only the standard library and `contracts` are used. Nothing is read or written.
 """
 
@@ -32,6 +36,15 @@ import contracts
 
 DIGEST_FIELD = "evidenceSha256"
 PASSED = "passed"
+# `taskKind` of a record written for a build or lint task. A test record has no
+# `taskKind`, so records written before the field existed keep their seal.
+BUILD_KIND = "build"
+is_build_task = contracts.is_build_task
+command_task = contracts.command_task
+# Whether a record is a build or lint record: its sealed `taskKind` is `build`
+# and its own command runs an assemble or lint task. The field alone is never
+# trusted.
+build_record = contracts.is_build_record
 
 
 def canonical(evidence):
@@ -96,8 +109,10 @@ def acceptance_problems(evidence, expected_sha, requirement=None):
     An empty list means it does. The record must be intact, passed, for the
     expected revision, with exit code 0, at least one executed test, and the
     same tracked-file state before and after the run, each recorded as a non
-    empty lowercase hex digest. With a `requirement` binding the record must
-    also carry that requirement revision and digest.
+    empty lowercase hex digest. A build or lint record (`build_record`) needs
+    no executed test; a `taskKind` on a record whose command is not an
+    assemble or lint task is refused. With a `requirement` binding the record
+    must also carry that requirement revision and digest.
     """
     if not isinstance(evidence, dict):
         return ["evidence is missing"]
@@ -109,7 +124,10 @@ def acceptance_problems(evidence, expected_sha, requirement=None):
     exit_code, tests = evidence.get("exitCode"), evidence.get("executedTests")
     if not _count(exit_code) or exit_code != 0:
         reasons.append("exit code is not 0")
-    if not _count(tests) or tests < 1:
+    build = build_record(evidence)
+    if "taskKind" in evidence and not build:
+        reasons.append("task kind does not match the command")
+    if not _count(tests) or tests < (0 if build else 1):
         reasons.append("no test was executed")
     state = evidence.get("trackedState")
     if not (isinstance(state, dict) and _digest_text(state.get("before"))

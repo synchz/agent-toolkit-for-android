@@ -50,8 +50,8 @@ when the criterion asks for them.
 |---|---|---|---|
 | Behavior covered by unit or JVM tests | JUnit results with at least one executed test | `aat verify --gradle-task :<module>:testDebugUnitTest`, or `:<module>:test` for a pure JVM module such as `:core:domain` | [verifier.md](../verifier.md) |
 | Behavior on a device or emulator | Connected test results | `aat verify --gradle-task :<module>:connectedDebugAndroidTest`, or `aat work` on the device runner | [verifier.md](../verifier.md), [device-runner.md](../device-runner.md) |
-| A build output exists (APK, AAB) | Supporting only: the recorded build command with its exit code and output at the revision; for a release, the artifact SHA-256 that every required check is bound to | The Gradle wrapper task (for example `:app:assembleRelease`), run with approval and recorded; `release.check_release_plan` | [release-watch.md](../release-watch.md#release-plan) |
-| Lint or static analysis is clean | Supporting only: the recorded lint command with its exit code and report at the revision | The Gradle wrapper task (for example `:<module>:lintDebug`), run with approval and recorded | [verifier.md](../verifier.md) |
+| The app builds (APK) | A sealed build record (`taskKind` `build`) with exit code 0 at the revision; for a release, the artifact SHA-256 that every required check is bound to | `aat verify --gradle-task :app:assembleDebug`; for a release `release.check_release_plan` | [verifier.md](../verifier.md#build-and-lint-tasks), [release-watch.md](../release-watch.md#release-plan) |
+| Lint or static analysis is clean | A sealed build record (`taskKind` `build`) for the lint task with exit code 0 at the revision | `aat verify --gradle-task :<module>:lintDebug` | [verifier.md](../verifier.md#build-and-lint-tasks) |
 | A screen looks as approved | Visual diff of rendered images against immutable reference images | `aat visual-diff` | [mobile-verification skill](../../.claude/skills/mobile-verification/SKILL.md), [cli.md](../cli.md#ui-pipeline) |
 | A screen behaves and is accessible | T05 interaction gate and T07 accessibility checks | `aat ui-test` | [cli.md](../cli.md#ui-pipeline) |
 | It works on the required API levels or hardware | Device matrix rows with evidence at the revision | `aat device-matrix` | [device-matrix.md](../device-matrix.md) |
@@ -61,11 +61,12 @@ The `aat verify` cells omit the other required options. The full form is
 `aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA`,
 with `--out FILE` to keep the sealed record.
 
-`aat verify` reads only JUnit `TEST-*.xml` results and removes old ones
-before the task runs, so an assemble or lint task ends `failed` as
-`no-results`, and `aat gate` refuses it because no test was executed. A build
-or lint result is therefore supporting evidence below gate level: report the
-command, exit code and output, never an accepted criterion.
+For a test task `aat verify` reads only JUnit `TEST-*.xml` results and
+removes old ones before the task runs. An assemble or lint task writes no test
+results: it is judged on its exit code, its record carries `taskKind`
+`build`, and `aat gate` accepts it with no executed test. Such a record proves
+that the task succeeded at the revision, not that any behavior is correct; a
+criterion about behavior still needs a test result.
 
 A screenshot proves appearance only. A criterion about behavior needs a test
 result even when every visual diff passes.

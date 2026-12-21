@@ -64,6 +64,10 @@ A prompt (`--prompt TEXT`) is read line by line:
   are exclusions; `(later)` after a requirement keeps it outside the MVP;
 - `AC: ...` adds a criterion to the requirement before it;
 - `Epic: <title>` starts an epic for the lines that follow.
+- a standalone label line such as `Requirements:` (a few words and a final
+  colon, nothing after it) is skipped; it is not a requirement. In a
+  Markdown brief the skip applies outside epic and story sections; there
+  such a line is kept as text.
 
 A Markdown brief (`--brief FILE`) uses headings:
 

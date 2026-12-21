@@ -292,6 +292,65 @@ class IntakeCase(Base):
                          [{"category": "validation_and_duplicate_actions",
                            "text": "Duplicate names are allowed"}])
 
+    def test_a_standalone_label_line_is_not_a_requirement(self):
+        brief = ("Build a field notes app for capturing notes.\n\nRequirements:\n"
+                 "- Create and edit a note with a title and body.\n"
+                 "- Sorting: newest first.\n"
+                 "Notes:\n"
+                 "Storage: notes are kept in Room.\n")
+        raw = vibe.read_brief(self.brief(brief, "brief.md"))[0]
+        texts = [r["text"] for r in vibe.normalize(raw)["requirements"]]
+        self.assertEqual(texts, ["Create and edit a note with a title and body.",
+                                 "Sorting: newest first.", "Storage: notes are kept in Room."])
+        self.assertNotIn("Requirements:", vibe.normalize(raw)["summary"])
+        prompt = vibe.normalize(vibe.parse_prompt("Main features:\n- Save a note\n"
+                                                  "Out of scope: sharing"))
+        self.assertEqual([r["text"] for r in prompt["requirements"]], ["Save a note"])
+        self.assertEqual(prompt["outOfScope"], ["sharing"])
+
+    def test_label_lines_in_markdown_sections_are_skipped(self):
+        brief = ("# Notes\n\n## Requirements\nMust have:\n- Save a note\n"
+                 "- REQ-009: Delete a note\n\n## Out of scope\nLater:\n- Sharing\n")
+        normalized = vibe.normalize(vibe.read_brief(self.brief(brief, "brief.md"))[0])
+        self.assertEqual([r["text"] for r in normalized["requirements"]],
+                         ["Save a note", "Delete a note"])
+        self.assertEqual(normalized["outOfScope"], ["Sharing"])
+        self.assertTrue(vibe.LABEL_LINE.match("Requirements:"))
+        for line in ("Requirements: save a note", "- Requirements:",
+                     "The app must keep every note the person writes:", "# Requirements:"):
+            self.assertFalse(vibe.LABEL_LINE.match(line), line)
+
+    def test_field_notes_brief_raises_no_sync_or_flow_question(self):
+        brief = (
+            "Build Field Notes Android, a greenfield offline-first Android app for capturing, "
+            "organizing, and reviewing structured field notes.\n\nRequirements:\n"
+            "- Pure Kotlin/Compose/Material 3 Android app with clean multi-module architecture "
+            "(:app, :core:domain, :core:data, :feature:notes).\n"
+            "- Create, edit, view, archive, and delete field notes with title, body, category, "
+            "and timestamp.\n"
+            "- Local-only offline persistence using Room in :core:data with no network or "
+            "INTERNET permission.\n"
+            "- Typed Jetpack Compose Navigation between Notes List, Note Detail, and Note "
+            "Editor screens, with clean back-navigation handling.\n"
+            "- Accessibility support: semantic headings, content descriptions, state "
+            "descriptions, minimum 48dp touch targets, and deterministic Compose focus "
+            "navigation order.\n"
+            "- Unit tests in :core:domain (pure JVM :test) and :feature:notes "
+            "(:testDebugUnitTest), plus passing :app:assembleDebug and :app:lintDebug.\n")
+        normalized = vibe.normalize(vibe.read_prompt(brief)[0])
+        texts = [r["text"] for r in normalized["requirements"]]
+        self.assertNotIn("Requirements:", texts)
+        self.assertEqual(len(texts), 6)
+        found = {q["category"]
+                 for q in clarification.detect_questions(vibe.to_scope(normalized))[0]}
+        self.assertNotIn("offline_and_sync", found)
+        self.assertNotIn("state_transitions_and_failure_states", found)
+
+    def test_short_colon_lines_inside_a_story_are_kept(self):
+        brief = ("# Notes\n\n## Story: Save a note\nWhen offline:\n- The note is kept\n")
+        normalized = vibe.normalize(vibe.read_brief(self.brief(brief, "brief.md"))[0])
+        self.assertIn("When offline:", normalized["requirements"][0]["text"])
+
     def test_single_story_markdown_brief(self):
         raw = vibe.read_brief(self.brief("## Story: Add a habit\n- When the name is empty "
                                          "an error is shown\n", "story.md"))[0]
