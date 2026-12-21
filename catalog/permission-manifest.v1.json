@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "22b33fe53dee1619d6dcfc13b977eb10a59d31fb1610432f7b07eb735030215d",
+      "sha256": "5638830e3cbbdb85cb822c51669af5da622880b12364a8705d6261ba22b9cd12",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1237,7 +1237,7 @@
       "path": "scripts/orchestration_patterns.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "650b357a2b82275fb6e661508ff90b039a901b1384d6f6a439391340ca340a61",
+      "sha256": "2e2ec981b0605b05582343755d9852ecccebcab4a6d842862d05fc614222f63e",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2556,7 +2556,7 @@
       "pack": "core",
       "path": ".claude/skills/orchestrate/",
       "readOnly": true,
-      "sha256": "bcd1270527fa66f226353d0714f5b6f5ddbcc16f53cab747511a1c71c2a9dd17",
+      "sha256": "d1f3c688745185ba78057e4312822952e88674f5ffd738dc7b066b9ea324a939",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "1bb4fe872312035ff56f59c16d14766b4a42f60786179c61fa105d86f5468038",
+  "contentSha256": "121a36584c7280990cb3ef6478344d48c37f512ffb9efbcc719b7df1a29c0a4b",
   "counts": {
     "agent": 17,
     "command": 11,

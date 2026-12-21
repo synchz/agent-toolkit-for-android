@@ -1829,6 +1829,20 @@ def _workflow_plan(args):
     return _emit(args, plan["ok"], {"plan": plan}, flows.render(plan))
 
 
+# Whether a pattern record reached its goal: exit 0 when true, 1 otherwise.
+# Keep one entry per orchestration_patterns.PATTERNS name.
+PATTERN_OK = {
+    "evaluator_optimizer": lambda r: r["accepted"],
+    "generator_critic": lambda r: r["approved"],
+    "mapreduce": lambda r: r["complete"],
+    "blackboard": lambda r: r["converged"],
+    "hierarchical_team": lambda r: True,
+    "adaptive_model_routing": lambda r: not r["refused"],
+    "consensus_and_voting": lambda r: r["consensus"],
+    "peer_to_peer_collaboration": lambda r: r["converged"],
+}
+
+
 def _pattern(args):
     patterns = _sibling("orchestration_patterns")
     orchestrator = _sibling("orchestrator")
@@ -1853,12 +1867,7 @@ def _pattern(args):
         result = orchestrator.run_pattern(args.name, spec)
     except (patterns.PatternError, orchestrator.OrchestratorError) as exc:
         raise InputError(str(exc)) from None
-    ok = {"evaluator_optimizer": lambda r: r["accepted"],
-          "generator_critic": lambda r: r["approved"],
-          "mapreduce": lambda r: r["complete"],
-          "blackboard": lambda r: r["converged"],
-          "hierarchical_team": lambda r: True,
-          "adaptive_model_routing": lambda r: not r["refused"]}[args.name](result)
+    ok = PATTERN_OK[args.name](result)
     return _emit(args, ok, {"result": result}, patterns.render(result))
 
 

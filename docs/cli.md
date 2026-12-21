@@ -627,19 +627,31 @@ the command that proves it.
 `aat pattern` exposes `scripts/orchestration_patterns.py` through
 `orchestrator.run_pattern`; see [orchestration.md](orchestration.md#patterns).
 
-- `aat pattern list` prints the six patterns with their priority (P1 or P2),
+- `aat pattern list` prints the eight patterns with their priority (P1 or P2),
   what they do and their stop rule.
 - `aat pattern route --input FILE` reads a task description, picks a pattern
   (`shards` give `mapreduce`, `teams` give `hierarchical_team`, `specialists`
   give `blackboard`, `approvalGate` gives `generator_critic`, `scoreThreshold`
-  gives `evaluator_optimizer`, anything else `adaptive_model_routing`) and
+  gives `evaluator_optimizer`, more than one `voters` or `voting: true` gives
+  `consensus_and_voting`, more than one `peers` or `peerCollaboration: true`
+  gives `peer_to_peer_collaboration`, anything else `adaptive_model_routing`;
+  the first rule that matches wins, in that order) and
   prints the adaptive model tier for the task with its reasons. Exit 1 when
   the budget cannot pay for the risk floor.
 - `aat pattern run NAME --input FILE` runs one pattern with scripted
   specialist answers from the spec and prints its record. Exit 0 when the
   pattern reached its goal (threshold met, gate open, every shard mapped,
-  converged, packets answered, tier chosen), 1 otherwise, 2 for a spec the
-  pattern refuses.
+  converged, packets answered, tier chosen, `consensus_and_voting` reached
+  consensus, `peer_to_peer_collaboration` converged or went quiescent), 1
+  otherwise (for example no quorum, a tie, no majority, the message budget or
+  the round limit), 2 for a spec the pattern refuses.
+  A `consensus_and_voting` spec has `voters` (name to a ballot object or a
+  choice text) and optionally `proposal`, `quorum`, `threshold`, `tieBreaker`
+  (`reject`, `lexicographical`, `chair`), `chair`, `weights` and
+  `strictMajority`. A `peer_to_peer_collaboration` spec has `peers` (name to a
+  list of per-round answers) and optionally `topic`, `maxRounds` (default 4),
+  `maxMessages` (default 32), `convergenceQuorum`, `initialArtifacts` and
+  `initialMessages`.
 
 ## Security audit
 
