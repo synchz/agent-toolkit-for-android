@@ -33,7 +33,8 @@ skill) and the plan of the `android-ui-engineering` skill.
   48 dp target, and a role when it is not a standard component.
 - Respect reduced motion: read the animator duration scale or the project's
   motion setting and end animations at once when motion is reduced. Use the
-  catalog's motion durations and easings.
+  catalog's motion durations and easings; see
+  [references/motion-tokens.md](references/motion-tokens.md).
 - Provide previews for each required state (loading, empty, success, error,
   offline) and for dark theme and a large font scale.
 - Do not convert an XML screen to Compose unless the user asked for that
@@ -72,7 +73,9 @@ compose-component-design, compose-animations, compose-focus-navigation.
 - **Animations.** Prefer `animate*AsState` for one value, `updateTransition`
   for several values driven by one state, `AnimatedVisibility` and
   `AnimatedContent` for enter and exit, and `Animatable` for gesture-driven
-  motion. Use the catalog's durations and easings and honor reduced motion.
+  motion. Use the catalog's durations and easings
+  ([references/motion-tokens.md](references/motion-tokens.md)) and honor
+  reduced motion.
 - **Focus and directional navigation.** Use `FocusRequester` with
   `Modifier.focusRequester`, `focusProperties { next = ...; down = ... }` and
   `Modifier.focusGroup()` for keyboard and D-pad order; request focus from a

@@ -498,7 +498,9 @@ and no file written.
   stable. `--limit N` (default 10) caps the list; `--all` shows every match,
   and `aat find --all` without a query browses the whole catalog.
 - **Filters.** `--kind` (`agent`, `skill`, `reference_doc`), `--pack`,
-  `--status`, `--platform` (from the routing metadata, for example `android`,
+  `--status` (a catalog status, or `installed` for the entries a listing
+  marks installed and `planned` for every other entry), `--platform` (from the
+  routing metadata, for example `android`,
   `ios`, `kmp`, `wear`) and `--category` (a routing category such as `visual`,
   `testing` or `security`).
 - **Aliases and migration notices.** A catalog alias, such as
@@ -524,7 +526,10 @@ and no file written.
 - **`agents` and `skills`** list one kind in catalog order; with QUERY words
   they rank instead.
 - **`start --root PATH`** reports the toolkit version, each pack with its
-  installed and planned counts (an optional pack is reported as `optional`,
+  installed and planned counts, counted like the `agents`, `skills` and
+  `find --all` listings with a count per kind; consolidated entries are not
+  counted as capabilities and are reported apart as former names (an optional
+  pack is reported as `optional`,
   off by default, with the command that enables it), the `python`, `platform`, `git`, `java`,
   `android-sdk` and `claude` checks (`claude` is looked up on PATH, not run),
   the project facts from the same static discovery as `inspect`, and two

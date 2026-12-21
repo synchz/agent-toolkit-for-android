@@ -128,6 +128,20 @@ class Base(unittest.TestCase):
 
 
 class VerifyCase(Base):
+    def test_a_relative_root_runs_the_project_wrapper(self):
+        # Issue 92: `--root .` used to run `gradlew` from PATH and fail.
+        import verifier
+        previous = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, previous)
+        result = verifier.verify(".", TASK, "C1", self.base)
+        self.assertEqual((result["verdict"], result["evidence"]["exitCode"],
+                          result["evidence"]["executedTests"]), ("passed", 0, 2), result)
+        code, document, err = self.json_cli("verify", "--root", ".", "--gradle-task", TASK,
+                                            "--criterion", "C1", "--revision", self.base)
+        self.assertEqual((code, err, document["verdict"]), (0, "", "passed"), document)
+        self.assertNotIn(str(self.tmp), json.dumps(document))
+
     def test_pass_prints_sealed_evidence_and_writes_out(self):
         out = self.tmp / "evidence.json"
         code, document, err = self.json_cli("verify", "--root", self.repo, "--gradle-task",

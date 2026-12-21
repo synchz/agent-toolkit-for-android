@@ -112,7 +112,7 @@ revision only.
 ## Stop conditions
 
 - Stop and ask before changing AGP, Gradle or Kotlin major versions.
-- Stop when a change would affect every module and the user asked for one.
+- Stop when a change would affect every module unless the user asked for a repo-wide change.
 - Never hardcode keys, tokens or signing passwords; reference
   `<keystore-password>` from the environment or a local untracked file.
 - Never disable R8 or lint to fix a build.

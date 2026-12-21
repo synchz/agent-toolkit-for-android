@@ -840,6 +840,19 @@ class VisualDiffCase(unittest.TestCase):
         explicit = self.spec("out/noisy.png", tolerance={"channelTolerance": 1, "maxRatio": 0})
         self.assertFalse(ui.visual_diff(explicit, reader)["ok"])
 
+    def test_unknown_pair_keys_are_rejected(self):
+        for key, value, expected in (
+                ("masks", [[1, 1, 1, 1]], "pair home masks are not supported; put masks in "
+                                          "the top-level masks list"),
+                ("bogusKey", True, "pair home unknown key bogusKey")):
+            with self.subTest(key=key):
+                spec = self.spec("out/changed.png", tolerance="strict")
+                spec["pairs"][0][key] = value
+                self.assertEqual(ui.check_visual(spec), [expected])
+                with self.assertRaises(ui.UiInputError) as raised:
+                    ui.visual_diff(spec, self.reader())
+                self.assertIn(expected, str(raised.exception))
+
     def test_calibration_from_approved_pairs(self):
         calibration = {"approvedPairs": [{"reference": "cal/a.png", "actual": "cal/b.png"},
                                          {"reference": "cal/c.png", "actual": "cal/d.png"}]}

@@ -27,6 +27,12 @@ mobile-testing, test-driven-development, testing-setup.
 | UI | `src/androidTest/` or Robolectric | Emulator, device or JVM | Compose UI test, Espresso | `:<module>:connectedDebugAndroidTest` |
 | End to end journey | `src/androidTest/` or a dedicated test module | Emulator or device | UI Automator, Compose UI test, Macrobenchmark module for startup | `:app:connectedDebugAndroidTest` |
 
+The task names are those of an Android module with a `debug` variant. A pure
+JVM Kotlin module (the `org.jetbrains.kotlin.jvm` plugin, for example a
+`:core:domain` module) has no variants: run its unit tests with
+`:<module>:test` and compile it with `:<module>:compileKotlin`;
+`testDebugUnitTest` and `compileDebugKotlin` do not exist there.
+
 Prefer fakes over mocks for repositories and data sources you own. Keep
 end-to-end tests few and focused on the critical journeys.
 
@@ -81,13 +87,16 @@ end-to-end tests few and focused on the critical journeys.
 
 Run from the project root and record the exit code of each command:
 
-- `./gradlew :<module>:testDebugUnitTest` proves local tests pass on the JVM.
+- `./gradlew :<module>:testDebugUnitTest` (Android module) or
+  `./gradlew :<module>:test` (pure JVM Kotlin module) proves local tests pass
+  on the JVM.
 - `./gradlew :<module>:connectedDebugAndroidTest` proves instrumented tests
   pass on the attached emulator or device.
 - `./gradlew :<module>:<device>DebugAndroidTest` proves the run on a Gradle
   managed device.
 - `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
-  seals the evidence for one acceptance criterion.
+  seals the evidence for one acceptance criterion; pass `:<module>:test` for
+  a pure JVM Kotlin module.
 - `aat ui-test --root . --input <request.json>` runs the UI interaction gate.
 
 A passing test run with zero executed tests is not evidence. An emulator run

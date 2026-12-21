@@ -1051,6 +1051,7 @@ MIN_CALIBRATION_PAIRS = 2
 MAX_CHANNEL_TOLERANCE = 24
 MAX_RATIO = 0.05
 VISUAL_KEYS = {"version", "pairs", "tolerance", "calibration", "masks", "baseline"}
+VISUAL_PAIR_KEYS = {"id", "reference", "actual"}
 
 
 def check_visual(spec):
@@ -1068,6 +1069,12 @@ def check_visual(spec):
             found.append("pair %d needs a unique identifier id" % index)
             continue
         seen.add(pair["id"])
+        for key in sorted(set(pair) - VISUAL_PAIR_KEYS):
+            if key == "masks":
+                found.append("pair %s masks are not supported; put masks in the top-level "
+                             "masks list" % pair["id"])
+            else:
+                found.append("pair %s unknown key %s" % (pair["id"], key))
         for key in ("reference", "actual"):
             if relative_path_problem(pair.get(key)):
                 found.append("pair %s %s %s" % (pair["id"], key,

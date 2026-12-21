@@ -48,6 +48,7 @@ UI_PIPELINE_ASSETS = UI_PIPELINE_AGENTS + [
     ".claude/skills/compose-ui-testing-patterns/SKILL.md",
     ".claude/skills/compose-ui-testing-patterns/references/ui-test-request.md",
     ".claude/skills/jetpack-compose/SKILL.md",
+    ".claude/skills/jetpack-compose/references/motion-tokens.md",
     ".claude/skills/mobile-verification/SKILL.md",
     ".claude/skills/mobile-verification/references/visual-diff-spec.md",
     ".claude/skills/ui-from-image/SKILL.md",

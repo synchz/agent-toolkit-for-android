@@ -22,7 +22,7 @@ mobile-checkpoint, mobile-compaction, mobile-instinct-v1, mobile-instinct-v2.
 | Kind | File | Content |
 |---|---|---|
 | Project facts and conventions | `CLAUDE.md` or `.claude/CLAUDE.md` in the project | Build commands, module map, conventions, do and do not |
-| Decisions | `docs/decisions/NNN-<slug>.md` | One record per decision |
+| Decisions | `docs/decisions/NNN-<slug>.md`, or the project's existing decision record directory | One record per decision |
 | Session handoff | `docs/notes/<date>-<topic>.md` or the pull request text | Compaction summary |
 | Candidate rules | `docs/notes/candidate-rules.md` | Pattern, confidence, evidence |
 | Checkpoints | git commits on a feature branch | Working states |

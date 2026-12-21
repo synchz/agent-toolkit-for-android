@@ -242,6 +242,26 @@ class SearchCase(unittest.TestCase):
                 self.assertTrue(result["results"])
                 self.assertTrue(all(check(row) for row in result["results"]))
 
+    def test_installed_and_planned_status_aliases(self):
+        installed = {"status": "implemented", "asset_path": ".claude/skills/x/SKILL.md"}
+        for entry, expected in ((installed, "installed"),
+                                ({"status": "missing", "asset_path": None}, "planned"),
+                                ({"status": "blocked", "asset_path": None}, "planned"),
+                                ({"status": "implemented", "asset_path": None}, "planned")):
+            with self.subTest(entry=entry):
+                self.assertTrue(registry._status_matches(entry, expected))
+                other = "planned" if expected == "installed" else "installed"
+                self.assertFalse(registry._status_matches(entry, other))
+        self.assertTrue(registry._status_matches(installed, "implemented"))
+        self.assertFalse(registry._status_matches(installed, "missing"))
+        rows = self.registry.browse(status="installed")
+        self.assertTrue(rows and all(r["installed"] for r in rows))
+        document, _ = documents()
+        make_planned(next(e for e in document["capabilities"] if e["id"] == "REF-001"))
+        planned = build(document)
+        self.assertEqual([r["id"] for r in planned.browse(status="planned")], ["REF-001"])
+        self.assertNotIn("REF-001", [r["id"] for r in planned.browse(status="installed")])
+
     def test_deterministic_and_tie_broken_by_id(self):
         first = self.search("compose ui", limit=50)
         self.assertEqual(first, build().search("compose ui", limit=50))
