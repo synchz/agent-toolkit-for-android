@@ -1054,11 +1054,18 @@ VISUAL_KEYS = {"version", "pairs", "tolerance", "calibration", "masks", "baselin
 VISUAL_PAIR_KEYS = {"id", "reference", "actual"}
 
 
+def _one_line(text):
+    """`text` with each control or line-breaking character escaped, so an
+    untrusted key cannot split a one-line refusal."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+                   for c in str(text))
+
+
 def check_visual(spec):
     """Shape problems of a visual diff spec."""
     if not isinstance(spec, dict) or spec.get("version") != VERSION:
         return ["version must be %d" % VERSION]
-    found = ["unknown key %s" % k for k in sorted(set(spec) - VISUAL_KEYS)]
+    found = ["unknown key %s" % _one_line(k) for k in sorted(set(spec) - VISUAL_KEYS)]
     pairs = spec.get("pairs")
     if not isinstance(pairs, list) or not pairs:
         found.append("pairs must be a non empty list")
@@ -1074,7 +1081,7 @@ def check_visual(spec):
                 found.append("pair %s masks are not supported; put masks in the top-level "
                              "masks list" % pair["id"])
             else:
-                found.append("pair %s unknown key %s" % (pair["id"], key))
+                found.append("pair %s unknown key %s" % (pair["id"], _one_line(key)))
         for key in ("reference", "actual"):
             if relative_path_problem(pair.get(key)):
                 found.append("pair %s %s %s" % (pair["id"], key,

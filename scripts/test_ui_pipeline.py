@@ -1093,6 +1093,22 @@ class CommandCase(unittest.TestCase):
         code, _, err = self.run_aat("visual-diff", "--root", self.root, "--input", missing)
         self.assertEqual((code, err.strip()), (2, "aat: an image cannot be read"))
 
+    def test_visual_diff_refusal_of_a_multiline_key_stays_on_one_line(self):
+        for spec, expected in (
+                ({"version": 1, "pairs": [{"id": "home", "reference": "ref/home.png",
+                                           "actual": "design/home.png", "bad\nkey": 1}]},
+                 "pair home unknown key bad\\nkey"),
+                ({"version": 1, "bad\r\nkey": 1, "pairs": [
+                    {"id": "home", "reference": "ref/home.png", "actual": "design/home.png"}]},
+                 "unknown key bad\\r\\nkey")):
+            with self.subTest(expected=expected):
+                code, out, err = self.run_aat("visual-diff", "--root", self.root, "--input",
+                                              self.write("k.json", spec))
+                self.assertEqual((code, out), (2, ""))
+                self.assertEqual(len(err.rstrip("\n").splitlines()), 1, err)
+                self.assertNotIn("\r", err)
+                self.assertIn(expected, err)
+
 
 if __name__ == "__main__":
     unittest.main()

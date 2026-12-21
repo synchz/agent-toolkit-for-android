@@ -90,10 +90,12 @@ Run from the project root and record the exit code of each command:
 - `./gradlew :<module>:testDebugUnitTest` (Android module) or
   `./gradlew :<module>:test` (pure JVM Kotlin module) proves local tests pass
   on the JVM.
-- `./gradlew :<module>:connectedDebugAndroidTest` proves instrumented tests
-  pass on the attached emulator or device.
-- `./gradlew :<module>:<device>DebugAndroidTest` proves the run on a Gradle
-  managed device.
+- `./gradlew :<module>:connectedDebugAndroidTest` (Android module only)
+  proves instrumented tests pass on the attached emulator or device.
+- `./gradlew :<module>:<device>DebugAndroidTest` (Android module only)
+  proves the run on a Gradle managed device.
+- A pure JVM Kotlin module has neither device task; its tests run with
+  `./gradlew :<module>:test`.
 - `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals the evidence for one acceptance criterion; pass `:<module>:test` for
   a pure JVM Kotlin module.

@@ -239,6 +239,13 @@ class MotionCase(unittest.TestCase):
         spring = CATALOG["motion"]["bounce"]
         self.assertEqual(dc.check_motion([(0, 0), (200, 1.15), (400, 1)], spring), [])
 
+    def test_spring_easing_name_is_case_insensitive(self):
+        for easing in ("SpringSpec", "Spring", "customSPRING"):
+            with self.subTest(easing=easing):
+                token = {"durationMs": 400, "easing": easing}
+                self.assertEqual(dc.check_motion(
+                    [(0, 0), (150, 1.15), (250, 0.95), (400, 1)], token), [])
+
     def test_reduced_motion(self):
         self.assertEqual(dc.check_motion([(0, 0), (0, 1)], self.STD, reduced_motion=True), [])
         self.assertTrue(dc.check_motion([(0, 0), (150, 0.5), (300, 1)], self.STD, reduced_motion=True))
