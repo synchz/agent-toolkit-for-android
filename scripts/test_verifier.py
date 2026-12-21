@@ -334,9 +334,52 @@ class RealGitCase(Base):
             self.assertIsNone(verifier.tracked_state(plain))
 
 
+class PureJvmTestCase(Base):
+    """`:core:domain:test` of a pure JVM module writes build/test-results/test/."""
+
+    def setUp(self):
+        super().setUp()
+        self.results = self.root / "core" / "domain" / "build" / "test-results" / "test"
+        self.results.mkdir(parents=True)
+
+    def test_a_nested_jvm_test_task_passes_and_counts_its_results(self):
+        result = self.verify(self.runner(0, files=[suite(tests=4, skipped=1)]),
+                             task=":core:domain:test")
+        self.assert_verdict(result, "passed", "")
+        self.assertEqual(result["evidence"]["executedTests"], 3)
+        self.assertEqual(self.calls[0][0], [str(self.root / "gradlew"), ":core:domain:test"])
+        self.assertEqual(result["evidence"]["command"], "./gradlew :core:domain:test")
+        self.assertEqual(verifier.gate(result["evidence"], SHA), (True, []))
+
+    def test_the_root_test_task_reads_the_root_build_directory(self):
+        self.results = self.root / "build" / "test-results" / "test"
+        self.results.mkdir(parents=True)
+        for task in ("test", ":test"):
+            with self.subTest(task=task):
+                result = self.verify(self.runner(0, files=[suite(tests=2)]), task=task)
+                self.assert_verdict(result, "passed", "")
+                self.assertEqual(result["evidence"]["executedTests"], 2)
+
+    def test_stale_jvm_results_are_removed_and_never_count(self):
+        self.write(*suite(tests=5, name="TEST-old.xml"))
+        result = self.verify(self.runner(0), task=":core:domain:test")
+        self.assert_verdict(result, "failed", "no-results")
+        self.assertFalse((self.results / "TEST-old.xml").exists())
+
+    def test_a_failing_jvm_test_fails(self):
+        result = self.verify(self.runner(1, files=[suite(tests=3, failed=1)]),
+                             task=":core:domain:test")
+        self.assert_verdict(result, "failed", "test-failure")
+        self.assertFalse(verifier.gate(result["evidence"], SHA)[0])
+
+    def test_a_jvm_test_task_with_no_tests_does_not_pass(self):
+        result = self.verify(self.runner(0, files=[suite(tests=0)]), task=":core:domain:test")
+        self.assert_verdict(result, "failed", "no-tests")
+
+
 class AllowListCase(Base):
     def test_only_allowed_tasks_run(self):
-        for task in (":app:test", "clean", ":app:testDebugUnitTest; rm -rf /",
+        for task in ("clean", ":app:testDebugUnitTest; rm -rf /",
                      "--init-script=x.gradle", ":app:publish", "", None):
             with self.subTest(task):
                 self.assert_verdict(self.verify(task=task), "blocked", "task-not-allowed")
@@ -347,6 +390,39 @@ class AllowListCase(Base):
                      ":app:lintDebug", ":app:assembleDebug",
                      ":app:connectedDebugAndroidTest"):
             self.assertTrue(verifier.task_allowed(task), task)
+
+    def test_pure_jvm_test_tasks_are_allowed(self):
+        for task in ("test", ":test", ":app:test", ":core:domain:test",
+                     ":core:domain:model:test", ":feature_x:test", ":core-data:test"):
+            with self.subTest(task):
+                self.assertTrue(verifier.task_allowed(task), task)
+
+    def test_tasks_that_only_resemble_test_stay_blocked(self):
+        for task in ("testClasses", ":core:domain:testClasses", ":core:domain:testFixturesJar",
+                     "testFixturesJar", ":app:tests", ":app:testing", ":app:test2",
+                     ":app:Test", "test:", ":core:domain:test:", "::test", ":core::test",
+                     "core:domain:test", ":core:domain:test --tests x",
+                     ":core:domain:test --init-script=x.gradle", "test --offline",
+                     ":core:domain:test\n", "\n:core:domain:test", " :core:domain:test",
+                     ":core:domain:test;clean", ":core:domain:test&&clean",
+                     ":core:domain:test|cat", "$(test)", "`test`", ":core:$x:test",
+                     ":core:domain:test>out", "-test", "--test", "-Ptest", "-Dx=test",
+                     "--init-script", "publishToMavenLocal", ":lib:publishToMavenLocal",
+                     ":lib:publish", ":lib:uploadArchives", "clean", ":app:clean",
+                     "cleanTest", ":core:domain:cleanTest", "check", "build",
+                     ":core:domain:jar", ":core:domain:compileTestKotlin",
+                     ":core:domain:testDebug", "test test", "tasks", "wrapper"):
+            with self.subTest(task=task):
+                self.assertFalse(verifier.task_allowed(task), task)
+                self.assert_verdict(self.verify(task=task), "blocked", "task-not-allowed")
+        self.assertEqual(self.calls, [])
+
+    def test_a_task_path_guard_applies_to_project_patterns(self):
+        loose = (r".*",)
+        self.assertTrue(verifier.task_allowed(":app:check", loose))
+        for task in (":app:check --offline", "--init-script=x", ":app:check\n", "a;b", ""):
+            with self.subTest(task=task):
+                self.assertFalse(verifier.task_allowed(task, loose))
 
     def test_project_patterns_replace_the_defaults(self):
         self.assertFalse(verifier.task_allowed(":app:lintDebug", (r"^:app:check$",)))

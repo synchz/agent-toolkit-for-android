@@ -75,6 +75,16 @@ class ClarificationRecordCase(unittest.TestCase):
         ok = dict(record, answer={"option_id": "queue-server-wins", "text": None})
         self.assertEqual(contracts.shape_problems("clarification", ok), [])
 
+    def test_a_respondent_with_a_trailing_newline_is_rejected(self):
+        record = load("clarification-answered")
+        for field in ("answered_by", "authorized_respondent"):
+            with self.subTest(field):
+                self.assertEqual(contracts.shape_problems(
+                    "clarification", dict(record, **{field: "owner:example"})), [])
+                self.assertTrue(contracts.shape_problems(
+                    "clarification", dict(record, **{field: "owner:example\n"})))
+        self.assertIsNone(contracts.RESPONDENT.fullmatch("owner:example\n"))
+
     def test_the_schema_states_the_answered_rule(self):
         schema = contracts.json_schema("clarification")
         rule = schema["allOf"][0]

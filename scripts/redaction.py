@@ -21,7 +21,12 @@ the machine (see docs/recording-and-export.md). Besides secrets it replaces
 email addresses, local absolute paths, OS user names, private identifiers and
 caller-supplied patterns with `[REDACTED:<category>]` markers, counts every
 rule it applies and lists the fields it empties, and `residual_findings`
-rescans text for anything that should have been replaced.
+rescans text for anything that should have been replaced. Every external
+respondent identity (`<namespace>:<id>` other than `owner:<id>` and the
+toolkit's own actors) is replaced as a whole, namespace included, with a
+deterministic `<REDACTED_RESPONDENT_<n>>` token, wherever it occurs;
+`identity_findings` reports any respondent identity a parsed document still
+holds.
 
 The patterns are heuristics. They miss secret formats they do not know and can
 flag text that only looks like a secret; a finding is a reason to look, and a
@@ -269,10 +274,128 @@ PRIVATE_ID_KEY = re.compile(r"(?i)^[A-Za-z0-9_.-]*(?:session(?:[_.-]?(?:id|key|t
 IDENTITY_KEY = re.compile(r"(?i)^(?:actor|answered_by|authorized_respondent|respondent"
                           r"|defaultRespondent|by|author|owner|assignee)$")
 IDENTITY = re.compile(r"^([a-z][a-z0-9-]{0,31}):([A-Za-z0-9][A-Za-z0-9._-]{0,127})$")
+# A key whose value names who may answer or who answered a question. Every
+# identity in it other than `owner:<id>` is an external respondent, whatever
+# its kind.
+RESPONDENT_KEY = re.compile(r"(?i)^(?:answered_by|authorized_respondent|respondent"
+                            r"|defaultRespondent)$")
+# The key of a respondent allowlist: a list of `{"id", "role"}` entries, a list
+# of identities or an object keyed by identity.
+RESPONDENTS_KEY = "respondents"
 # Identity kinds that name a part of the toolkit, not a person; kept as they are.
 TOOLKIT_ACTORS = frozenset({"orchestrator", "specialist", "verifier", "runtime", "reviewer",
                             "worker", "recorder", "scheduler", "toolkit"})
+OWNER_KIND = "owner"
+# Kinds whose prefix stays in an export: the toolkit's actors, the owner and
+# Vibe Mode's own actors (`vibe` is reserved and can never be a respondent).
+# The id after any of them is still redacted unless the kind is a toolkit
+# actor. Every other kind may name an outside service or team, so its whole
+# identity is replaced.
+KEPT_KINDS = TOOLKIT_ACTORS | {OWNER_KIND, "vibe"}
+RESPONDENT_TOKEN = re.compile(r"<REDACTED_RESPONDENT_[1-9][0-9]*>")
+RESPONDENT_TOKEN_FORMAT = "<REDACTED_RESPONDENT_%d>"
+# Text that is already public and must not be changed or reported again.
+PROTECTED = re.compile("%s|%s" % (PUBLIC_MARKER.pattern, RESPONDENT_TOKEN.pattern))
+OWNER_REDACTED = OWNER_KIND + ":[REDACTED:username]"
+# What a respondent field holds when its value is not a `<kind>:<id>`
+# identity, such as a malformed value recorded by a refused answer.
+USERNAME_REDACTED = "[REDACTED:username]"
+# Where a `<kind>:<id>` identity may start: not inside a word, a dotted name
+# or another `<kind>:` namespace. A "/" may come before it, as in
+# "slack:alice/jira:bob" or a path or URL segment, and so may any other
+# punctuation such as ",", ";", "(" or a quote.
+_ID_START = r"(?<![A-Za-z0-9_.:-])"
+# A `<kind>:[REDACTED:username]` identity left in text.
+REDACTED_IDENTITY = re.compile(_ID_START + r"([A-Za-z][A-Za-z0-9-]{0,31}):"
+                               r"\[REDACTED:username\]")
+# A `<kind>:` namespace left directly before a respondent token in text.
+TOKEN_NAMESPACE = re.compile(_ID_START + r"([A-Za-z][A-Za-z0-9-]{0,31}):"
+                             r"<REDACTED_RESPONDENT_[1-9][0-9]*>")
+# One or more `<kind>:` prefixes, any case, swallowed with a respondent id.
+_KIND_PREFIX = r"(?:[A-Za-z][A-Za-z0-9-]{0,31}:)"
+# An id whose name part is this long and holds a separator or a digit is
+# distinctive enough to be replaced on its own, without its namespace.
+MIN_DISTINCTIVE_SLUG = 6
 MIN_USERNAME = 3
+_ID_END = r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
+
+
+def _distinctive(slug):
+    return len(slug) >= MIN_DISTINCTIVE_SLUG and bool(re.search(r"[-._0-9]", slug))
+
+
+def identity_findings(value, path=""):
+    """Respondent identities that a parsed public document still holds.
+
+    `[{category, rule, path, fingerprint}]`, never the value. A finding is an
+    external `<kind>:<id>` respondent left in a respondent field or in a
+    respondent allowlist (anything but a `<REDACTED_RESPONDENT_<n>>` token,
+    `owner:[REDACTED:username]` or `[REDACTED:username]`), an identity field whose kind is not kept
+    (KEPT_KINDS), or any string that is a `<kind>:[REDACTED:username]`
+    identity whose kind is not kept: the namespace of an outside respondent.
+    """
+    found = []
+
+    def add(rule, where, text):
+        found.append({"category": "username", "rule": rule, "path": where or "/",
+                      "fingerprint": fingerprint(text)})
+
+    def respondent(item, where):
+        if not isinstance(item, str) or not item:
+            return
+        # A trailing "_" only tells apart two allowlist keys that redacted to
+        # the same text; it holds nothing private.
+        base = item.rstrip("_")
+        if RESPONDENT_TOKEN.fullmatch(base) or base in (OWNER_REDACTED, USERNAME_REDACTED):
+            return
+        add("username/respondent-identity", where, item)
+
+    def leftover(text, where):
+        for pattern in (REDACTED_IDENTITY, TOKEN_NAMESPACE):
+            for match in pattern.finditer(text):
+                if pattern is TOKEN_NAMESPACE or match.group(1).lower() not in KEPT_KINDS:
+                    add("username/respondent-namespace", where, text)
+                    return
+
+    def walk(item, where, allowlist=False):
+        if isinstance(item, dict):
+            for key, child in item.items():
+                name = str(key)
+                at = "%s/%s" % (where, name.replace("~", "~0").replace("/", "~1"))
+                leftover(name, at)
+                if allowlist:
+                    respondent(name, at)
+                if name == RESPONDENTS_KEY:
+                    if isinstance(child, dict):
+                        walk(child, at, allowlist=True)
+                    elif isinstance(child, list):
+                        for index, entry in enumerate(child):
+                            entry_at = "%s/%d" % (at, index)
+                            if isinstance(entry, dict):
+                                respondent(entry.get("id"), entry_at + "/id")
+                                walk(entry, entry_at)
+                            else:
+                                respondent(entry, entry_at)
+                                walk(entry, entry_at)
+                    else:
+                        walk(child, at)
+                    continue
+                if isinstance(child, str) and RESPONDENT_KEY.match(name):
+                    respondent(child, at)
+                elif isinstance(child, str) and IDENTITY_KEY.match(name):
+                    # Whitespace around an identity does not hide it here.
+                    match = IDENTITY.fullmatch(child.strip())
+                    if match and match.group(1) not in KEPT_KINDS:
+                        add("username/respondent-identity", at, child)
+                walk(child, at)
+        elif isinstance(item, (list, tuple)):
+            for index, child in enumerate(item):
+                walk(child, "%s/%d" % (where, index))
+        elif isinstance(item, str):
+            leftover(item, where)
+
+    walk(value, path)
+    return found
 
 
 class PublicRedactor:
@@ -285,12 +408,23 @@ class PublicRedactor:
     expressions, or `(name, regex)` pairs, replaced as `custom`. `env` maps
     environment variable names to values, as for `scan_for_secrets`.
 
+    `respondents` are `<kind>:<id>` identities of the people and teams who
+    may answer questions; `learn_respondents` adds those a recording names.
+    Each external one (any kind but `owner`) is replaced as a whole by a
+    `<REDACTED_RESPONDENT_<n>>` token, the same token for the same identity,
+    numbered in the order the identities were first seen; so is its id alone
+    when it is distinctive. An `owner:<id>` becomes `owner:[REDACTED:username]`.
+
     `counts` maps `(rule, category)` to the number of replacements and
     `omitted` lists every field emptied as a whole, with its reason.
     """
 
-    def __init__(self, usernames=(), private_values=(), custom_patterns=(), env=None):
+    def __init__(self, usernames=(), private_values=(), custom_patterns=(), env=None,
+                 respondents=()):
         self.env = env
+        self.pseudonyms = {}
+        self.owners = set()
+        self._respondent_patterns = []
         self.usernames = sorted({u for u in usernames if isinstance(u, str)
                                  and len(u) >= MIN_USERNAME}, key=lambda u: (-len(u), u))
         self.values = sorted({v for v in private_values if isinstance(v, str) and len(v) >= 4},
@@ -309,8 +443,103 @@ class PublicRedactor:
             self.custom.append(("custom/%s" % name, compiled))
         self._user_patterns = [re.compile(r"(?i)(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])"
                                           % re.escape(u)) for u in self.usernames]
+        self._identity_user_patterns = [
+            re.compile(r"%s([A-Za-z][A-Za-z0-9-]{0,31}):(?i:%s)(?![A-Za-z0-9_-])"
+                       % (_ID_START, re.escape(u))) for u in self.usernames]
         self.counts = {}
         self.omitted = []
+        for identity in respondents or ():
+            self.add_respondent(identity)
+
+    # Respondents
+
+    def add_respondent(self, identity, external=None):
+        """Register a respondent identity; return its token, or None for an owner.
+
+        `external` forces an identity to be treated as external (True) or by
+        its kind (None).
+        """
+        match = IDENTITY.fullmatch(identity) if isinstance(identity, str) else None
+        if not match:
+            return None
+        kind = match.group(1)
+        if kind == OWNER_KIND and not external:
+            if identity not in self.owners:
+                self.owners.add(identity)
+                self._rebuild_respondent_patterns()
+            return None
+        token = self.pseudonyms.get(identity)
+        if token is None:
+            token = RESPONDENT_TOKEN_FORMAT % (len(self.pseudonyms) + 1)
+            self.pseudonyms[identity] = token
+            self._rebuild_respondent_patterns()
+        return token
+
+    def _rebuild_respondent_patterns(self):
+        patterns = []
+        for identity in self.pseudonyms:
+            kind, _, slug = identity.partition(":")
+            # The namespace in any case, with any `<kind>:` written before it.
+            patterns.append((identity, re.compile(
+                _ID_START + _KIND_PREFIX + "*(?i:" + re.escape(kind) + "):"
+                + re.escape(slug) + _ID_END), self.pseudonyms[identity]))
+            if _distinctive(slug):
+                patterns.append((slug, re.compile(
+                    r"(?i)(?:" + _ID_START + _KIND_PREFIX + r"+|(?<![A-Za-z0-9_.-]))"
+                    + re.escape(slug) + _ID_END),
+                    self.pseudonyms[identity]))
+        for identity in self.owners:
+            patterns.append((identity, re.compile(_ID_START + re.escape(identity) + _ID_END),
+                             OWNER_REDACTED))
+        # Longest first, so an identity is replaced before an id it contains.
+        patterns.sort(key=lambda item: (-len(item[0]), item[0]))
+        self._respondent_patterns = [(p, token) for _, p, token in patterns]
+
+    def learn_respondents(self, value, allowlist=False):
+        """Register every respondent identity a JSON-like value names.
+
+        Those are the identities of a respondent allowlist (`respondents`),
+        of a respondent field (`answered_by`, `authorized_respondent`) and of
+        an identity field (`actor`, `by`) whose kind is not kept.
+        """
+        if isinstance(value, dict):
+            for name, item in value.items():
+                name = str(name)
+                if allowlist:
+                    self.add_respondent(name)
+                if name == RESPONDENTS_KEY and isinstance(item, (dict, list)):
+                    if isinstance(item, dict):
+                        self.learn_respondents(item, allowlist=True)
+                    else:
+                        for entry in item:
+                            if isinstance(entry, dict):
+                                self.add_respondent(entry.get("id"))
+                            else:
+                                self.add_respondent(entry)
+                            self.learn_respondents(entry)
+                    continue
+                if isinstance(item, str) and RESPONDENT_KEY.match(name):
+                    self.add_respondent(item)
+                elif isinstance(item, str) and IDENTITY_KEY.match(name):
+                    match = IDENTITY.fullmatch(item)
+                    if match and match.group(1) not in KEPT_KINDS:
+                        self.add_respondent(item)
+                else:
+                    self.learn_respondents(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                self.learn_respondents(item)
+
+    def _replace_respondents(self, text):
+        for pattern, token in self._respondent_patterns:
+            rule = "username/identity" if token == OWNER_REDACTED \
+                else "username/external-respondent"
+
+            def replace(_match, token=token, rule=rule):
+                self._count(rule, "username")
+                return token
+            text = self._outside_markers(text, lambda part, p=pattern, r=replace: p.sub(r, part))
+        return text
 
     def _count(self, rule, category, n=1):
         if n:
@@ -321,7 +550,7 @@ class PublicRedactor:
     def _outside_markers(text, change):
         """Apply `change` to the parts of `text` that are not markers already."""
         out, last = [], 0
-        for match in PUBLIC_MARKER.finditer(text):
+        for match in PROTECTED.finditer(text):
             out.append(change(text[last:match.start()]))
             out.append(match.group(0))
             last = match.end()
@@ -346,6 +575,7 @@ class PublicRedactor:
         """`value` with every private span replaced; non-strings are returned unchanged."""
         if not isinstance(value, str) or not value:
             return value
+        value = self._replace_respondents(value)
         out, last = [], 0
         for start, end, kind in _spans(value, self.env):
             out.append(value[last:start])
@@ -360,6 +590,9 @@ class PublicRedactor:
             value = self._literal(literal, category, value)
         value = self._sub(LOCAL_PATH, "path/local-absolute", "path", value)
         value = self._sub(EMAIL, "email/address", "email", value)
+        for pattern in self._identity_user_patterns:
+            value = self._outside_markers(value, lambda part, p=pattern: p.sub(
+                self._identity_with_user, part))
         for pattern in self._user_patterns:
             value = self._sub(pattern, "username/os-user", "username", value)
         value = self._sub(UUID, "private_id/uuid", "private_id", value)
@@ -367,15 +600,69 @@ class PublicRedactor:
             value = self._sub(pattern, rule, "custom", value)
         return value
 
-    def _identity(self, value):
-        match = IDENTITY.match(value)
+    def _identity_with_user(self, match):
+        """A `<kind>:<user name>` in text: the user's identity."""
+        kind = match.group(1).lower()
+        if kind in KEPT_KINDS:
+            self._count("username/os-user", "username")
+            return "%s:[REDACTED:username]" % kind
+        self._count("username/external-respondent", "username")
+        return self.add_respondent("%s:%s" % (kind, match.group(0).partition(":")[2]),
+                                   external=True) or match.group(0)
+
+    def _identity(self, value, respondent=False):
+        """An identity field's value: a token, `<kind>:[REDACTED:username]` or kept.
+
+        `respondent` says the field names who may answer or who answered, so
+        any kind but `owner` is an external respondent. A respondent value
+        that is not a `<kind>:<id>` identity, such as one a refused answer
+        recorded as typed, is replaced as a whole by `[REDACTED:username]`.
+        """
+        match = IDENTITY.fullmatch(value)
         if not match:
+            if respondent and value and not (RESPONDENT_TOKEN.fullmatch(value)
+                                             or value in (OWNER_REDACTED, USERNAME_REDACTED)):
+                self._count("username/malformed-respondent", "username")
+                return USERNAME_REDACTED
             return self.text(value)
         kind, ident = match.groups()
+        if value in self.pseudonyms or (kind != OWNER_KIND and (
+                respondent or kind not in KEPT_KINDS)):
+            self._count("username/external-respondent", "username")
+            return self.add_respondent(value, external=True)
         if kind in TOOLKIT_ACTORS:
             return "%s:%s" % (kind, self.text(ident))
         self._count("username/identity", "username")
         return "%s:[REDACTED:username]" % kind
+
+    def _respondents(self, value, path):
+        """A respondent allowlist with every identity replaced."""
+        if isinstance(value, dict):
+            out = {}
+            for key, item in value.items():
+                new_key = self._identity(str(key), respondent=True)
+                while new_key in out:
+                    new_key += "_"
+                where = "%s/%s" % (path, new_key.replace("~", "~0").replace("/", "~1"))
+                out[new_key] = self.structure(item, where)
+            return out
+        if isinstance(value, list):
+            out = []
+            for index, entry in enumerate(value):
+                where = "%s/%d" % (path, index)
+                if isinstance(entry, dict):
+                    copy = self.structure({k: v for k, v in entry.items() if k != "id"}, where)
+                    if "id" in entry:
+                        ident = entry["id"]
+                        copy["id"] = self._identity(ident, respondent=True) \
+                            if isinstance(ident, str) else self.structure(ident, where + "/id")
+                    out.append(copy)
+                elif isinstance(entry, str):
+                    out.append(self._identity(entry, respondent=True))
+                else:
+                    out.append(self.structure(entry, where))
+            return out
+        return self.structure(value, path)
 
     def structure(self, value, path=""):
         """A copy of a JSON-like value with every private string replaced.
@@ -384,7 +671,10 @@ class PublicRedactor:
         the value of a key that names a private identifier as `private_id`;
         both are listed in `omitted` with their JSON Pointer and reason. The
         identity part of an `<kind>:<id>` respondent or actor is replaced as a
-        user name; its kind (`owner`, `delegate`) is kept.
+        user name when its kind is kept (`owner`); every other respondent or
+        identity of a kind that is not kept is replaced as a whole by its
+        `<REDACTED_RESPONDENT_<n>>` token, and so is every identity of a
+        respondent allowlist (`respondents`).
         """
         if isinstance(value, dict):
             out = {}
@@ -407,8 +697,11 @@ class PublicRedactor:
                     self.omitted.append({"path": where, "category": "private_id",
                                          "reason": "the field name says it identifies a person, "
                                                    "device, machine or session"})
+                elif name == RESPONDENTS_KEY and isinstance(item, (dict, list)):
+                    out[new_key] = self._respondents(item, where)
                 elif isinstance(item, str) and IDENTITY_KEY.match(name):
-                    out[new_key] = self._identity(item)
+                    out[new_key] = self._identity(item, respondent=bool(
+                        RESPONDENT_KEY.match(name)))
                 else:
                     out[new_key] = self.structure(item, where)
             return out
@@ -442,7 +735,25 @@ class PublicRedactor:
             return []
         found = [{"category": "secret", "rule": "secret/%s" % f["kind"], "line": f["line"],
                   "fingerprint": f["fingerprint"]} for f in scan_for_secrets(text, self.env)]
-        stripped = PUBLIC_MARKER.sub(lambda m: " " * len(m.group(0)), text)
+        for match in REDACTED_IDENTITY.finditer(text):
+            if match.group(1).lower() not in KEPT_KINDS:
+                found.append({"category": "username", "rule": "username/respondent-namespace",
+                              "line": text.count("\n", 0, match.start()) + 1,
+                              "fingerprint": fingerprint(match.group(0))})
+        for match in TOKEN_NAMESPACE.finditer(text):
+            found.append({"category": "username", "rule": "username/respondent-namespace",
+                          "line": text.count("\n", 0, match.start()) + 1,
+                          "fingerprint": fingerprint(match.group(0))})
+        stripped = PROTECTED.sub(lambda m: " " * len(m.group(0)), text)
+        # Longest first; a match is blanked so an id inside it is not reported twice.
+        for pattern, token in self._respondent_patterns:
+            for match in list(pattern.finditer(stripped)):
+                found.append({"category": "username", "rule": "username/raw-respondent"
+                              if token != OWNER_REDACTED else "username/identity",
+                              "line": stripped.count("\n", 0, match.start()) + 1,
+                              "fingerprint": fingerprint(match.group(0))})
+                stripped = (stripped[:match.start()] + " " * len(match.group(0))
+                            + stripped[match.end():])
         checks = [("path/local-absolute", "path", LOCAL_PATH), ("email/address", "email", EMAIL),
                   ("private_id/uuid", "private_id", UUID)]
         checks += [("username/os-user", "username", p) for p in self._user_patterns]

@@ -48,7 +48,7 @@ when the criterion asks for them.
 
 | Criterion asks for | Proof | Check that produces it | Page |
 |---|---|---|---|
-| Behavior covered by unit or JVM tests | JUnit results with at least one executed test | `aat verify --gradle-task :<module>:testDebugUnitTest` | [verifier.md](../verifier.md) |
+| Behavior covered by unit or JVM tests | JUnit results with at least one executed test | `aat verify --gradle-task :<module>:testDebugUnitTest`, or `:<module>:test` for a pure JVM module such as `:core:domain` | [verifier.md](../verifier.md) |
 | Behavior on a device or emulator | Connected test results | `aat verify --gradle-task :<module>:connectedDebugAndroidTest`, or `aat work` on the device runner | [verifier.md](../verifier.md), [device-runner.md](../device-runner.md) |
 | A build output exists (APK, AAB) | Supporting only: the recorded build command with its exit code and output at the revision; for a release, the artifact SHA-256 that every required check is bound to | The Gradle wrapper task (for example `:app:assembleRelease`), run with approval and recorded; `release.check_release_plan` | [release-watch.md](../release-watch.md#release-plan) |
 | Lint or static analysis is clean | Supporting only: the recorded lint command with its exit code and report at the revision | The Gradle wrapper task (for example `:<module>:lintDebug`), run with approval and recorded | [verifier.md](../verifier.md) |
@@ -86,7 +86,10 @@ result even when every visual diff passes.
      `dirty-tree`);
    - the Gradle wrapper exists (otherwise `unavailable` as `no-wrapper`);
    - the task is one of the verifier's allowed tasks (otherwise `blocked`
-     as `task-not-allowed`);
+     as `task-not-allowed`): unit test, lint, assemble and connected
+     Android test tasks of any module, and the `test` task of a pure JVM
+     module (`test`, `:test`, `:<module>:test`); names that only start
+     with `test`, extra arguments and options stay blocked;
    - approved reference images exist for every visual criterion, and at
      least two approved pairs for a calibrated tolerance;
    - a physical device is available when a matrix row is

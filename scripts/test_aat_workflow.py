@@ -208,6 +208,57 @@ class VerifyCase(Base):
             self.assertTrue(path.is_file(), path)
 
 
+class PureJvmModuleCase(Base):
+    """A pure JVM module, `:core:domain`, runs its `test` task, not a variant task."""
+
+    def setUp(self):
+        super().setUp()
+        results = "core/domain/build/test-results/test"
+        script = ("#!/bin/sh\n"
+                  "[ \"$1\" = \":core:domain:test\" ] || exit 3\n"
+                  "mkdir -p %s\n"
+                  "printf '<testsuite name=\"s\" tests=\"3\"><testcase name=\"a\"/>"
+                  "<testcase name=\"b\"/><testcase name=\"c\"/></testsuite>' "
+                  "> %s/TEST-d.xml\n" % (results, results))
+        (self.repo / "gradlew").write_text(script, encoding="utf-8")
+        (self.repo / "settings.gradle.kts").write_text(
+            "include(\":app\", \":core:domain\")\n", encoding="utf-8")
+        domain = self.repo / "core" / "domain"
+        domain.mkdir(parents=True)
+        (domain / "build.gradle.kts").write_text("plugins { kotlin(\"jvm\") }\n",
+                                                 encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "jvm module")
+        self.base = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def test_verify_runs_the_jvm_test_task_and_gate_accepts_it(self):
+        code, document, err = self.json_cli("verify", "--root", self.repo, "--gradle-task",
+                                            ":core:domain:test", "--criterion", "C1",
+                                            "--revision", self.base)
+        self.assertEqual(code, 0, (document, err))
+        evidence = document["evidence"]
+        self.assertEqual((document["verdict"], evidence["executedTests"], evidence["exitCode"]),
+                         ("passed", 3, 0))
+        self.assertEqual(evidence["command"], "./gradlew :core:domain:test")
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+        code, document, _ = self.json_cli("gate", "--root", self.repo, "--evidence",
+                                          self.file("jvm.json", evidence),
+                                          "--revision", self.base)
+        self.assertEqual((code, document["accepted"]), (0, True))
+
+    def test_lookalike_tasks_are_blocked_before_gradle_runs(self):
+        for task in (":core:domain:testFixturesJar", ":core:domain:testClasses",
+                     ":core:domain:publishToMavenLocal", ":core:domain:test --offline"):
+            with self.subTest(task=task):
+                code, document, _ = self.json_cli("verify", "--root", self.repo,
+                                                  "--gradle-task", task, "--criterion", "C1",
+                                                  "--revision", self.base)
+                self.assertEqual((code, document["verdict"], document["failureClass"]),
+                                 (1, "blocked", "task-not-allowed"))
+                self.assertEqual(document["evidence"]["exitCode"], -1)
+        self.assertFalse((self.repo / "core/domain/build").exists())
+
+
 class GateCase(Base):
     def test_accepts_and_rejects(self):
         evidence = self.verified_evidence()
