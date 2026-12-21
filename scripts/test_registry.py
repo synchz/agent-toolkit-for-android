@@ -27,7 +27,7 @@ import boundaries  # noqa: E402
 import inventory  # noqa: E402
 import registry  # noqa: E402
 import validate_toolkit  # noqa: E402
-from test_inventory import EXPECTED_IDS  # noqa: E402
+from test_inventory import EXPECTED_IDS, REFERENCE_DOCS, make_planned  # noqa: E402
 from test_validate_toolkit import FixtureBase, scrubbed_git_environ  # noqa: E402
 
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
@@ -278,8 +278,10 @@ class SearchCase(unittest.TestCase):
                          "/agent-toolkit-for-android:ui-from-image")
         self.assertTrue(rows["SK-181"]["installed"])
         self.assertIn("agent-toolkit-for-android:test-engineer", rows["AG-045"]["invocation"])
+        # A reference document is read by the main session; it has no plugin
+        # invocation even though its document is present.
         self.assertIsNone(rows["REF-001"]["invocation"])
-        self.assertFalse(rows["REF-001"]["installed"])
+        self.assertTrue(rows["REF-001"]["installed"])
         self.assertEqual(rows["SK-076"]["invocation"],
                          "/agent-toolkit-for-android:gradle-troubleshooting")
         self.assertIn("agent-toolkit-for-android:android-build-resolver",
@@ -394,8 +396,25 @@ class ProgressiveDisclosureCase(unittest.TestCase):
         self.assertTrue(detail["instructions"].startswith("---\nname: android-architect"))
         self.assertEqual(detail["supporting_files"], [])
 
+    def test_select_loads_each_reference_document(self):
+        for entry_id, path in REFERENCE_DOCS.items():
+            for name in (entry_id, self.registry.by_id[entry_id]["canonical_name"]):
+                with self.subTest(name):
+                    detail = self.registry.select(name)
+                    self.assertEqual(detail["id"], entry_id)
+                    self.assertTrue(detail["available"])
+                    self.assertEqual(detail["asset_path"], path)
+                    self.assertEqual(detail["instructions"],
+                                     (ROOT / path).read_text(encoding="utf-8"))
+                    self.assertTrue(detail["instructions"].startswith(
+                        "# " + detail["canonical_name"] + "\n"))
+                    self.assertEqual(detail["supporting_files"], [])
+                    self.assertIsNone(detail["message"])
+
     def test_select_reports_a_planned_capability_from_the_catalog(self):
-        detail = self.registry.select("mobile-compactor")
+        document, _ = documents()
+        make_planned(next(e for e in document["capabilities"] if e["id"] == "REF-001"))
+        detail = build(document).select("mobile-compactor")
         self.assertFalse(detail["available"])
         self.assertIsNone(detail["instructions"])
         self.assertIsNone(detail["asset_path"])
@@ -677,7 +696,9 @@ class ValidatorCase(FixtureBase):
         routing["consolidations"].append({"from": "REF-001", "into": "SK-007", "reason": "x"})
         path.write_text(json.dumps(routing), encoding="utf-8")
         rules, errors = self.rules()
-        self.assertEqual(rules.count("AAT-STRUCT-108"), 2, errors)
+        # The dangling term, the chain into the consolidated SK-007, and
+        # REF-001 being implemented with its own asset.
+        self.assertEqual(rules.count("AAT-STRUCT-108"), 3, errors)
         path.write_text('{"schema_version": 1, "schema_version": 1}', encoding="utf-8")
         self.assert_rule("AAT-STRUCT-108", "duplicate JSON object key")
 

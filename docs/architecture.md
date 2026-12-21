@@ -82,6 +82,9 @@ docs/
   orchestration.md                 live orchestration: modes, invariants
   vibe-mode.md                     Vibe Mode workflow, commands and records
   recording-and-export.md          run recording and public-safe export
+  reference-docs/                  reference documents REF-001 to REF-003,
+                                   procedures the main session follows
+                                   (reference-docs/README.md)
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read

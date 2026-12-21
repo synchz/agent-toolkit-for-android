@@ -180,8 +180,8 @@ class FindCase(Base):
         self.assertIn("notice 'android-inspector' is an alias", out)
         self.assertIn("name: android-inspect-project", out)
         _, document, _ = self.json_of("find", "--select", "mobile-compactor")
-        self.assertFalse(document["selected"]["available"])
-        self.assertIsNone(document["selected"]["instructions"])
+        self.assertTrue(document["selected"]["available"])
+        self.assertIn("# mobile-compactor", document["selected"]["instructions"])
 
     def test_usage_errors(self):
         for args, text in ((["find"], "give a QUERY, or --all"),
@@ -207,11 +207,33 @@ class ShowCase(Base):
         self.assertIn("AG-013 android-architect (agent, core-android, implemented)", out)
         self.assertIn("You are an Android architecture specialist.", out)
 
-    def test_planned_capability(self):
-        code, document, _ = self.json_of("show", "REF-002")
-        self.assertEqual(code, 0)
-        self.assertEqual(document["selected"]["canonical_name"], "mobile-pattern-extractor")
-        self.assertIn("no implementation", document["selected"]["message"])
+    def test_reference_documents_are_no_longer_missing(self):
+        """REF-001 to REF-003 were listed as missing; show now prints their text."""
+        expected = {"REF-001": "mobile-compactor", "REF-002": "mobile-pattern-extractor",
+                    "REF-003": "mobile-verifier"}
+        for entry_id, name in expected.items():
+            with self.subTest(entry_id):
+                code, document, _ = self.json_of("show", entry_id)
+                self.assertEqual(code, 0)
+                selected = document["selected"]
+                self.assertEqual(selected["canonical_name"], name)
+                self.assertEqual(selected["status"], "implemented")
+                self.assertTrue(selected["available"])
+                self.assertIsNone(selected["message"])
+                self.assertEqual(selected["asset_path"], "docs/reference-docs/%s.md" % name)
+                self.assertIn("Reference document %s" % entry_id, selected["instructions"])
+                self.assertEqual(selected["evidence"], {"structural_valid": True,
+                                                        "exercised_in_claude": False,
+                                                        "verified_on_target": False})
+                code, out, _ = self.in_process("show", entry_id)
+                self.assertEqual(code, 0)
+                self.assertIn("%s %s (reference_doc, core-android, implemented)"
+                              % (entry_id, name), out)
+                self.assertIn("# " + name, out)
+                code, document, _ = self.json_of("find", "--select", name)
+                self.assertEqual(code, 0)
+                self.assertEqual(document["selected"]["id"], entry_id)
+                self.assertTrue(document["selected"]["available"])
 
     def test_consolidated_capability_loads_its_asset(self):
         code, document, _ = self.json_of("show", "room-patterns")

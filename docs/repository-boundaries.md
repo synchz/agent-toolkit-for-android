@@ -47,6 +47,12 @@ separate is recorded in
 - The JSON output schemas and their examples under `schemas/`.
 - Public documentation under `docs/`, including decisions and verification
   records.
+- Reference documents under `docs/reference-docs/` (REF-001 to REF-003 of
+  the catalog): procedures the main session follows. They are not under
+  `.claude/`, where only skills, agents and `.claude/CLAUDE.md` are
+  published, and they are not agents, so the plugin manifest does not list
+  them. A plugin install carries them with the rest of `docs/`; a manual copy
+  does not. See [reference-docs/README.md](reference-docs/README.md).
 - Repository files: `README.md`, `CONTRIBUTING.md`, `.claude/CLAUDE.md`
   (maintainer instructions for this repository),
   `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,

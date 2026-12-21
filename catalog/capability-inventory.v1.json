@@ -4322,15 +4322,15 @@
       "aliases": [],
       "summary": "Summarize long mobile sessions while preserving key decisions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "docs/reference-docs/mobile-compactor.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4342,15 +4342,15 @@
       "aliases": [],
       "summary": "Extract reusable development patterns from sessions.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "docs/reference-docs/mobile-pattern-extractor.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
@@ -4362,15 +4362,15 @@
       "aliases": [],
       "summary": "Coordinate build, test and quality checks.",
       "pack": "core-android",
-      "status": "missing",
+      "status": "implemented",
       "evidence": {
-        "structural_valid": false,
+        "structural_valid": true,
         "exercised_in_claude": false,
         "verified_on_target": false
       },
-      "asset_path": null,
+      "asset_path": "docs/reference-docs/mobile-verifier.md",
       "provenance": {
-        "origin": "planned",
+        "origin": "original",
         "license": "Apache-2.0",
         "notice_required": false
       }
