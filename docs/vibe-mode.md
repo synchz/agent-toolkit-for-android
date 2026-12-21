@@ -303,7 +303,18 @@ keeps its own recording in its store.
 and a manifest with SHA-256 checksums) to a new or empty local directory
 outside the run directory, and records the export. The project root, the run
 directory, the user name, the home directory and the host name are always
-redacted. Nothing is uploaded: a remote or URI destination, or one inside the
+redacted. Every external respondent (a delegated architect or reviewer
+`<namespace>:<id>`, such as `external:project-architect`) is replaced as a
+whole, namespace included, with a deterministic `<REDACTED_RESPONDENT_<n>>`
+token: the same identity gets the same token in `events.jsonl`,
+`clarifications.jsonl`, the summary, the report and wherever its id appears
+in plain text, including the run's `respondents` list. `owner:<id>` becomes
+`owner:[REDACTED:username]`, and the toolkit's own actors keep their kind.
+`exporter.verify_export` fails when a respondent field still holds a raw
+identity, or any value still reads `<namespace>:[REDACTED:username]` for a
+namespace that is not `owner`, `vibe` or a toolkit actor; given the raw
+identities with `respondents=`, it also fails on any plain-text occurrence.
+Nothing is uploaded: a remote or URI destination, or one inside the
 run directory, is refused before anything is written, and the refusal is
 recorded as an `export_written` event with status `refused`. A failed
 redaction scan is recorded with status `failed`. The run directory is a

@@ -343,11 +343,430 @@ class PublicRedactorCase(unittest.TestCase):
         key = "api" + "Key"
         out = redactor.structure({"actor": "orchestrator:main", "by": "delegate:bob",
                                   key: "abcdef", "nested": [{"hostName": "h1"}]})
-        self.assertEqual(out, {"actor": "orchestrator:main", "by": "delegate:[REDACTED:username]",
+        self.assertEqual(out, {"actor": "orchestrator:main", "by": "<REDACTED_RESPONDENT_1>",
                                key: "[REDACTED:secret]",
                                "nested": [{"hostName": "[REDACTED:private_id]"}]})
         with self.assertRaises(ValueError):
             redaction.PublicRedactor(custom_patterns=["x*"])
+
+
+ARCHITECT = "external:project-architect"
+REVIEWER = "reviewer:mobile-team"
+DELEGATE = "delegate:design-review"
+OWNER = "owner:garden-owner"
+EXTERNAL = (ARCHITECT, REVIEWER, DELEGATE)
+RESPONDENTS = [{"id": OWNER, "role": "owner"},
+               {"id": ARCHITECT, "role": "delegated_architect"},
+               {"id": REVIEWER, "role": "delegated_architect", "categories": ["offline_and_sync"]}]
+
+
+def write_respondent_recording(directory):
+    """A Vibe Mode style run whose questions external respondents answered."""
+    rec = recorder.RunRecorder(directory, "VIBE-00112233aabb", clock=clock())
+    rec.record("run_started", actor="vibe:main", status="running", key="start",
+               payload={"mode": "existing", "respondents": RESPONDENTS})
+    rec.record("clarification_opened", actor="vibe:clarification", status="open",
+               payload={"respondents": {OWNER: {"role": "owner"},
+                                        ARCHITECT: {"role": "delegated_architect"},
+                                        REVIEWER: {"role": "delegated_architect"}},
+                        "defaultRespondent": OWNER})
+    for number, who in enumerate((ARCHITECT, REVIEWER), 1):
+        rec.record("clarification_asked", actor="vibe:clarification", status="open",
+                   requirement_revision=1,
+                   payload={"question_id": "CQ-%d" % number, "category": "offline_and_sync",
+                            "question_text": "Ask %s which copy wins" % who,
+                            "authorized_respondent": who})
+        rec.record("clarification_answered", actor=who, status="answered",
+                   requirement_revision=1,
+                   payload={"question_id": "CQ-%d" % number,
+                            "respondent_role": "delegated_architect", "answered_by": who,
+                            "answer": "Server wins, as project-architect and mobile-team "
+                                      "agreed with %s" % OWNER})
+    rec.record("issue_raised", actor=DELEGATE, task_id="T1", status="failed",
+               payload={"category": "review", "reason": "raised by %s" % DELEGATE,
+                        "owner": DELEGATE})
+    rec.record("run_finished", actor="vibe:main", status="completed", key="finish",
+               payload={"stopReason": "", "note": "thanks %s" % ARCHITECT})
+    rec.write_summary()
+    return rec
+
+
+class ExternalRespondentCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.recording = self.tmp / "run" / "recording"
+        write_respondent_recording(self.recording)
+        self.out = self.tmp / "export"
+        exporter.export_run(self.recording, self.out, now="2026-01-02T00:00:00Z")
+
+    def lines(self, name):
+        return [json.loads(line) for line in
+                (self.out / name).read_text(encoding="ascii").splitlines()]
+
+    def test_no_external_identity_namespace_or_slug_remains(self):
+        bundle = "".join(p.read_text(encoding="utf-8") for p in self.out.iterdir())
+        for identity in EXTERNAL:
+            kind, _, slug = identity.partition(":")
+            with self.subTest(identity=identity):
+                self.assertNotIn(identity, bundle)
+                self.assertNotIn(slug, bundle)
+                self.assertNotIn(kind + ":[REDACTED", bundle)
+        self.assertNotIn(OWNER, bundle)
+        self.assertNotIn("garden-owner", bundle)
+        self.assertEqual(exporter.verify_export(self.out), [])
+        self.assertEqual(exporter.verify_export(self.out, respondents=EXTERNAL + (OWNER,)), [])
+
+    def test_the_same_identity_gets_the_same_token_in_every_file(self):
+        events = self.lines(recorder.EVENTS)
+        start = events[0]["payload"]["respondents"]
+        self.assertEqual([r["id"] for r in start], ["owner:[REDACTED:username]",
+                                                    "<REDACTED_RESPONDENT_1>",
+                                                    "<REDACTED_RESPONDENT_2>"])
+        self.assertEqual([r["role"] for r in start], ["owner", "delegated_architect",
+                                                      "delegated_architect"])
+        self.assertEqual(start[2]["categories"], ["offline_and_sync"])
+        ledger = events[1]["payload"]
+        self.assertEqual(sorted(ledger["respondents"]),
+                         ["<REDACTED_RESPONDENT_1>", "<REDACTED_RESPONDENT_2>",
+                          "owner:[REDACTED:username]"])
+        self.assertEqual(ledger["defaultRespondent"], "owner:[REDACTED:username]")
+        streams = self.lines("clarifications.jsonl")
+        for stream in (events, streams):
+            answered = [e for e in stream if e["event_type"] == "clarification_answered"]
+            asked = [e for e in stream if e["event_type"] == "clarification_asked"]
+            self.assertEqual([e["actor"] for e in answered],
+                             ["<REDACTED_RESPONDENT_1>", "<REDACTED_RESPONDENT_2>"])
+            self.assertEqual([e["payload"]["answered_by"] for e in answered],
+                             ["<REDACTED_RESPONDENT_1>", "<REDACTED_RESPONDENT_2>"])
+            self.assertEqual([e["payload"]["authorized_respondent"] for e in asked],
+                             ["<REDACTED_RESPONDENT_1>", "<REDACTED_RESPONDENT_2>"])
+            self.assertEqual(asked[0]["payload"]["question_text"],
+                             "Ask <REDACTED_RESPONDENT_1> which copy wins")
+            self.assertEqual(answered[0]["payload"]["answer"],
+                             "Server wins, as <REDACTED_RESPONDENT_1> and "
+                             "<REDACTED_RESPONDENT_2> agreed with owner:[REDACTED:username]")
+        issue = [e for e in events if e["event_type"] == "issue_raised"][0]
+        self.assertEqual((issue["actor"], issue["payload"]["owner"]),
+                         ("<REDACTED_RESPONDENT_3>", "<REDACTED_RESPONDENT_3>"))
+        self.assertEqual(events[-1]["payload"]["note"], "thanks <REDACTED_RESPONDENT_1>")
+        # Built-in actors keep their kind as before.
+        self.assertEqual(events[0]["actor"], "vibe:[REDACTED:username]")
+
+    def test_the_report_counts_the_pseudonyms_and_names_no_identity(self):
+        report = json.loads((self.out / exporter.REPORT).read_text(encoding="ascii"))
+        self.assertEqual(report["respondent_pseudonyms"]["count"], 3)
+        self.assertEqual(report["verification"]["status"], "passed")
+        rules = {r["rule"]: r["count"] for r in report["rules"]}
+        self.assertGreater(rules["username/external-respondent"], 0)
+        manifest = json.loads((self.out / exporter.MANIFEST).read_text(encoding="ascii"))
+        self.assertEqual(manifest["verification"], "passed")
+        case = (self.out / exporter.CASE_STUDY).read_text(encoding="utf-8")
+        self.assertIn("delegated_architect", case)
+        self.assertIn("<REDACTED_RESPONDENT_1>", case)
+
+    def test_tokens_follow_first_appearance_and_are_stable(self):
+        again = self.tmp / "again"
+        exporter.export_run(self.recording, again, now="2026-01-02T00:00:00Z")
+        for name in exporter.DATA_FILES:
+            with self.subTest(name=name):
+                self.assertEqual((self.out / name).read_bytes(), (again / name).read_bytes())
+
+    def leak(self, name, old, new):
+        """Rewrite one bundle file and its manifest checksum, as a careless edit would."""
+        path = self.out / name
+        text = path.read_text(encoding="ascii")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1), encoding="ascii")
+        manifest_path = self.out / exporter.MANIFEST
+        manifest = json.loads(manifest_path.read_text(encoding="ascii"))
+        for item in manifest["files"]:
+            if item["name"] == name:
+                item["sha256"] = exporter._sha(path.read_bytes())
+                item["bytes"] = path.stat().st_size
+        manifest_path.write_text(json.dumps(manifest), encoding="ascii")
+
+    def test_verify_export_fails_on_a_raw_respondent_in_the_allowlist(self):
+        self.leak(recorder.EVENTS, '"id":"<REDACTED_RESPONDENT_1>"', '"id":"%s"' % ARCHITECT)
+        problems = exporter.verify_export(self.out)
+        self.assertTrue(any("username/respondent-identity" in p for p in problems), problems)
+        self.assertFalse(any(ARCHITECT in p for p in problems), problems)
+
+    def test_verify_export_fails_on_a_kept_namespace(self):
+        for field in ("answered_by", "actor"):
+            with self.subTest(field=field):
+                self.setUp()
+                self.leak("clarifications.jsonl", '"%s":"<REDACTED_RESPONDENT_1>"' % field,
+                          '"%s":"external:[REDACTED:username]"' % field)
+                problems = exporter.verify_export(self.out)
+                self.assertTrue(any("respondent" in p for p in problems), problems)
+
+    def test_verify_export_fails_on_a_reviewer_namespace_in_a_respondent_field(self):
+        self.leak("clarifications.jsonl", '"authorized_respondent":"<REDACTED_RESPONDENT_2>"',
+                  '"authorized_respondent":"%s"' % REVIEWER)
+        self.assertTrue(any("username/respondent-identity" in p
+                            for p in exporter.verify_export(self.out)))
+
+    def test_verify_export_fails_on_a_namespace_left_in_plain_text(self):
+        self.leak(exporter.CASE_STUDY, "<REDACTED_RESPONDENT_1>",
+                  "external:[REDACTED:username]")
+        problems = exporter.verify_export(self.out)
+        self.assertTrue(any("username/respondent-namespace" in p for p in problems), problems)
+
+    def test_verify_export_given_the_identities_finds_them_in_plain_text(self):
+        self.leak(recorder.SUMMARY, '"run_id"', '"note": "ask %s",\n  "run_id"' % ARCHITECT)
+        self.assertEqual(exporter.verify_export(self.out), [])
+        problems = exporter.verify_export(self.out, respondents=[ARCHITECT])
+        self.assertTrue(any("username/raw-respondent" in p for p in problems), problems)
+        self.setUp()
+        self.leak(recorder.EVENTS, "which copy wins", "project-architect wins")
+        problems = exporter.verify_export(self.out, respondents=[ARCHITECT])
+        self.assertTrue(any("username/raw-respondent" in p for p in problems), problems)
+
+    def test_slash_joined_identities_are_replaced_and_verified(self):
+        recording = self.tmp / "slash" / "recording"
+        rec = recorder.RunRecorder(recording, "VIBE-00112233aabc", clock=clock())
+        rec.record("run_started", actor="vibe:main", status="running", key="start",
+                   payload={"respondents": ["jira:bob", "slack:alice"]})
+        rec.record("run_finished", actor="vibe:main", status="completed", key="finish",
+                   payload={"note": "ask slack:alice/jira:bob, then a/%s" % ARCHITECT})
+        rec.write_summary()
+        out = self.tmp / "slash-export"
+        exporter.export_run(recording, out, now="2026-01-02T00:00:00Z")
+        bundle = "".join(p.read_text(encoding="utf-8") for p in out.iterdir())
+        for raw in ("jira:bob", "slack:alice", "/jira", "bob", "alice"):
+            self.assertNotIn(raw, bundle)
+        self.assertIn("<REDACTED_RESPONDENT_2>/<REDACTED_RESPONDENT_1>", bundle)
+        self.assertEqual(exporter.verify_export(out, respondents=["jira:bob", "slack:alice"]), [])
+
+    def test_verify_export_finds_an_identity_after_a_slash(self):
+        self.leak(recorder.SUMMARY, '"run_id"',
+                  '"note": "ask <REDACTED_RESPONDENT_1>/jira:bob",\n  "run_id"')
+        problems = exporter.verify_export(self.out, respondents=["jira:bob", "slack:alice"])
+        self.assertTrue(any("username/raw-respondent" in p for p in problems), problems)
+        self.setUp()
+        self.leak(recorder.SUMMARY, '"run_id"',
+                  '"note": "a/external:<REDACTED_RESPONDENT_1>",\n  "run_id"')
+        problems = exporter.verify_export(self.out)
+        self.assertTrue(any("username/respondent-namespace" in p for p in problems), problems)
+
+    def test_the_export_fails_closed_when_an_identity_survives(self):
+        out = self.tmp / "leaky"
+        with mock.patch.object(redaction.PublicRedactor, "_identity", lambda self, v, **k: v), \
+                mock.patch.object(redaction.PublicRedactor, "_respondents",
+                                  lambda self, v, path: v), \
+                mock.patch.object(redaction.PublicRedactor, "_replace_respondents",
+                                  lambda self, v: v), \
+                self.assertRaises(exporter.ExportRedactionError) as caught:
+            exporter.export_run(self.recording, out)
+        self.assertEqual({f["category"] for f in caught.exception.findings}, {"username"})
+        self.assertFalse((out / exporter.MANIFEST).exists())
+        failed = (out / exporter.REPORT).read_text(encoding="ascii")
+        for identity in EXTERNAL:
+            self.assertNotIn(identity, failed)
+
+
+    def test_a_refused_answer_with_a_malformed_respondent_exports(self):
+        malformed = ("Alice", "Slack:alice", "slack:alice smith")
+        recording = self.tmp / "refused" / "recording"
+        rec = recorder.RunRecorder(recording, "VIBE-00112233aabb", clock=clock())
+        for value in malformed:
+            rec.record("clarification_answer_refused", actor="vibe:clarification",
+                       status="refused", payload={"reasons": ["not an authorized respondent"],
+                                                  "respondent": value, "role": "owner",
+                                                  "questionIds": ["Q1"]})
+        rec.write_summary()
+        out = self.tmp / "refused-export"
+        exporter.export_run(recording, out, now="2026-01-02T00:00:00Z")
+        events = [json.loads(line) for line in
+                  (out / recorder.EVENTS).read_text(encoding="ascii").splitlines()]
+        self.assertEqual([e["payload"]["respondent"] for e in events
+                          if e["event_type"] == "clarification_answer_refused"],
+                         ["[REDACTED:username]"] * len(malformed))
+        bundle = "".join(p.read_text(encoding="utf-8") for p in out.iterdir())
+        for value in malformed:
+            self.assertNotIn(value, bundle)
+        self.assertEqual(exporter.verify_export(out), [])
+        # A real respondent identity in a respondent field is still reported.
+        found = redaction.identity_findings({"respondent": "slack:alice"})
+        self.assertEqual([f["rule"] for f in found], ["username/respondent-identity"])
+
+
+class RespondentRedactorCase(unittest.TestCase):
+    def test_identity_fields_and_kinds(self):
+        redactor = redaction.PublicRedactor(usernames=["alicedev"])
+        event = {"actor": "reviewer:mobile-team", "answered_by": "reviewer:mobile-team",
+                 "by": "orchestrator:main", "author": "vibe:main", "owner": "owner:alicedev",
+                 "assignee": "external:project-architect", "respondent": "worker:x",
+                 "text": "contact:alicedev and worker:alicedev"}
+        # A toolkit actor kind in an identity field is kept unless the identity
+        # is known as a respondent, so the export learns respondents first.
+        self.assertEqual(redaction.PublicRedactor().structure(event)["actor"],
+                         "reviewer:mobile-team")
+        redactor.learn_respondents(event)
+        out = redactor.structure(event)
+        self.assertEqual(out["answered_by"], out["actor"])
+        self.assertTrue(redaction.RESPONDENT_TOKEN.fullmatch(out["answered_by"]))
+        self.assertEqual(out["by"], "orchestrator:main")
+        self.assertEqual(out["author"], "vibe:[REDACTED:username]")
+        self.assertEqual(out["owner"], "owner:[REDACTED:username]")
+        self.assertTrue(redaction.RESPONDENT_TOKEN.fullmatch(out["assignee"]))
+        self.assertTrue(redaction.RESPONDENT_TOKEN.fullmatch(out["respondent"]))
+        self.assertRegex(out["text"], r"^<REDACTED_RESPONDENT_\d> and worker:\[REDACTED:username\]$")
+        self.assertEqual(redaction.identity_findings(out), [])
+
+    def test_learning_first_keeps_numbering_stable(self):
+        redactor = redaction.PublicRedactor(respondents=["reviewer:mobile-team"])
+        redactor.learn_respondents({"respondents": [{"id": "external:project-architect"}],
+                                    "actor": "delegate:design-review"})
+        self.assertEqual(redactor.pseudonyms, {"reviewer:mobile-team": "<REDACTED_RESPONDENT_1>",
+                                               "external:project-architect":
+                                                   "<REDACTED_RESPONDENT_2>",
+                                               "delegate:design-review":
+                                                   "<REDACTED_RESPONDENT_3>"})
+        self.assertEqual(redactor.text("reviewer:mobile-team, mobile-team, mobile-teams, "
+                                       "project-architect. design-review"),
+                         "<REDACTED_RESPONDENT_1>, <REDACTED_RESPONDENT_1>, mobile-teams, "
+                         "<REDACTED_RESPONDENT_2>. <REDACTED_RESPONDENT_3>")
+
+    def test_a_short_or_plain_id_is_only_replaced_with_its_namespace(self):
+        redactor = redaction.PublicRedactor(respondents=["external:arch", "reviewer:design"])
+        self.assertEqual(redactor.text("external:arch reviewed the arch; reviewer:design and "
+                                       "the design"),
+                         "<REDACTED_RESPONDENT_1> reviewed the arch; <REDACTED_RESPONDENT_2> "
+                         "and the design")
+
+    def test_residual_findings_name_no_value(self):
+        redactor = redaction.PublicRedactor(respondents=["external:project-architect"])
+        found = redactor.residual_findings("by external:project-architect")
+        self.assertEqual([f["rule"] for f in found], ["username/raw-respondent"])
+        self.assertNotIn("project-architect", json.dumps(found))
+        self.assertEqual(redactor.residual_findings("by <REDACTED_RESPONDENT_1>"), [])
+        found = redaction.PublicRedactor().residual_findings(
+            "external:[REDACTED:username] owner:[REDACTED:username] "
+            "vibe:[REDACTED:username] worker:[REDACTED:username]")
+        self.assertEqual([f["rule"] for f in found], ["username/respondent-namespace"])
+
+    def test_an_identity_with_a_trailing_newline_is_not_registered(self):
+        for identity in ("slack:team-lead-7\n", "slack:team-lead-7\r\n"):
+            with self.subTest(identity=identity):
+                redactor = redaction.PublicRedactor(respondents=[identity])
+                self.assertEqual(redactor.pseudonyms, {})
+                redactor.learn_respondents({"respondents": [identity],
+                                            "answered_by": identity, "actor": identity})
+                self.assertEqual(redactor.pseudonyms, {})
+                out = redactor.structure({"respondents": [identity], "answered_by": identity,
+                                          "actor": identity})
+                # A respondent field is replaced as a whole; an identity field
+                # that is not a respondent field is still reported.
+                self.assertEqual((out["respondents"], out["answered_by"]),
+                                 (["[REDACTED:username]"], "[REDACTED:username]"))
+                found = redaction.identity_findings(out)
+                self.assertEqual(sorted(f["path"] for f in found), ["/actor"])
+        redactor = redaction.PublicRedactor(respondents=["slack:team-lead-7"])
+        self.assertEqual(redactor.text("ask slack:team-lead-7"),
+                         "ask <REDACTED_RESPONDENT_1>")
+        self.assertEqual([f["rule"] for f in redactor.residual_findings(
+            "ask slack:team-lead-7")], ["username/raw-respondent"])
+
+    def test_owner_allowlist_keys_that_redact_alike_pass(self):
+        redactor = redaction.PublicRedactor()
+        value = {"respondents": {"owner:alice": {"role": "owner"},
+                                 "owner:bob": {"role": "owner"}}}
+        redactor.learn_respondents(value)
+        out = redactor.structure(value)
+        self.assertEqual(sorted(out["respondents"]),
+                         ["owner:[REDACTED:username]", "owner:[REDACTED:username]_"])
+        self.assertEqual(redaction.identity_findings(out), [])
+        self.assertNotIn("alice", json.dumps(out))
+        self.assertNotIn("bob", json.dumps(out))
+        # A real identity that ends in "_" is still reported.
+        found = redaction.identity_findings({"respondents": {"owner:alice_": {},
+                                                             "external:arch_": {}}})
+        self.assertEqual(len(found), 2)
+
+    def test_a_namespace_in_any_case_or_another_prefix_is_replaced(self):
+        redactor = redaction.PublicRedactor(respondents=["slack:team-lead-7",
+                                                         "external:arch"])
+        cases = {
+            "ask Slack:team-lead-7 now": "ask <REDACTED_RESPONDENT_1> now",
+            "SLACK:TEAM-LEAD-7": "<REDACTED_RESPONDENT_1>",
+            "via teams:team-lead-7.": "via <REDACTED_RESPONDENT_1>.",
+            "via Teams:slack:team-lead-7": "via <REDACTED_RESPONDENT_1>",
+            "and External:arch said": "and <REDACTED_RESPONDENT_2> said",
+            # Not over-redacted: a URL, a time, other ids and an unrelated label.
+            "see https://example.com/docs and 10:30, external:architect, Note: arch":
+                "see https://example.com/docs and 10:30, external:architect, Note: arch",
+            "https://team-lead-7.example.com/x": "https://team-lead-7.example.com/x",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                out = redactor.text(text)
+                self.assertEqual(out, expected)
+                self.assertEqual(redactor.residual_findings(out), [])
+
+    def test_an_identity_after_a_slash_or_punctuation_is_replaced(self):
+        redactor = redaction.PublicRedactor(respondents=["jira:bob", "slack:alice",
+                                                         "external:project-architect"])
+        cases = {
+            "ask slack:alice/jira:bob": "ask <REDACTED_RESPONDENT_2>/<REDACTED_RESPONDENT_1>",
+            "a/external:project-architect": "a/<REDACTED_RESPONDENT_3>",
+            "(slack:alice), \"jira:bob\"; slack:alice,jira:bob":
+                "(<REDACTED_RESPONDENT_2>), \"<REDACTED_RESPONDENT_1>\"; "
+                "<REDACTED_RESPONDENT_2>,<REDACTED_RESPONDENT_1>",
+            # An identity or a distinctive id in a URL path or a relative path.
+            "https://host/jira:bob": "https://host/<REDACTED_RESPONDENT_1>",
+            "https://host:8080/project-architect/x":
+                "https://host:8080/<REDACTED_RESPONDENT_3>/x",
+            "docs/project-architect/README.md": "docs/<REDACTED_RESPONDENT_3>/README.md",
+            # Not over-redacted: URLs, paths and times that name no respondent.
+            "https://host:8080/jira/bob and src/slack/alice.kt at 10:30/11:45":
+                "https://host:8080/jira/bob and src/slack/alice.kt at 10:30/11:45",
+            "https://project-architect.example.com/a/b.jira:bobby":
+                "https://project-architect.example.com/a/b.jira:bobby",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertTrue(redactor.residual_findings(text) or text == expected)
+                out = redactor.text(text)
+                self.assertEqual(out, expected)
+                self.assertEqual(redactor.residual_findings(out), [])
+
+    def test_residual_findings_flag_an_identity_after_a_slash(self):
+        redactor = redaction.PublicRedactor(respondents=["jira:bob", "slack:alice"])
+        for text in ("ask <REDACTED_RESPONDENT_2>/jira:bob", "https://host/slack:alice",
+                     "a/external:<REDACTED_RESPONDENT_1>", "a/jira:[REDACTED:username]"):
+            with self.subTest(text=text):
+                self.assertTrue(redactor.residual_findings(text))
+        self.assertEqual(redactor.residual_findings(
+            "a/owner:[REDACTED:username] https://host:8080/a 10:30/11:45"), [])
+
+    def test_residual_findings_flag_a_namespace_before_a_token(self):
+        redactor = redaction.PublicRedactor(respondents=["slack:team-lead-7"])
+        for text in ("Slack:<REDACTED_RESPONDENT_1>", "teams:<REDACTED_RESPONDENT_1>",
+                     "Slack:[REDACTED:username]", "Slack:team-lead-7",
+                     "teams:team-lead-7"):
+            with self.subTest(text=text):
+                self.assertTrue(redactor.residual_findings(text))
+        self.assertEqual(redactor.residual_findings(
+            "Owner:[REDACTED:username] <REDACTED_RESPONDENT_1> https://x.example/"), [])
+        found = redaction.identity_findings({"note": "Slack:<REDACTED_RESPONDENT_1>"})
+        self.assertEqual([f["rule"] for f in found], ["username/respondent-namespace"])
+
+    def test_identity_findings(self):
+        found = redaction.identity_findings({
+            "respondents": [{"id": "reviewer:mobile-team"}, "delegate:design-review",
+                            {"id": "<REDACTED_RESPONDENT_1>"},
+                            {"id": "owner:[REDACTED:username]"}],
+            "ledger": {"respondents": {"external:project-architect": {}}},
+            "actor": "external:[REDACTED:username]", "by": "orchestrator:main",
+            "text": "external:[REDACTED:username]", "authorized_respondent": "owner:alice"})
+        self.assertEqual(sorted(f["path"] for f in found),
+                         ["/actor", "/authorized_respondent",
+                          "/ledger/respondents/external:project-architect",
+                          "/respondents/0/id", "/respondents/1", "/text"])
+        self.assertNotIn("mobile-team", json.dumps(found))
 
 
 class CliCase(unittest.TestCase):

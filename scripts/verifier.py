@@ -52,9 +52,13 @@ NO_TESTS = "no-tests"
 ALL_SKIPPED = "all-skipped"
 MALFORMED_RESULTS = "malformed-results"
 
-# Tasks the runner will start. A project may pass its own patterns.
+# Tasks the runner will start. A project may pass its own patterns. The
+# second pattern is the `test` task of a pure JVM module (`java-library` or
+# Kotlin JVM): `test`, `:test`, `:core:domain:test`; a name that only starts
+# with `test`, such as `testClasses` or `testFixturesJar`, does not match.
 DEFAULT_ALLOWED_TASKS = (
     r"^(:[A-Za-z0-9_-]+)*:test[A-Za-z0-9]*UnitTest$",
+    r"^(?:(?::[A-Za-z0-9_-]+)*:)?test$",
     r"^(:[A-Za-z0-9_-]+)*:lint[A-Za-z0-9]*$",
     r"^(:[A-Za-z0-9_-]+)*:assemble[A-Za-z0-9]*$",
     r"^(:[A-Za-z0-9_-]+)*:connected[A-Za-z0-9]*AndroidTest$",
@@ -68,8 +72,15 @@ SKIPPED_DIRS = (".git", ".gradle")
 BUILD_DIR = "build"
 
 
+# A task path: Gradle project and task names joined by `:`, never an option.
+# Whitespace, a line break, shell text or a leading `-` is refused whatever
+# the patterns say.
+TASK_PATH = re.compile(r"[A-Za-z0-9_:][A-Za-z0-9_:-]*")
+
+
 def task_allowed(task, patterns=DEFAULT_ALLOWED_TASKS):
-    return isinstance(task, str) and any(re.match(p, task) for p in patterns)
+    return isinstance(task, str) and TASK_PATH.fullmatch(task) is not None \
+        and any(re.match(p, task) for p in patterns)
 
 
 # Result files

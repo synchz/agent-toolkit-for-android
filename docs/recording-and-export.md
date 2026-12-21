@@ -133,7 +133,7 @@ that names a remote location, a URI such as `https://...`, `s3://...` or
 | `secret` | Private keys, GitHub, Anthropic, OpenAI, AWS, Google API and Google OAuth, Slack and Figma tokens, Slack webhooks, JSON Web Tokens, bearer, basic, cookie and API key headers, credentials in URLs and assignments, sensitive environment variable values, any field whose name says it holds a credential, and the markers the first layer left |
 | `path` | Local absolute paths (`/home/...`, `/Users/...`, `/workspace/...`, `/tmp/...`, Windows drive paths such as a user profile folder, `~/...`, `file://...`) and literal values that look like paths |
 | `email` | Email addresses |
-| `username` | The current OS user name, the names given with `--username`, and the id of a person's `<kind>:<id>` identity (`owner:<id>` becomes `owner:[REDACTED:username]`; toolkit actors such as `orchestrator:main` are kept) |
+| `username` | The current OS user name, the names given with `--username`, and the id of a person's `<kind>:<id>` identity (`owner:<id>` becomes `owner:[REDACTED:username]`; toolkit actors such as `orchestrator:main` are kept). Every external respondent, any identity in a respondent field (`answered_by`, `authorized_respondent`) or in a `respondents` allowlist other than `owner:<id>`, and any other identity whose kind is not `owner`, `vibe` or a toolkit actor, is replaced as a whole, namespace included, by a `<REDACTED_RESPONDENT_<n>>` token. A respondent field value that is not a `<kind>:<id>` identity, such as one a refused answer recorded as typed, becomes `[REDACTED:username]`. The token is the same for the same identity in every file of one export, numbered in the order the identities first appear, and replaces the identity, and its id alone when the id is at least six characters with a separator or digit, in plain text as well |
 | `private_id` | UUIDs, the host name, literal values given with `--redact-value`, and any field whose name says it identifies a session, cookie, user, account, device, installation, machine, host, serial number, IP address or email |
 | `custom` | Text matching a `--redact-pattern` regular expression |
 
@@ -146,14 +146,20 @@ Relative project paths such as `app/src/main/` and public URLs are kept.
 | `events.jsonl` and the four stream files | Redacted copies in the same order and with the same `seq`. Each event gains `redactions`: the number of values replaced and the JSON Pointers of fields emptied as a whole. Because of that key and the redaction, exported lines are not hash-chained and do not validate against the private `run-event.v1` schema |
 | `run-summary.json` | The redacted summary. Its `integrity` section, the digests of the private files, is omitted, with the reason in the report |
 | `case-study-summary.md` | A Markdown account built only from the redacted data: timeline, scope and clarifications, tasks and verification outcomes, failures and repairs, and metrics, with the fields the runtime did not report. A metric no session reported reads `not reported`, never `0`; one some sessions reported reads `<value> (from <N> of <M> sessions)` |
-| `redaction-report.json` | Every rule applied with its count, totals per category, every omitted field with its JSON Pointer and reason, and the verification result |
+| `redaction-report.json` | Every rule applied with its count, totals per category, every omitted field with its JSON Pointer and reason, the number of pseudonymized respondents (`respondent_pseudonyms`), and the verification result |
 | `export-manifest.json` | Schema version, source run id, export time, `"network": "none"`, the verification result and the SHA-256 and size of every other file |
 
 ### Fail closed
 
 Before the bundle is put in place, every file, the report and the case study
 included, is scanned again with `PublicRedactor.residual_findings`, both as
-text and, for JSON files, string by string after decoding. If anything is
+text and, for JSON files, string by string after decoding, and each JSON
+document with `redaction.identity_findings`, which reports a respondent
+field or `respondents` entry that is not a token or
+`owner:[REDACTED:username]`, an identity field whose kind may name an outside
+respondent, and any `<namespace>:[REDACTED:username]` value whose namespace is
+not `owner`, `vibe` or a toolkit actor. `verify_export` runs the same checks
+on a written bundle. If anything is
 found, `ExportRedactionError` is raised, no data file and no manifest are
 written, and only a failing `redaction-report.json` is left in `DIR`; it names
 the file, category, rule, line and a fingerprint of each finding, never the

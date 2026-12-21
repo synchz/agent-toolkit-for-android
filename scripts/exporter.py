@@ -8,14 +8,16 @@ the machine. `export_run` reads a recording, checks it with
 - redacted copies of `events.jsonl`, `clarifications.jsonl`,
   `agent-runs.jsonl`, `verification-runs.jsonl`, `issues-raised.jsonl` and
   `run-summary.json`, in the same order and with the same `seq`; every value
-  that was replaced holds a `[REDACTED:<category>]` marker, and every field
-  that was emptied as a whole is listed with its reason;
+  that was replaced holds a `[REDACTED:<category>]` marker, every external
+  respondent identity (`<namespace>:<id>`) is replaced as a whole by the same
+  `<REDACTED_RESPONDENT_<n>>` token in every file, and every field that was
+  emptied as a whole is listed with its reason;
 - `case-study-summary.md`, a Markdown account of the run (timeline, scope and
   clarifications, tasks and verification outcomes, failures and repairs,
   metrics) built only from the redacted data;
 - `redaction-report.json`: every rule applied with its count, the totals per
-  category, the omitted fields with their reasons and the verification
-  result;
+  category, the omitted fields with their reasons, how many external
+  respondents were pseudonymized and the verification result;
 - `export-manifest.json`: the schema version, the source run id, the export
   time and the SHA-256 and size of every other file of the bundle.
 
@@ -255,7 +257,10 @@ def _scan_bundle(directory, redactor, names):
         found = list(redactor.residual_findings(text))
         if name.endswith((".json", ".jsonl")):
             # Escaped text in JSON (`\\u0040`, `\\\\`) is scanned again decoded.
-            for line in text.splitlines() if name.endswith(".jsonl") else [text]:
+            # A respondent identity still present in a respondent or identity
+            # field, or the namespace of one, is reported by its JSON line.
+            lines = text.splitlines() if name.endswith(".jsonl") else [text]
+            for number, line in enumerate(lines, 1):
                 try:
                     value = json.loads(line)
                 except ValueError:
@@ -264,6 +269,10 @@ def _scan_bundle(directory, redactor, names):
                     continue
                 for string in _strings(value):
                     found += redactor.residual_findings(string)
+                found += [{"category": f["category"], "rule": f["rule"],
+                           "line": number if name.endswith(".jsonl") else 1,
+                           "fingerprint": f["fingerprint"]}
+                          for f in redaction.identity_findings(value)]
         seen = set()
         for item in found:
             key = (item["category"], item["rule"], item["fingerprint"])
@@ -338,6 +347,13 @@ def export_run(recording_dir, out_dir, *, usernames=(), private_values=(), custo
                                                         custom_patterns, env)
     except ValueError as exc:
         raise ExportError(str(exc)) from None
+    # Every respondent the recording names is known before anything is
+    # redacted, so the same identity gets the same token in every file and
+    # in plain text as well as in identity fields.
+    redactor.learn_respondents(data["events"])
+    for name in sorted(data["streams"]):
+        redactor.learn_respondents(data["streams"][name])
+    redactor.learn_respondents(data["summary"])
     run_id = data["events"][0]["run_id"] if data["events"] else data["summary"].get("run_id")
     exported_at = now or _utc_now()
     omitted = []
@@ -368,6 +384,8 @@ def export_run(recording_dir, out_dir, *, usernames=(), private_values=(), custo
                   "rules": redactor.report_rules(),
                   "counts_by_category": redactor.category_counts(),
                   "omitted_fields": omitted,
+                  "respondent_pseudonyms": {"count": len(redactor.pseudonyms),
+                                            "format": "<REDACTED_RESPONDENT_<n>>"},
                   "verification": {"status": "passed", "scanned_files": sorted(BUNDLE_FILES),
                                    "findings": []}}
         report_bytes = _dumps(report).encode("ascii")
@@ -408,11 +426,23 @@ def export_run(recording_dir, out_dir, *, usernames=(), private_values=(), custo
 
 
 def _scan_bundle_bytes(redactor, name, data):
-    return [dict(f, file=name) for f in redactor.residual_findings(data.decode("ascii"))]
+    text = data.decode("ascii")
+    found = list(redactor.residual_findings(text))
+    found += [{"category": f["category"], "rule": f["rule"], "line": 1,
+               "fingerprint": f["fingerprint"]}
+              for f in redaction.identity_findings(json.loads(text))]
+    return [dict(f, file=name) for f in found]
 
 
-def verify_export(out_dir, redactor=None):
-    """Problems of an export bundle: missing files, checksums and residual private text."""
+def verify_export(out_dir, redactor=None, respondents=()):
+    """Problems of an export bundle: missing files, checksums and residual private text.
+
+    Residual text includes any respondent identity left in a respondent or
+    identity field, any `<kind>:[REDACTED:username]` whose kind may name an
+    outside respondent, and, when `respondents` (raw `<kind>:<id>`
+    identities, for example from the private run) or a `redactor` that knows
+    them is given, every plain-text occurrence of one of them.
+    """
     out_dir = Path(out_dir)
     try:
         manifest = checkpoint.read_json(out_dir / MANIFEST)
@@ -437,7 +467,12 @@ def verify_export(out_dir, redactor=None):
                    if p.name not in set(BUNDLE_FILES) | {MANIFEST})
     found += ["%s is not part of the bundle" % name for name in extra]
     present = [n for n in BUNDLE_FILES if (out_dir / n).is_file()]
-    for item in _scan_bundle(out_dir, redactor or redaction.PublicRedactor(), present):
+    if redactor is None:
+        redactor = redaction.PublicRedactor(respondents=respondents)
+    else:
+        for identity in respondents:
+            redactor.add_respondent(identity)
+    for item in _scan_bundle(out_dir, redactor, present):
         found.append("%s line %d holds %s text (%s, fingerprint %s)"
                      % (item["file"], item["line"], item["category"], item["rule"],
                         item["fingerprint"]))

@@ -320,7 +320,7 @@ def _value_problems(spec, value, at):
     if "enum" in spec and value not in spec["enum"]:
         found.append("%s: not one of %s" % (at, ", ".join(spec["enum"])))
     if "pattern" in spec and isinstance(value, str) \
-            and not re.match(spec["pattern"], value):
+            and not re.fullmatch(spec["pattern"], value):
         found.append("%s: does not match the required form" % at)
     if spec["type"] == "list":
         for index, item in enumerate(value):

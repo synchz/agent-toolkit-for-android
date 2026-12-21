@@ -976,7 +976,7 @@ def detect_questions(scope, *, run_id="RUN", binding=None, respondent="owner:exa
 
 def respondent_problems(identity):
     """Why an identity can never answer a business question. Empty means it may."""
-    if not (isinstance(identity, str) and contracts.RESPONDENT.match(identity)):
+    if not (isinstance(identity, str) and contracts.RESPONDENT.fullmatch(identity)):
         return ["respondent %r is not of the form <kind>:<id>" % (identity,)]
     # An identity is the toolkit or one of its automated actors when its kind
     # is reserved ("agent:x", "bot:x"), its name is a full name of the toolkit

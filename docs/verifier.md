@@ -9,9 +9,16 @@ as arguments so tests need no Gradle.
 
 ## Steps of `verify`
 
-1. The task must match an allowed pattern. The defaults are unit test, lint,
-   assemble and connected Android test tasks of any module. Anything else,
-   including options and shell text, is `blocked` and nothing runs.
+1. The task must match an allowed pattern. The defaults are unit test
+   (`:<module>:test<Variant>UnitTest`), lint, assemble and connected Android
+   test tasks of any module, and the `test` task of a pure JVM module
+   (`test`, `:test`, `:<module>:test` at any depth, such as
+   `:core:domain:test`). A task that only starts with `test`, such as
+   `testClasses` or `testFixturesJar`, is not a test task. Anything else,
+   including options, extra arguments, whitespace and shell text, is
+   `blocked` and nothing runs. The results of a JVM `test` task are read from
+   `build/test-results/test/TEST-*.xml` with the same default result glob and
+   the same removal of stale result files as any other test task.
 2. The head of the checkout must equal the expected revision, and the tree
    must be clean unless the caller allows a dirty tree. Otherwise `blocked`.
    If the head moves while the task runs, `blocked` as `revision-moved`.
