@@ -262,6 +262,151 @@ class DetectionCase(unittest.TestCase):
                 cl.normalize_scope(scope)
 
 
+FOCUS_GARDEN = [
+    "Garden screen showing plants earned from completed focus sessions.",
+    "History screen showing completed sessions and daily focus totals.",
+    "Bottom navigation with exactly three primary destinations: Focus, Garden, History.",
+    "Shared Room-backed state so Garden and History update when a session completes.",
+    "Verification of the new screens and of unchanged Focus timer behavior.",
+    "The app stays local and offline."]
+
+
+def blocking_categories(texts, criteria=True, out_of_scope=("Accounts",)):
+    scope = {"requirements": [
+        dict({"id": "R%d" % (n + 1), "text": text},
+             **({"acceptance_criteria": ["The home page shows the result."]} if criteria else {}))
+        for n, text in enumerate(texts)]}
+    if out_of_scope:
+        scope["out_of_scope"] = list(out_of_scope)
+    return {q["category"] for q in cl.detect_questions(scope)[0] if q["blocking"]}
+
+
+class LocalPhrasingCase(unittest.TestCase):
+    """Issue 72: words of a local Android app that are not a business rule."""
+
+    def test_the_focus_garden_brief_raises_no_sharing_or_background_question(self):
+        found = blocking_categories(FOCUS_GARDEN)
+        self.assertNotIn("data_ownership_and_retention", found)
+        self.assertNotIn("notifications_and_background", found)
+        # The other product questions are unchanged: the offline rule is still
+        # asked, and so are a missing boundary and missing criteria.
+        self.assertIn("offline_and_sync", found)
+        bare = blocking_categories(FOCUS_GARDEN, criteria=False, out_of_scope=())
+        self.assertLessEqual({"mvp_boundaries_and_out_of_scope",
+                              "acceptance_criteria_and_edge_cases", "offline_and_sync"}, bare)
+        self.assertNotIn("data_ownership_and_retention", bare)
+        self.assertNotIn("notifications_and_background", bare)
+
+    def test_state_shared_inside_the_app_is_not_data_sharing(self):
+        for text in ("Shared Room-backed state so Garden and History update together.",
+                     "A shared state holder keeps the timer value.",
+                     "A shared ViewModel holds the session list.",
+                     "Shared preferences keep the last chosen duration.",
+                     "A flow shared between screens carries the session total.",
+                     "The repository is shared between the Garden and History screens.",
+                     "Shared element transitions animate the plant card."):
+            with self.subTest(text):
+                self.assertNotIn("data_ownership_and_retention", blocking_categories([text]))
+
+    def test_a_local_only_constraint_counts_against_bare_sharing(self):
+        self.assertIn("data_ownership_and_retention",
+                      blocking_categories(["Session summaries are shared."]))
+        self.assertNotIn("data_ownership_and_retention", blocking_categories(
+            ["Session summaries are shared.", "The app stays local and offline."]))
+        self.assertNotIn("data_ownership_and_retention", blocking_categories(
+            ["Session summaries are shared.", "Data is stored only on the device."]))
+
+    def test_real_sharing_and_export_still_raise_the_question(self):
+        for texts in (["People share their garden with friends."],
+                      ["People share a session summary with other people.",
+                       "The app stays local and offline."],
+                      ["People export their session history."],
+                      ["Sessions are uploaded to cloud storage."],
+                      ["The garden is shared with family members."]):
+            with self.subTest(texts):
+                self.assertIn("data_ownership_and_retention", blocking_categories(texts))
+
+    def test_sharing_with_others_counts_even_after_app_state_words(self):
+        # Sharing with people, other devices or the cloud anywhere in the
+        # sentence is real sharing, even when "shared" is followed by state.
+        for texts in (["Shared Room-backed state with my family."],
+                      ["Shared state across devices for every user."],
+                      ["A shared ViewModel sends the garden to friends."],
+                      ["Shared Room-backed state with my family.",
+                       "The app stays local and offline."],
+                      ["Shared state across devices for every user.",
+                       "The app stays local and offline."]):
+            with self.subTest(texts):
+                self.assertIn("data_ownership_and_retention", blocking_categories(texts))
+
+    def test_a_local_only_brief_keeps_sharing_that_leaves_the_device(self):
+        local = "The app stays local and offline."
+        for text in ("Share the plant list via the Android share sheet.",
+                     "Users share photos.",
+                     "People share their garden.",
+                     "Sharing a session summary sends it by email."):
+            with self.subTest(text):
+                self.assertIn("data_ownership_and_retention",
+                              blocking_categories([text, local]))
+        # "shared" state inside a local app is still not a sharing question.
+        self.assertNotIn("data_ownership_and_retention", blocking_categories(FOCUS_GARDEN))
+
+    def test_an_in_app_timer_is_not_background_work(self):
+        for text in ("The Focus timer counts down 25 minutes on screen.",
+                     "Verification of unchanged Focus timer behavior.",
+                     "A timer shows the elapsed time of the session."):
+            with self.subTest(text):
+                self.assertNotIn("notifications_and_background", blocking_categories([text]))
+
+    def test_reminders_alarms_and_background_timers_still_raise_the_question(self):
+        for text in ("A reminder tells people to start a session.",
+                     "An alarm rings at the end of the session.",
+                     "A notification is shown when the session ends.",
+                     "The timer keeps running when the app is closed.",
+                     "The timer rings when the session ends.",
+                     "A background job uploads the history every night.",
+                     "A scheduled task cleans old sessions.",
+                     "A timer starts a background job every hour.",
+                     "A timer that keeps counting when the user leaves the app.",
+                     "The timer keeps counting in the background.",
+                     "The timer continues while the app is minimized.",
+                     "The timer still runs when the user switches to another app.",
+                     "The timer continues counting after the app closes.",
+                     "The timer keeps going even if the user locks the phone.",
+                     "A timer beeps at the end.",
+                     "The timer plays a sound at zero.",
+                     "The timer must survive a reboot.",
+                     # Background wording in the sentence after the timer.
+                     "A timer shows elapsed time. It keeps running when the phone sleeps."):
+            with self.subTest(text):
+                self.assertIn("notifications_and_background", blocking_categories([text]))
+
+    def test_a_banner_without_network_is_not_a_local_only_brief(self):
+        # "no network", "no server" or "no backend" alone describe app states,
+        # not where data is kept, and do not relax a sharing question.
+        for other in ("Show a banner when there is no network.",
+                      "An error is shown when there is no server response.",
+                      "The settings screen says when there is no backend."):
+            with self.subTest(other):
+                self.assertIn("data_ownership_and_retention", blocking_categories(
+                    [other, "Users can view shared albums."]))
+        for local in ("There is no cloud.", "There is no server storage.",
+                      "The app has no backend sync."):
+            with self.subTest(local):
+                self.assertNotIn("data_ownership_and_retention", blocking_categories(
+                    [local, "Users can view shared albums."]))
+
+    def test_backups_and_sharing_from_other_devices_are_real_sharing(self):
+        local = "The app is offline-only."
+        for texts in (["Shared state is backed up to Google Drive."],
+                      ["Shared state is backed up to Google Drive.", local],
+                      ["Shared state has a nightly backup.", local],
+                      ["Users can see shared trips from their friends' devices", local],
+                      ["Users can see shared trips from Anna's phone.", local]):
+            with self.subTest(texts):
+                self.assertIn("data_ownership_and_retention", blocking_categories(texts))
+
+
 class AnalyzerCase(unittest.TestCase):
     def test_findings_are_normalized_grouped_filtered_and_rejected(self):
         seen = []
@@ -364,6 +509,67 @@ class RespondentCase(unittest.TestCase):
             with self.subTest(identity):
                 text = self.refused(answer_for(self.book, self.payments, identity))
                 self.assertTrue("automated actor" in text or "<kind>:<id>" in text, text)
+
+    def test_external_identities_that_contain_a_reserved_word_are_accepted(self):
+        # Issue 71: a reserved word later in a longer name describes an outside
+        # person or team, not the toolkit.
+        for identity in ("architect:android-toolkit", "reviewer:mobile-toolkit",
+                         "delegate:agentic-toolkit", "delegate:android-architect",
+                         "architect:platform.toolkit", "owner:mobile-toolkit",
+                         "consultant:agentic-toolkit", "architect:android-tool",
+                         # A newer reserved word only starting a longer name.
+                         "owner:self-employed", "architect:vibe-studio",
+                         "architect:tool-team", "advisor:agentic-toolkit"):
+            with self.subTest(identity):
+                self.assertEqual(cl.respondent_problems(identity), [])
+        respondents = [{"id": OWNER, "role": "owner"},
+                       {"id": "architect:android-toolkit", "role": "delegated_architect"},
+                       {"id": "reviewer:mobile-toolkit", "role": "delegated_architect"}]
+        book = cl.open_ledger("ORC-0123456789ab", incomplete_scope(), respondents, now=NOW)
+        payments = by_category(book, "payments_and_financial")[0]
+        offline = by_category(book, "offline_and_sync")[0]
+        book, _ = cl.apply_answers(book, [answer_for(book, payments, "architect:android-toolkit",
+                                                     "delegated_architect")], now=LATER)
+        book, _ = cl.apply_answers(book, [answer_for(book, offline, "reviewer:mobile-toolkit",
+                                                     "delegated_architect",
+                                                     "queue-last-write-wins")], now=LATER)
+        answered = {q["question_id"]: (q["answered_by"], q["respondent_role"])
+                    for q in book["questions"] if q["status"] == cl.ANSWERED}
+        self.assertEqual(answered[payments["question_id"]],
+                         ("architect:android-toolkit", "delegated_architect"))
+        self.assertEqual(answered[offline["question_id"]],
+                         ("reviewer:mobile-toolkit", "delegated_architect"))
+
+    def test_the_toolkit_and_its_automated_actors_are_still_refused(self):
+        for identity in ("aat:main", "agent:toolkit", "system:aat",
+                         "tool:android-agent-toolkit", "bot:helper", "self:main",
+                         "auto:answer", "owner:toolkit", "owner:aat", "delegate:toolkit",
+                         "delegate:agent", "delegate:auto-answer", "delegate:toolkit-lead",
+                         "delegate:aat.runner", "delegate:android-agent-toolkit",
+                         "delegate:android-agent-toolkit-review",
+                         "delegate:agent-toolkit-for-android", "vibe:main",
+                         "vibe:clarification", "worker:implementer",
+                         # An actor word refuses in any position of the name.
+                         "architect:review-agent", "owner:my-orchestrator",
+                         "owner:release-bot", "delegate:review-automation",
+                         "delegate:nightly-ci", "delegate:android-scheduler",
+                         "architect:mobile-agent-team", "delegate:my-aat",
+                         "delegate:team.vibe", "owner:main-system", "owner:my-self",
+                         "delegate:auto", "owner:toolkit-team", "owner:tool",
+                         "tool:team", "vibe:studio",
+                         # A full toolkit name without separators.
+                         "architect:AndroidAgentToolkit", "architect:agenttoolkit",
+                         "architect:Agent_Toolkit_For_Android",
+                         "owner:my-androidagenttoolkit"):
+            with self.subTest(identity):
+                found = cl.respondent_problems(identity)
+                self.assertEqual(len(found), 1)
+                self.assertIn("automated actor", found[0])
+        # The role rules are unchanged: an outside name cannot hold the owner role.
+        with self.assertRaises(cl.ClarificationError) as raised:
+            cl.normalize_respondents([{"id": OWNER, "role": "owner"},
+                                      {"id": "architect:android-toolkit", "role": "owner"}])
+        self.assertIn("cannot hold the role owner", str(raised.exception))
 
     def test_the_allowlist_cannot_authorize_the_toolkit_or_misstate_a_role(self):
         for respondents in ([{"id": "worker:x", "role": "owner"}],

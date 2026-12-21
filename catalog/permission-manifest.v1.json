@@ -703,7 +703,7 @@
       "path": "scripts/clarification.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "02152a7723254772b1a902e1745e602e60481d993055e96d6ecdf6cfecc5776d",
+      "sha256": "6e64e464bb27bab3afd9827f7b4603818f20272b5d62f3913737ad776d8d7a87",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1756,7 +1756,7 @@
       "path": "scripts/vibe.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "b65066cce3199c8038b9a6b528b1588d3863c47a412d152b198bbf688f3a1699",
+      "sha256": "0daa774d39ae8f506df30f14e40ad393ec6f0d268ab33c40871e2623a27da16f",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2756,7 +2756,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "cd297ff67300e3ec90d87a9fca3376a51af90bb3224a3b5aa6342a2d99c63fc4",
+  "contentSha256": "01756679b895a7e9387bc8e4c9c03115b81e0bcf87699a62fb1d5ec02a794e1a",
   "counts": {
     "agent": 17,
     "command": 11,
