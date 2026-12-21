@@ -366,6 +366,19 @@ def _is_installed(entry):
     return entry.get("status") in inventory.ASSET_STATUSES and entry.get("asset_path") is not None
 
 
+# Status filter aliases: "installed" keeps the entries a listing marks as
+# installed, "planned" every other entry, so the two split a listing in full.
+STATUS_ALIASES = ("installed", "planned")
+
+
+def _status_matches(entry, status):
+    if status == "installed":
+        return _is_installed(entry)
+    if status == "planned":
+        return not _is_installed(entry)
+    return entry["status"] == status
+
+
 def asset_name(entry):
     """The name of the asset an entry points at: an agent's file stem or a
     skill's directory name. None without an asset path."""
@@ -592,7 +605,7 @@ class Registry:
     def _matches(self, entry, kind=None, pack=None, platform=None, status=None, category=None):
         return ((kind is None or entry["kind"] == kind)
                 and (pack is None or entry["pack"] == pack)
-                and (status is None or entry["status"] == status)
+                and (status is None or _status_matches(entry, status))
                 and (platform is None or platform in self.platforms(entry))
                 and (category is None or entry["id"] in self.categories.get(category, ((), ()))[1]))
 

@@ -384,7 +384,9 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     lint reports present after the run. Revision, tree, wrapper, timeout and
     infrastructure checks are the same as for a test task.
     """
-    root = Path(root)
+    # Resolved, so the wrapper is run by path: `Path(".") / "gradlew"` is the
+    # bare name `gradlew`, which a process launcher looks up on PATH instead.
+    root = Path(root).resolve()
     command = list(prefix) + ["./gradlew", str(task)]
     started = clock()
     record = {"criterionId": criterion_id, "command": " ".join(command),

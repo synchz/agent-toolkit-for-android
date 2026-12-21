@@ -72,7 +72,11 @@ Covers: kotlin-api-design, api-and-interface-design, kotlin-control-flow.
 
 ## Verification
 
-Record the exit code of each command:
+Record the exit code of each command. The task names are those of an Android
+module; in a pure JVM Kotlin module (the `org.jetbrains.kotlin.jvm` plugin,
+for example `:core:domain`) use `:<module>:compileKotlin` for
+`compileDebugKotlin` and `:<module>:test` for `testDebugUnitTest`, which do
+not exist there:
 
 - `./gradlew :<module>:compileDebugKotlin` proves explicit API mode and
   exhaustive `when` compile.

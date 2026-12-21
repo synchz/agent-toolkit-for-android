@@ -31,7 +31,7 @@ progress, and ask for all of them in one message.
 | Feature scope | What the first feature must do and what is explicitly out of scope. |
 | Scale signals | Expected number of features, team size, offline or sync needs and expected lifetime of the app. Used in step 3. When absent, step 2 names which are missing. |
 | Existing files | Inspect; never assume an empty directory. |
-| Existing architecture records | ADRs, `docs/architecture/`, `CLAUDE.md` or other docs that already record a structure. Read them in step 1. A recorded decision is a constraint unless the user asks to revisit it. |
+| Existing architecture records | ADRs (for example in `docs/decisions/` or `docs/architecture/`), `CLAUDE.md` or other docs that already record a structure. Read them in step 1. A recorded decision is a constraint unless the user asks to revisit it. |
 | Environment | Which of JDK, Android SDK, Gradle wrapper and device/emulator are actually available. |
 | Architecture preferences | Stated constraints such as single module, a different DI library, or minimum SDK. Stated preferences override this skill's defaults. |
 
@@ -62,7 +62,7 @@ Defaults:
 - Hilt for dependency injection.
 - An in-memory first data source.
 - The module names used in the reference.
-- The decision record path, `docs/architecture/001-architecture-decision.md`, when the project has no decisions location.
+- The decision record path, `docs/decisions/NNN-architecture.md` with the next free number (`001` in a new project), when the project has no decisions location. A project that already keeps decision records elsewhere keeps its own directory.
 
 ## Procedure
 
@@ -70,7 +70,7 @@ Defaults:
 
 Read before deciding. Record what you found, including what is absent.
 
-- Top-level layout, `settings.gradle(.kts)`, included modules, `gradle/libs.versions.toml`, Gradle wrapper version, existing `CLAUDE.md` and docs, and existing architecture records (ADRs, `docs/architecture/`).
+- Top-level layout, `settings.gradle(.kts)`, included modules, `gradle/libs.versions.toml`, Gradle wrapper version, existing `CLAUDE.md` and docs, and existing architecture records (ADRs, for example in `docs/decisions/` or `docs/architecture/`).
 - For each existing module: applied plugins, dependencies on other modules, DI, navigation and UI approach.
 - Git state. If there are uncommitted user changes, do not overwrite or revert them; work around them or ask.
 - Environment: run version checks (`java -version`, the Gradle wrapper with `--version`, `adb version`) and note each tool as available, missing or not checked. Do not infer availability.
@@ -125,8 +125,10 @@ decision.
 ### 4. Record the decision
 
 Before generating code, write the decision into the target project, in its
-existing decisions/docs location if it has one, otherwise
-`docs/architecture/001-architecture-decision.md`. Include: context, chosen
+existing decision record directory if it has one, numbered after the records
+already there, otherwise `docs/decisions/NNN-architecture.md` with the next
+free number (`001` in a new project), the same default the
+`documentation-and-adrs` and `mobile-memory` skills use. Include: context, chosen
 variant, module table with dependencies, rejected alternatives with reasons,
 deferred items, open questions with the assumption used, and the checks that
 will show the structure holds.

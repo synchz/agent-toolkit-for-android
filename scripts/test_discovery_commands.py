@@ -277,6 +277,21 @@ class ListingCase(Base):
         self.assertTrue(all(r["kind"] == "agent" for r in document["results"]))
         self.assertIn(document["results"][0]["id"], ("AG-018", "AG-037"))
 
+    def test_installed_and_planned_status_aliases(self):
+        # Issue 91: the command docs split installed from planned entries.
+        for command, total in (("agents", 17), ("skills", 47)):
+            with self.subTest(command=command):
+                code, installed, err = self.json_of(command, "--status", "installed")
+                self.assertEqual((code, err, installed["total"]), (0, "", total))
+                self.assertTrue(all(r["installed"] for r in installed["results"]))
+                code, planned, err = self.json_of(command, "--status", "planned")
+                self.assertEqual((code, err), (0, ""))
+                self.assertFalse(any(r["installed"] for r in planned["results"]))
+                self.assertEqual(installed["total"] + planned["total"],
+                                 self.json_of(command)[1]["total"])
+                code, _, err = self.in_process(command, "--status", "bogus")
+                self.assertEqual(code, 2)
+
     def test_text_marks_installed(self):
         code, out, _ = self.in_process("agents", "--status", "implemented")
         self.assertEqual(code, 0)
@@ -333,7 +348,15 @@ class StartCase(Base):
         packs = {p["pack"]: p for p in document["packs"]}
         self.assertEqual(packs["core-android"]["state"], "installed")
         self.assertEqual(packs["pack-specialist-devices"]["state"], "optional")
-        self.assertEqual(packs["pack-specialist-devices"]["installed"], 7)
+        self.assertEqual(packs["pack-specialist-devices"]["installed"], 5)
+        # Issue 90: the pack counts are the rows aat skills and aat agents list.
+        for pack, row in packs.items():
+            listed = [json.loads(self.in_process(kind, "--pack", pack, "--format", "json")[1])
+                      for kind in ("agents", "skills")]
+            self.assertEqual(row["kinds"].get("agent", 0), listed[0]["total"])
+            self.assertEqual(row["kinds"].get("skill", 0), listed[1]["total"])
+            self.assertEqual(row["installed"] + row["planned"], sum(row["kinds"].values()))
+            self.assertGreater(row["consolidated"], 0)
         self.assertEqual(set(packs), {"core-android", "pack-specialist-devices"})
         self.assertNotIn(str(self.tmp), json.dumps(document))
 

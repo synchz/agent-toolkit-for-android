@@ -368,7 +368,7 @@
       "pack": "core",
       "path": "commands/agents.md",
       "readOnly": true,
-      "sha256": "f924bd83b788790fff17a5607e27963ca535b7eaf91f953cc5ce2a4da916659e",
+      "sha256": "ed50c58e3e42c45f8c7825aa7941397294d3cc6388d07c4ca2b26f20d19c817a",
       "spawnsAgents": false,
       "tools": [
         "Bash(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/aat.py\" agents *)"
@@ -463,7 +463,7 @@
       "pack": "core",
       "path": "commands/skills.md",
       "readOnly": true,
-      "sha256": "b2097ace5e2de47537cc3a502cbfffe6cbf7bf95684d923fc71e3aabdcc662f5",
+      "sha256": "c4bbcecb624bd24c0e332425a46b545c0230647bcac8a783c342e628d08bb1bb",
       "spawnsAgents": false,
       "tools": [
         "Bash(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/aat.py\" skills *)"
@@ -501,7 +501,7 @@
       "pack": "core",
       "path": "commands/ui.md",
       "readOnly": true,
-      "sha256": "cb5d95c0393953c1c7cdda6147b27db820563dd9e4c41d00568cc6e519ecd984",
+      "sha256": "716cd8e9ec0a84fe5a8db58085eb17919dc31e15467e1e4ce009875c51674c4f",
       "spawnsAgents": false,
       "tools": [
         "Bash(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/aat.py\" ui *)"
@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "5638830e3cbbdb85cb822c51669af5da622880b12364a8705d6261ba22b9cd12",
+      "sha256": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -743,7 +743,7 @@
       "path": "scripts/designcheck.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "d53dcc4b4ff176a65cd75a45bd6813a6ef21c724b23447be11179098fc0705a0",
+      "sha256": "8cbbfb586aa95fe7c920ba52d9b4454e67ad146c51b744b4a0722b6c0c2baa8e",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1423,7 +1423,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "593c114b86123f44786fdec49979b4db772c62e168c1b0bf20a304ccb3afbea7",
+      "sha256": "1e57c267cc338b537c871b8ad17ff40b9fe1c75a7b15cf5b8eb04338dfe3d615",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1683,7 +1683,7 @@
       "path": "scripts/ui_pipeline.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "18a3a87fbe0d0ac16af6d9bd6ceddc2414830f9374b68c13fb925aeca6e6b486",
+      "sha256": "a19cc5b93a6dbaf8ecfd9b7c9bb4b0c9b9d6b0449f4f2995187eefa6288e585c",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1732,7 +1732,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "ba375e7b296a989169c95552b82325c6d17ea25976b38032ed5557d5f071d05a",
+      "sha256": "ef5f896559ce8fc89a8cf771e9df7082608fe7d125792c63283aa1dc5f7b13c3",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1930,7 +1930,7 @@
       "pack": "core",
       "path": ".claude/skills/android-select-architecture/",
       "readOnly": true,
-      "sha256": "5fcfd47f0a40528a259d4ca6d304747cc44fb63f491eee86b7384c9d55bdbb1a",
+      "sha256": "e849f1eaaf18d0c3e8c259963dba021d809946cd666cd79d73101fe1940433e9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2094,7 +2094,7 @@
       "pack": "core",
       "path": ".claude/skills/documentation-and-adrs/",
       "readOnly": true,
-      "sha256": "208db21f78ee51f613e839751a424ad2bc2dfb9c2d1e7546b833545173068912",
+      "sha256": "831dd5422e4942e0e5d8af8e445930f186ced1bf1708a68bacacdf37e06e443e",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2199,7 +2199,7 @@
       "pack": "core",
       "path": ".claude/skills/gradle-build/",
       "readOnly": true,
-      "sha256": "c0d37c243da4305caf76a2173e2df617b801fc7ed4eb427705f1773d04fc21ba",
+      "sha256": "eeee8c8ef2289417b5ee7f7bf932635ed044fa102bb492e98bcf492b544e53a1",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2262,7 +2262,7 @@
       "pack": "core",
       "path": ".claude/skills/jetpack-compose/",
       "readOnly": true,
-      "sha256": "588327364dc73e1dcdc5aadcdbb189eb5e68c0508b0b6b2bb14741ac093e0be5",
+      "sha256": "dc2aa2a7d12bc0e4733448749445aa88663df4a5dc603561d92ebf8670a7f8c5",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2304,7 +2304,7 @@
       "pack": "core",
       "path": ".claude/skills/kotlin-api-design/",
       "readOnly": true,
-      "sha256": "4e3d2314b4157e21bfce12c02b4b22c15b4a9c7697888d27f246878b8d4dcd6a",
+      "sha256": "2924be3d4fcf5de267ca93ccca0accfbe6b34ada3b8f8054d24bc3d9bc88a1cb",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2409,7 +2409,7 @@
       "pack": "core",
       "path": ".claude/skills/mobile-memory/",
       "readOnly": true,
-      "sha256": "dd29fa71c3a28021abdfe64c7fed10829f8ce6bd9a38725570a542ade38474df",
+      "sha256": "02e79c9a9b7c272e03670a328311f39a1546fe1e6c10b5891220c6adaef6aa59",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2430,7 +2430,7 @@
       "pack": "core",
       "path": ".claude/skills/mobile-verification/",
       "readOnly": true,
-      "sha256": "18af0c25291e767e5a58358de1be2e501854d9faaa471e710663a93d57cf3bdb",
+      "sha256": "d65659581f1df5ddc9fc8c0629d4e8dccbe2734c182f861bf033a4f70521e848",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2724,7 +2724,7 @@
       "pack": "core",
       "path": ".claude/skills/testing/",
       "readOnly": true,
-      "sha256": "1bf966a6533659dee3a496259cd60714a5ce761d01f2488063e9fbacc43be4da",
+      "sha256": "f0528864b0f09970ada0f6d9707424bad4df547b59e16c6ba00dbe2c37d7122d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "121a36584c7280990cb3ef6478344d48c37f512ffb9efbcc719b7df1a29c0a4b",
+  "contentSha256": "c913b291bb8317770f4c3e7d15103ca9b0ebb06a76f18e4534814f8a0d16287b",
   "counts": {
     "agent": 17,
     "command": 11,

@@ -840,6 +840,19 @@ class VisualDiffCase(unittest.TestCase):
         explicit = self.spec("out/noisy.png", tolerance={"channelTolerance": 1, "maxRatio": 0})
         self.assertFalse(ui.visual_diff(explicit, reader)["ok"])
 
+    def test_unknown_pair_keys_are_rejected(self):
+        for key, value, expected in (
+                ("masks", [[1, 1, 1, 1]], "pair home masks are not supported; put masks in "
+                                          "the top-level masks list"),
+                ("bogusKey", True, "pair home unknown key bogusKey")):
+            with self.subTest(key=key):
+                spec = self.spec("out/changed.png", tolerance="strict")
+                spec["pairs"][0][key] = value
+                self.assertEqual(ui.check_visual(spec), [expected])
+                with self.assertRaises(ui.UiInputError) as raised:
+                    ui.visual_diff(spec, self.reader())
+                self.assertIn(expected, str(raised.exception))
+
     def test_calibration_from_approved_pairs(self):
         calibration = {"approvedPairs": [{"reference": "cal/a.png", "actual": "cal/b.png"},
                                          {"reference": "cal/c.png", "actual": "cal/d.png"}]}
@@ -1079,6 +1092,22 @@ class CommandCase(unittest.TestCase):
             {"id": "home", "reference": "ref/home.png", "actual": "ref/none.png"}]})
         code, _, err = self.run_aat("visual-diff", "--root", self.root, "--input", missing)
         self.assertEqual((code, err.strip()), (2, "aat: an image cannot be read"))
+
+    def test_visual_diff_refusal_of_a_multiline_key_stays_on_one_line(self):
+        for spec, expected in (
+                ({"version": 1, "pairs": [{"id": "home", "reference": "ref/home.png",
+                                           "actual": "design/home.png", "bad\nkey": 1}]},
+                 "pair home unknown key bad\\nkey"),
+                ({"version": 1, "bad\r\nkey": 1, "pairs": [
+                    {"id": "home", "reference": "ref/home.png", "actual": "design/home.png"}]},
+                 "unknown key bad\\r\\nkey")):
+            with self.subTest(expected=expected):
+                code, out, err = self.run_aat("visual-diff", "--root", self.root, "--input",
+                                              self.write("k.json", spec))
+                self.assertEqual((code, out), (2, ""))
+                self.assertEqual(len(err.rstrip("\n").splitlines()), 1, err)
+                self.assertNotIn("\r", err)
+                self.assertIn(expected, err)
 
 
 if __name__ == "__main__":

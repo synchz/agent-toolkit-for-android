@@ -718,10 +718,12 @@ def _add_discovery(commands):
 
 
 def _add_filters(command, inventory):
+    statuses = inventory.STATUSES + _sibling("registry").STATUS_ALIASES
     command.add_argument("--pack", choices=inventory.PACKS, metavar="PACK",
                          help="only this pack (%s)" % ", ".join(inventory.PACKS))
-    command.add_argument("--status", choices=inventory.STATUSES, metavar="STATUS",
-                         help="only this status (%s)" % ", ".join(inventory.STATUSES))
+    command.add_argument("--status", choices=statuses, metavar="STATUS",
+                         help="only this status (%s); installed and planned split the "
+                              "listing by whether the asset is installed" % ", ".join(statuses))
 
 
 def _add_inventory(commands):
@@ -1477,6 +1479,9 @@ HELP_TEXT = {
         "Full instructions are loaded only for a selected capability:",
         "aat find --select NAME or aat show NAME. A planned capability shows its catalog",
         "entry only. aat find --all with no query browses every capability.",
+        "--status installed or --status planned on find, agents and skills keeps the",
+        "installed entries or every other one; a catalog status such as implemented",
+        "also works.",
     ],
     "aliases": [
         "A legacy name or alias resolves to its canonical capability with a notice that",
@@ -1601,17 +1606,24 @@ START_FIRST_STEPS = {
 def _start(args):
     _, registry = _registry_for_toolkit()
     inspector = _sibling("inspect_project")
-    implemented = _sibling("inventory").ASSET_STATUSES
     packs = []
     for pack in registry.routing["pack_platforms"]:
-        members = [e for e in registry.entries if e["pack"] == pack]
-        installed = sum(1 for e in members if e["status"] in implemented)
+        # The same rows aat skills, aat agents and aat find --all list: a
+        # consolidated entry is a former name of another capability, so it is
+        # counted apart rather than as a capability of its own.
+        members = registry.browse(pack=pack)
+        installed = sum(1 for row in members if row["installed"])
+        kinds = {}
+        for row in members:
+            kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
+        consolidated = sum(1 for e in registry.entries
+                           if e["pack"] == pack and e["id"] in registry.consolidated)
         # An optional pack is never part of the core install: its assets are
         # available after `aat packs enable`, so its state is "optional".
         state = ("installed" if pack == "core-android" else "optional") if installed \
             else "planned"
         packs.append({"pack": pack, "installed": installed, "planned": len(members) - installed,
-                      "state": state})
+                      "kinds": kinds, "consolidated": consolidated, "state": state})
     tools = [{"id": name, "status": status, "detail": detail}
              for name, (status, detail) in (
                  ("python", _python_check()), ("platform", _platform_check()),
@@ -1636,13 +1648,16 @@ def _start(args):
         steps.append(row)
     lines = ["toolkit %s %s" % (registry.plugin, toolkit_version())]
     for p in packs:
+        detail = "%s; %d former name(s) resolve to them" % (
+            ", ".join("%d %s" % (count, kind) for kind, count in sorted(p["kinds"].items())),
+            p["consolidated"])
         if p["state"] == "optional":
-            lines.append("pack %s optional (%d available, %d planned); off by default, enable "
-                         "with aat packs enable %s --root <project>"
-                         % (p["pack"], p["installed"], p["planned"], p["pack"]))
+            lines.append("pack %s optional (%d available, %d planned: %s); off by default, "
+                         "enable with aat packs enable %s --root <project>"
+                         % (p["pack"], p["installed"], p["planned"], detail, p["pack"]))
         else:
-            lines.append("pack %s %s (%d installed, %d planned)"
-                         % (p["pack"], p["state"], p["installed"], p["planned"]))
+            lines.append("pack %s %s (%d installed, %d planned: %s)"
+                         % (p["pack"], p["state"], p["installed"], p["planned"], detail))
     lines += ["tool %s %s %s" % (t["id"], t["status"], t["detail"]) for t in tools]
     lines.append("project gradle %s, support %s, %d module(s), %d finding(s)"
                  % ("found" if android else "not found", project["supportStatus"],
