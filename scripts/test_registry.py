@@ -735,13 +735,48 @@ WORD = re.compile(r"[a-z][a-z-]*\Z")
 
 
 def android_command_lines(text):
-    """Every inline code span and fenced code line that starts with `android `."""
+    """Every inline code span and fenced code command that starts with
+    `android `. A fenced line ending in a backslash continues on the next
+    line, and an inline span may wrap across lines; both are joined."""
     lines = []
     fenced = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
     for block in fenced.findall(text):
-        lines.extend(line.strip() for line in block.splitlines())
-    lines.extend(re.findall(r"`([^`\n]+)`", fenced.sub("", text)))
+        pending = ""
+        for line in block.splitlines():
+            line = line.strip()
+            if line.endswith("\\"):
+                pending += line[:-1].strip() + " "
+                continue
+            lines.append(pending + line)
+            pending = ""
+        if pending:
+            lines.append(pending.strip())
+    for span in re.findall(r"`([^`]+)`", fenced.sub("", text)):
+        if "\n\n" not in span:
+            lines.append(" ".join(span.split()))
     return [line for line in lines if line.startswith("android ")]
+
+
+def android_command_errors(line):
+    """Why `line` is not a verified Android CLI command line, or []. Global
+    options before the command (`android --no-metrics preview ...`) are
+    skipped so that the subcommands after them are still checked."""
+    errors = []
+    words = line.split()[1:]
+    while words and words[0].startswith("-"):
+        words.pop(0)
+    level = VERIFIED_ANDROID_COMMANDS
+    for word in words:
+        if not isinstance(level, (dict, set)) or not WORD.match(word):
+            break
+        if word not in level:
+            errors.append("unknown subcommand %s" % word)
+            break
+        level = level[word] if isinstance(level, dict) else None
+    for flag in re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", line):
+        if flag not in VERIFIED_ANDROID_FLAGS:
+            errors.append("unknown flag %s" % flag)
+    return errors
 
 
 class AndroidCliAndComposePerformanceCase(unittest.TestCase):
@@ -856,17 +891,31 @@ class AndroidCliAndComposePerformanceCase(unittest.TestCase):
             for line in android_command_lines(path.read_text(encoding="utf-8")):
                 where = "%s: %s" % (path.relative_to(ROOT).as_posix(), line)
                 with self.subTest(where):
-                    words = line.split()[1:]
-                    level = VERIFIED_ANDROID_COMMANDS
-                    for word in words:
-                        if not isinstance(level, (dict, set)) or not WORD.match(word):
-                            break
-                        self.assertIn(word, level, where)
-                        level = level[word] if isinstance(level, dict) else None
-                    for flag in re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", line):
-                        self.assertIn(flag, VERIFIED_ANDROID_FLAGS, where)
+                    self.assertEqual(android_command_errors(line), [], where)
                     checked += 1
         self.assertGreater(checked, 30)
+
+    def test_command_checker_joins_continuations_and_skips_global_options(self):
+        text = ("```\nandroid preview render :app --daemon \\\n"
+                "  --fqn=com.example.app.HomeKt.HomePreview \\\n"
+                "  --output=build/previews\n```\n"
+                "Run `android profiler systemtrace start\n--package=<package>` first.\n")
+        lines = android_command_lines(text)
+        self.assertEqual(lines, [
+            "android preview render :app --daemon "
+            "--fqn=com.example.app.HomeKt.HomePreview --output=build/previews",
+            "android profiler systemtrace start --package=<package>"])
+        for line in lines:
+            self.assertEqual(android_command_errors(line), [], line)
+        self.assertEqual(android_command_errors("android --no-metrics preveiw render :app"),
+                         ["unknown subcommand preveiw"])
+        self.assertEqual(android_command_errors("android -v --sdk=<path> preview rendr :app"),
+                         ["unknown subcommand rendr"])
+        continued = android_command_lines(
+            "```\nandroid preview render :app \\\n  --made-up-flag\n```\n")
+        self.assertEqual(continued, ["android preview render :app --made-up-flag"])
+        self.assertEqual(android_command_errors(continued[0]),
+                         ["unknown flag --made-up-flag"])
 
 
 if __name__ == "__main__":

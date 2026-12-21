@@ -40,8 +40,12 @@ context, say so and review from the code.
 5. Compose: state hoisted to the caller; `remember` keys correct;
    `rememberSaveable` for user input; no side effects in composition outside
    `LaunchedEffect`, `DisposableEffect` or `SideEffect`; lambdas and unstable
-   parameters (mutable classes) that defeat skipping; `derivedStateOf`
-   only where it pays; primitive `key` and `contentType` in lazy items;
+   parameters that defeat skipping (first check whether strong skipping is
+   enabled: with it, an unstable parameter is compared by instance, so a
+   mutable class defeats skipping only when a new instance is passed on
+   recomposition); `derivedStateOf` only where it pays; lazy item `key`s
+   that are stable, unique and saveable (an id from the data, never the
+   index) and `contentType` where item structures differ;
    `Modifier` parameter first optional and applied once;
    `collectAsStateWithLifecycle`. Check changed composables against the
    seven categories of `jetpack-compose-performance` and its scope guards:
@@ -51,9 +55,11 @@ context, say so and review from the code.
 6. Platform: API level guards, manifest changes, permissions, main-thread
    work, string resources instead of literals, configuration change survival.
    For a change to release, R8 or permission configuration, ask the invoking
-   session for `android analyze --analysis=permissions,optimization -f json`
-   on the release artifact before and after the change (see `android-cli`),
-   and compare declared permissions and R8 ratios. Without the Android CLI,
+   session for
+   `android analyze --analysis=permissions,optimization -f json <path>`,
+   run once per release artifact being compared (the build before and the
+   build after the change; see `android-cli`), and compare declared
+   permissions and R8 ratios. Without the Android CLI,
    use `apkanalyzer` or the merged manifest.
 7. Decide: `changes_requested` if any blocking finding exists, else
    `approve`. Do not block on preferences.

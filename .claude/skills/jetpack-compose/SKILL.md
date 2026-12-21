@@ -61,7 +61,9 @@ compose-component-design, compose-animations, compose-focus-navigation.
   UI state classes flat and immutable (`val` properties); under strong
   skipping do not add `@Stable`, `@Immutable` or `ImmutableList` to models
   that hold collections (see `jetpack-compose-performance`). Give lazy list
-  items a primitive `key` and a `contentType`.
+  items a stable, unique and saveable `key` (an `Int`, `Long` or `String` id
+  from the data; the index is not a stable identity), and a `contentType`
+  where item structures differ.
 - **Component API.** A reusable component takes `modifier: Modifier =
   Modifier` first among optional parameters, slot lambdas
   (`content: @Composable () -> Unit`) for flexible content, explicit
@@ -80,7 +82,7 @@ compose-component-design, compose-animations, compose-focus-navigation.
 Checklist:
 
 - [ ] No state write or coroutine launch in composition
-- [ ] Lazy items have primitive keys and content types
+- [ ] Lazy items have stable, unique, saveable keys (not the index)
 - [ ] Reusable components expose `modifier` and slot parameters
 - [ ] Each animation has a reduced-motion path
 - [ ] Keyboard and D-pad order checked with a hardware keyboard or emulator

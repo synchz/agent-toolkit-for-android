@@ -58,7 +58,8 @@ in scope against every category. Do not stop at the first finding.
 2. **Layouts and measurement** - no `onGloballyPositioned` state loops;
    custom `Layout` for anchored content; lambda offsets; flat trees; no
    subcomposition in hot paths; few intrinsic chains.
-3. **Lazy layouts** - primitive `key` and `contentType` on every lazy item;
+3. **Lazy layouts** - stable, unique, saveable `key` on every lazy item (not
+   the index) and a `contentType` where item structures differ;
    `itemsIndexed` over `indexOf`; `O(1)` selection; locals and flows resolved
    in the parent; plain `Column` or `Row` for small bounded lists.
 4. **Animation and shared transitions** - animated values read in
@@ -81,10 +82,18 @@ in scope against every category. Do not stop at the first finding.
 - Measure a baseline before the change and a candidate after it on the same
   device, ABI, variant and iterations: Macrobenchmark with
   `FrameTimingMetric` for scrolling and animation, `StartupTimingMetric` for
-  startup, JankStats in production paths. Record with
-  `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json`
-  and compare with
+  startup, JankStats in production paths. Record both runs with the same
+  environment:
+  `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json --device <device> --abi <abi> --variant <variant>`
+  and, after the change,
+  `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label candidate --out after.json --device <device> --abi <abi> --variant <variant>`.
+  Compare with
   `aat perf-compare --root . --baseline baseline.json --candidate after.json`.
+  `aat perf-compare` judges the median by default. For a p95 target such as
+  frame duration p95, pass `--thresholds <thresholds.json>` with
+  `{"metrics": {"<benchmark>.frameDurationCpuMs": {"statistic": "p95"}}}`
+  (or `{"default": {"statistic": "p95"}}`) and report that metric's p95
+  status.
 - With the Android CLI, a Perfetto trace that includes Compose composition
   slices comes from `android profiler systemtrace start --package=<package>`
   and `android profiler systemtrace stop`. Without it, use the Macrobenchmark

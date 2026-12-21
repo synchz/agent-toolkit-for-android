@@ -54,7 +54,11 @@ seven categories; `android-cli` gives the `android profiler`,
      Perfetto trace that includes the frame lifecycle and Compose
      composition (add `--launch` to trace startup);
      `android profiler heapdump capture --process=<package> --output=dump.hprof`
-     takes a heap dump; `android profiler session terminate` ends a stuck
+     takes an HPROF heap dump, the default, which needs API 29 or higher and
+     a debuggable app unless the device runs a `userdebug` or `eng` build; on
+     API 31 or higher,
+     `android profiler heapdump capture --process=<package> --type=perfetto --output=dump.perfetto-java-heap-dump`
+     takes a Perfetto heap dump instead; `android profiler session terminate` ends a stuck
      session and restores the device. These traces diagnose; they do not
      replace the Macrobenchmark baseline and candidate.
    - **Field data, when installed and signed in**: `android signals crashes list`
@@ -89,7 +93,8 @@ seven categories; `android-cli` gives the `android profiler`,
    - Main thread: move I/O to `Dispatchers.IO` through an injected dispatcher;
      use `apply` instead of `commit`; never block on `runBlocking` in UI code.
    - Compose: follow the `jetpack-compose-performance` skill. In short: give
-     lazy items a primitive `key` and a `contentType`, defer fast state reads
+     lazy items a stable, unique and saveable `key` (an id from the data,
+     not the index) and a `contentType` where item structures differ, defer fast state reads
      with lambda modifiers (`Modifier.offset { }`, `graphicsLayer { }`), and
      `remember` expensive work. Under strong skipping, do not add
      `@Stable`, `@Immutable` or `ImmutableList` to models that hold
@@ -111,7 +116,7 @@ seven categories; `android-cli` gives the `android profiler`,
 - [ ] One change per comparison.
 - [ ] Baseline Profile generated and packaged when startup is in scope.
 - [ ] No I/O, network or lock waits on the main thread in the journey.
-- [ ] Lazy list items have primitive keys and content types.
+- [ ] Lazy list items have stable, unique, saveable keys (not the index).
 - [ ] `aat perf-compare` verdict and environment flags recorded.
 
 ## Verification

@@ -41,8 +41,10 @@ host-rendered check of a `@Preview` needs no emulator or IDE:
    writes a PNG and a component tree JSON (bounds, component names, source
    locations, semantics, parameters and modifiers) and prints their paths.
 
-These renders are level 2 evidence. Compare a render with `aat visual-diff`
-only against an approved reference image, read the component tree for
+A render reaches level 2 only after `aat visual-diff` compares it with an
+approved reference image. Without that comparison, report the render
+separately as an uncompared host render, not as level 2. Read the component
+tree for
 missing semantics or wrong bounds, and never copy a render over a
 reference. A render is not an emulator or physical-device run and does not
 remove the device gap. When the CLI is missing or the render fails, use the

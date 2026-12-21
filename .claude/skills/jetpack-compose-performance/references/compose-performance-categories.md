@@ -28,10 +28,12 @@ Rules:
   `remember { mutableStateOf(...) }` only to overwrite it at the top of the
   composable before reading it. Use a local `val`, or read the value in the
   phase that needs it (for example inside `Modifier.drawWithCache`).
-- **Complete `remember` keys.** Every input used inside a `remember` block is
-  one of its keys. Each key costs a slot and an equality check on every
-  recomposition, so remember only heavy allocations or values whose identity
-  must survive.
+- **Complete `remember` keys.** Every input whose change should invalidate
+  the remembered object is one of its keys. A value used only to initialize
+  it, such as `initialName` in `remember { mutableStateOf(initialName) }`,
+  may stay unkeyed so that later edits are kept. Each key costs a slot and
+  an equality check on every recomposition, so remember only heavy
+  allocations or values whose identity must survive.
 - **`derivedStateOf` keys.** When wrapping `derivedStateOf`, do not pass a
   snapshot value such as `state.value` as a key; passing the `State` object
   is fine when that reference can change.
@@ -105,11 +107,16 @@ a collection is not a finding under this category.
 
 Rules:
 
-- **Keys and content types.** Every lazy item has a primitive `key` (`Int`,
-  `Long` or `String`) and a `contentType`, for example
+- **Keys.** Every lazy item has a `key` that is stable, unique within the
+  list and saveable in a `Bundle` (an `Int`, `Long` or `String` id from the
+  data). The index is not a stable identity: it changes when items are
+  inserted, removed or moved.
+- **Content types.** The default `contentType` of `items` is `null`, and
+  items of one content type, including `null`, already reuse each other's
+  slots while scrolling. When item structures differ (headers, rows, ads),
+  give each structure its own content type, for example
   `contentType = { item -> item.type }` with `items` and
-  `contentType = { _, item -> item.type }` with `itemsIndexed`. Without a
-  content type, Compose cannot reuse item slots while scrolling.
+  `contentType = { _, item -> item.type }` with `itemsIndexed`.
 - **No index lookups.** Replace `list.indexOf(item)` inside an item with
   `itemsIndexed`.
 - **Selection.** Track selection in an immutable `Set` held in
