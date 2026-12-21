@@ -107,17 +107,43 @@ requirement_ids}`), `out_of_scope`, `acceptance_criteria` and `decisions`
 
 - **Epics.** The epics a brief names come first; every other in-scope
   requirement goes to a themed epic: accounts and access, payments and
-  subscriptions, notifications and background work, data, storage and sync,
-  settings and preferences, or core features. A greenfield run starts with a
-  project foundation epic. Themed epics depend on the foundation and on the
-  themes they build on (core features after accounts and data, payments after
-  accounts, notifications after core features). Epic dependencies must form
-  a directed acyclic graph: a cycle or an unknown epic is refused with its
-  path, and the epics are ordered topologically.
+  subscriptions, notifications and background work, data, storage and sync
+  (including shared Room-backed state and repositories), settings and
+  preferences, core features, navigation between screens, or verification
+  and tests. A requirement that starts with "verify" or "verification" and names
+  what the work is checked by or for (automated or named tests, lint, the
+  build, behavior, regressions, new or unchanged screens), asks to add, write
+  or run tests, or starts with a kind of automated test is a verification
+  requirement; "Verify the PIN", "Verification of email addresses", "Verify
+  email addresses with a test email", "Add a test purchase flow" and "Add test
+  and debug menus" are product features. When the core requirements name two
+  or more different screens with capitalized names, such as "Garden screen"
+  and "History screen", each screen is its own core epic and core
+  requirements that name no screen stay in "Core features"; one named screen
+  or none keeps a single core epic. A name made only of verbs or technology
+  words ("Edit screen" in "Tap Save on the Edit screen", "Compose screen") is
+  not a screen, and such words and words like "Users" are dropped from the
+  front of a name ("Users Tap Garden screen" names "Garden screen"). When the
+  brief splits per screen, a data requirement that names a screen ("The
+  Garden screen persists the selected plant") stays with that screen's epic,
+  and that epic's capability hint includes the data hint. A greenfield
+  run starts with a project foundation epic. Themed epics depend on the
+  foundation and on the themes they build on (core features after accounts
+  and data, payments after accounts, notifications after core features,
+  navigation after core features and data, verification after every other
+  epic). Epic dependencies must form a directed acyclic graph: a cycle or an
+  unknown epic is refused with its path, and the epics are ordered
+  topologically.
 - **Stories and tasks.** A story per requirement unless the brief names
   stories. Each story has a logic task and, when its text describes a screen,
-  list, form or other interface, a UI task after it. The first task of a story
-  depends on the last tasks of every story of the epics it depends on.
+  list, form or other interface, a UI task after it. A story whose
+  requirements are all verification requirements has one verification task
+  instead, titled "Verify with unit tests, UI tests, build and lint: ...",
+  and never a UI task. The `vibe-plan` version 1 task kinds are `foundation`,
+  `logic` and `ui`, so a verification task is recorded with the kind `logic`;
+  its title and its capabilities (ranked for tests, build and lint) mark it.
+  The first task of a story depends on the last tasks of every story of the
+  epics it depends on.
 - **Checks.** Each task carries one check per acceptance criterion of its
   story: the criterion id and the Gradle task given with `--check-task`, by
   default the application module's `testDebugUnitTest`. An answer to an

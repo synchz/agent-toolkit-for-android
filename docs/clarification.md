@@ -39,6 +39,26 @@ MVP boundaries, and acceptance criteria and edge cases.
   without ownership and retention, collected data without consent, submitted
   forms without validation and duplicate rules, stateful flows without
   failure and cancellation states.
+- Words of a local app are read with their context. Sharing with other
+  people, other devices or a remote copy anywhere in the sentence (with or to
+  people, family, users or devices, from a friend's device, the share sheet,
+  via an intent or email, send, upload, export, sync, back up or a backup) is
+  always data sharing and raises the data
+  ownership question. Otherwise "shared" followed by app state, a ViewModel,
+  preferences, a flow, a repository or a database, or shared between screens
+  (for example "shared Room-backed state"), is state inside the app. In a
+  scope that keeps everything local ("stays local and offline",
+  "offline-only", "stored only on the device", "no cloud", "no server
+  storage"; a bare "no network" or "no backend" describes an app state, not
+  where data is kept, and does not count) the bare adjective "shared" is
+  not data sharing either, but sharing as a verb ("Users share photos") still
+  raises the question. A timer is treated as in-app only when nothing in its
+  sentence or the next one suggests it runs, alerts, sounds or persists
+  outside the foreground app (for example notifies, rings, beeps, plays a
+  sound, continues or keeps running, runs in the background, when the app
+  closes, the phone locks or sleeps, or survives a reboot); otherwise it
+  raises the background question. Reminders, alarms, notifications and background or scheduled work
+  always raise it.
 - Contradictory rules raise a `conflicting_requirement` question: use without
   an account against an account required for everything, device-only storage
   against mandatory server sync, different numbers for the same retention,
@@ -64,9 +84,21 @@ holds the role `delegated_architect`, optionally limited to some categories.
 An answer records `answered_by` and `respondent_role`, and the role must be
 the respondent's true role, so a delegated answer is never shown as the
 owner's. Identities that name the toolkit or an automated actor (`toolkit`,
-`worker`, `agent`, `orchestrator`, `system`, `auto`, `runtime` and similar)
-are refused, in the allowlist and in an answer, so no part of the toolkit can
-answer its own question.
+`aat`, `worker`, `agent`, `orchestrator`, `system`, `auto`, `runtime`, `bot`,
+`self`, `tool`, `vibe` and similar) are refused, in the allowlist and in an
+answer, so no part of the toolkit can answer its own question. An identity is
+refused when its kind is one of these words (`agent:x`), when its name is or
+starts with the toolkit's full name (`tool:android-agent-toolkit`), or when
+any part of its name, split on `.`, `_` or `-`, is one of them
+(`delegate:auto-answer`, `architect:review-agent`, `owner:release-bot`). A
+name that contains the toolkit's full name, or `agenttoolkit`, once `.`, `_`
+and `-` are removed (`architect:AndroidAgentToolkit`,
+`architect:agenttoolkit`) is refused too. Two exceptions describe an outside
+person or team and are accepted: a descriptive word, `toolkit` or `tool`,
+that is not the first part of a longer name (`architect:android-toolkit`,
+`reviewer:mobile-toolkit`), and `self`, `tool` or `vibe` as only the first
+part of a longer name (`owner:self-employed`, `architect:vibe-studio`,
+`architect:tool-team`). As a kind or a whole name they are still refused.
 
 `apply_answers` records a batch of answers, all or none. Each answer must name
 the current requirement revision and digest; a stale one is refused. An empty

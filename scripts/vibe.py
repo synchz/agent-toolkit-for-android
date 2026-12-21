@@ -114,9 +114,12 @@ EPIC_KEYS = {"id", "title", "depends_on", "requirement_ids", "requirements", "st
 STORY_KEYS = {"id", "title", "text", "acceptance_criteria", "requirement_ids"}
 REQUIREMENT_KEYS = {"id", "text", "acceptance_criteria", "mvp"}
 REQ_ID = re.compile(r"^REQ-(\d{3,})$")
-# Themed epics for requirements a brief does not place in an epic. The first
-# theme whose pattern matches wins; `core` takes the rest. `after` names the
-# themes an epic depends on when they are present.
+# Themed epics for requirements a brief does not place in an epic. A
+# verification requirement (VERIFICATION) goes to `verification`; otherwise
+# the first theme whose pattern matches wins and `core` takes the rest.
+# `after` names the themes an epic depends on when they are present. When the
+# core requirements name two or more different screens, each named screen is
+# its own core epic (see `_feature`).
 THEMES = (
     ("accounts", "Accounts and access",
      r"\b(?:accounts?|sign(?:s|ed)?[- ]?(?:in|up|out)|log(?:s|ged)?[- ]?(?:in|out)|logins?|"
@@ -130,18 +133,77 @@ THEMES = (
      ("foundation", "core"), "background work notifications workmanager"),
     ("data", "Data, storage and sync",
      r"\b(?:offline|sync\w*|cach\w*|database|backups?|export\w*|import\w*|cloud|"
-     r"stor(?:e|ed|es|age) (?:locally|on (?:the )?device))\b",
+     r"stor(?:e|ed|es|age) (?:locally|on (?:the )?device)|room[- ](?:backed|database|entit\w*)|"
+     r"shared (?:[\w-]+ )?state|persist\w*|repositor(?:y|ies))\b",
      ("foundation",), "room offline sync storage repository"),
     ("settings", "Settings and preferences",
      r"\b(?:settings?|preferences?|dark mode|themes?|app language)\b",
      ("foundation",), "datastore preferences settings"),
     ("core", "Core features", None, ("foundation", "accounts", "data"), "feature"),
+    ("navigation", "Navigation between screens",
+     r"\b(?:(?:bottom|top|tab|side) (?:navigation|nav|bar)|navigation (?:bar|rail|drawer|graph)|"
+     r"nav (?:bar|graph)|tab bar|(?:primary|top[- ]level|navigation) destinations?)\b",
+     ("foundation", "core", "data"), "navigation compose routes back stack"),
+    ("verification", "Verification and tests", None,
+     ("foundation", "accounts", "payments", "notifications", "data", "settings", "core",
+      "navigation"), "testing unit tests compose ui tests verification"),
 )
+# Matching order of the themes: verification first, core last.
+THEME_MATCH = ("verification", "accounts", "payments", "notifications", "navigation", "data",
+               "settings", "core")
+# A requirement about checking the work, not a product feature: it starts
+# with "verify" or "verification" and names what the work is checked by or
+# for (automated tests, lint, the build, behavior, regressions, new or
+# changed screens), asks to add, write or run tests, or starts with a kind of
+# automated test. "Verify the PIN", "Verify email addresses with a test
+# email", "Verify new users ... before their first build of a garden", "Add
+# a test purchase flow" or "Add test and debug menus" are product features
+# and are not verification.
+VERIFICATION = re.compile(
+    r"^\s*verif(?:y|ies|ication)\b(?=.*\b(?:"
+    r"(?:unit|ui|instrumented|integration|screenshot|automated|compose|espresso|"
+    r"end[- ]to[- ]end|regression|robolectric) tests?|tests? (?:pass\w*|suites?|runs?)|"
+    r"(?:with|by|using|through|via|and|the) tests|testing|lint\w*|"
+    r"(?:the|a|green|passing|clean|release|debug|gradle) builds?(?! of)|"
+    r"builds? (?:pass\w*|succeed\w*|is green|and)|"
+    r"behaviou?rs?|regressions?|acceptance criteria|coverage|unchanged|"
+    r"(?:new|existing|changed|updated) (?:screens?|features?|code|flows?)|"
+    r"works? (?:as expected|correctly))\b)|"
+    r"^\s*(?:add|write|run|keep|cover\w*)\s+(?:[\w-]+\s+){0,2}?"
+    r"(?:tests\b(?=\s*(?:$|[.,;:]|(?:for|of|that|to|covering|and|which|on|in|so)\b))|"
+    r"test\b(?=\s*(?:$|[.,;:]|(?:for|of|that|to|covering|which|on|in|so)\b)))|"
+    r"^\s*(?:unit|ui|instrumented|integration|screenshot|end[- ]to[- ]end|regression) tests?\b",
+    re.IGNORECASE)
+FEATURE_STOP = frozenset({"a", "an", "the", "each", "every", "new", "one", "this", "that",
+                          "our", "their", "your", "its", "show", "add", "build", "open",
+                          "users", "user", "people", "person", "they", "we", "you", "on",
+                          "in", "from", "to", "then", "and", "or", "when", "after"})
+# Verbs and technology words that are not the name of a screen. A name made
+# only of these ("Edit screen" in "Tap Save on the Edit screen", "Compose
+# screen") is not a feature; these and FEATURE_STOP words are dropped from
+# the front of every match ("Users Tap Garden screen" is "Garden screen").
+FEATURE_GENERIC = frozenset({
+    "tap", "click", "press", "edit", "create", "add", "build", "show", "open", "update",
+    "delete", "remove", "save", "view", "make", "use", "select", "enter", "display", "see",
+    "go", "navigate", "implement", "test", "verify", "close", "start", "keep", "change",
+    "compose", "jetpack", "xml", "android", "kotlin", "material", "fragment", "activity",
+    "ui", "app", "new", "main"})
+# A screen named with capitalized words, such as "Garden screen".
+NAMED_SCREEN = re.compile(r"\b((?:[A-Z][A-Za-z0-9]*)(?:[ -][A-Z][A-Za-z0-9]*){0,2}) "
+                          r"(?:screen|page|tab)\b")
 FOUNDATION_HINT = "select architecture modules gradle build scaffold"
 UI_WORDS = re.compile(r"\b(?:screens?|show(?:s|n)?|display\w*|lists?|views?|see|taps?|buttons?|"
                       r"forms?|pages?|dashboards?|charts?|cards?|dialogs?|tabs?|menus?|"
                       r"widgets?|enter|edit|browse|search|select)\b", re.IGNORECASE)
-KIND_HINTS = {"logic": "feature viewmodel", "ui": "compose screen ui state", "foundation": ""}
+KIND_HINTS = {"logic": "feature viewmodel", "ui": "compose screen ui state", "foundation": "",
+              "verification": "unit tests ui tests build lint verification"}
+# Plan task kind of each step kind. A verification step is recorded with the
+# closest non-UI kind of the vibe-plan.v1 schema, `logic`, and its own title.
+TASK_KIND = {"foundation": "foundation", "logic": "logic", "ui": "ui",
+             "verification": "logic"}
+TASK_VERB = {"foundation": "", "logic": "Implement the logic of",
+             "ui": "Build the screen and state of",
+             "verification": "Verify with unit tests, UI tests, build and lint"}
 # Asked when a task's own query finds no agent.
 FALLBACK_AGENT_QUERY = "android feature implementation planner"
 OUT_PREFIX = re.compile(
@@ -818,11 +880,41 @@ def pending_questions(ledger):
 
 # Planning (VM-03, VM-07)
 
+def _is_verification(text):
+    return bool(VERIFICATION.search(text))
+
+
 def _theme(text):
-    for name, title, pattern, after, hint in THEMES:
-        if pattern is None or re.search(pattern, text, re.IGNORECASE):
+    themes = {t[0]: t for t in THEMES}
+    for name in THEME_MATCH:
+        _name, title, pattern, after, hint = themes[name]
+        if name == "verification":
+            if _is_verification(text):
+                return name, title, after, hint
+        elif pattern is None or re.search(pattern, text, re.IGNORECASE):
             return name, title, after, hint
     raise AssertionError("the core theme matches everything")
+
+
+def _theme_info(name):
+    """(title, after, hint) of a theme."""
+    for theme, title, _pattern, after, hint in THEMES:
+        if theme == name:
+            return title, after, hint
+    raise KeyError(name)
+
+
+def _feature(text):
+    """The first named screen of a requirement, such as "Garden screen", or None."""
+    for match in NAMED_SCREEN.finditer(text):
+        words = match.group(0).split(" ")
+        while words[:-1] and (words[0].lower() in FEATURE_STOP
+                              or words[0].lower() in FEATURE_GENERIC):
+            words.pop(0)
+        name = [w for part in words[:-1] for w in part.split("-")]
+        if name and not all(w.lower() in FEATURE_GENERIC for w in name):
+            return " ".join(words)
+    return None
 
 
 def order_epics(epics):
@@ -974,12 +1066,41 @@ def build_plan(state, selector=None, now=None):
                          "key": epic["key"], "stories": stories,
                          "allowedPaths": epic["allowedPaths"], "hint": hint})
     themed = {}
+    in_scope_ids = [req["id"] for req in in_scope]
     for req in in_scope:
         if req["id"] in placed:
             continue
         name, title, after, hint = _theme(req["text"])
         themed.setdefault(name, {"title": title, "after": after, "hint": hint, "members": []})
         themed[name]["members"].append(req["id"])
+    # Core requirements that name two or more different screens become one
+    # epic per screen; the core requirements that name none stay in "Core
+    # features". One screen or none keeps a single core epic.
+    # A data requirement that names a screen ("The Garden screen persists the
+    # selected plant") stays with that screen when the brief splits per screen.
+    screen_of = {r: _feature(by_req[r]["text"]) for name in ("core", "data")
+                 for r in themed.get(name, {}).get("members", [])}
+    moved = []
+    if len({f.lower() for f in screen_of.values() if f}) > 1 and "data" in themed:
+        moved = [r for r in themed["data"]["members"] if screen_of[r]]
+        if moved:
+            core = _theme_info("core")
+            themed.setdefault("core", {"title": core[0], "after": core[1], "hint": core[2],
+                                       "members": []})
+            themed["core"]["members"] += moved
+            themed["data"]["members"] = [r for r in themed["data"]["members"]
+                                         if r not in moved]
+            if not themed["data"]["members"]:
+                del themed["data"]
+    groups = {name: [(info["title"], info["members"])] for name, info in themed.items()}
+    if "core" in themed:
+        features = {}
+        for req_id in [r for r in in_scope_ids if r in themed["core"]["members"]]:
+            feature = screen_of.get(req_id)
+            key = feature.lower() if feature else None
+            features.setdefault(key, [feature or themed["core"]["title"], []])[1].append(req_id)
+        if len([k for k in features if k]) > 1:
+            groups["core"] = [(title, members) for title, members in features.values()]
     for epic in explicit:
         epic["dependsOn"] = []
     resolver = {}
@@ -988,19 +1109,24 @@ def build_plan(state, selector=None, now=None):
         resolver[epic["key"]] = epic["id"]
         resolver[_key(epic["title"])] = epic["id"]
     theme_ids = {}
-    for name, title, _pattern, _after, _hint in THEMES:
-        if name in themed:
-            theme_ids[name] = None
     auto = []
-    for name in theme_ids:
+    for name, _title, _pattern, _after, _hint in THEMES:
+        if name not in themed:
+            continue
         info = themed[name]
-        ident = epic_id()
-        theme_ids[name] = ident
-        auto.append({"id": ident, "title": info["title"], "theme": name,
-                     "requirementIds": info["members"], "after": info["after"],
-                     "stories": [{"title": by_req[r]["text"], "requirementIds": [r]}
-                                 for r in info["members"]],
-                     "allowedPaths": None, "hint": info["hint"]})
+        theme_ids[name] = []
+        for title, members in groups[name]:
+            ident = epic_id()
+            theme_ids[name].append(ident)
+            hint = info["hint"]
+            if any(r in moved for r in members):
+                # A screen epic that took a data requirement keeps the data hint.
+                hint = " ".join((hint, _theme_info("data")[2]))
+            auto.append({"id": ident, "title": title, "theme": name,
+                         "requirementIds": members, "after": info["after"],
+                         "stories": [{"title": by_req[r]["text"], "requirementIds": [r]}
+                                     for r in members],
+                         "allowedPaths": None, "hint": hint})
     problems = []
     for epic in explicit:
         for ref in epic.pop("refs"):
@@ -1016,10 +1142,14 @@ def build_plan(state, selector=None, now=None):
             epic["dependsOn"].insert(0, foundation)
     if problems:
         raise VibeError(problems)
+    explicit_ids = [e["id"] for e in explicit]
     for epic in auto:
         deps = [foundation] if foundation else []
-        deps += [theme_ids[t] for t in epic.pop("after") if t != "foundation" and theme_ids.get(t)
-                 and theme_ids[t] != epic["id"]]
+        deps += [i for t in epic.pop("after") if t != "foundation"
+                 for i in theme_ids.get(t, []) if i != epic["id"]]
+        if epic["theme"] == "verification":
+            # Verification checks the work of every other epic of the brief.
+            deps += explicit_ids
         epic["dependsOn"] = deps
     epics += explicit + auto
     order = order_epics(epics)
@@ -1046,21 +1176,24 @@ def build_plan(state, selector=None, now=None):
                 for req in story["requirementIds"]:
                     story_criteria += [c for c in criteria[req]
                                        if c["id"] not in {s["id"] for s in story_criteria}]
-                text = " ".join(by_req[r]["text"] for r in story["requirementIds"])
-                kinds = ["logic", "ui"] if UI_WORDS.search(text) else ["logic"]
+                texts = [by_req[r]["text"] for r in story["requirementIds"]]
+                text = " ".join(texts)
+                if all(_is_verification(t) for t in texts + [story["title"]]):
+                    kinds = ["verification"]
+                else:
+                    kinds = ["logic", "ui"] if UI_WORDS.search(text) else ["logic"]
             task_ids, previous = [], None
             for kind in kinds:
                 task_no += 1
                 task_id = "TASK-%03d" % task_no
                 text = story["title"]
-                verb = {"foundation": "", "logic": "Implement the logic of",
-                        "ui": "Build the screen and state of"}[kind]
+                verb = TASK_VERB[kind]
                 query = " ".join(p for p in (_words(text), epic["hint"], KIND_HINTS[kind]) if p)
                 deps = [previous] if previous else list(prerequisites)
                 tasks.append({
                     "id": task_id, "epicId": epic_ident, "storyId": story_id,
                     "title": _clean("%s: %s" % (verb, text) if verb else text)[:200],
-                    "kind": kind,
+                    "kind": TASK_KIND[kind],
                     "dependencies": deps, "allowedPaths": list(paths),
                     "checks": [{"criterionId": c["id"], "task": check} for c in story_criteria],
                     "capabilities": selector.select(query)})

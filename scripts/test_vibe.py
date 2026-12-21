@@ -93,6 +93,36 @@ Requirements: REQ-007
 """
 
 
+FOCUS_GARDEN_BRIEF = """# Focus Garden
+
+An existing focus timer app gets a garden and a history.
+
+## Requirements
+
+- Garden screen showing plants earned from completed focus sessions.
+  - AC: A completed session adds one plant to the Garden screen.
+- History screen showing completed sessions and daily focus totals.
+  - AC: The History screen lists each completed session with its date.
+- Bottom navigation with exactly three primary destinations: Focus, Garden, History.
+  - AC: Tapping each destination opens its screen.
+- Shared Room-backed state so Garden and History update when a session completes.
+  - AC: When a session completes, Garden and History show it without a restart.
+- Verification of the new screens and of unchanged Focus timer behavior.
+  - AC: Unit and UI tests for Garden, History and the Focus timer pass.
+- The app stays local and offline.
+  - AC: With no network, every screen works.
+
+## Out of scope
+
+- Accounts and cloud sync.
+"""
+
+
+def plan_requirements(plan):
+    """Requirement ids of a plan's stories, in story order."""
+    return [r for s in plan["stories"] for r in s["requirementIds"]]
+
+
 class FakeRegistry:
     """A registry that ranks one skill and one agent for every query."""
 
@@ -584,6 +614,203 @@ class PlanCase(Base):
         self.assertEqual(kinds, {"logic", "ui"})
         self.assertEqual(trace["problems"], [])
 
+    def planned(self, raw, mode="existing"):
+        """A plan of `raw` with every question answered by the owner."""
+        state = {"runId": "VIBE-0123456789ab", "projectMode": mode, "preset": "standard",
+                 "profile": vibe.greenfield_profile(self.project, None),
+                 "options": {"checkTask": ":app:testDebugUnitTest"},
+                 "requirements": vibe.normalize(raw), "plan": None, "planHistory": []}
+        state["clarification"] = clarification.open_ledger(
+            state["runId"], vibe.to_scope(state["requirements"]), vibe.respondents(), now=NOW)
+        for question in clarification.open_questions(state["clarification"]):
+            book = state["clarification"]
+            state["clarification"] = clarification.apply_answers(book, [{
+                "question_id": question["question_id"],
+                "answer": "When it fails an error is shown", "answered_by": OWNER,
+                "respondent_role": "owner", "requirement_revision": book["requirementRevision"],
+                "requirement_digest": book["requirementDigest"]}], now=NOW)[0]
+        return vibe.build_plan(state, self.selector, NOW)
+
+    def test_a_multi_feature_brief_is_split_into_epics(self):
+        # Issue 73: one epic per screen, a state epic, a navigation epic and a
+        # verification epic, in dependency order.
+        plan, trace = self.planned(vibe.parse_markdown(FOCUS_GARDEN_BRIEF))
+        self.assertEqual(trace["problems"], [])
+        self.assertEqual(contracts.shape_problems("vibe-plan", plan), [])
+        self.assertEqual(contracts.shape_problems("requirements-traceability", trace), [])
+        self.assertEqual(vibe.traceability_problems(trace, plan), [])
+        epics = {e["title"]: e for e in plan["epics"]}
+        self.assertNotIn("Core features", epics)
+        self.assertGreater(len(epics), 1)
+        self.assertLessEqual({"Garden screen", "History screen", "Data, storage and sync",
+                              "Navigation between screens", "Verification and tests"},
+                             set(epics))
+        garden, history = epics["Garden screen"], epics["History screen"]
+        state, navigation = epics["Data, storage and sync"], epics["Navigation between screens"]
+        verification = epics["Verification and tests"]
+        self.assertEqual((garden["theme"], history["theme"]), ("core", "core"))
+        self.assertEqual(verification["theme"], "verification")
+        self.assertEqual(len(garden["requirementIds"]), 1)
+        self.assertEqual(len(history["requirementIds"]), 1)
+        order = plan["epicOrder"]
+        self.assertEqual(order[-1], verification["id"])
+        for feature in (garden, history):
+            self.assertIn(state["id"], feature["dependsOn"])
+            self.assertLess(order.index(feature["id"]), order.index(navigation["id"]))
+        self.assertEqual(set(verification["dependsOn"]),
+                         {e["id"] for e in plan["epics"] if e is not verification})
+        tasks = {t["id"]: t for t in plan["tasks"]}
+        position = {e: i for i, e in enumerate(order)}
+        for task in plan["tasks"]:
+            for dep in task["dependencies"]:
+                self.assertLessEqual(position[tasks[dep]["epicId"]], position[task["epicId"]])
+        for row in trace["requirements"]:
+            self.assertTrue(row["covered"], row["id"])
+
+    def test_a_verification_requirement_plans_verification_not_a_screen(self):
+        plan, trace = self.planned(vibe.parse_markdown(FOCUS_GARDEN_BRIEF))
+        verification = [e for e in plan["epics"] if e["theme"] == "verification"][0]
+        tasks = [t for t in plan["tasks"] if t["epicId"] == verification["id"]]
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["kind"], "logic")
+        self.assertTrue(tasks[0]["title"].startswith("Verify with unit tests, UI tests, build "
+                                                     "and lint: Verification"))
+        self.assertTrue(tasks[0]["checks"])
+        # Every task of the verification requirement, wherever it is placed,
+        # is a verification step: never "ui" and titled with the verify verb.
+        verification_req = [r for r in plan_requirements(plan)
+                            if r in verification["requirementIds"]]
+        self.assertEqual(len(verification_req), 1)
+        stories = {s["id"] for s in plan["stories"]
+                   if verification_req[0] in s["requirementIds"]}
+        req_tasks = [t for t in plan["tasks"]
+                     if t["storyId"] in stories or t["epicId"] == verification["id"]]
+        self.assertEqual(req_tasks, tasks)
+        for task in req_tasks:
+            self.assertNotEqual(task["kind"], "ui", task["title"])
+            self.assertTrue(task["title"].startswith(vibe.TASK_VERB["verification"] + ": "),
+                            task["title"])
+        self.assertEqual(trace["problems"], [])
+
+    def test_verification_inside_a_named_epic_is_not_a_screen(self):
+        brief = {"requirements": [], "epics": [
+            {"id": "EPIC-010", "title": "Notes", "requirements": [
+                {"text": "A person sees a list of notes on the notes screen",
+                 "acceptance_criteria": ["When there is no note an empty state is shown"]},
+                {"text": "Add UI tests for the notes screen and its empty state",
+                 "acceptance_criteria": ["The UI tests of the notes screen pass"]}]}]}
+        plan, trace = self.planned(vibe.parse_json(brief), mode="new")
+        notes = [e for e in plan["epics"] if e["id"] == "EPIC-010"][0]
+        stories = [s for s in plan["stories"] if s["epicId"] == notes["id"]]
+        tasks = {t["id"]: t for t in plan["tasks"]}
+        self.assertEqual([[tasks[t]["kind"] for t in s["taskIds"]] for s in stories],
+                         [["logic", "ui"], ["logic"]])
+        test_tasks = [t for t in plan["tasks"] if "UI tests" in t["title"]]
+        self.assertEqual([t["kind"] for t in test_tasks], ["logic"])
+        self.assertTrue(test_tasks[0]["title"].startswith("Verify with"))
+        self.assertEqual(trace["problems"], [])
+
+    def test_a_single_feature_keeps_one_core_epic(self):
+        prompt = ("- People see a list of their notes on the Notes screen\n"
+                  "- People edit a note\nOut of scope: sharing.")
+        plan, trace = self.planned(vibe.parse_prompt(prompt), mode="new")
+        core = [e for e in plan["epics"] if e["theme"] == "core"]
+        self.assertEqual([e["title"] for e in core], ["Core features"])
+        self.assertEqual(len(core[0]["requirementIds"]), 2)
+        self.assertEqual(trace["problems"], [])
+
+    def test_themes_of_verification_navigation_and_shared_state(self):
+        cases = {
+            "Verification of the new screens and of unchanged Focus timer behavior.":
+                "verification",
+            "Add unit tests for the History screen.": "verification",
+            "UI tests cover the bottom navigation.": "verification",
+            "Verify the user's age before checkout.": "payments",
+            "Verify email on sign up.": "accounts",
+            "Tests have a time limit of 30 minutes.": "core",
+            "Bottom navigation with exactly three primary destinations: Focus, Garden, History.":
+                "navigation",
+            "People browse travel destinations.": "core",
+            "Shared Room-backed state so Garden and History update when a session completes.":
+                "data",
+        }
+        for text, theme in cases.items():
+            with self.subTest(text):
+                self.assertEqual(vibe._theme(text)[0], theme)
+        self.assertEqual(vibe._feature("The Garden screen shows plants."), "Garden screen")
+        self.assertIsNone(vibe._feature("The screen shows plants."))
+
+    def test_product_verification_and_test_features_are_not_verification(self):
+        for text in ("Verification of email addresses before sign-up",
+                     "Verification of phone numbers by SMS code",
+                     "Verify in-app purchases with Google Play",
+                     "Verify the PIN when the app opens",
+                     "Add a test purchase flow for reviewers",
+                     "Verify email addresses with a test email",
+                     "Verify new users with an SMS code before their first build of a garden",
+                     "Add test and debug menus"):
+            with self.subTest(text):
+                self.assertFalse(vibe._is_verification(text))
+                self.assertNotEqual(vibe._theme(text)[0], "verification")
+        for text in ("Verification of the new screens and of unchanged Focus timer behavior.",
+                     "Verify the build and lint pass.", "Write tests.",
+                     "Add a test for the timer.", "Add tests and lint checks.",
+                     "Verify the History screen with unit tests."):
+            with self.subTest(text):
+                self.assertEqual(vibe._theme(text)[0], "verification")
+
+    def test_verbs_and_technology_words_are_not_screen_names(self):
+        for text in ("Tap Save on the Edit screen", "Build the Compose screen",
+                     "Open the Android screen", "Use the Jetpack Compose screen"):
+            with self.subTest(text):
+                self.assertIsNone(vibe._feature(text))
+        self.assertEqual(vibe._feature("Show Garden screen"), "Garden screen")
+        self.assertEqual(vibe._feature("People open the Plant Detail screen"),
+                         "Plant Detail screen")
+        self.assertEqual(vibe._feature("Edit the note on the Note Edit screen"),
+                         "Note Edit screen")
+        # Generic and stop words are dropped from the front of every match.
+        self.assertEqual(vibe._feature("Users Tap Garden screen"), "Garden screen")
+        self.assertEqual(vibe._feature("Then Users Open The History screen to look"),
+                         "History screen")
+
+    def test_a_data_requirement_naming_a_screen_stays_with_its_screen(self):
+        brief = {"requirements": [
+            {"text": "Garden screen showing plants earned from sessions.",
+             "acceptance_criteria": ["A completed session adds one plant."]},
+            {"text": "History screen showing completed sessions.",
+             "acceptance_criteria": ["Each completed session is listed."]},
+            {"text": "The Garden screen persists the selected plant.",
+             "acceptance_criteria": ["After a restart the same plant is selected."]},
+            {"text": "Sessions are kept in a Room database.",
+             "acceptance_criteria": ["Sessions survive a restart."]}]}
+        plan, trace = self.planned(vibe.parse_json(brief), mode="new")
+        epics = {e["title"]: e for e in plan["epics"]}
+        texts = {r: s["title"] for s in plan["stories"] for r in s["requirementIds"]}
+        garden = [texts[r] for r in epics["Garden screen"]["requirementIds"]]
+        self.assertIn("The Garden screen persists the selected plant.", garden)
+        data = [texts[r] for r in epics["Data, storage and sync"]["requirementIds"]]
+        self.assertEqual(data, ["Sessions are kept in a Room database."])
+        self.assertEqual(trace["problems"], [])
+        # The screen epic that took the data requirement keeps the data hint in
+        # the capability query of its tasks; the other screen epic does not.
+        data_hint = vibe._theme_info("data")[2]
+        queries = [q for q, _kind, _status in self.registry.queries]
+        self.assertTrue(any("persists the selected plant" in q and data_hint in q
+                            for q in queries), queries)
+        self.assertFalse(any("History screen showing" in q and data_hint in q
+                             for q in queries))
+
+    def test_a_data_requirement_naming_a_screen_stays_in_data_without_a_split(self):
+        brief = {"requirements": [
+            {"text": "The Garden screen persists the selected plant.",
+             "acceptance_criteria": ["After a restart the same plant is selected."]},
+            {"text": "People see their plants.",
+             "acceptance_criteria": ["Each plant is shown."]}]}
+        plan, _trace = self.planned(vibe.parse_json(brief), mode="new")
+        themes = {e["theme"] for e in plan["epics"]}
+        self.assertIn("data", themes)
+
     def test_capabilities_come_from_the_registry(self):
         state = self.start()
         for task in state["plan"]["tasks"]:
@@ -1009,6 +1236,45 @@ class CliCase(Base):
                                       self.tmp / "bundle", "--project-root", self.project)
         self.assertEqual(code, 0, err)
         self.assertEqual(doc["manifest"]["verification"], "passed")
+
+    def test_external_delegates_whose_names_contain_toolkit_may_answer(self):
+        # Issue 71: an outside delegate named "...-toolkit" registers and answers;
+        # the toolkit itself is still refused with exit code 2.
+        run = self.tmp / "run"
+        refused = self.aat("vibe", "start", "--project-root", self.project, "--run-dir",
+                           self.tmp / "refused", "--prompt", AMBIGUOUS_PROMPT,
+                           "--delegate", "agent:toolkit", "--plan-only")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("automated actor", refused.stderr.decode())
+        self.assertFalse((self.tmp / "refused").exists())
+        code, doc, err = self.json_of("vibe", "start", "--project-root", self.project,
+                                      "--run-dir", run, "--prompt", AMBIGUOUS_PROMPT,
+                                      "--delegate", "architect:android-toolkit",
+                                      "--delegate", "reviewer:mobile-toolkit", "--plan-only")
+        self.assertEqual(code, 0, err)
+        question = [q for q in doc["pendingQuestions"] if q["blocking"]][0]["question_id"]
+        state_file = run / vibe.STATE_FILE
+        before = state_file.read_bytes()
+        done = self.aat("vibe", "answer", "--run-dir", run, "--question-id", question,
+                        "--answer", "x", "--respondent", "system:aat", "--role",
+                        "delegated_architect")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("answer refused", done.stderr.decode())
+        self.assertEqual(json.loads(state_file.read_bytes())["clarification"],
+                         json.loads(before)["clarification"])
+        for respondent in ("reviewer:mobile-toolkit", "architect:android-toolkit"):
+            code, doc, err = self.json_of("vibe", "status", "--run-dir", run)
+            blocking = [q for q in doc["pendingQuestions"] if q["blocking"]]
+            if not blocking:
+                break
+            code, doc, err = self.json_of(
+                "vibe", "answer", "--run-dir", run, "--question-id",
+                blocking[0]["question_id"], "--answer",
+                "When the list is empty an empty state is shown", "--respondent", respondent,
+                "--role", "delegated_architect")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(doc["answered"][blocking[0]["question_id"]],
+                             {"by": respondent, "role": "delegated_architect"})
 
     def test_status_and_preview_write_nothing(self):
         run = self.tmp / "run"

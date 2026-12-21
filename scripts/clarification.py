@@ -55,7 +55,23 @@ WILDCARD = "*"
 RESERVED_NAMES = frozenset({
     "toolkit", "worker", "agent", "orchestrator", "system", "auto", "automation",
     "automated", "runtime", "scheduler", "verifier", "specialist", "implementer",
-    "pipeline", "aat", "ci", "service", "default"})
+    "pipeline", "aat", "ci", "service", "default", "bot", "self", "tool", "vibe"})
+# Full names of the toolkit itself. A name equal to one of these, or starting
+# with one, is the toolkit whatever its later parts.
+RESERVED_IDENTITIES = ("android-agent-toolkit", "agent-toolkit-for-android")
+# The same names, and the short form "agenttoolkit", with separators removed:
+# a name that contains one once ".", "_" and "-" are dropped
+# ("architect:AndroidAgentToolkit", "architect:agenttoolkit") is the toolkit.
+COMPACT_IDENTITIES = ("androidagenttoolkit", "agenttoolkitforandroid", "agenttoolkit")
+# Reserved words that may describe an outside person or team when they are not
+# the first part of a name ("architect:android-toolkit"). Every other reserved
+# word names an automated actor wherever it appears.
+DESCRIPTIVE_NAMES = frozenset({"toolkit", "tool"})
+# Reserved words that were added after the first release. As the first of
+# several parts of a name they start an ordinary outside name
+# ("owner:self-employed", "architect:vibe-studio", "architect:tool-team") and
+# are accepted; as a kind, the whole name or a later part they are refused.
+LEADING_NAMES = frozenset({"self", "tool", "vibe"})
 SCOPE_KEYS = {"requirements", "epics", "acceptance_criteria", "out_of_scope", "decisions"}
 UNIT_KEYS = {"id", "title", "text", "acceptance_criteria", "tasks", "requirement_ids",
              "stories"}
@@ -156,6 +172,7 @@ RULES = (
                         r"notifications?)\b|\bafter (?:a |the )?(?:device )?(?:reboot|restart)\b|"
                         r"\b(?:delivered|fires?|runs?) (?:even )?(?:when|while|if) (?:the )?"
                         r"(?:app|device|phone)\b|\bbattery (?:saver|optimi[sz]ation)\b|\bdoze\b"),
+     "ignore": "in_app_timer",
      "question": "When must reminders, notifications or background work run, and what "
                  "happens if they are delayed, missed or the permission is denied?",
      "impact": "Timing guarantees decide between exact alarms, scheduled work and a "
@@ -183,6 +200,7 @@ RULES = (
                         r"\bdeleted (?:after|when|within|on)\b|\bdeletion\b|\berase\w*|"
                         r"\bowned by\b|\bownership\b|\bbelongs? to\b|"
                         r"\b(?:stays|remains|kept) on (?:the )?device\b"),
+     "ignore": "local_sharing",
      "question": "Who owns shared or exported data, how long is it kept, and what is "
                  "deleted when a person removes it or their account?",
      "impact": "Ownership and retention decide storage, deletion jobs and what other "
@@ -259,6 +277,90 @@ RULES = (
                   "label": "Platform baseline: labels, 48 dp targets, font scaling"}],
      "recommended": "wcag-aa", "blocking": False},
 )
+# Context that keeps a weak trigger word from raising a question. "shared"
+# followed by app state, a ViewModel or preferences, or shared between screens,
+# is state inside one app, not data shared with other people.
+SHARED_LOCAL = _words(
+    r"\s+(?:(?:[a-z]+-backed|room|local|in-memory|ui|app|screen|common|single)\s+){0,2}"
+    r"(?:state|view ?models?|preferences|flows?|state ?flows?|repositor(?:y|ies)|"
+    r"data ?stores?|databases?|daos?|cach(?:e|es)|element transitions?|components?|"
+    r"modules?|code|layouts?|logic|navigation)\b|"
+    r"\s+(?:[\w-]+\s+){0,3}?(?:between|across|among|by)\s+(?:the\s+)?(?:[\w-]+\s+){0,4}?"
+    r"(?:screens?|tabs?|destinations?|fragments?|activities|composables?|view ?models?|"
+    r"modules?|features?)\b")
+# Sharing that reaches other people, other devices or a remote copy is always
+# real sharing, wherever it appears in the sentence of the "share" word.
+_OTHERS = (r"(?:people|persons?|others?|friends?|family|families|household|contacts?|users?|"
+           r"members?|teams?|groups?|everyone|anyone|public|cloud|servers?|backend|social|"
+           r"devices?|phones?|accounts?)")
+SHARED_WITH_OTHERS = _words(
+    r"\b(?:with|to|from|among|between|across)\s+(?:(?:an?|the|their|my|our|your|his|her|"
+    r"its|other|every|each|all|a few|several|multiple|many)\s+)?"
+    r"(?:[\w-]+(?:['\u2019]s?)?\s+)?" + _OTHERS + r"\b|"
+    r"\bfor\s+(?:every|each|all|other|several|multiple|many)\s+(?:[\w-]+\s+)?"
+    + _OTHERS + r"\b|\b(?:other|another) (?:apps?|devices?|phones?)\b|"
+    r"\bshare ?sheet\b|\b(?:via|through|by|over|using)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+)?"
+    r"(?:intents?|e-?mail|sms|links?|messag\w*|bluetooth|nearby share)\b|"
+    r"\b(?:send|sends|sent|sending|upload\w*|export\w*|sync\w*|publish\w*|post(?:s|ed|ing)?)\b|"
+    r"\bback(?:s|ed|ing)?[- ]?up\b|\bbackups?\b")
+# A brief that keeps everything on the device rules out sharing data with others.
+LOCAL_ONLY = _words(
+    r"\b(?:offline[- ]only|local[- ]only|on[- ]device only)\b|"
+    r"\bstays? (?:local|offline|on (?:the )?device)\b|"
+    r"\b(?:only|solely|exclusively) (?:stored )?(?:locally|offline|on (?:the )?device)\b|"
+    r"\bnever (?:leaves|sent|synced|uploaded)\b|"
+    r"\bno cloud\b|\bno (?:server|network|backend|remote)[- ](?:sync\w*|storage|"
+    r"backups?|cop(?:y|ies)|accounts?|databases?)\b")
+# Words that suggest a timer runs, alerts, sounds or persists outside the
+# foreground app. The rule is conservative: any of them in the timer's
+# sentence or the next one keeps the background question.
+TIMER_BACKGROUND = _words(
+    r"\b(?:background|foreground service|notif\w*|alarms?|remind\w*|alerts?|"
+    r"rings?|ringing|beep\w*|sounds?|plays?|playing|chim\w*|buzz\w*|vibrat\w*|tones?|"
+    r"lock\w*|sleep\w*|asleep|clos(?:e|es|ed|ing)|quit\w*|kill\w*|exit\w*|"
+    r"reboot\w*|restart\w*|surviv\w*|persist\w*|continu\w*|keeps? (?:running|counting|"
+    r"ticking|going)|still (?:runs?|running|counts?|counting|ticks?|ticking)|schedul\w*|"
+    r"minimi[sz]\w*|leaves? (?:the )?app|(?:outside|away from) (?:the )?app|"
+    r"switch\w* (?:to )?(?:another|other) apps?|in the background|"
+    r"(?:screen|phone|device) (?:is |goes |turns )?off|even (?:if|when|while|after))\b")
+
+
+def _sentence(text, match, following=0):
+    """The sentence of a match, and the `following` sentences after it."""
+    start = max(text.rfind(".", 0, match.start()), text.rfind("\n", 0, match.start())) + 1
+    end = match.end()
+    for _ in range(following + 1):
+        ends = [i for i in (text.find(".", end), text.find("\n", end)) if i >= 0]
+        end = min(ends) + 1 if ends else len(text)
+    return text[start:end]
+
+
+def _local_sharing(text, match, corpus):
+    """A "share" word that names state inside the app, or "shared" in a local-only app.
+
+    Sharing with other people, other devices or a remote copy anywhere in the
+    sentence is always real sharing. The local-only relaxation covers only the
+    adjective "shared"; a verb such as "Users share photos" leaves the device.
+    """
+    word = match.group(0).lower()
+    if not word.startswith("shar"):
+        return False
+    if SHARED_WITH_OTHERS.search(_sentence(text, match)):
+        return False
+    if SHARED_LOCAL.match(text[match.end():]):
+        return True
+    return word == "shared" and bool(LOCAL_ONLY.search(corpus))
+
+
+def _in_app_timer(text, match, corpus):
+    """A timer when neither its sentence nor the next one suggests it runs, alerts,
+    sounds or persists outside the foreground app."""
+    if not match.group(0).lower().startswith("timer"):
+        return False
+    return not TIMER_BACKGROUND.search(_sentence(text, match, following=1))
+
+
+IGNORE = {"local_sharing": _local_sharing, "in_app_timer": _in_app_timer}
 MVP_COVERAGE = _words(r"\bout of scope\b|\bnot in (?:the )?(?:mvp|first release|v1|scope)\b|"
                       r"\bexcluded\b|\b(?:a )?later release\b|\bnon[- ]goals?\b|"
                       r"\bmvp (?:includes|excludes|is limited to)\b")
@@ -453,10 +555,6 @@ def _decided(normalized, category):
     return any(d["category"] == category for d in normalized["decisions"])
 
 
-def _terms(pattern, text):
-    return sorted({m.group(0).lower().strip() for m in pattern.finditer(text)})
-
-
 def _snippet(text, match):
     start = max(0, text.rfind(".", 0, match.start()) + 1)
     end = text.find(".", match.end())
@@ -494,7 +592,9 @@ def _missing_rule_findings(normalized):
         hits, terms = [], set()
         for unit in normalized["units"]:
             text = _unit_text(unit)
-            matched = _terms(rule["trigger"], text)
+            ignore = IGNORE.get(rule.get("ignore"))
+            matched = sorted({m.group(0).lower().strip() for m in rule["trigger"].finditer(text)
+                              if not (ignore and ignore(text, m, corpus))})
             if not matched:
                 continue
             covered = rule["coverage"].search(text if rule.get("per_unit") else corpus)
@@ -878,9 +978,37 @@ def respondent_problems(identity):
     """Why an identity can never answer a business question. Empty means it may."""
     if not (isinstance(identity, str) and contracts.RESPONDENT.match(identity)):
         return ["respondent %r is not of the form <kind>:<id>" % (identity,)]
+    # An identity is the toolkit or one of its automated actors when its kind
+    # is reserved ("agent:x", "bot:x"), its name is a full name of the toolkit
+    # or starts with one ("tool:android-agent-toolkit"), or any part of its
+    # name, split on ".", "_" or "-", is an actor word ("auto-answer",
+    # "review-agent", "release-bot"). A name that contains a full name of the
+    # toolkit once separators are removed ("AndroidAgentToolkit") is refused
+    # too. A descriptive word (DESCRIPTIVE_NAMES) after the first part only
+    # describes an outside person or team ("architect:android-toolkit",
+    # "reviewer:mobile-toolkit"), and a word of LEADING_NAMES that only starts
+    # a longer name ("owner:self-employed", "architect:vibe-studio") is an
+    # ordinary name; both are accepted.
     kind, _, name = identity.partition(":")
-    tokens = {kind.lower()} | {t for t in re.split(r"[._-]", name.lower()) if t}
-    reserved = sorted(tokens & RESERVED_NAMES)
+    kind = kind.lower()
+    parts = [t for t in re.split(r"[._-]", name.lower()) if t]
+    joined = "-".join(parts)
+    reserved = []
+    if kind in RESERVED_NAMES:
+        reserved.append(kind)
+    reserved += [full for full in RESERVED_IDENTITIES
+                 if joined == full or joined.startswith(full + "-")]
+    compact = "".join(parts)
+    if not reserved:
+        reserved += [full for full in COMPACT_IDENTITIES if full in compact][:1]
+    for position, part in enumerate(parts):
+        if part not in RESERVED_NAMES or part in reserved:
+            continue
+        if position and part in DESCRIPTIVE_NAMES:
+            continue
+        if not position and len(parts) > 1 and part in LEADING_NAMES:
+            continue
+        reserved.append(part)
     if reserved:
         return ["respondent %s names the toolkit or an automated actor (%s); only the "
                 "owner or a delegated architect may answer" % (identity, ", ".join(reserved))]
