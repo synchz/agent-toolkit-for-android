@@ -1,14 +1,54 @@
 # Installation
 
-There are two ways to install the toolkit into an Android app:
+Choose the path that matches what you want to do. All three use a local
+clone of this repository; a remote marketplace is not available yet.
 
-1. **Local plugin install** from a local clone of the toolkit. This is the
-   first path, described in the next section.
-2. **Manual copy** of one skill directory and one agent file into the app's
-   repository. This is the second path, described from "What gets installed
-   (manual copy)" onward.
+| Path | Use it when | What you get | Changes in your app |
+|---|---|---|---|
+| 1. Session-only trial | You want to try the toolkit now, with no setup | Every plugin skill, agent and command, for one Claude Code session | None |
+| 2. Persistent local plugin install (recommended) | You use the toolkit for daily work | The same assets in every session in that app, at a recorded revision | `.claude/settings.local.json`, personal and not committed |
+| 3. Advanced manual copy | You must commit the assets into the app repository | One skill and one agent only, under plain names | `.claude/skills/` and `.claude/agents/` |
 
 Evidence for each path is in [status.md](status.md).
+
+## Prerequisites
+
+- Claude Code. Only version 2.1.332 has been tested; see
+  [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor` in
+  the toolkit clone reports what is missing.
+- git, and a clean clone of this repository:
+  `git clone https://github.com/synchz/agent-toolkit-for-android.git`.
+- Python 3.11 or newer for the `aat` command line and the plugin commands.
+  Standard library only; nothing is installed with pip.
+- An Android app repository, new or existing. The toolkit never runs its
+  Gradle build unless you ask for an `aat verify` run.
+
+## Path 1: Session-only trial
+
+The fastest way to try the toolkit. From your Android app repository, start
+Claude Code with the clone's absolute path:
+
+```
+claude --plugin-dir /abs/path/to/agent-toolkit-for-android
+```
+
+Then run `/agent-toolkit-for-android:start` or
+`/agent-toolkit-for-android:doctor` and describe your task. The plugin is
+loaded for that session only, under the id
+`agent-toolkit-for-android@inline`, and no settings file is written. Quit
+the session to unload it; there is nothing to uninstall.
+
+Observed on Claude Code 2.1.332: `--plugin-dir` loads the plugin for the
+session; see [compatibility.md](compatibility.md). No Claude session has yet
+invoked the plugin commands themselves.
+
+## Path 2: Persistent local plugin install (recommended)
+
+Use this for daily work. The marketplace and the plugin are recorded in the
+app's personal `.claude/settings.local.json`, so every new session in that
+app loads the toolkit, and the installed revision is the revision of the
+clone. The procedure, with removal, update and rollback, is in the next
+section.
 
 ## Plugin install (local clone)
 
@@ -226,11 +266,25 @@ Tested: Claude Code 2.1.332, Linux, local scope, revisions `db11ee5` and
 - `/reload-plugins`, and discovery or invocation after a replacement;
 - a real Android application.
 
-## Do not install both ways
+## Conflict handling (shadowing rules)
+
+### Do not install both ways
 
 A project copy of the agent at `.claude/agents/android-architect.md` shadows
 the plugin agent (Documented), and the skill could then be listed under
 both names. Pick one path per app.
+
+### Shadowing rules
+
+- Plugin names are namespaced (`agent-toolkit-for-android:<name>`); manual
+  copies and your own assets use plain names. A plain-named project agent
+  takes precedence over a plugin agent of the same name (Documented).
+- A same-named skill or agent in `~/.claude/skills/` or `~/.claude/agents/`
+  can make it unclear which one Claude Code uses. Rename or remove one.
+- If a destination of the manual copy already exists, the copy blocks refuse
+  and change nothing; see "Before you copy".
+- Plugin commands never shadow built-in commands such as `/help`: they are
+  always called with the `agent-toolkit-for-android:` prefix.
 
 ## Optional packs
 
@@ -242,6 +296,24 @@ copies the pack's agent and skills into the app's `.claude/` and records
 them, and `aat packs disable pack-specialist-devices --root <app>` removes the
 unchanged copies. See
 [packs.md](packs.md).
+
+## Path 3: Advanced manual copy
+
+Copy one skill directory and one agent file into the app repository, so they
+are committed with the app. Manual copy is **not** equivalent to a toolkit
+install:
+
+- only the architecture skill and the architect agent are copied, under
+  plain names;
+- there are no plugin commands (`/agent-toolkit-for-android:start`,
+  `doctor`, `find`, `vibe`, `help` and the others);
+- the `aat` command line and its scripts are not in the app; run them from
+  the toolkit clone;
+- no hooks are shipped by the toolkit in either path, and the optional pack
+  is discovered only through `aat packs` from the clone.
+
+Discovery after a manual copy has not been run. Prefer path 2 unless the
+assets must be committed.
 
 ## What gets installed (manual copy)
 
@@ -558,3 +630,58 @@ Then remove the "Android toolkit assets" section from your app's `CLAUDE.md`.
 Leave `.claude/skills/` and `.claude/agents/` themselves in place if they hold
 anything else. Architecture decision records and code that the skill created
 in your app belong to your app and are not removed.
+
+## Upgrade
+
+- **Path 1.** Move the clone to the revision you want (`git -C <toolkit-path>
+  checkout <revision>`) and start a new session.
+- **Path 2.** Use a separate clean clone of the new revision and follow
+  "Updating and rolling back the plugin" above.
+- **Path 3.** Follow "Updating" above: back up local changes, remove, copy
+  again from the new revision and update the revision in your `CLAUDE.md`.
+
+## Rollback
+
+Rollback is an upgrade to the older revision. For path 2, keep the old clone
+unchanged until the replacement has been checked, and run the replacement
+block with it. For path 3, remove the assets and copy them again from a
+clone at the older revision. Neither path changes your app's own code or
+decision records.
+
+## Uninstall
+
+- **Path 1.** End the session. Nothing was written.
+- **Path 2.** Run the block under "Removal for the plugin path" above, then
+  see "Leftovers observed after removal".
+- **Path 3.** Follow "Removal" above, then remove the "Android toolkit
+  assets" section from your `CLAUDE.md`.
+
+Code, tests and architecture decision records that the toolkit helped create
+belong to your app and are never removed.
+
+## Version compatibility
+
+- Claude Code 2.1.332 is the only tested version, on Linux, local scope.
+  `python scripts/check_claude_code.py` reports whether your version is the
+  recorded one; an untested version is not known to fail.
+- Python 3.11 or newer; 3.11 and 3.13 run in CI.
+- git 2.45 or newer for validating a checkout.
+- Plugin ids from before the rename to Agent Toolkit for Android
+  (`android-agent-toolkit@android-agent-toolkit`) must be removed first; see
+  "Updating and rolling back the plugin".
+
+The full table, and what was not run, is in
+[compatibility.md](compatibility.md).
+
+## Permission guidance
+
+- Keep Claude Code in its default permission mode, or a stricter one, and
+  approve write and shell actions one at a time. Do not use the
+  bypass-permissions mode in production repositories or on machines that
+  hold credentials.
+- The toolkit's agents declare only `Read`, `Glob` and `Grep`, and each
+  plugin command may run only its read-only `aat` subcommand. Skills run with
+  your session's permissions.
+- These declarations are auditable, not an OS sandbox. See
+  [security.md](security.md) for the boundary between toolkit checks and
+  host controls.

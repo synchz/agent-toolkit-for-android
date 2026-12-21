@@ -146,6 +146,12 @@ class ManifestCase(unittest.TestCase):
     def test_unreadable_manifest(self):
         self.assertEqual(dm.scan_manifest("<manifest")[0]["kind"], "unreadable-manifest")
 
+    def test_manifest_with_a_dtd_is_refused_unparsed(self):
+        for prefix in ('<!DOCTYPE manifest [<!ENTITY a "x">]>\n', '<!ENTITY a "x">\n'):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(dm.scan_manifest(prefix + MANIFEST),
+                                 [{"severity": "error", "kind": "unreadable-manifest", "name": ""}])
+
 
 class LogCase(unittest.TestCase):
     SECRET_LINES = ["user alice@example.com signed in", "Authorization: Bearer abcdefghijklmnop1234",

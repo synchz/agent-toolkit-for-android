@@ -212,7 +212,8 @@ def parse_junit(data):
     if len(data) > MAX_RESULT_BYTES or any(t in data for t in FORBIDDEN_XML):
         return None
     try:
-        tree = ET.fromstring(data)
+        # DOCTYPE and ENTITY declarations are refused above.
+        tree = ET.fromstring(data)  # nosec B314
     except ET.ParseError:
         return None
     if tree.tag not in ("testsuite", "testsuites"):

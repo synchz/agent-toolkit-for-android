@@ -152,8 +152,10 @@ class Store:
 
     def _set(self, run_id, **fields):
         fields["updated"] = self.clock()
+        # Column names come from this module's keyword arguments, never from
+        # input; every value is a bound parameter.
         names = ", ".join("%s = ?" % name for name in fields)
-        self.db.execute("UPDATE runs SET %s WHERE id = ?" % names,
+        self.db.execute("UPDATE runs SET %s WHERE id = ?" % names,  # nosec B608
                         list(fields.values()) + [run_id])
 
     def _scope(self, row, expected_scope_hash):

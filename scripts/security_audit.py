@@ -946,9 +946,11 @@ def privacy_problems(root, manifest=None):
     for path in sorted(workflows.glob("*.yml")) if workflows.is_dir() else []:
         text = path.read_text(encoding="utf-8")
         name = path.relative_to(root).as_posix()
-        if "secrets." in text:
+        # The automatic, job-scoped GITHUB_TOKEN is not a repository secret;
+        # any other `secrets.` reference is.
+        if re.sub(r"\bsecrets\.GITHUB_TOKEN\b", "", text).count("secrets."):
             found.append("%s references repository secrets" % name)
-        if not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", text):
+        if not re.search(r"(?m)^permissions:\s*(\n\s+contents:\s*read|read-all)\s*$", text):
             found.append("%s does not restrict its token to contents: read" % name)
         if re.search(r"(?m)^\s+-\s+uses:", text) and "persist-credentials: false" not in text \
                 and "actions/checkout" in text:

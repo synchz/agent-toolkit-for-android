@@ -85,8 +85,11 @@ Python standard library, version 3.11 or newer (N09). A CycloneDX 1.5 SBOM,
 license (Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE)). It is
 generated deterministically by `python scripts/aat.py security-audit --root .
 --write-manifests` and checked in CI. CI actions are pinned to full commit
-SHAs. Release tags and artifacts are not signed by automation; signing is a
-manual release gate.
+SHAs, and CodeQL, Bandit, gitleaks and OpenSSF Scorecard run in CI. Release
+tags and artifacts are not signed by automation; signing is a manual release
+gate. How to verify a revision, its checksums and the SBOM is described in
+[docs/security.md](docs/security.md). An independent external security audit
+has not been completed.
 
 ## Non-goals
 

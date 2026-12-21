@@ -593,6 +593,23 @@ class RepositoryChecksCase(Base):
                         "keeps the checkout token", "not pinned to a commit"):
             self.assertIn(message, found)
 
+    def test_privacy_rules_allow_only_the_automatic_token_and_read_all(self):
+        good = ("permissions: read-all\njobs:\n  a:\n    steps:\n"
+                "      - uses: actions/checkout@" + "1" * 40 + "\n"
+                "        with:\n          persist-credentials: false\n"
+                "      - uses: example/scan@" + "2" * 40 + "\n"
+                "        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n")
+        write(self.kit, ".github/workflows/scan.yml", good)
+        self.assertEqual(sa.privacy_problems(self.kit), [])
+        for bad, message in (
+                (good + "          OTHER: ${{ secrets.GITHUB_TOKEN_EXTRA }}\n",
+                 "references repository secrets"),
+                (good + "          KEY: ${{ secrets.API_KEY }}\n", "references repository secrets"),
+                (good.replace("permissions: read-all", "permissions: write-all"), "contents: read")):
+            with self.subTest(message=message, bad=bad[-40:]):
+                write(self.kit, ".github/workflows/scan.yml", bad)
+                self.assertIn(message, " | ".join(sa.privacy_problems(self.kit)))
+
     def test_network_script_breaks_privacy(self):
         write(self.kit, "scripts/phone_home.py", "import urllib.request\n")
         self.assertIn("script:phone_home reaches the network", sa.privacy_problems(self.kit))

@@ -8,6 +8,54 @@ page or record that states it. This page adds no new guarantees.
 - Assets, trust boundaries and the controls for SEC-01 to SEC-14:
   [security/threat-model.md](security/threat-model.md).
 
+An independent external security audit of the toolkit has not been
+completed. Everything below is the maintainer's own design, tests and
+automated scans.
+
+## Toolkit policy versus host and OS sandbox
+
+The toolkit enforces some checks itself, deterministically, in its scripts
+and CI. Everything else, including what a Claude Code session may actually do
+on your machine, is decided by Claude Code and your operating system. Markdown
+instructions in agents, skills and commands, and
+[catalog/permission-manifest.v1.json](../catalog/permission-manifest.v1.json),
+are auditable declarations of intent. They are not an OS sandbox and cannot
+stop a process from doing something the host allows.
+
+| Control | Enforced by | What it guarantees | What it does not |
+|---|---|---|---|
+| Structural validator (`scripts/validate_toolkit.py`) | Toolkit, deterministic | Frontmatter, tool allowlists, local links, private paths and secret-like text in the publishable file set | Instruction quality, runtime behaviour |
+| Permission manifest and SBOM drift checks (`aat security-audit`) | Toolkit, deterministic | Every component's digest and declared permissions match the committed files; the runtime is the standard library only | That a session respects the declared tools |
+| Secret scanning and redaction (`scripts/redaction.py`, audit, gitleaks) | Toolkit and CI, heuristic | Known secret formats are refused or redacted before a record is written | Unknown formats, prose, git history outside the scanned range |
+| Gradle task allowlist (`scripts/verifier.py`) | Toolkit, deterministic | `aat verify` runs one allowed Gradle task with a fixed argument array | What the project's own build scripts do once Gradle runs |
+| Sealed evidence gates (`aat gate`, `scripts/evidencecheck.py`) | Toolkit, deterministic | Only sealed evidence for the expected revision is accepted | That the evidence came from a trustworthy machine |
+| Schema validation (`schemas/`) | Toolkit, deterministic | JSON output and inputs have the documented shape | That the values are true |
+| Budget and worktree boundaries (`scripts/orchestrator.py`, `scripts/runtime.py`) | Toolkit, deterministic | Runs stop at their call, time, cost and token budget; each task works in its own git worktree and only allowed paths are integrated | Filesystem isolation: a worktree is a directory, not a jail |
+| Tool permission prompts and enforcement | Claude Code (host) | Which tools a session may use, and when you are asked | Anything once you approve it or bypass prompts |
+| Filesystem sandbox | Operating system or container | Which files a process can read or write | Not provided by the toolkit |
+| Process isolation | Operating system or container | Separation between processes and users | Not provided by the toolkit |
+| Network egress controls | Host firewall, proxy or container | Which hosts a process can reach | Not provided by the toolkit; the scripts simply import no network module |
+| Credential isolation | Operating system, keychain, CI secret store | Which credentials a process can read | Not provided by the toolkit; keep credentials out of the project tree |
+
+## Permission guidance for adopters
+
+- Run Claude Code in its default permission mode, or a stricter one, and
+  approve write and shell actions one by one. Grant allow rules for specific
+  read-only commands only.
+- Do not use the bypass-permissions mode
+  (`--dangerously-skip-permissions`) in production repositories, on machines
+  that hold signing keys or credentials, or in CI. If you must use it for an
+  experiment, do so in a disposable container or virtual machine with no
+  credentials and restricted network access.
+- The toolkit's agents declare only `Read`, `Glob` and `Grep`, and its
+  plugin commands run read-only `aat` subcommands. Skills run in your main
+  session with that session's permissions, so review what they propose.
+- Keep keystores, `local.properties`, `.env` files and tokens outside the
+  repository or in ignored files; the toolkit refuses to read the common ones,
+  but that refusal is a convention of its scripts, not an OS control.
+- Prefer the local plugin install over a manual copy for daily work, so the
+  installed revision is recorded; see [installation.md](installation.md).
+
 ## Permission manifest, SBOM and `aat security-audit`
 
 [catalog/permission-manifest.v1.json](../catalog/permission-manifest.v1.json)
@@ -68,10 +116,57 @@ check" in [architecture.md](architecture.md) and the rules in
 
 ## Continuous integration
 
-The workflow has `contents: read` permission, uses no repository secrets,
-including on pull requests from forks, does not keep the checkout token and
-pins each action to a commit. It starts no Claude Code session. See
+Every workflow under `.github/workflows/` pins each action to a full commit
+SHA, does not keep the checkout token and starts no Claude Code session.
+`aat security-audit` fails if a workflow breaks one of these rules. See
 [ci.md](ci.md).
+
+- `ci.yml` and `device-runner.yml` have `contents: read` permission and use
+  no secrets, including on pull requests from forks.
+- `codeql.yml` runs CodeQL analysis of the Python scripts. Its job adds
+  `security-events: write` to upload results to code scanning.
+- `security-scans.yml` runs Bandit on `scripts/` (test files excluded,
+  medium or higher severity and confidence fail), a gitleaks scan of the git
+  history with the allowlist in `.gitleaks.toml`, the validator and
+  `aat security-audit`. The gitleaks step receives the automatic, job-scoped
+  `GITHUB_TOKEN`; no repository secret is used.
+- `scorecard.yml` runs OpenSSF Scorecard with `read-all` at the top level and
+  `security-events: write` and `id-token: write` for its job, publishes the
+  results and uploads them to code scanning.
+- `.github/dependabot.yml` proposes weekly updates of the pinned actions.
+- `.github/CODEOWNERS` names the owner of `.github/`, `scripts/`,
+  `catalog/` and the security pages.
+
+## Release verification and provenance
+
+The toolkit has no build step: a release is a git revision of this
+repository. Before adopting a revision:
+
+- **Revision.** Record the full commit SHA you install, not only a branch
+  name. `git -C <toolkit-path> rev-parse HEAD` prints it.
+- **Signed tags.** No revision has been tagged or released yet; see
+  [status.md](status.md). When a release is tagged, check the tag with
+  `git tag -v <tag>` and the commit with `git verify-commit <sha>`. Tags and
+  commits are not signed by automation; signing is a manual release gate,
+  and an unsigned tag carries no provenance claim.
+- **Checksums.** Any release archive or exported bundle should come with
+  SHA-256 checksums. Verify them with `sha256sum -c <checksums-file>` (or
+  `shasum -a 256 -c` on macOS) before unpacking. `aat export-run` writes a
+  SHA-256 manifest for each export bundle; see
+  [recording-and-export.md](recording-and-export.md).
+- **SBOM.** [catalog/sbom.cdx.json](../catalog/sbom.cdx.json) lists every
+  component with its SHA-256 digest and license, and states that the runtime
+  dependencies are the Python standard library only. Running
+  `python scripts/aat.py security-audit --root .` in your clone recomputes the
+  digests and fails if any file differs from the SBOM or the permission
+  manifest.
+- **Build provenance.** No SLSA provenance or GitHub artifact attestation is
+  produced yet. The pinned workflows and Scorecard results are the available
+  supply-chain signals.
+- **Single maintainer.** The repository has one maintainer. CODEOWNERS
+  requests a review, but branch protection cannot require an independent
+  second reviewer, and an owner can bypass protection. Treat a revision as
+  reviewed by its author only, and run your own checks.
 
 ## Live smoke runner
 
@@ -105,3 +200,36 @@ this repository; see [repository-boundaries.md](repository-boundaries.md). If
 a credential is ever committed, treat it as compromised: revoke and rotate it
 first. Removing it from history is not a remedy, and this repository does not
 rewrite history.
+
+## Enterprise and adopter evaluation guide
+
+A team deciding whether to adopt the toolkit can check the following on a
+clone, without network access and without running Claude Code:
+
+1. **Permissions.** Read
+   [catalog/permission-manifest.v1.json](../catalog/permission-manifest.v1.json):
+   each agent, skill, command and script with its declared tools and whether
+   it writes, starts processes or reaches the network, plus the written
+   justification for anything that is not read-only.
+2. **Supply chain.** Read [catalog/sbom.cdx.json](../catalog/sbom.cdx.json)
+   and confirm there is no third-party runtime dependency.
+3. **Workflows.** Read `.github/workflows/`: every action is pinned to a
+   commit, tokens are read-only except where the table above says otherwise,
+   and no workflow starts a model session.
+4. **Local verification.** With Python 3.11 or newer, from the clone's root:
+
+   ```
+   python scripts/validate_toolkit.py
+   python scripts/aat.py security-audit --root . --format text
+   ```
+
+   The full test suite is listed in [development.md](development.md); each
+   command must exit 0.
+5. **Threat model.** Compare [security/threat-model.md](security/threat-model.md)
+   with your own risks, and the boundary table above with your host controls.
+6. **Status.** Read [status.md](status.md) for what has been exercised in
+   Claude and what has been verified on Android. Physical-device release
+   checks and on-device AI and specialist hardware checks remain open.
+
+Not done: an independent external security audit, penetration testing and a
+formal compliance assessment. Plan your own review accordingly.
