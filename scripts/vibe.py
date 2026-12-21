@@ -835,11 +835,18 @@ def respondents(owner=DEFAULT_OWNER, delegates=()):
 def _answer_text(question):
     answer = question.get("answer")
     if isinstance(answer, dict):
-        text = answer.get("text") or ""
+        option_id = answer.get("option_id") or ""
+        text = _clean(answer.get("text") or "")
         label = next((o.get("label") for o in question.get("options") or []
-                      if isinstance(o, dict) and o.get("option_id") == answer.get("option_id")),
-                     None)
-        return _clean(" ".join(p for p in (label or answer.get("option_id") or "", text) if p))
+                      if isinstance(o, dict) and o.get("option_id") == option_id), None)
+        base = _clean(label or option_id)
+        # An option-only answer stores the option's label (or option_id) as its
+        # text, so the text alone is the answer; older ledgers may hold no text.
+        if not text or text in (base, _clean(option_id)):
+            return base
+        if not base:
+            return text
+        return "%s %s" % (base, text)
     return _clean(answer or "")
 
 
@@ -1692,9 +1699,11 @@ def answer(run_dir, answers, *, respondent, role, revision=None, recording=True,
     """Record answers from the owner or a delegated architect, all or none.
 
     `answers` is a list of `{"question_id", "answer"}` (text or
-    `{"option_id", "text"}`). The respondent must be on the run's allowlist in
-    the role given; an identity naming the toolkit, a worker or another
-    automated actor is refused. With `revision`, the answers are refused when
+    `{"option_id", "text"}`) or `{"question_id", "option_id", "text"}`. An
+    option answer names one of the question's options; without text it is
+    stored with the option's label as its text. The respondent must be on
+    the run's allowlist in the role given; an identity naming the toolkit, a
+    worker or another automated actor is refused. With `revision`, the answers are refused when
     the requirements moved on since that revision. A plan made before the
     answers is invalidated and the run moves to `replan_required`.
     """
@@ -1712,9 +1721,13 @@ def answer(run_dir, answers, *, respondent, role, revision=None, recording=True,
         raise VibeError("no answer was given")
     submissions = []
     for item in answers:
+        if isinstance(item, dict) and "answer" not in item and "option_id" in item \
+                and set(item) <= {"question_id", "option_id", "text"}:
+            item = {"question_id": item.get("question_id"),
+                    "answer": {k: item[k] for k in ("option_id", "text") if k in item}}
         if not (isinstance(item, dict) and set(item) <= {"question_id", "answer"}
                 and "question_id" in item and "answer" in item):
-            raise VibeError("each answer needs exactly question_id and answer")
+            raise VibeError("each answer needs question_id and either answer or option_id")
         submissions.append({"question_id": item["question_id"], "answer": item["answer"],
                             "answered_by": respondent, "respondent_role": role,
                             "requirement_revision": ledger["requirementRevision"],

@@ -606,6 +606,59 @@ class RespondentCase(unittest.TestCase):
                                                        "text": None})], now=LATER)
         self.assertEqual(cl.question(done, self.offline["question_id"])["status"], "answered")
 
+    def test_an_option_answer_without_text_stores_the_option_label(self):
+        label = {o["option_id"]: o["label"] for o in self.offline["options"]}
+        for chosen in ("queue-server-wins", label["queue-server-wins"], " queue-server-wins "):
+            with self.subTest(chosen=chosen):
+                book, _ = cl.apply_answers(self.book, [dict(
+                    answer_for(self.book, self.offline), answer={"option_id": chosen})],
+                    now=LATER)
+                answered = cl.question(book, self.offline["question_id"])
+                self.assertEqual(answered["answer"], {"option_id": "queue-server-wins",
+                                                      "text": label["queue-server-wins"]})
+                self.assertEqual(contracts.shape_problems("clarification", answered), [])
+                self.assertEqual(cl.ledger_problems(book), [])
+
+    def test_an_option_answer_without_a_label_falls_back_to_the_option_id(self):
+        book = copy.deepcopy(self.book)
+        cl.question(book, self.offline["question_id"])["options"] = ["keep-local"]
+        done, _ = cl.apply_answers(book, [dict(answer_for(book, self.offline),
+                                               answer={"option_id": "keep-local"})], now=LATER)
+        answered = cl.question(done, self.offline["question_id"])
+        self.assertEqual(answered["answer"], {"option_id": "keep-local", "text": "keep-local"})
+        self.assertEqual(contracts.shape_problems("clarification", answered), [])
+
+    def test_an_option_answer_with_text_keeps_both(self):
+        book, _ = cl.apply_answers(self.book, [dict(
+            answer_for(self.book, self.offline),
+            answer={"option_id": "read-only-offline", "text": "  Read-only until online.  "})],
+            now=LATER)
+        answered = cl.question(book, self.offline["question_id"])
+        self.assertEqual(answered["answer"], {"option_id": "read-only-offline",
+                                              "text": "Read-only until online."})
+        self.assertEqual(contracts.shape_problems("clarification", answered), [])
+
+    def test_a_text_only_object_answer_is_stored_with_both_keys(self):
+        book, _ = cl.apply_answers(self.book, [dict(
+            answer_for(self.book, self.payments), answer={"text": "Prices include tax."})],
+            now=LATER)
+        answered = cl.question(book, self.payments["question_id"])
+        self.assertEqual(answered["answer"], {"option_id": None, "text": "Prices include tax."})
+        self.assertEqual(contracts.shape_problems("clarification", answered), [])
+
+    def test_an_unknown_option_is_refused_and_nothing_changes(self):
+        before = copy.deepcopy(self.book)
+        text = self.refused(dict(answer_for(self.book, self.offline),
+                                 answer={"option_id": "wcag-aa"}))
+        self.assertIn("option wcag-aa is not one of the question's options", text)
+        self.assertIn("queue-last-write-wins", text)
+        self.assertEqual(self.book, before)
+        self.assertEqual(self.payments["options"], [])
+        text = self.refused(dict(answer_for(self.book, self.payments),
+                                 answer={"option_id": "anything", "text": "Some rule."}))
+        self.assertIn("has no options", text)
+        self.assertEqual(self.book, before)
+
     def test_a_stale_revision_or_digest_is_refused(self):
         book, _ = cl.apply_answers(self.book, [answer_for(self.book, self.payments)], now=LATER)
         text = None
