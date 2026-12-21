@@ -1426,6 +1426,43 @@ def answer_problems(ledger, submission):
     return found
 
 
+def _find_option(item, chosen):
+    """`(option_id, label)` of the option named by `chosen`, or None.
+
+    An option is named by its option_id or, failing that, by its label. A
+    plain text option is its own id and label.
+    """
+    options = item["options"]
+    for option in options:
+        if isinstance(option, str) and option == chosen:
+            return option, option
+        if isinstance(option, dict) and option.get("option_id") == chosen:
+            return option["option_id"], option.get("label")
+    for option in options:
+        if isinstance(option, dict) and option.get("label") == chosen:
+            return option["option_id"], option.get("label")
+    return None
+
+
+def normalize_answer(item, answer):
+    """The answer as it is stored: trimmed text, or `{"option_id", "text"}` with both keys.
+
+    A chosen option is stored under its own option_id. When no text is given,
+    the text is the option's label, so a stored option answer always reads as
+    a sentence. Call it only on an answer `answer_problems` accepted.
+    """
+    if isinstance(answer, str):
+        return answer.strip()
+    chosen, text = answer.get("option_id"), answer.get("text")
+    text = text.strip() if isinstance(text, str) and text.strip() else None
+    if isinstance(chosen, str) and chosen.strip():
+        option_id, label = _find_option(item, chosen.strip())
+        if text is None:
+            text = (label or "").strip() or option_id
+        return {"option_id": option_id, "text": text}
+    return {"option_id": None, "text": text}
+
+
 def _answer_value_problems(item, answer):
     if isinstance(answer, str):
         if not answer.strip():
@@ -1439,11 +1476,23 @@ def _answer_value_problems(item, answer):
             return ["the answer text is not text"]
         if not ((chosen or "").strip() or (text or "").strip()):
             return ["the answer is empty"]
+        chosen = chosen.strip() if chosen is not None and chosen.strip() else None
+        if chosen is not None:
+            if not item["options"]:
+                return ["option %s cannot be chosen: question %s has no options"
+                        % (chosen, item["question_id"])]
+            if _find_option(item, chosen) is None:
+                ids = sorted(o if isinstance(o, str) else o["option_id"]
+                             for o in item["options"])
+                return ["option %s is not one of the question's options; question %s offers %s"
+                        % (chosen, item["question_id"], ", ".join(ids))]
+        problems = contracts.field_problems("clarification", "answer",
+                                            normalize_answer(item, answer))
+        if problems:
+            return ["the answer cannot be stored: %s" % "; ".join(problems)]
     else:
         return ["the answer must be text or an object with option_id and text"]
     options = _option_ids(item)
-    if isinstance(answer, dict) and chosen is not None and chosen not in options:
-        return ["option %s is not one of the question's options" % chosen]
     if not item["allow_custom_answer"] and chosen not in options:
         return ["the answer must be one of the options: %s" % ", ".join(sorted(options))]
     return []
@@ -1478,9 +1527,8 @@ def apply_answers(ledger, submissions, *, now):
         item = question(out, submission["question_id"])
         if item["status"] == ANSWERED:
             _event(out, "answer_superseded", now, item)
-        answer = submission["answer"]
-        item.update(status=ANSWERED, answer=answer.strip() if isinstance(answer, str)
-                    else dict(answer), answered_by=submission["answered_by"],
+        item.update(status=ANSWERED, answer=normalize_answer(item, submission["answer"]),
+                    answered_by=submission["answered_by"],
                     respondent_role=submission["respondent_role"], answer_timestamp=now,
                     answer_revision=(item["answer_revision"] or 0) + 1)
         touched.append(item)

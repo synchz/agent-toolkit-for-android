@@ -241,6 +241,10 @@ Options, exit codes and the JSON envelope are in [cli.md](cli.md#vibe-mode).
 
 An answers file is a JSON list, or `{"answers": [...]}`, of
 `{"question_id", "answer"}` or `{"question_id", "option_id", "text"}`.
+An `option_id`, given there, as `answer.option_id` or with `--option`, must
+name one of the question's options; any other is refused with a non-zero exit
+code and nothing is recorded. When no `text` is given, the option's label is
+stored as the answer text; when both are given, both are kept.
 
 Example:
 

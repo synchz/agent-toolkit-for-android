@@ -26,6 +26,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 import aat  # noqa: E402
+import checkpoint  # noqa: E402
 import clarification  # noqa: E402
 import contracts  # noqa: E402
 import exporter  # noqa: E402
@@ -45,6 +46,8 @@ AMBIGUOUS_PROMPT = """Build a habit tracker app where people track daily habits.
 - Show a list of today's habits and mark one done
 - Remind me every evening at 8pm (later)
 Out of scope: social sharing, cloud sync."""
+OFFLINE_PROMPT = ("Build a notes app where people keep notes. Users can create a note on the "
+                  "notes screen. Notes work offline. Out of scope: sharing.")
 CLEAN_BRIEF = {
     "title": "Notes",
     "requirements": [{"text": "A person creates a note with a title of at most 80 characters",
@@ -498,6 +501,99 @@ class ClarificationCase(Base):
             vibe.answer(self.run_dir, [], respondent=OWNER, role="owner", now=NOW)
         with self.assertRaises(vibe.VibeError):
             vibe.answer(self.run_dir, [{"question_id": ident}], respondent=OWNER, role="owner")
+
+    def answer_rest_and_resume(self, state):
+        for question in vibe.pending_questions(state["clarification"]):
+            if question["blocking"]:
+                state = self.answer(question["question_id"], "When the title is empty an "
+                                                             "error is shown")
+        return vibe.resume(self.run_dir, root=self.project, selector=self.selector, now=NOW)
+
+    def option_question(self, state, category):
+        return [q for q in vibe.pending_questions(state["clarification"])
+                if q["category"] == category][0]
+
+    def test_option_only_answers_are_stored_with_text_and_resume_plans(self):
+        forms = ({"option_id": "queue-server-wins"},
+                 {"answer": {"option_id": "queue-server-wins"}})
+        for index, form in enumerate(forms):
+            with self.subTest(form=form):
+                self.run_dir = self.tmp / "runs" / ("option-%d" % index)
+                state = self.start(prompt=OFFLINE_PROMPT)
+                offline = self.option_question(state, "offline_and_sync")
+                state = vibe.answer(self.run_dir, [dict(form, question_id=offline[
+                    "question_id"])], respondent=OWNER, role="owner", now=NOW)
+                stored = clarification.question(state["clarification"],
+                                                offline["question_id"])["answer"]
+                self.assertEqual(stored, {"option_id": "queue-server-wins", "text":
+                                          "Offline changes are queued; the server copy wins "
+                                          "on conflict"})
+                self.assertEqual(checkpoint.clarification_problems(vibe.load(self.run_dir)), [])
+                state = self.answer_rest_and_resume(state)
+                self.assertEqual(state["state"], vibe.PLANNED)
+                decisions = [d["text"] for d in vibe.answered_decisions(state["clarification"])
+                             if d["question_ids"] == [offline["question_id"]]]
+                self.assertEqual(decisions, ["Offline changes are queued; the server copy "
+                                             "wins on conflict"])
+
+    def test_an_option_only_acceptance_answer_gives_each_criterion_once(self):
+        def ledger(answer):
+            return {"questions": [{
+                "question_id": "Q-1", "status": clarification.ANSWERED,
+                "category": "acceptance_criteria_and_edge_cases",
+                "requirement_ids": ["REQ-1"],
+                "options": [{"option_id": "empty-title-error",
+                             "label": "An empty title shows an error"},
+                            {"option_id": "no-label"}],
+                "answer": answer}]}
+        for answer, expected in (
+                ({"option_id": "empty-title-error", "text": "An empty title shows an error"},
+                 ["An empty title shows an error"]),
+                ({"option_id": "empty-title-error", "text": None},
+                 ["An empty title shows an error"]),
+                ({"option_id": "empty-title-error", "text": ""},
+                 ["An empty title shows an error"]),
+                ({"option_id": "no-label", "text": "no-label"}, ["no-label"]),
+                ({"option_id": "empty-title-error", "text": "Saving is blocked"},
+                 ["An empty title shows an error Saving is blocked"])):
+            with self.subTest(answer=answer):
+                self.assertEqual(vibe.answered_criteria(ledger(answer)), {"REQ-1": expected})
+
+    def test_an_option_answer_with_text_keeps_both(self):
+        state = self.start(prompt=OFFLINE_PROMPT)
+        offline = self.option_question(state, "offline_and_sync")
+        state = vibe.answer(self.run_dir, [{"question_id": offline["question_id"],
+                                            "option_id": "read-only-offline",
+                                            "text": "Read-only until a connection returns"}],
+                            respondent=OWNER, role="owner", now=NOW)
+        stored = clarification.question(state["clarification"], offline["question_id"])
+        self.assertEqual(stored["answer"], {"option_id": "read-only-offline",
+                                            "text": "Read-only until a connection returns"})
+        self.assertEqual(self.answer_rest_and_resume(state)["state"], vibe.PLANNED)
+
+    def test_an_unknown_option_is_refused_without_changing_the_run(self):
+        state = self.start(prompt=OFFLINE_PROMPT)
+        offline = self.option_question(state, "offline_and_sync")
+        plain = [q for q in vibe.pending_questions(state["clarification"])
+                 if not q["options"]][0]
+        before = (self.run_dir / vibe.STATE_FILE).read_bytes()
+        for item, expected in (
+                ({"question_id": offline["question_id"], "option_id": "wcag-aa"},
+                 "option wcag-aa is not one of the question's options"),
+                ({"question_id": offline["question_id"], "answer": {"option_id": "nope"}},
+                 "option nope is not one of the question's options"),
+                ({"question_id": plain["question_id"], "option_id": "wcag-aa"},
+                 "has no options")):
+            with self.subTest(item=item):
+                with self.assertRaises(vibe.VibeError) as caught:
+                    vibe.answer(self.run_dir, [item], respondent=OWNER, role="owner", now=NOW)
+                self.assertIn("answer refused", str(caught.exception))
+                self.assertIn(expected, str(caught.exception))
+                self.assertEqual((self.run_dir / vibe.STATE_FILE).read_bytes(), before)
+        with self.assertRaises(vibe.VibeError):
+            vibe.answer(self.run_dir, [{"question_id": offline["question_id"],
+                                        "option_id": "read-only-offline", "answer": "x"}],
+                        respondent=OWNER, role="owner", now=NOW)
 
     def test_answer_after_planning_requires_replanning(self):
         state = self.start(prompt="Build a notes app where people keep notes. Users can create "
@@ -1236,6 +1332,56 @@ class CliCase(Base):
                                       self.tmp / "bundle", "--project-root", self.project)
         self.assertEqual(code, 0, err)
         self.assertEqual(doc["manifest"]["verification"], "passed")
+
+    def test_option_answers_from_the_command_line_resume_cleanly(self):
+        run = self.tmp / "run"
+        code, doc, err = self.json_of("vibe", "start", "--project-root", self.project,
+                                      "--run-dir", run, "--prompt", OFFLINE_PROMPT,
+                                      "--plan-only")
+        self.assertEqual(code, 0, err)
+        pending = {q["category"]: q["question_id"] for q in doc["pendingQuestions"]}
+        offline, access = pending["offline_and_sync"], pending["accessibility_and_ui"]
+        answers = self.tmp / "answers.json"
+        for wrong in ({"question_id": offline, "option_id": "wcag-aa"},
+                      {"question_id": offline, "answer": {"option_id": "nope"}}):
+            answers.write_text(json.dumps([wrong]), encoding="utf-8")
+            done = self.aat("vibe", "answer", "--run-dir", run, "--answers-file", answers,
+                            "--respondent", OWNER, "--role", "owner")
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("is not one of the question's options", done.stderr.decode())
+        done = self.aat("vibe", "answer", "--run-dir", run, "--question-id", access,
+                        "--option", "no-such-option", "--respondent", OWNER, "--role", "owner")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("option no-such-option", done.stderr.decode())
+        answers.write_text(json.dumps([{"question_id": offline, "option_id": "queue-server-wins"}]),
+                           encoding="utf-8")
+        code, doc, err = self.json_of("vibe", "answer", "--run-dir", run, "--answers-file",
+                                      answers, "--respondent", OWNER, "--role", "owner")
+        self.assertEqual(code, 0, err)
+        code, doc, err = self.json_of("vibe", "answer", "--run-dir", run, "--question-id",
+                                      access, "--option", "wcag-aa", "--respondent", OWNER,
+                                      "--role", "owner")
+        self.assertEqual(code, 0, err)
+        rest = [q["question_id"] for q in doc["pendingQuestions"] if q["blocking"]]
+        answers.write_text(json.dumps([
+            {"question_id": rest[0], "answer": {"option_id": None,
+                                                "text": "When the title is empty an error "
+                                                        "is shown"}}] + [
+            {"question_id": q, "answer": "When the title is empty an error is shown"}
+            for q in rest[1:]]), encoding="utf-8")
+        code, doc, err = self.json_of("vibe", "answer", "--run-dir", run, "--answers-file",
+                                      answers, "--respondent", OWNER, "--role", "owner")
+        self.assertEqual(code, 0, err)
+        code, doc, err = self.json_of("vibe", "resume", "--run-dir", run, "--project-root",
+                                      self.project)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(doc["state"], vibe.PLANNED, err)
+        saved = vibe.load(run)["clarification"]
+        self.assertEqual(clarification.question(saved, offline)["answer"],
+                         {"option_id": "queue-server-wins",
+                          "text": "Offline changes are queued; the server copy wins on conflict"})
+        self.assertEqual(clarification.question(saved, access)["answer"],
+                         {"option_id": "wcag-aa", "text": "WCAG 2.2 AA for every screen"})
 
     def test_external_delegates_whose_names_contain_toolkit_may_answer(self):
         # Issue 71: an outside delegate named "...-toolkit" registers and answers;
