@@ -237,6 +237,30 @@ class EvidenceCase(unittest.TestCase):
         self.assertTrue(self.problems(dict(self.good, executedTests=0)))
         self.assertTrue(self.problems(dict(self.good, exitCode=1)))
 
+    def test_a_build_command_without_the_sealed_kind_still_needs_a_test(self):
+        for task in (":app:assembleDebug", ":app:lintDebug", "test",
+                     ":app:testDebugUnitTest", ":core:domain:test"):
+            with self.subTest(task):
+                record = dict(self.good, command="./gradlew " + task, executedTests=0)
+                self.assertTrue(self.problems(record))
+                self.assertFalse(contracts.is_build_record(record))
+
+    def test_the_relaxed_minimum_needs_the_sealed_kind_and_a_build_command(self):
+        for task in (":app:assembleDebug", ":app:lintDebug"):
+            with self.subTest(task):
+                self.assertTrue(contracts.is_build_record(
+                    {"command": "./gradlew " + task, "taskKind": "build"}))
+        for record in ({"command": "./gradlew :app:test", "taskKind": "build"},
+                       {"command": "./gradlew :app:lintDebug", "taskKind": "test"},
+                       {"command": "./gradlew :app:lintDebug"}):
+            with self.subTest(record):
+                self.assertFalse(contracts.is_build_record(record))
+
+    def test_a_task_kind_field_is_not_part_of_the_contract_record(self):
+        record = dict(self.good, command="./gradlew :app:lintDebug", executedTests=0,
+                      taskKind="build")
+        self.assertTrue(self.problems(record))
+
     def test_malformed_record_is_ignored(self):
         self.assertTrue(self.problems(dict(self.good, extra=1)))
 

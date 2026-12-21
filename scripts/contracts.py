@@ -607,11 +607,42 @@ def _depends(task, other, by_id, seen=None):
     return False
 
 
+# The last name of a build or lint task path (`:app:assembleDebug`,
+# `:app:lintDebug`). Such a task writes no test results.
+BUILD_TASK = re.compile(r"^(?:(?::[A-Za-z0-9_-]+)*:)?(?:assemble|lint)[A-Za-z0-9]*$")
+
+
+def is_build_task(task):
+    """Whether a Gradle task path names an assemble or lint task."""
+    return isinstance(task, str) and BUILD_TASK.fullmatch(task) is not None
+
+
+def command_task(command):
+    """The task of a recorded `[prefix ...] ./gradlew <task>` command, or None."""
+    if not isinstance(command, str):
+        return None
+    parts = command.split()
+    if len(parts) < 2 or not parts[-2].endswith("gradlew"):
+        return None
+    return parts[-1]
+
+
+def is_build_record(record):
+    """Whether an evidence record is a build or lint record: its sealed
+    `taskKind` is `build` and its own command runs an assemble or lint task.
+    The command alone is never trusted."""
+    return isinstance(record, dict) and record.get("taskKind") == "build" \
+        and is_build_task(command_task(record.get("command")))
+
+
 def check_evidence(task, evidence, tested_sha):
     """Is every criterion of the task proven at the tested revision?
 
     Only a passed verdict counts, and the record must agree with itself: an
-    automatic check needs exit code 0 and at least one executed test.
+    automatic check needs exit code 0 and at least one executed test, except
+    that a build or lint record (`is_build_record`: sealed `taskKind` `build`
+    and an assemble or lint command) needs none. A version 1 contract record
+    has no `taskKind` field, so it always needs an executed test.
     Evidence from another revision never counts.
     """
     found = []
@@ -625,7 +656,8 @@ def check_evidence(task, evidence, tested_sha):
             if record["revision"] != tested_sha or record["verdict"] != "passed":
                 continue
             if kinds.get(criterion) == "automatic" and (
-                    record["exitCode"] != 0 or record["executedTests"] < 1):
+                    record["exitCode"] != 0 or record["executedTests"]
+                    < (0 if is_build_record(record) else 1)):
                 continue
             good = True
         if not good:

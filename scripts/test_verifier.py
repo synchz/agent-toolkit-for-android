@@ -609,6 +609,115 @@ class ResultGlobCase(Base):
         self.assert_untouched()
 
 
+class BuildTaskCase(Base):
+    """Assemble and lint tasks write no test results and are judged on their exit code."""
+
+    BUILD_TASKS = (":app:assembleDebug", ":app:lintDebug", ":feature:notes:lintRelease")
+
+    def outputs(self):
+        apk = self.root / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        lint = self.root / "app" / "build" / "reports" / "lint-results-debug.xml"
+        for path, data in ((apk, b"apk"), (lint, b"<issues/>")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return apk, lint
+
+    def test_a_successful_build_or_lint_task_passes_and_is_accepted(self):
+        for task in self.BUILD_TASKS:
+            with self.subTest(task):
+                result = self.verify(self.runner(0), task=task)
+                self.assert_verdict(result, "passed", "")
+                evidence = result["evidence"]
+                self.assertEqual(evidence["taskKind"], "build")
+                self.assertEqual(evidence["executedTests"], 0)
+                self.assertEqual(verifier.verify_signature(evidence), [])
+                self.assertEqual(verifier.gate(evidence, SHA), (True, []))
+
+    def test_a_failing_build_is_a_build_failure_and_refused(self):
+        for task in self.BUILD_TASKS:
+            with self.subTest(task):
+                result = self.verify(self.runner(1), task=task)
+                self.assert_verdict(result, "failed", "build-failure")
+                self.assertFalse(verifier.gate(result["evidence"], SHA)[0])
+
+    def test_up_to_date_build_passes_and_digests_present_outputs(self):
+        empty = self.verify(self.runner(0), task=":app:assembleDebug")
+        self.assertEqual(empty["evidence"]["artifactSha256"],
+                         verifier.build_outputs_digest(self.root))
+        self.outputs()
+        # Gradle reports the task up to date and writes nothing in this run.
+        result = self.verify(self.runner(0), task=":app:assembleDebug")
+        self.assert_verdict(result, "passed", "")
+        digest = result["evidence"]["artifactSha256"]
+        self.assertNotEqual(digest, empty["evidence"]["artifactSha256"])
+        self.assertEqual(digest, verifier.build_outputs_digest(self.root))
+
+    def test_stale_or_broken_result_files_are_irrelevant_and_kept(self):
+        name, text = suite(failed=1)
+        self.write(name, text)
+        self.write("TEST-bad.xml", "<not junit")
+        apk, lint = self.outputs()
+        result = self.verify(self.runner(0), task=":app:lintDebug")
+        self.assert_verdict(result, "passed", "")
+        self.assertTrue((self.results / name).is_file())
+        self.assertTrue(apk.is_file() and lint.is_file())
+        self.assertEqual(result["evidence"]["skippedTrackedResults"], [])
+
+    def test_other_checks_still_apply_to_build_tasks(self):
+        task = ":app:assembleDebug"
+        self.assert_verdict(self.verify(self.runner(0, move_head=OTHER), task=task),
+                            "blocked", "revision-moved")
+        self.head = (SHA, False)
+        self.assert_verdict(self.verify(self.runner(0, change_tree={"status": "M x"}),
+                                        task=task), "blocked", "tree-changed")
+        self.tree = {"head": SHA, "status": "", "files": {}}
+        self.assert_verdict(self.verify(self.runner(raises=subprocess.TimeoutExpired("g", 1)),
+                                        task=task), "failed", "timeout")
+        self.assert_verdict(self.verify(self.runner(raises=OSError()), task=task),
+                            "unavailable", "infrastructure")
+        self.assert_verdict(self.verify(expected=OTHER, task=task), "blocked", "stale-revision")
+        (self.root / "gradlew").unlink()
+        self.assert_verdict(self.verify(task=task), "unavailable", "no-wrapper")
+
+    def test_test_tasks_keep_strict_results_and_no_task_kind(self):
+        for task in (TASK, ":test", ":core:domain:test", ":app:connectedDebugAndroidTest"):
+            with self.subTest(task):
+                result = self.verify(self.runner(0), task=task)
+                self.assert_verdict(result, "failed", "no-results")
+                self.assertNotIn("taskKind", result["evidence"])
+                self.assertFalse(verifier.gate(result["evidence"], SHA)[0])
+        self.assertNotIn("taskKind", self.verify()["evidence"])
+
+    def test_a_forged_task_kind_on_a_test_record_is_refused(self):
+        for task in (TASK, ":core:domain:test"):
+            with self.subTest(task):
+                passed = self.verify(task=task)["evidence"]
+                forged = evidencecheck.seal(dict(passed, taskKind="build", executedTests=0))
+                accepted, reasons = verifier.gate(forged, SHA)
+                self.assertFalse(accepted)
+                self.assertIn("task kind does not match the command", reasons)
+                self.assertIn("no test was executed", reasons)
+
+    def test_a_build_record_without_its_task_kind_still_needs_a_test(self):
+        evidence = self.verify(self.runner(0), task=":app:assembleDebug")["evidence"]
+        stripped = evidencecheck.seal({k: v for k, v in evidence.items() if k != "taskKind"})
+        self.assertEqual(verifier.gate(stripped, SHA), (False, ["no test was executed"]))
+        unsealed = dict(evidence, command="./gradlew " + TASK)
+        self.assertFalse(verifier.gate(unsealed, SHA)[0])
+        other_kind = evidencecheck.seal(dict(evidence, taskKind="test"))
+        self.assertIn("task kind does not match the command", verifier.gate(other_kind, SHA)[1])
+
+    def test_build_task_names(self):
+        for task in (":app:assembleDebug", ":app:lintDebug", ":lint", ":a:b:assembleRelease"):
+            self.assertTrue(evidencecheck.is_build_task(task), task)
+        for task in (TASK, ":test", "test", ":app:connectedDebugAndroidTest",
+                     ":app:linter-x", ":app:bundleDebug", None):
+            self.assertFalse(evidencecheck.is_build_task(task), task)
+        self.assertEqual(evidencecheck.command_task("guard -- ./gradlew :app:lintDebug"),
+                         ":app:lintDebug")
+        self.assertIsNone(evidencecheck.command_task(":app:lintDebug"))
+
+
 class RealProcessCase(Base):
     def test_run_process_returns_the_exit_code_without_a_shell(self):
         script = self.root / "exit3.py"

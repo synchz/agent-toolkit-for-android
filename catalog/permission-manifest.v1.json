@@ -703,7 +703,7 @@
       "path": "scripts/clarification.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "34b196f61a06092774b38292645c40f6c0e3e615c672694430e0ea5b9165d7ea",
+      "sha256": "466a90066455c588e118e7dc8556adb8fa1588efafb13e8b19e8f6306d36dc09",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -723,7 +723,7 @@
       "path": "scripts/contracts.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "08987e1f1a65180ae5e8672edada9c7bc05f92a0929d95250142fd341dde1d9f",
+      "sha256": "6309babcd9607151ce960d9a602ab357edc9616b33a43fbb30308cd14be347be",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1017,7 +1017,7 @@
       "path": "scripts/evidencecheck.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "038bb9ecc43e948bef86934bef17acd66df5cae782339284636e2b28bebe9fda",
+      "sha256": "87084f18c2b0b14a35a99b3c517e5aee14ada40012e5d5630c652c46224b9aa4",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1732,7 +1732,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "b89c83e4bdd4bbf2d606ba7354b51664d5cb445bae03e645e9361e78e62fb327",
+      "sha256": "ba375e7b296a989169c95552b82325c6d17ea25976b38032ed5557d5f071d05a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1756,7 +1756,7 @@
       "path": "scripts/vibe.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "f355a83d6a0e7f04ff83a90387c8fa230cf6fa18c4d1a1ac68eadf157734bd42",
+      "sha256": "095e447ad373c6c0c6db3f7ede84e2c8e4c267a9534e73c7c1885dde23946540",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2756,7 +2756,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "d661685d951cafe1f3d1e1ac24535f179e039ffd1d98ae4494f6cb4ab0e34ff9",
+  "contentSha256": "9de71d6029d9899c5d8e9b3494afd229271aa67a1218c1c7de150414bf281ff8",
   "counts": {
     "agent": 17,
     "command": 11,

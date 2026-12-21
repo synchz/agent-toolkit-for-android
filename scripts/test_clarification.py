@@ -270,6 +270,23 @@ FOCUS_GARDEN = [
     "Verification of the new screens and of unchanged Focus timer behavior.",
     "The app stays local and offline."]
 
+# The requirement lines of a greenfield offline notes brief from a field run.
+FIELD_NOTES = [
+    "Build Field Notes Android, a greenfield offline-first Android app for capturing, "
+    "organizing, and reviewing structured field notes.",
+    "Pure Kotlin/Compose/Material 3 Android app with clean multi-module architecture "
+    "(:app, :core:domain, :core:data, :feature:notes).",
+    "Create, edit, view, archive, and delete field notes with title, body, category, "
+    "and timestamp.",
+    "Local-only offline persistence using Room in :core:data with no network or "
+    "INTERNET permission.",
+    "Typed Jetpack Compose Navigation between Notes List, Note Detail, and Note Editor "
+    "screens, with clean back-navigation handling.",
+    "Accessibility support: semantic headings, content descriptions, state descriptions, "
+    "minimum 48dp touch targets, and deterministic Compose focus navigation order.",
+    "Unit tests in :core:domain (pure JVM :test) and :feature:notes (:testDebugUnitTest), "
+    "plus passing :app:assembleDebug and :app:lintDebug."]
+
 
 def blocking_categories(texts, criteria=True, out_of_scope=("Accounts",)):
     scope = {"requirements": [
@@ -279,6 +296,126 @@ def blocking_categories(texts, criteria=True, out_of_scope=("Accounts",)):
     if out_of_scope:
         scope["out_of_scope"] = list(out_of_scope)
     return {q["category"] for q in cl.detect_questions(scope)[0] if q["blocking"]}
+
+
+class OrderAndLocalOnlyCase(unittest.TestCase):
+    """Issue 81: "order" as a sequence, and an offline app with no network."""
+
+    def test_order_as_a_sequence_raises_no_flow_question(self):
+        for text in ("Accessibility support with deterministic Compose focus navigation order.",
+                     "The list keeps the sort order the person chose.",
+                     "Tabs follow the screen reader traversal order.",
+                     "Notes are shown in alphabetical order.",
+                     "Notes are listed in descending order of creation time.",
+                     "The display order of cards follows the reading order.",
+                     "Items are kept in order.", "The order of the tabs never changes."):
+            with self.subTest(text):
+                found = blocking_categories([text])
+                self.assertNotIn("state_transitions_and_failure_states", found)
+                self.assertNotIn("validation_and_duplicate_actions", found)
+
+    def test_real_orders_still_raise_the_flow_question(self):
+        for text in ("People place an order for coffee.", "The order status is shown.",
+                     "Customers see their orders.", "Each order is packed and shipped."):
+            with self.subTest(text):
+                self.assertIn("state_transitions_and_failure_states",
+                              blocking_categories([text], out_of_scope=("Sharing",)))
+
+    def test_local_only_offline_storage_with_no_network_raises_no_sync_question(self):
+        for texts in (["An offline-first notes app.",
+                       "Local-only offline persistence using Room in :core:data with no "
+                       "network or INTERNET permission."],
+                      ["Notes work offline on a single device."],
+                      ["Offline notes with no server, no sync and no cloud backup."],
+                      ["Offline notes; data never leaves the device."]):
+            with self.subTest(texts):
+                self.assertNotIn("offline_and_sync", blocking_categories(texts))
+
+    def test_offline_with_sync_server_or_devices_still_asks(self):
+        for texts in (["Local-only offline storage with no network permission.",
+                       "Notes sync to the server when online."],
+                      ["Offline notes with no INTERNET permission.",
+                       "Notes are available across devices."],
+                      ["Offline editing of notes; no network calls while editing.",
+                       "A backend keeps a copy of every note."],
+                      ["The app works offline."],
+                      ["Notes can be edited without a network connection."],
+                      ["The app stays local and offline."],
+                      ["Notes sync in the background."]):
+            with self.subTest(texts):
+                self.assertIn("offline_and_sync", blocking_categories(texts))
+
+    def test_purchase_orders_with_sequence_like_words_still_ask(self):
+        for text in ("Customers can change the order until it is shipped.",
+                     "Customers browse their orders by date.",
+                     "Customers sort orders by date.",
+                     "Users can repeat the same order with one tap.",
+                     "Set the order quantity.",
+                     "Display order details to the customer."):
+            with self.subTest(text):
+                found = blocking_categories([text], out_of_scope=("Sharing",))
+                self.assertIn("state_transitions_and_failure_states", found)
+                self.assertIn("validation_and_duplicate_actions", found)
+
+    def test_sequence_orders_named_in_review_stay_ignored(self):
+        for text in ("Accessibility support with deterministic Compose focus navigation order.",
+                     "The sort order is saved.", "Tabs follow the traversal order.",
+                     "Notes are shown in alphabetical order.",
+                     "Notes are listed in descending order of creation time.",
+                     "The order of the tabs never changes."):
+            with self.subTest(text):
+                found = blocking_categories([text])
+                self.assertNotIn("state_transitions_and_failure_states", found)
+                self.assertNotIn("validation_and_duplicate_actions", found)
+
+    def test_a_brief_that_still_uses_a_server_or_device_asks_about_sync(self):
+        for texts in (["Works offline; no network calls while editing.",
+                       "Edits are pushed to the API later."],
+                      ["Offline notes app with no network permission.",
+                       "Notes can be shared with other phones over Bluetooth."],
+                      ["Offline app, no internet needed.",
+                       "Data is mirrored to a family tablet."],
+                      ["An offline-first notes app with no accounts."],
+                      ["Works offline; no network calls while editing."]):
+            with self.subTest(texts):
+                self.assertIn("offline_and_sync", blocking_categories(texts))
+
+    def test_another_editing_device_or_surface_still_asks_about_sync(self):
+        base = "Offline notes app with no network permission."
+        for other in ("A companion Wear OS app edits the same notes.",
+                      "Notes are edited on the smartwatch too.",
+                      "Notes are also editable on the desktop app.",
+                      "Notes are also editable in the web app.",
+                      "Notes are copied to a laptop over Wi-Fi.",
+                      "Notes are sent over NFC to a nearby device."):
+            with self.subTest(other):
+                self.assertIn("offline_and_sync", blocking_categories([base, other]))
+
+    def test_a_negated_other_device_does_not_ask_about_sync(self):
+        base = "Offline notes app with no network permission."
+        for other in ("There is no companion app.",
+                      "No web app, no desktop app and no Wi-Fi transfer."):
+            with self.subTest(other):
+                self.assertNotIn("offline_and_sync", blocking_categories([base, other]))
+
+    def test_a_limit_after_a_comma_still_asks_about_sync(self):
+        self.assertIn("offline_and_sync", blocking_categories(
+            ["Offline notes; no network, except for nightly backups."]))
+
+    def test_the_field_notes_brief_raises_no_sync_or_flow_question(self):
+        found = blocking_categories(FIELD_NOTES)
+        self.assertNotIn("offline_and_sync", found)
+        self.assertNotIn("state_transitions_and_failure_states", found)
+
+    def test_a_whole_app_negation_still_rules_out_sync(self):
+        for texts in (["Offline app, no internet needed."],
+                      ["Offline notes; data never leaves the phone."]):
+            with self.subTest(texts):
+                self.assertNotIn("offline_and_sync", blocking_categories(texts))
+
+    def test_a_negated_sync_word_is_not_a_sync_mention(self):
+        self.assertNotIn("offline_and_sync",
+                         blocking_categories(["Notes are stored in Room with no sync."]))
 
 
 class LocalPhrasingCase(unittest.TestCase):

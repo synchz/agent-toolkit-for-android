@@ -227,6 +227,10 @@ BULLET = re.compile(r"^(?P<indent>\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(?P<t
 HEADING = re.compile(r"^(?P<level>#{1,6})\s+(?P<text>.+?)\s*#*\s*$")
 FIELD_LINE = re.compile(r"^(?P<key>depends on|dependencies|requirements|paths|allowed paths)"
                         r"\s*:\s*(?P<value>.*)$", re.IGNORECASE)
+# A standalone label such as "Requirements:" or "Out of scope:": up to five
+# words, a final colon and nothing after it. It names the lines that follow and
+# is not itself a requirement.
+LABEL_LINE = re.compile(r"^[A-Za-z][\w()/&'-]*(?:[ \t]+[\w()/&'-]+){0,4}[ \t]*:$")
 SECTIONS = {
     "requirements": ("requirements", "features", "functional requirements", "scope",
                      "in scope", "mvp", "mvp scope", "user stories", "stories",
@@ -337,7 +341,8 @@ def parse_prompt(text, raw=None):
     epic for the lines that follow; `Out of scope: ...`, `Later: ...` and
     similar sentences are exclusions; `AC: ...` attaches a criterion to the
     requirement before it; an indented bullet is a criterion of the bullet
-    above it; `(later)` marks a requirement as outside the MVP.
+    above it; `(later)` marks a requirement as outside the MVP. A standalone
+    label line such as `Requirements:` is skipped.
     """
     raw = raw or _raw()
     epic, last, top = None, None, None
@@ -362,6 +367,8 @@ def parse_prompt(text, raw=None):
             top = raw["requirements"][-1] if len(raw["requirements"]) > before else None
             continue
         top = None
+        if LABEL_LINE.match(stripped):
+            continue
         for sentence in _sentences(stripped):
             last = _add_sentence(raw, sentence, epic, last)
     if not raw["requirements"] and raw["title"]:
@@ -436,6 +443,9 @@ def parse_markdown(text):
                 epic["allowed_paths"] = (epic["allowed_paths"] or []) + values
             continue
         bullet = BULLET.match(line)
+        # A short colon-ending line inside an epic or story is kept as its text.
+        if not bullet and kind not in ("epic", "story") and LABEL_LINE.match(stripped):
+            continue
         body = bullet.group("text").strip() if bullet else stripped
         nested = bool(bullet and bullet.group("indent"))
         if kind == "story":
