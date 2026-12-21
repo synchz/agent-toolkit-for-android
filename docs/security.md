@@ -26,11 +26,11 @@ stop a process from doing something the host allows.
 |---|---|---|---|
 | Structural validator (`scripts/validate_toolkit.py`) | Toolkit, deterministic | Frontmatter, tool allowlists, local links, private paths and secret-like text in the publishable file set | Instruction quality, runtime behaviour |
 | Permission manifest and SBOM drift checks (`aat security-audit`) | Toolkit, deterministic | Every component's digest and declared permissions match the committed files; the runtime is the standard library only | That a session respects the declared tools |
-| Secret scanning and redaction (`scripts/redaction.py`, audit, gitleaks) | Toolkit and CI, heuristic | Known secret formats are refused or redacted before a record is written | Unknown formats, prose, git history outside the scanned range |
+| Secret scanning and redaction (`scripts/redaction.py`, audit, gitleaks) | Toolkit and CI, heuristic | Known secret formats are refused or redacted before a record is written; in the run store (`scripts/runstore.py`), a known-format secret in a story title or acceptance criterion is replaced by `[redacted:<kind>]` before it reaches SQLite | Unknown formats, prose, git history outside the scanned range |
 | Gradle task allowlist (`scripts/verifier.py`) | Toolkit, deterministic | `aat verify` runs one allowed Gradle task with a fixed argument array | What the project's own build scripts do once Gradle runs |
 | Sealed evidence gates (`aat gate`, `scripts/evidencecheck.py`) | Toolkit, deterministic | Only sealed evidence for the expected revision is accepted | That the evidence came from a trustworthy machine |
 | Schema validation (`schemas/`) | Toolkit, deterministic | JSON output and inputs have the documented shape | That the values are true |
-| Budget and worktree boundaries (`scripts/orchestrator.py`, `scripts/runtime.py`) | Toolkit, deterministic | Runs stop at their call, time, cost and token budget; each task works in its own git worktree and only allowed paths are integrated | Filesystem isolation: a worktree is a directory, not a jail |
+| Budget and worktree boundaries (`scripts/orchestrator.py`, `scripts/runtime.py`) | Toolkit, deterministic | Budgets are dispatch limits: once a call, time, cost or token budget is spent, no further task is dispatched. Tasks already running in parallel were dispatched against the remaining budget, and token usage is charged after each response, so a run can end above a budget. Each task works in its own git worktree and only allowed paths are integrated | Filesystem isolation: a worktree is a directory, not a jail |
 | Tool permission prompts and enforcement | Claude Code (host) | Which tools a session may use, and when you are asked | Anything once you approve it or bypass prompts |
 | Filesystem sandbox | Operating system or container | Which files a process can read or write | Not provided by the toolkit |
 | Process isolation | Operating system or container | Separation between processes and users | Not provided by the toolkit |
@@ -117,8 +117,11 @@ check" in [architecture.md](architecture.md) and the rules in
 ## Continuous integration
 
 Every workflow under `.github/workflows/` pins each action to a full commit
-SHA, does not keep the checkout token and starts no Claude Code session.
-`aat security-audit` fails if a workflow breaks one of these rules. See
+SHA, does not keep the checkout token, references no `secrets.` value and
+restricts its top-level token to `contents: read` (only `scorecard.yml` may
+use `read-all`, and only when each of its jobs declares its own
+permissions). `aat security-audit` fails if a workflow breaks one of these
+rules; it does not check whether a workflow starts a Claude Code session. See
 [ci.md](ci.md).
 
 - `ci.yml` and `device-runner.yml` have `contents: read` permission and use
@@ -128,8 +131,8 @@ SHA, does not keep the checkout token and starts no Claude Code session.
 - `security-scans.yml` runs Bandit on `scripts/` (test files excluded,
   medium or higher severity and confidence fail), a gitleaks scan of the git
   history with the allowlist in `.gitleaks.toml`, the validator and
-  `aat security-audit`. The gitleaks step receives the automatic, job-scoped
-  `GITHUB_TOKEN`; no repository secret is used.
+  `aat security-audit`. Gitleaks is the pinned release binary, checked
+  against its SHA-256 digest; no token or repository secret is used.
 - `scorecard.yml` runs OpenSSF Scorecard with `read-all` at the top level and
   `security-events: write` and `id-token: write` for its job, publishes the
   results and uploads them to code scanning.
@@ -149,10 +152,18 @@ repository. Before adopting a revision:
   `git tag -v <tag>` and the commit with `git verify-commit <sha>`. Tags and
   commits are not signed by automation; signing is a manual release gate,
   and an unsigned tag carries no provenance claim.
-- **Checksums.** Any release archive or exported bundle should come with
-  SHA-256 checksums. Verify them with `sha256sum -c <checksums-file>` (or
-  `shasum -a 256 -c` on macOS) before unpacking. `aat export-run` writes a
-  SHA-256 manifest for each export bundle; see
+- **Checksums.** A release archive that comes with a `sha256sum`-compatible
+  checksums file can be verified with `sha256sum -c <checksums-file>` (or
+  `shasum -a 256 -c` on macOS) before unpacking. `aat export-run` does not
+  write such a file: it writes `export-manifest.json`, whose `files` list
+  records each bundle file's `name` and `sha256`. Compare those digests with
+  the files in the export directory, for example:
+
+  ```
+  python3 -c "import hashlib, json, pathlib, sys; d = pathlib.Path(sys.argv[1]); m = json.loads((d / 'export-manifest.json').read_text()); bad = [f['name'] for f in m['files'] if hashlib.sha256((d / f['name']).read_bytes()).hexdigest() != f['sha256']]; print(bad or 'ok'); sys.exit(1 if bad else 0)" <export-dir>
+  ```
+
+  `exporter.verify_export` runs the same comparison and more; see
   [recording-and-export.md](recording-and-export.md).
 - **SBOM.** [catalog/sbom.cdx.json](../catalog/sbom.cdx.json) lists every
   component with its SHA-256 digest and license, and states that the runtime

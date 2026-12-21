@@ -6,8 +6,11 @@ Open Claude Code in your Android app repository with the toolkit loaded (see
 `<placeholder>`.
 
 Plugin commands are namespaced as `/agent-toolkit-for-android:<command>`.
-After a manual copy, skills and agents use their plain names, and the plugin
-commands are not available. The agents read and report only; they never
+A manual copy installs only the `android-select-architecture` skill and the
+`android-architect` agent, under their plain names, and no plugin commands.
+Every prompt below that uses a plugin command or names any other skill or
+agent requires the plugin installation path (path 1 or 2 in
+[installation.md](installation.md)). The agents read and report only; they never
 edit files. Skills run in your main session with its permissions, so review
 what they propose before you accept a change.
 
@@ -47,7 +50,7 @@ Preview, which writes nothing:
 Full lifecycle, from a terminal in the app directory:
 
 ```
-python3 <path to agent-toolkit-for-android>/scripts/aat.py vibe start --project-root . --run-dir ../vibe-run --prompt "<product description>"
+python3 "/absolute/path/to/agent-toolkit-for-android/scripts/aat.py" vibe start --project-root . --run-dir ../vibe-run --prompt "<product description>"
 ```
 
 Then check the run, and answer its business questions yourself as the owner:

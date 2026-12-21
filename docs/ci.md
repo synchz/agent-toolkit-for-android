@@ -79,10 +79,15 @@ does not keep the checkout token. See [security.md](security.md#continuous-integ
   - Bandit 1.9.4: `bandit -r scripts/ -x 'scripts/test_*.py' -ll -ii`. Medium
     or higher severity and confidence fail. The four accepted findings carry
     a `# nosec` comment with the reason on the line above.
-  - gitleaks 8.30.1 through `gitleaks/gitleaks-action`, over the full git
-    history, with `.gitleaks.toml` (default rules plus an allowlist for the
-    made-up test fixtures only). The job also has `pull-requests: read` to
-    list pull request commits, and receives the automatic `GITHUB_TOKEN`.
+  - gitleaks 8.30.1, the Linux x64 release binary downloaded from the
+    gitleaks releases page and checked against its published SHA-256 digest
+    before it runs, with `.gitleaks.toml` (default rules plus an allowlist
+    for the made-up test fixtures only). The scan range depends on the
+    event: `pull_request` scans `base..head` and `push` scans
+    `before..after`, every commit in the range including merge commits and
+    second-parent commits; a push that creates a branch (`before` is all
+    zeros), `schedule` and `workflow_dispatch` scan the full git history.
+    No token or secret is passed to the step.
   - `python scripts/validate_toolkit.py` and
     `python scripts/aat.py security-audit --root . --format text`.
 - `.github/workflows/scorecard.yml`: OpenSSF Scorecard, also on
@@ -92,7 +97,6 @@ does not keep the checkout token. See [security.md](security.md#continuous-integ
 | Action | Tag | Commit |
 |---|---|---|
 | `github/codeql-action` (`init`, `analyze`, `upload-sarif`) | v4.39.7 | `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` |
-| `gitleaks/gitleaks-action` | v3.0.0 | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
 | `ossf/scorecard-action` | v2.6.0 | `23f22cd43608bae7a1f1fa2603d7314dee9538a5` |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 

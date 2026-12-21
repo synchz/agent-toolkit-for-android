@@ -14,14 +14,16 @@ Evidence for each path is in [status.md](status.md).
 ## Prerequisites
 
 - Claude Code. Only version 2.1.332 has been tested; see
-  [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor` in
-  the toolkit clone reports what is missing.
+  [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor --root .`
+  in the toolkit clone reports what is missing.
 - git, and a clean clone of this repository:
   `git clone https://github.com/synchz/agent-toolkit-for-android.git`.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
   Standard library only; nothing is installed with pip.
 - An Android app repository, new or existing. The toolkit never runs its
-  Gradle build unless you ask for an `aat verify` run.
+  Gradle build unless you ask for an `aat verify` or `aat work` run. `aat
+  work` runs the automatic checks of its TaskSpec, each of which invokes
+  `./gradlew <task>` and needs a Gradle wrapper in the project root.
 
 ## Path 1: Session-only trial
 
@@ -648,6 +650,20 @@ block with it. For path 3, remove the assets and copy them again from a
 clone at the older revision. Neither path changes your app's own code or
 decision records.
 
+Revisions before the rename to Agent Toolkit for Android name their
+marketplace `android-agent-toolkit`, so the replacement block does not roll
+back to them. To roll back to such a revision on path 2, remove the current
+plugin and marketplace, add the old clone and install it under the old id:
+
+```bash
+claude plugin uninstall agent-toolkit-for-android@agent-toolkit-for-android --scope local
+claude plugin marketplace remove agent-toolkit-for-android --scope local
+claude plugin marketplace add "<path to the old clone>" --scope local
+claude plugin install android-agent-toolkit@android-agent-toolkit --scope local
+```
+
+This pre-rename rollback has not been run.
+
 ## Uninstall
 
 - **Path 1.** End the session. Nothing was written.
@@ -662,8 +678,9 @@ belong to your app and are never removed.
 ## Version compatibility
 
 - Claude Code 2.1.332 is the only tested version, on Linux, local scope.
-  `python scripts/check_claude_code.py` reports whether your version is the
-  recorded one; an untested version is not known to fail.
+  `python3 scripts/check_claude_code.py`, run from the toolkit clone (or
+  `python3 "/absolute/path/to/agent-toolkit-for-android/scripts/check_claude_code.py"`
+  from anywhere else), reports whether your version is the recorded one; an untested version is not known to fail.
 - Python 3.11 or newer; 3.11 and 3.13 run in CI.
 - git 2.45 or newer for validating a checkout.
 - Plugin ids from before the rename to Agent Toolkit for Android

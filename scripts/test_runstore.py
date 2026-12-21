@@ -138,6 +138,24 @@ class IntegrityCase(Base):
         self.assertEqual(store.status(run_id, expected_scope_hash=good["scopeHash"])["runId"],
                          run_id)
 
+    def test_known_format_secrets_never_reach_sqlite(self):
+        token = "".join(("gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0"))
+        key = "".join(("AK", "IA", "ABCDEFGHIJKLMNOP"))
+        secret = rehashed(title="Use " + token, criteria=["first " + key, "second"])
+        store = self.store()
+        run_id, created = store.create(secret, True, 10)
+        self.assertTrue(created)
+        rows = self.contents()
+        stored = repr(rows)
+        for raw in (token, key):
+            self.assertNotIn(raw, stored)
+        for path in self.tmp.glob(self.db.name + "*"):
+            self.assertNotIn(token.encode(), path.read_bytes(), path.name)
+        self.assertIn("[redacted:", rows["runs"][0][2])
+        self.assertIn("[redacted:", rows["tasks"][0][3])
+        self.assertEqual(rows["tasks"][1][3], "second")
+        self.assertEqual(rows["runs"][0][3], secret["scopeHash"])
+
     def test_malformed_items_write_nothing(self):
         missing = [{k: v for k, v in item().items() if k != key}
                    for key in ("id", "title", "criteria", "scopeHash")]

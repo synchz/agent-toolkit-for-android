@@ -71,10 +71,28 @@ common tasks are in [docs/starter-prompts.md](docs/starter-prompts.md).
    `/agent-toolkit-for-android:vibe "<product prompt>"` previews the
    requirements, the business questions and the multi-epic plan without
    writing anything, and `/agent-toolkit-for-android:vibe status <run-dir>`
-   reports a run. The full lifecycle, from intake and clarification to an
-   orchestrated run, is `python3 scripts/aat.py vibe start --project-root .
-   --run-dir ../vibe-run --prompt "<product prompt>"` from a terminal; see
-   [docs/vibe-mode.md](docs/vibe-mode.md).
+   reports a run. The full lifecycle runs from a terminal in the app
+   repository, with the toolkit script given by its quoted absolute path
+   and `--project-root .` pointing at the app. The first step is
+   `vibe start`, which by default stops once the plan is ready and uses the
+   stub runtime:
+
+   ```
+   python3 "/absolute/path/to/agent-toolkit-for-android/scripts/aat.py" vibe start --project-root . --run-dir ../vibe-run --prompt "<product prompt>"
+   ```
+
+   To execute the plan with real Claude Code sessions when no business
+   question is open, add `--runtime claude --live --execute` to `vibe start`.
+   When questions stop the run in `waiting_for_input`, answer them and
+   resume:
+
+   ```
+   python3 "/absolute/path/to/agent-toolkit-for-android/scripts/aat.py" vibe status --run-dir ../vibe-run
+   python3 "/absolute/path/to/agent-toolkit-for-android/scripts/aat.py" vibe answer --run-dir ../vibe-run --question-id <id> --answer "<text>" --respondent owner:product-owner --role owner
+   python3 "/absolute/path/to/agent-toolkit-for-android/scripts/aat.py" vibe resume --run-dir ../vibe-run --project-root . --execute --runtime claude --live
+   ```
+
+   See [docs/vibe-mode.md](docs/vibe-mode.md).
 2. **Add a feature to an existing Android app.** Run
    `/agent-toolkit-for-android:start` in the app, then ask for the feature.
    The feature planner, feature vertical slice, UI engineering, data and

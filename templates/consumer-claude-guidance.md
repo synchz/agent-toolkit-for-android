@@ -19,9 +19,12 @@ Installed how: `<plugin (local marketplace), session-only --plugin-dir, or manua
 
 ### Install method and names
 
-- Local plugin or `--plugin-dir`: every toolkit skill, agent and command is
-  available under the `agent-toolkit-for-android:` namespace, for example
-  `agent-toolkit-for-android:android-architect`. Treat the toolkit clone as a
+- Local plugin or `--plugin-dir`: every core toolkit skill, agent and
+  command is available under the `agent-toolkit-for-android:` namespace, for
+  example `agent-toolkit-for-android:android-architect`. The optional
+  specialist-devices pack (`pack-specialist-devices`) is not part of the
+  plugin: it must be enabled separately with `aat packs enable`, which
+  copies its skills and agents into this project. Treat the toolkit clone as a
   versioned dependency at the recorded revision. Do not edit it casually;
   change the toolkit upstream and move the clone to the new revision
   deliberately.

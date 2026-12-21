@@ -593,22 +593,40 @@ class RepositoryChecksCase(Base):
                         "keeps the checkout token", "not pinned to a commit"):
             self.assertIn(message, found)
 
-    def test_privacy_rules_allow_only_the_automatic_token_and_read_all(self):
-        good = ("permissions: read-all\njobs:\n  a:\n    steps:\n"
+    def test_privacy_rules_reject_read_all_and_the_automatic_token(self):
+        good = ("permissions:\n  contents: read\njobs:\n  a:\n    steps:\n"
                 "      - uses: actions/checkout@" + "1" * 40 + "\n"
-                "        with:\n          persist-credentials: false\n"
-                "      - uses: example/scan@" + "2" * 40 + "\n"
-                "        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n")
+                "        with:\n          persist-credentials: false\n")
         write(self.kit, ".github/workflows/scan.yml", good)
         self.assertEqual(sa.privacy_problems(self.kit), [])
+        read_all = good.replace("permissions:\n  contents: read", "permissions: read-all")
+        scoped = read_all.replace("  a:\n", "  a:\n    permissions:\n      contents: read\n")
+        token = good + "      - uses: example/scan@" + "2" * 40 + "\n" \
+            "        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
         for bad, message in (
-                (good + "          OTHER: ${{ secrets.GITHUB_TOKEN_EXTRA }}\n",
+                (token, "references repository secrets"),
+                (good + "        env:\n          KEY: ${{ secrets.API_KEY }}\n",
                  "references repository secrets"),
-                (good + "          KEY: ${{ secrets.API_KEY }}\n", "references repository secrets"),
-                (good.replace("permissions: read-all", "permissions: write-all"), "contents: read")):
+                (read_all, "contents: read"),
+                (scoped, "contents: read"),
+                (good.replace("contents: read", "write-all").replace(":\n  write-all", ": write-all"),
+                 "contents: read")):
             with self.subTest(message=message, bad=bad[-40:]):
                 write(self.kit, ".github/workflows/scan.yml", bad)
                 self.assertIn(message, " | ".join(sa.privacy_problems(self.kit)))
+
+    def test_privacy_rules_allow_read_all_only_for_job_scoped_scorecard(self):
+        scoped = ("permissions: read-all\njobs:\n  analysis:\n    permissions:\n"
+                  "      security-events: write\n    steps:\n"
+                  "      - uses: actions/checkout@" + "1" * 40 + "\n"
+                  "        with:\n          persist-credentials: false\n"
+                  "  other:\n    permissions:\n      contents: read\n    steps:\n"
+                  "      - run: echo ok\n")
+        write(self.kit, ".github/workflows/scorecard.yml", scoped)
+        self.assertEqual(sa.privacy_problems(self.kit), [])
+        unscoped = scoped.replace("    permissions:\n      contents: read\n", "")
+        write(self.kit, ".github/workflows/scorecard.yml", unscoped)
+        self.assertIn("contents: read", " | ".join(sa.privacy_problems(self.kit)))
 
     def test_network_script_breaks_privacy(self):
         write(self.kit, "scripts/phone_home.py", "import urllib.request\n")
