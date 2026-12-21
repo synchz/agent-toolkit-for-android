@@ -763,7 +763,7 @@
       "path": "scripts/devicematrix.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "d7282fc4c8bdb91ccb8bf70a8765e01867283823264ce64243cce434d5d954c5",
+      "sha256": "6e0343ae34ca4310301ba9b0a10e19a4af3f86694d6abc4ff101b7691abf4b29",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1468,7 +1468,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "489d980f1c7feebd01db50752e4eebcf7724af64376faab40447d297f0b230be",
+      "sha256": "4c50c10fdcba402ae4fe708098b2ce48d091bed4cc85cd26409cd07aed8891ad",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1523,7 +1523,7 @@
       "path": "scripts/runstore.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "a55888d5ca1abbee3a2c7e62e4ab43015a94c23e3971a7656ae7ca248d375361",
+      "sha256": "d31e69f761c73d357f33c0d1bd06cd8c5b620e896f4e64ec24c377713097a900",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1596,7 +1596,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "6d4b327e85eea6110f530da70acc04cabdd8d68e2e9078562a37a1644e8b2d4b",
+      "sha256": "5135c81d74d4dc928bd4c65e357d370e9bb01c9e4abe15b549bb68e37c0e9dc3",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1732,7 +1732,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "ef5f896559ce8fc89a8cf771e9df7082608fe7d125792c63283aa1dc5f7b13c3",
+      "sha256": "83d2847375fc9887c28ffe143b3e8b279f62a1b7f0c13ec8c9a1b96a431b9071",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "c913b291bb8317770f4c3e7d15103ca9b0ebb06a76f18e4534814f8a0d16287b",
+  "contentSha256": "8026da1b3b3bb096cf5e25b1dcb614b4a6029ccd77f9dd1c42735f185c8ddd43",
   "counts": {
     "agent": 17,
     "command": 11,

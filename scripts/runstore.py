@@ -7,7 +7,8 @@ fencing token so a stale worker cannot write.
 
 Dry runs record state only. This module starts no process and opens no network
 connection. Besides the standard library it imports only `contracts`, for the
-identifier pattern and the one scope hash implementation.
+identifier pattern and the one scope hash implementation, and `redaction`, so
+a known-format secret in a title or criterion is stored redacted.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
+import redaction
 from contracts import IDENT, SHA256, scope_hash
 
 SCHEMA = """
@@ -152,8 +154,10 @@ class Store:
 
     def _set(self, run_id, **fields):
         fields["updated"] = self.clock()
+        # Column names come from this module's keyword arguments, never from
+        # input; every value is a bound parameter.
         names = ", ".join("%s = ?" % name for name in fields)
-        self.db.execute("UPDATE runs SET %s WHERE id = ?" % names,
+        self.db.execute("UPDATE runs SET %s WHERE id = ?" % names,  # nosec B608
                         list(fields.values()) + [run_id])
 
     def _scope(self, row, expected_scope_hash):
@@ -174,7 +178,10 @@ class Store:
     def create(self, item, dry_run, cost_ceiling):
         """Record a run for the item. The same item and scope give the same run.
 
-        The item is checked first; a refused item writes nothing.
+        The item is checked first; a refused item writes nothing. A
+        known-format secret in the title or a criterion is replaced by
+        `[redacted:<kind>]` before it is written; the scope hash is the one
+        computed from the original text.
         """
         self.check_item(item)
         run_id = run_id_for(item["id"], item["scopeHash"])
@@ -185,12 +192,14 @@ class Store:
             self.db.execute(
                 "INSERT INTO runs (id, item_id, title, scope_hash, state, dry_run, "
                 "cost_ceiling, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (run_id, item["id"], item["title"], item["scopeHash"], PLANNED,
+                (run_id, item["id"], redaction.redact_secrets(item["title"]),
+                 item["scopeHash"], PLANNED,
                  1 if dry_run else 0, cost_ceiling, now, now))
             for index, text in enumerate(item["criteria"], 1):
                 self.db.execute("INSERT INTO tasks (run_id, task_id, position, criterion) "
                                 "VALUES (?, ?, ?, ?)",
-                                (run_id, "T%d" % index, index, text))
+                                (run_id, "T%d" % index, index,
+                                 redaction.redact_secrets(text)))
             self._event(run_id, "created")
         self.hook("created")
         return run_id, True

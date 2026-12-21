@@ -932,6 +932,16 @@ def secret_scan(root, env=None, allowlist=None):
     return sorted(found, key=lambda f: (f["file"], f["line"], f["kind"]))
 
 
+def _every_job_scopes_permissions(text):
+    """True when the workflow has jobs and each one declares `permissions:`."""
+    match = re.search(r"(?m)^jobs:\s*$", text)
+    if not match:
+        return False
+    body = re.split(r"(?m)^\S", text[match.end():], maxsplit=1)[0]
+    jobs = re.split(r"(?m)^  [A-Za-z0-9_-]+:\s*$", body)[1:]
+    return bool(jobs) and all(re.search(r"(?m)^    permissions:", job) for job in jobs)
+
+
 def privacy_problems(root, manifest=None):
     """Local-first privacy: no script reaches the network and CI holds no secret."""
     root = Path(root)
@@ -948,7 +958,11 @@ def privacy_problems(root, manifest=None):
         name = path.relative_to(root).as_posix()
         if "secrets." in text:
             found.append("%s references repository secrets" % name)
-        if not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", text):
+        # Top-level read-all is accepted only for scorecard.yml, and only when
+        # every job narrows it with its own permissions block.
+        read_all = path.name == "scorecard.yml" and _every_job_scopes_permissions(text) \
+            and re.search(r"(?m)^permissions:\s*read-all\s*$", text)
+        if not read_all and not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", text):
             found.append("%s does not restrict its token to contents: read" % name)
         if re.search(r"(?m)^\s+-\s+uses:", text) and "persist-credentials: false" not in text \
                 and "actions/checkout" in text:
