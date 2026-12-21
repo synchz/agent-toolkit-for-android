@@ -726,8 +726,11 @@ class Orchestrator:
                  for q in clarification.open_questions(ledger, blocking_only=True)]
         found += ["final result: %s" % p for p in contracts.requirement_binding_problems(
             final.get("requirement"), clarification.binding(ledger))]
-        found += clarification.verification_problems(
-            ledger, (final.get("bundle") or {}).get("evidence") or [])
+        evidence = (final.get("bundle") or {}).get("evidence") or []
+        found += clarification.verification_problems(ledger, evidence)
+        # Every check of the plan is mandatory: missing evidence blocks the claim.
+        found += clarification.missing_evidence(evidence, {
+            c["criterionId"] for t in state["plan"]["tasks"] for c in t["checks"]})
         return found
 
     def status(self, run_id, root=None):

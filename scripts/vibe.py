@@ -1775,18 +1775,44 @@ def _execute(run_dir, state, rec, *, root, runtime_impl, runner_factory):
     config = {"scope": orchestration_scope(state),
               "respondents": [{"id": k, "role": v["role"], "categories": v["categories"]}
                               for k, v in sorted(state["clarification"]["respondents"].items())]}
-    rec.event("orchestration_progress", status="started",
-              key="orchestration:start:%d" % state["plan"]["planRevision"],
-              payload={"planRevision": state["plan"]["planRevision"], "preset": state["preset"],
-                       "tasks": len(plan["tasks"]), "workflow": plan["workflow"]})
+    revision = state["plan"]["planRevision"]
+    run_id = orchestrator_run_id(state)
     try:
-        outcome = runner.start(str(root), plan, state["preset"], {}, clarification=config)
+        if store.exists(run_id):
+            # A process stopped after the orchestrated run of this plan was
+            # created and before its state was folded in: continue that run,
+            # so accepted work is kept and never done twice.
+            current = store.load(run_id)
+            rec.event("orchestration_progress", status="resumed",
+                      key="orchestration:interrupted:%s:%d" % (run_id, current.get("seq", 0)),
+                      payload={"planRevision": revision, "orchestratorRunId": run_id,
+                               "orchestratorState": current["state"],
+                               "reason": "an interrupted orchestrated run of this plan is "
+                                         "continued"})
+            outcome = current if current["state"] not in orchestrator.RESUMABLE else \
+                runner.resume(str(root), run_id, {})
+            return _absorb(run_dir, state, rec, outcome)
+        rec.event("orchestration_progress", status="started",
+                  key="orchestration:start:%d" % revision,
+                  payload={"planRevision": revision, "preset": state["preset"],
+                           "tasks": len(plan["tasks"]), "workflow": plan["workflow"],
+                           "orchestratorRunId": run_id})
+        outcome = runner.start(str(root), plan, state["preset"], {}, clarification=config,
+                               run_id=run_id)
+    except checkpoint.CheckpointError as exc:
+        raise VibeError("the orchestrated run cannot be loaded: %s" % exc) from None
     except orchestrator.OrchestratorError as exc:
         rec.event("issue_raised", status="refused", payload={
             "category": "orchestration", "reason": str(exc)[:500]})
         rec.summary()
         raise VibeError("execution refused: %s" % exc) from None
     return _absorb(run_dir, state, rec, outcome)
+
+
+def orchestrator_run_id(state):
+    """The orchestrated run id of the current plan: the same for every attempt to execute it."""
+    seed = "%s\0plan-revision-%d" % (state["runId"], state["plan"]["planRevision"])
+    return "ORC-" + _sha(seed.encode("utf-8"))[:12]
 
 
 def _continue(run_dir, state, rec, *, root, runtime_impl, runner_factory, execute):
@@ -1987,7 +2013,12 @@ def render_text(doc, action):
 
 def export(run_dir, out_dir, *, usernames=(), private_values=(), custom_patterns=(), env=None,
            recording=True):
-    """Write the public-safe export bundle of a run's recording and return its manifest."""
+    """Write the public-safe export bundle of a run's recording and return its manifest.
+
+    The bundle goes to a new or empty local directory outside the run
+    directory. A remote or URI destination, or one inside the run directory,
+    is refused before anything is written, and the refusal is recorded.
+    """
     state = load(run_dir)
     directory = Path(run_dir) / recorder.DIRECTORY
     if not (directory / recorder.EVENTS).is_file():
@@ -1998,10 +2029,20 @@ def export(run_dir, out_dir, *, usernames=(), private_values=(), custom_patterns
     try:
         manifest = exporter.export_run(directory, out_dir, usernames=usernames,
                                        private_values=values, custom_patterns=custom_patterns,
-                                       env=env)
+                                       env=env, private_roots=[run_dir])
     except exporter.ExportRedactionError:
         rec.event("export_written", status="failed", payload={"reason": "redaction scan failed"})
         rec.summary()
+        raise
+    except exporter.ExportError as exc:
+        # The message of an ExportError names no private value. A damaged
+        # recording must not mask the refusal, so a recorder failure here is
+        # dropped and the original ExportError propagates.
+        try:
+            rec.event("export_written", status="refused", payload={"reason": str(exc)[:500]})
+            rec.summary()
+        except recorder.RecorderError:
+            pass
         raise
     rec.event("export_written", status="exported", payload={
         "files": len(manifest["files"]), "verification": manifest.get("verification"),

@@ -173,6 +173,13 @@ The orchestrated run's state is folded into the Vibe Mode run:
 | `replan_required` | `replan_required` |
 | `running`, `paused`, `halted`, `blocked`, `waiting_approval` | `running` |
 
+The orchestrated run of a plan has a fixed id, derived from the Vibe Mode
+run id and the plan revision (`vibe.orchestrator_run_id`). When a process
+stops after that run was created but before its state was folded into the
+Vibe Mode run, `aat vibe resume --execute` finds the run in the store and
+continues it, recording an `orchestration_progress` event with status
+`resumed`, so accepted tasks are kept and not done again.
+
 A run waiting for approval names the `aat orchestrate-approve` command for its
 verified patch digest, with `--store <run-dir>/orchestrator`. `aat vibe resume
 --execute` continues a resumable orchestrated run; without `--execute` it
@@ -263,9 +270,15 @@ keeps its own recording in its store.
 
 `aat vibe export` refreshes the run summary, writes the public-safe bundle of
 `scripts/exporter.py` (events, streams, summary, case study, redaction report
-and a manifest with SHA-256 checksums) to a new or empty local directory, and
-records the export. The project root, the run directory, the user name, the
-home directory and the host name are always redacted. Nothing is uploaded.
+and a manifest with SHA-256 checksums) to a new or empty local directory
+outside the run directory, and records the export. The project root, the run
+directory, the user name, the home directory and the host name are always
+redacted. Nothing is uploaded: a remote or URI destination, or one inside the
+run directory, is refused before anything is written, and the refusal is
+recorded as an `export_written` event with status `refused`. A failed
+redaction scan is recorded with status `failed`. The run directory is a
+private master record and the bundle is the public-safe layer; see
+[repository-boundaries.md](repository-boundaries.md#run-evidence).
 
 ## Evidence
 
@@ -276,6 +289,20 @@ resume, amendments and replanning, epic ordering and cycle rejection,
 registry capability selection, traceability and its problem detection,
 execution through the real orchestrator with the stub runtime and a stub
 Gradle wrapper, recording, export and every command line action.
+
+`scripts/test_vibe_acceptance.py` runs fifteen integrated scenarios across
+Vibe Mode, clarification, the orchestrator, the recorder and the exporter: a
+complete brief planned without questions; incomplete and conflicting briefs
+that block planning and execution; a question raised mid-run that halts its
+task; a wait that survives a restart; attributed answers that resume the
+work; an amendment or changed answer that makes plans, packets and evidence
+stale; refused automated answers and dispatches; greenfield and brownfield
+multi-epic runs in dependency order; failures and refusals in the record;
+resume after an interruption without repeated work; a redacted, checksummed
+export that fails closed; missing mandatory evidence that blocks approval;
+refused remote and traversal export targets; and unchanged non-Vibe
+commands. It also checks [repository-boundaries.md](repository-boundaries.md)
+and the `references/` links of skills and packs. Structurally valid only.
 
 Not exercised in a live Claude Code session and not verified in an Android
 build: no `--runtime claude --live` Vibe Mode run has been recorded. See

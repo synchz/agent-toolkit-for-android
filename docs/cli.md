@@ -429,8 +429,10 @@ directory; see [recording-and-export.md](recording-and-export.md).
 `aat export-run --out DIR RUN_ID` reads the recording of a run in the run
 store (`--store DIR`, with the same default as the orchestration commands),
 checks it, redacts it and writes a public-safe bundle to `DIR`, which must be
-new or empty and outside the recording. It never uploads anything and opens
-no network connection. The bundle and its checks are described in
+a new or empty local directory outside the run store. A remote or URI
+destination (`https://...`, `s3://...`, `host:path`, `//server/...`) is
+refused with exit 2 before anything is written. It never uploads anything and
+opens no network connection. The bundle and its checks are described in
 [recording-and-export.md](recording-and-export.md).
 
 - Credentials, local absolute paths, email addresses, the current OS user
@@ -717,7 +719,7 @@ traceability and the run directory are described in
 | `aat vibe resume` | `--run-dir DIR`, `--project-root PATH`, `--execute` or `--plan-only`, the runtime options |
 | `aat vibe amend` | `--run-dir DIR` and `--prompt TEXT` or `--brief FILE` (replace the requirements), or `--add-requirement TEXT`, `--remove-requirement ID` and `--out-of-scope TEXT`, each repeatable |
 | `aat vibe status` | `--run-dir DIR`. Writes nothing |
-| `aat vibe export` | `--run-dir DIR`, `--out DIR` (new or empty), `--project-root PATH` (redacted), `--username NAME`, `--redact-value TEXT`, `--redact-pattern REGEX`, each repeatable |
+| `aat vibe export` | `--run-dir DIR`, `--out DIR` (a new or empty local directory outside the run directory; a remote or URI destination is refused), `--project-root PATH` (redacted), `--username NAME`, `--redact-value TEXT`, `--redact-pattern REGEX`, each repeatable |
 
 `answer`, `amend` and `status` also accept `--project-root` for symmetry and do
 not need it. A refused answer (an identity that names the toolkit, a worker or

@@ -2215,7 +2215,8 @@ def run_export_run(args):
         manifest = exporter.export_run(
             directory, args.out, usernames=names + list(args.username),
             private_values=values + list(args.redact_value),
-            custom_patterns=list(args.redact_pattern), env=dict(os.environ))
+            custom_patterns=list(args.redact_pattern), env=dict(os.environ),
+            private_roots=[store])
     except exporter.ExportRedactionError as exc:
         print("aat: %s; see %s in the output directory" % (exc, exporter.REPORT),
               file=sys.stderr)

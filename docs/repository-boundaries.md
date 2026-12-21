@@ -70,6 +70,10 @@ These never enter this repository, in any branch or commit:
   live smoke run writes to its `--evidence-dir` (redacted per-session event
   files and `report.json`); a public verification record may hold a summary
   and the sha256 of each file, not the files;
+- private run records: run directories and their recordings, raw
+  `stream-json` transcripts, unredacted event logs, clarification trails and
+  the records of private validation campaigns (see
+  [Run evidence](#run-evidence));
 - unpublished notes, and anything that names an employer, a client or a
   person who has not agreed to be named;
 - credentials of any kind: keys, tokens, passwords, keystores, signing
@@ -77,6 +81,68 @@ These never enter this repository, in any branch or commit:
 
 Public files may say that a private workspace exists. They do not name it,
 link to it or describe its contents.
+
+## Run evidence
+
+An orchestrated or Vibe Mode run leaves evidence in two layers. Keep them
+apart.
+
+1. **Private master records.** The run directory of a run store
+   (`runs/<run-id>/`), the `.aat/` directory that `aat run` keeps in a
+   project, a Vibe Mode run directory, the raw `stream-json` transcripts of
+   live runtime sessions, the unredacted `recording/` logs (`events.jsonl` and
+   its streams), the clarification trail and the records of a private
+   validation campaign. They keep paths, names and answers so that the person
+   who ran the work can audit it. They stay on that person's machine and are
+   never committed, to this repository or to a consumer's git repository.
+2. **Public-safe evidence exports.** `aat export-run` and `aat vibe export`
+   write a separate bundle (see
+   [recording-and-export.md](recording-and-export.md#the-public-safe-export)).
+   The export is local by default and only local: it writes a new or empty
+   directory outside the private records, refuses a remote or URI
+   destination, opens no network connection and uploads nothing. It fails
+   closed: every file is redacted and scanned again, and the bundle is
+   written only when the scan finds nothing, with `export-manifest.json`
+   holding the SHA-256 of every file, `redaction-report.json` and
+   `case-study-summary.md`. Otherwise only a failing redaction report is
+   left.
+
+No tool publishes a bundle. Copying a curated verification record or case
+study from a bundle into this repository, or anywhere public, is a deliberate
+change that a maintainer approves in review. It may hold summaries, counts
+and checksums; it never holds a raw transcript, a private path, a credential
+or an identifier its owner has not agreed to publish. The redaction is a
+heuristic, so a person reviews the bundle first.
+
+## Consumer projects and Vibe Mode
+
+Vibe Mode (see [vibe-mode.md](vibe-mode.md)) works on a separate consumer
+project, a new one (`--mode new`, greenfield) or an existing Android project
+(`--mode existing`, brownfield), named with `--project-root`. Its run
+directory must lie outside that project. Nothing a run writes, whether a
+`.aat/` directory, a run directory, an orchestrator store or a recording,
+belongs in this repository. Fixtures in tests are generic and made
+up at run time; the toolkit is never coupled to one consumer app, its name,
+package or features.
+
+## Business clarification authority
+
+The toolkit asks business questions; it never answers them (see
+[clarification.md](clarification.md)). An agent, worker, the orchestrator or
+any other automated actor that finds an open question stops and waits; it
+does not choose an answer, and a recommended option is not an answer. Only
+the owner named for the run, or a delegated architect in their own role, may
+record a binding answer, and each refusal is recorded. An answer or a
+requirement change moves the requirement revision on; plans, task packets
+and evidence of an earlier revision are stale and satisfy no gate.
+
+## Toolkit defects found in consumer runs
+
+A consumer validation run can expose a defect of the toolkit itself. Record
+it as an issue in this repository, without private run data, and fix it here
+through a normal reviewed pull request with a test. Do not patch around it in
+the consumer project, and do not edit a copied skill, agent or script there
+to hide it.
 
 ## Distribution inclusion rules
 

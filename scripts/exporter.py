@@ -28,8 +28,11 @@ written, and only a failing `redaction-report.json`, which names kinds and
 fingerprints and never a value, is left for diagnosis.
 
 The export is local. Nothing here opens a network connection or starts a
-process. Only the standard library, `checkpoint`, `recorder` and `redaction`
-are used.
+process. A destination that names a remote location (a URI such as
+`https://...` or `s3://...`, an `scp`-style `host:path` or a network share)
+is refused before anything is written, and so is one inside the recording or
+inside any other private root the caller names. Only the standard library,
+`checkpoint`, `recorder` and `redaction` are used.
 """
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -57,6 +62,13 @@ BUNDLE_FILES = DATA_FILES + (CASE_STUDY, REPORT)
 PRIVATE_SUMMARY_KEYS = {"integrity": "digests of the private log files are omitted; the export "
                                      "manifest holds the digests of the exported files"}
 MAX_LISTED = 50
+# A destination that names a remote location rather than a local directory,
+# checked after stripping surrounding whitespace: a URI or plain `host:path`
+# whose label before the colon has two or more hostname or scheme characters
+# (`https://host/x`, `s3:bucket`, `backup-host:exports`), an `scp`-style
+# `user@host:path`, or a network share (`//server`, `\\server`). A single
+# letter label is a Windows drive (`C:\out`, `C:/out`) and stays local.
+REMOTE_TARGET = re.compile(r"^(?:[A-Za-z0-9][A-Za-z0-9+._-]+:.|[^/\\:@\s]+@[^/\\:\s]+:|[/\\]{2})")
 
 
 class ExportError(Exception):
@@ -273,26 +285,50 @@ def _strings(value):
         yield value
 
 
-def _check_target(source, out_dir):
+def remote_target(out_dir):
+    """Whether `out_dir` names a remote location instead of a local directory."""
+    try:
+        text = os.fspath(out_dir)
+    except TypeError:
+        return True
+    if not isinstance(text, str):
+        return True
+    text = text.strip()
+    return not text or bool(REMOTE_TARGET.match(text))
+
+
+def _overlaps(a, b):
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def _check_target(source, out_dir, private_roots=()):
+    if remote_target(out_dir):
+        raise ExportError("the export destination must be a local directory; remote and URI "
+                          "destinations are refused and nothing is uploaded")
     source, out_dir = Path(source).resolve(), Path(out_dir).resolve()
-    if out_dir == source or out_dir.is_relative_to(source) or source.is_relative_to(out_dir):
+    if _overlaps(out_dir, source):
         raise ExportError("the export directory must lie outside the recording")
+    for root in private_roots:
+        if _overlaps(out_dir, Path(root).resolve()):
+            raise ExportError("the export directory must lie outside the private run records")
     if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
         raise ExportError("the export directory exists and is not empty")
 
 
 def export_run(recording_dir, out_dir, *, usernames=(), private_values=(), custom_patterns=(),
-               env=None, now=None, redactor=None):
+               env=None, now=None, redactor=None, private_roots=()):
     """Write a public-safe bundle of a recording to `out_dir` and return its manifest.
 
     `usernames`, `private_values`, `custom_patterns` and `env` configure the
-    `redaction.PublicRedactor`; `redactor` replaces it (for tests). Raises
-    ExportError when the recording fails verification or the target is not
-    usable, and ExportRedactionError when the scan of the finished bundle
-    finds private text.
+    `redaction.PublicRedactor`; `redactor` replaces it (for tests).
+    `private_roots` names directories of private run records, such as the run
+    store or a run directory, that `out_dir` may neither lie in nor contain.
+    Raises ExportError when the recording fails verification or the target is
+    remote or not usable, and ExportRedactionError when the scan of the
+    finished bundle finds private text.
     """
     recording_dir = Path(recording_dir)
-    _check_target(recording_dir, out_dir)
+    _check_target(recording_dir, out_dir, private_roots)
     problems = recorder.verify_recording(recording_dir)
     if problems:
         raise ExportError("the recording does not verify: %s" % "; ".join(problems[:3]))

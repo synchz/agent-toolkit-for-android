@@ -1169,7 +1169,9 @@ def verification_problems(ledger, evidence, criteria=None):
     """Why a set of evidence records cannot satisfy verification now.
 
     Every record, or every record of `criteria` when given, must be intact and
-    bound to the current requirement revision and digest.
+    bound to the current requirement revision and digest. When `criteria` is
+    given, each of them is mandatory: a criterion with no record is reported
+    as missing, so absent evidence never passes for present evidence.
     """
     found = []
     for record in evidence:
@@ -1177,7 +1179,16 @@ def verification_problems(ledger, evidence, criteria=None):
             continue
         found += ["%s: %s" % (record.get("criterionId", "?"), p)
                   for p in evidence_problems(record, ledger)]
+    if criteria is not None:
+        found += missing_evidence(evidence, criteria)
     return found
+
+
+def missing_evidence(evidence, criteria):
+    """One problem per mandatory criterion that no evidence record covers."""
+    covered = {r.get("criterionId") for r in evidence if isinstance(r, dict)}
+    return ["%s: mandatory verification evidence is missing" % c
+            for c in sorted(set(criteria) - covered)]
 
 
 def invalidates(invalidation, task_id=None, criterion_id=None):

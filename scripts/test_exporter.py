@@ -290,6 +290,25 @@ class ExportCase(unittest.TestCase):
         self.assertIn("does not verify", str(caught.exception))
         self.assertFalse((self.tmp / "third").exists())
 
+    def test_remote_destinations_and_private_roots_are_refused(self):
+        for target in ("https://example.invalid/upload", "s3://bucket/run",
+                       "user@example.invalid:exports", "//server/share", "",
+                       "backup-host:exports", " https://example.invalid/out", "s3:bucket",
+                       "\tftp://example.invalid/drop\n", "   "):
+            with self.subTest(target=target):
+                with self.assertRaises(exporter.ExportError) as caught:
+                    exporter.export_run(self.recording, target)
+                self.assertIn("remote", str(caught.exception))
+        for target in ("C:\\Users\\someone\\out", "C:/out", "c:out", "../out", "out",
+                       "exports/run-1", str(self.tmp / "a@b:c")):
+            with self.subTest(target=target):
+                self.assertFalse(exporter.remote_target(target))
+        store = self.tmp / "store"
+        for target in (store / "exports", store.parent):
+            with self.subTest(target=target), self.assertRaises(exporter.ExportError):
+                exporter.export_run(self.recording, target, private_roots=[store])
+        self.assertFalse((store / "exports").exists())
+
 
 class PublicRedactorCase(unittest.TestCase):
     def test_every_credential_kind_is_replaced_in_raw_text(self):
