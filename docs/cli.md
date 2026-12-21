@@ -48,12 +48,13 @@ library. There is nothing to install. In this page `aat` means
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
+| `aat vibe start\|preview\|answer\|resume\|amend\|status\|export ...` | Vibe Mode: a product prompt or brief to clarified requirements, a traced multi-epic plan and an orchestrated run; see [Vibe Mode](#vibe-mode) |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern`, whose default is the current directory. For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
-| `--json` | `inventory` only: the same as `--format json` |
+| `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
 | `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
@@ -80,7 +81,9 @@ write only to an `--out` path that is given. `security-audit` writes nothing
 unless `--write-manifests` is given, and then only its two catalog files;
 `reliability-drills`, `eval-scorecard` and `release-readiness` write only
 temporary directories that they remove, and `release-readiness` never
-publishes anything.
+publishes anything. `vibe preview` and `vibe status` write nothing; the other
+`vibe` actions write only their run directory outside the project, and
+`vibe export` its `--out` directory.
 
 ## validate
 
@@ -698,14 +701,39 @@ or package upload. Exit 0 when every automated gate passed (the release is
 still not authorized), 1 when one failed. See
 [release-watch.md](release-watch.md#release-readiness).
 
+## Vibe Mode
+
+`aat vibe ACTION` runs Vibe Mode; the workflow, the brief formats, planning,
+traceability and the run directory are described in
+[vibe-mode.md](vibe-mode.md). Every action takes `--format text|json` and
+`--json`; JSON output is one document with `schemaVersion`, `tool` (`aat vibe
+<action>`) and `ok`.
+
+| Action | Options |
+|---|---|
+| `aat vibe start` | `--prompt TEXT` or `--brief FILE` (Markdown, or JSON for a `.json` name); `--mode new\|existing` (default `new`); `--project-root PATH` (default `.`); `--run-dir DIR`, new or empty and outside the project (default: a new directory under the user state directory); `--preset quick\|standard\|thorough\|enterprise` (default `standard`); `--execute` or `--plan-only` (the default); `--owner ID` (default `owner:product-owner`); `--delegate ID`, repeatable; `--check-task TASK`; the runtime options `--runtime stub\|claude`, `--live`, `--stream-events`, `--stub-script FILE`, `--claude PATH`, `--worktree DIR` of [Orchestration](#orchestration) |
+| `aat vibe preview` | `--prompt TEXT` or `--brief FILE`, `--mode`, `--project-root`, `--preset`, `--owner`, `--delegate`, `--check-task`. Writes nothing |
+| `aat vibe answer` | `--run-dir DIR`; `--question-id ID` with `--answer TEXT` or `--option ID`, or `--answers-file FILE`; `--respondent ID` and `--role owner\|delegated_architect`, both required; `--revision N` refuses the answers when the requirements moved on |
+| `aat vibe resume` | `--run-dir DIR`, `--project-root PATH`, `--execute` or `--plan-only`, the runtime options |
+| `aat vibe amend` | `--run-dir DIR` and `--prompt TEXT` or `--brief FILE` (replace the requirements), or `--add-requirement TEXT`, `--remove-requirement ID` and `--out-of-scope TEXT`, each repeatable |
+| `aat vibe status` | `--run-dir DIR`. Writes nothing |
+| `aat vibe export` | `--run-dir DIR`, `--out DIR` (new or empty), `--project-root PATH` (redacted), `--username NAME`, `--redact-value TEXT`, `--redact-pattern REGEX`, each repeatable |
+
+`answer`, `amend` and `status` also accept `--project-root` for symmetry and do
+not need it. A refused answer (an identity that names the toolkit, a worker or
+another automated actor, a respondent not on the run's allowlist, a role the
+respondent does not hold, an unknown or closed question) exits 2 and is
+recorded. `--runtime claude` starts real sessions only with `--live` and never
+when `CI` is set.
+
 ## Exit codes
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
-| 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; any command after an unexpected error, as `aat: internal error (<class>)` |
+| 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
 Deviation: some validator findings describe an execution or environment
 problem, which the table above would place under 3. Examples are
@@ -745,4 +773,9 @@ python scripts/aat.py security-audit --root . --write-manifests
 python scripts/aat.py reliability-drills --root . --format json
 python scripts/aat.py eval-scorecard --root .
 python scripts/aat.py release-readiness --root .
+python scripts/aat.py vibe preview --project-root PATH --brief brief.md
+python scripts/aat.py vibe start --project-root PATH --run-dir DIR --prompt "Build a notes app ..."
+python scripts/aat.py vibe answer --run-dir DIR --question-id CQ-... --answer TEXT --respondent owner:product-owner --role owner
+python scripts/aat.py vibe resume --run-dir DIR --project-root PATH --execute
+python scripts/aat.py vibe status --run-dir DIR --json
 ```

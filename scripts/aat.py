@@ -34,6 +34,7 @@ Usage:
         [--log FILE] [--state-dir DIR]
     python scripts/aat.py pattern list|route|run [NAME] [--input FILE]
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
+    python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
@@ -45,6 +46,8 @@ ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 security-audit writes only its two catalog files and only with
 --write-manifests; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
+vibe preview and vibe status write nothing, the other vibe commands write
+only their run directory outside the project (and vibe export its --out);
 the run commands write their store, the orchestration commands write only
 their run store outside the project, and verify, work and review write only
 to an --out path that is given. Commands, statuses and exit codes are
@@ -249,6 +252,8 @@ def build_parser():
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
+               "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
+               "      (aat vibe ACTION --help lists the options of each action)\n"
                "every command takes --format text|json\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
@@ -306,6 +311,7 @@ def build_parser():
     _add_discovery(commands)
     _add_specialists(commands)
     _add_assurance(commands)
+    _add_vibe(commands)
     return parser
 
 
@@ -524,6 +530,127 @@ def _add_orchestration(commands):
                          help="rewrite the run summary first, for a run whose process stopped "
                               "before writing it; the log is verified before")
     command.set_defaults(handler=run_export_run)
+
+
+VIBE_ACTIONS = ("start", "preview", "answer", "resume", "amend", "status", "export")
+
+
+def _add_vibe(commands):
+    """Vibe Mode: a product prompt or brief to a clarified, planned, orchestrated run."""
+    summary = "Vibe Mode: a prompt or brief to a clarified, traced, orchestrated run"
+    command = commands.add_parser("vibe", help=summary, description=summary)
+    actions = command.add_subparsers(dest="vibe_action", metavar="ACTION", required=True)
+
+    def add(name, text):
+        sub = actions.add_parser(name, help=text, description=text)
+        sub.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+        sub.add_argument("--json", action="store_const", const="json", dest="format",
+                         help="same as --format json")
+        sub.set_defaults(handler=run_vibe)
+        return sub
+
+    def project(sub, text="project directory (default: the current directory)"):
+        sub.add_argument("--project-root", "--root", dest="root", default=".", metavar="PATH",
+                         help=text)
+
+    def run_dir(sub, required=True):
+        sub.add_argument("--run-dir", required=required, metavar="DIR",
+                         help="Vibe Mode run directory, outside the project" + (
+                             "" if required else " (default: a new directory under the "
+                                                 "user state directory)"))
+
+    def source(sub, required=True):
+        group = sub.add_mutually_exclusive_group(required=required)
+        group.add_argument("--prompt", metavar="TEXT", help="product prompt")
+        group.add_argument("--brief", metavar="FILE",
+                           help="brief or spec: Markdown, or JSON when the name ends in .json")
+
+    def intake(sub):
+        sub.add_argument("--mode", choices=VIBE_MODES, default="new",
+                         help="new (greenfield) or existing (brownfield) project (default: new)")
+        sub.add_argument("--preset", choices=ORCHESTRATION_MODES, default="standard",
+                         help="orchestration mode of the execution (default: standard)")
+        sub.add_argument("--owner", metavar="ID", default="owner:product-owner",
+                         help="the business owner, owner:<id> (default: owner:product-owner)")
+        sub.add_argument("--delegate", action="append", default=[], metavar="ID",
+                         help="a delegated architect, <kind>:<id>, who may answer too "
+                              "(repeatable)")
+        sub.add_argument("--check-task", metavar="TASK",
+                         help="Gradle task that verifies each task (default: the app module's "
+                              "testDebugUnitTest)")
+
+    def execution(sub):
+        group = sub.add_mutually_exclusive_group()
+        group.add_argument("--execute", action="store_true",
+                           help="run the plan through the orchestrator once it is ready")
+        group.add_argument("--plan-only", action="store_true", dest="plan_only",
+                           help="stop once the plan is ready (the default)")
+        sub.add_argument("--runtime", choices=("stub", "claude"), default="stub",
+                         help="execution runtime (default: stub)")
+        _runtime_options(sub)
+
+    sub = add("start", "start a Vibe Mode run: intake, clarification, plan and, with "
+                       "--execute, orchestration")
+    source(sub)
+    project(sub)
+    run_dir(sub, required=False)
+    intake(sub)
+    execution(sub)
+    sub = add("preview", "show the requirements, questions and plan a start would produce; "
+                         "writes nothing")
+    source(sub)
+    project(sub)
+    intake(sub)
+    sub = add("answer", "record an owner's or delegated architect's answers to pending "
+                        "questions")
+    run_dir(sub)
+    project(sub, "accepted for symmetry; answers need no project (default: .)")
+    sub.add_argument("--question-id", metavar="ID", help="question to answer")
+    choice = sub.add_mutually_exclusive_group()
+    choice.add_argument("--answer", metavar="TEXT", help="the answer, as text")
+    choice.add_argument("--option", metavar="ID", help="the answer, as one of the options")
+    sub.add_argument("--answers-file", metavar="FILE",
+                     help="answers, JSON: [{question_id, answer | option_id}]")
+    sub.add_argument("--respondent", required=True, metavar="ID",
+                     help="who answers: owner:<id> or a delegated architect's <kind>:<id>")
+    sub.add_argument("--role", required=True, choices=("owner", "delegated_architect"),
+                     help="the respondent's true role")
+    sub.add_argument("--revision", type=int, metavar="N",
+                     help="refuse when the requirements are no longer at revision N")
+    sub = add("resume", "re-validate a paused or amended run, plan again when stale and, "
+                        "with --execute, run or continue the orchestration")
+    run_dir(sub)
+    project(sub)
+    execution(sub)
+    sub = add("amend", "change the requirements: a new revision, stale plans invalidated, "
+                       "replanning required")
+    run_dir(sub)
+    project(sub, "accepted for symmetry; amending needs no project (default: .)")
+    source(sub, required=False)
+    sub.add_argument("--add-requirement", action="append", default=[], metavar="TEXT",
+                     dest="add_requirement", help="add a requirement (repeatable)")
+    sub.add_argument("--remove-requirement", action="append", default=[], metavar="ID",
+                     dest="remove_requirement", help="remove a requirement by id (repeatable)")
+    sub.add_argument("--out-of-scope", action="append", default=[], metavar="TEXT",
+                     dest="out_of_scope", help="add an exclusion (repeatable)")
+    sub = add("status", "print the state, pending questions, epic progress and traceability; "
+                        "writes nothing")
+    run_dir(sub)
+    project(sub, "accepted for symmetry; status needs no project (default: .)")
+    sub = add("export", "write a public-safe, redacted export of the run recording to a "
+                        "local directory; never uploads")
+    run_dir(sub)
+    project(sub, "project the run belongs to; its absolute path is redacted (default: .)")
+    sub.add_argument("--out", required=True, metavar="DIR",
+                     help="new or empty local directory for the export bundle")
+    sub.add_argument("--username", action="append", default=[], metavar="NAME",
+                     help="also redact this user name (repeatable)")
+    sub.add_argument("--redact-value", action="append", default=[], metavar="TEXT",
+                     dest="redact_value", help="also redact this literal text (repeatable)")
+    sub.add_argument("--redact-pattern", action="append", default=[], metavar="REGEX",
+                     dest="redact_pattern",
+                     help="also redact text matching this regular expression (repeatable)")
 
 
 def _toolkit_root_options(command):
@@ -1339,8 +1466,9 @@ HELP_TEXT = {
         "  /agent-toolkit-for-android:ui       screen contract from six kinds of UI input",
         "  /agent-toolkit-for-android:ui-test  UI interaction, accessibility and device gates",
         "  /agent-toolkit-for-android:visual-diff  screenshots against immutable references",
+        "  /agent-toolkit-for-android:vibe     Vibe Mode preview of a prompt or brief, or a run's status",
         "Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect,",
-        "ui, ui-test, visual-diff.",
+        "ui, ui-test, visual-diff, vibe preview, vibe status.",
     ],
     "discovery": [
         "aat find ranks capabilities by problem statement, synonym, category, canonical",
@@ -2104,6 +2232,158 @@ def run_export_run(args):
                   % (manifest["source_run_id"], len(files) + 1, manifest["verification"])]
                  + ["  %s  %s" % (f["sha256"], f["name"]) for f in files]
                  + ["  (export-manifest.json lists the checksums above)"])
+
+
+# Vibe Mode. The run directory lies outside the project; see docs/vibe-mode.md.
+
+VIBE_MODES = ("new", "existing")
+
+
+def default_vibe_root():
+    return default_store().parent / "vibe"
+
+
+def _vibe_runtime(args, name):
+    if args.worktree:
+        try:
+            work, root = Path(args.worktree).resolve(), Path(args.root).resolve()
+        except (OSError, RuntimeError):
+            raise InputError("--worktree cannot be resolved") from None
+        if work == root or work.is_relative_to(root):
+            raise InputError("--worktree must lie outside the project root")
+    runtime_impl = _runtime_for(args, name)
+    return runtime_impl, (lambda store: _orchestrator(args, runtime_impl, store))
+
+
+def _vibe_answers(args):
+    """The answers of `aat vibe answer`: one from the options or a list from a file."""
+    if args.answers_file:
+        if args.question_id or args.answer is not None or args.option:
+            raise InputError("give --answers-file or --question-id with --answer or --option")
+        data = _read_json(args.answers_file, "answers file")
+        if isinstance(data, dict) and set(data) == {"answers"}:
+            data = data["answers"]
+        if not (isinstance(data, list) and all(isinstance(d, dict) for d in data)):
+            raise InputError("the answers file must be a list of objects")
+        out = []
+        for item in data:
+            if not set(item) <= {"question_id", "answer", "option_id", "text"} or \
+                    not isinstance(item.get("question_id"), str):
+                raise InputError("each answer needs question_id and answer or option_id")
+            if "answer" in item:
+                if set(item) != {"question_id", "answer"}:
+                    raise InputError("an answer gives answer or option_id, not both")
+                out.append({"question_id": item["question_id"], "answer": item["answer"]})
+            elif "option_id" in item:
+                value = {"option_id": item["option_id"]}
+                if "text" in item:
+                    value["text"] = item["text"]
+                out.append({"question_id": item["question_id"], "answer": value})
+            else:
+                raise InputError("each answer needs answer or option_id")
+        return out
+    if not args.question_id or (args.answer is None and not args.option):
+        raise InputError("give --question-id with --answer or --option, or --answers-file")
+    value = args.answer if args.answer is not None else {"option_id": args.option}
+    return [{"question_id": args.question_id, "answer": value}]
+
+
+def _vibe_emit(args, ok, document, lines):
+    if args.format == "json":
+        body = dict(document, schemaVersion=1, tool="aat vibe " + args.vibe_action, ok=ok)
+        print(json.dumps(body, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        for line in lines:
+            print(line)
+    return 0 if ok else 1
+
+
+def _vibe_state(args, vibe, state, run_dir, extra=None):
+    document = vibe.document(state)
+    document["runDir"] = str(Path(run_dir).resolve()) if run_dir else None
+    document.update(extra or {})
+    ok = state["state"] != vibe.FAILED
+    return _vibe_emit(args, ok, document, vibe.render_text(document, args.vibe_action))
+
+
+def _vibe(args):
+    vibe = _sibling("vibe")
+    action = args.vibe_action
+    if action == "preview":
+        state = vibe.preview(root=args.root, mode=args.mode, prompt=args.prompt,
+                             brief=args.brief, preset=args.preset, owner=args.owner,
+                             delegates=args.delegate, check_task=args.check_task)
+        return _vibe_state(args, vibe, state, None, {"preview": True})
+    if action == "start":
+        run_id = vibe.new_run_id("%s\0%s\0%s" % (args.prompt or "", args.brief or "", args.mode))
+        run_dir = Path(args.run_dir) if args.run_dir else default_vibe_root() / run_id
+        runtime_impl = factory = None
+        if args.execute:
+            runtime_impl, factory = _vibe_runtime(args, args.runtime)
+        state = vibe.start(root=args.root, run_dir=run_dir, mode=args.mode, prompt=args.prompt,
+                           brief=args.brief, preset=args.preset, owner=args.owner,
+                           delegates=args.delegate, execute=args.execute,
+                           check_task=args.check_task, runtime_impl=runtime_impl,
+                           runner_factory=factory, run_id=run_id)
+        return _vibe_state(args, vibe, state, run_dir)
+    if action == "answer":
+        state = vibe.answer(args.run_dir, _vibe_answers(args), respondent=args.respondent,
+                            role=args.role, revision=args.revision)
+        return _vibe_state(args, vibe, state, args.run_dir)
+    if action == "resume":
+        runtime_impl = factory = None
+        if args.execute:
+            runtime_impl, factory = _vibe_runtime(args, args.runtime)
+        state = vibe.resume(args.run_dir, root=args.root, execute=args.execute,
+                            runtime_impl=runtime_impl, runner_factory=factory)
+        return _vibe_state(args, vibe, state, args.run_dir)
+    if action == "amend":
+        state, changed = vibe.amend(args.run_dir, prompt=args.prompt, brief=args.brief,
+                                    add=args.add_requirement, remove=args.remove_requirement,
+                                    out_of_scope=args.out_of_scope)
+        return _vibe_state(args, vibe, state, args.run_dir, {"changed": changed})
+    if action == "status":
+        document = vibe.status(args.run_dir)
+        document["runDir"] = str(Path(args.run_dir).resolve())
+        return _vibe_emit(args, document["state"] != vibe.FAILED, document,
+                          vibe.render_text(document, "status"))
+    names, values = _local_identity()
+    manifest = vibe.export(args.run_dir, args.out, usernames=names + list(args.username),
+                           private_values=values + [str(Path(args.root).resolve())]
+                           + list(args.redact_value),
+                           custom_patterns=list(args.redact_pattern), env=dict(os.environ))
+    files = manifest["files"]
+    return _vibe_emit(args, True, {"manifest": manifest},
+                      ["exported Vibe Mode run %s: %d files, redaction verification %s"
+                       % (manifest["source_run_id"], len(files) + 1, manifest["verification"])]
+                      + ["  %s  %s" % (f["sha256"], f["name"]) for f in files]
+                      + ["  (export-manifest.json lists the checksums above)"])
+
+
+def run_vibe(args):
+    """Run a Vibe Mode action; refusals exit 2, a missing prerequisite 3."""
+    vibe = _sibling("vibe")
+    exporter = _sibling("exporter")
+    refusals = (InputError, vibe.VibeError, exporter.ExportError,
+                exporter.recorder.RecorderError, _sibling("checkpoint").CheckpointError)
+    try:
+        return _vibe(args)
+    except exporter.ExportRedactionError as exc:
+        print("aat: %s; see %s in the output directory" % (exc, exporter.REPORT),
+              file=sys.stderr)
+        return 1
+    except (_Unavailable, vibe.VibeUnavailable) as exc:
+        print("aat: %s" % exc, file=sys.stderr)
+        return 3
+    except refusals as exc:
+        print("aat: %s" % exc, file=sys.stderr)
+        return 2
+    except OSError:
+        if getattr(args, "vibe_action", None) in ("preview", "status"):
+            print("aat: the Vibe Mode input could not be read", file=sys.stderr)
+        else:
+            print("aat: the Vibe Mode run directory could not be written", file=sys.stderr)
+        return 2
 
 # (name, handler, summary, [(option, keyword arguments)]). Every command also
 # takes --root and --format.

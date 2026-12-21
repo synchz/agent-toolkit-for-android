@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "createdAt": {
+      "minLength": 1,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z$",
+      "type": "string"
+    },
+    "epicOrder": {
+      "items": {
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "epics": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "dependsOn": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "requirementIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "storyIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "theme": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "dependsOn",
+          "id",
+          "requirementIds",
+          "storyIds",
+          "theme",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "vibe-plan"
+      ],
+      "minLength": 1,
+      "type": "string"
+    },
+    "planRevision": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "preset": {
+      "enum": [
+        "quick",
+        "standard",
+        "thorough",
+        "enterprise"
+      ],
+      "minLength": 1,
+      "type": "string"
+    },
+    "projectMode": {
+      "enum": [
+        "new",
+        "existing"
+      ],
+      "minLength": 1,
+      "type": "string"
+    },
+    "requirementDigest": {
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "requirementRevision": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "runId": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "stories": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "criteria": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                  "type": "string"
+                },
+                "source": {
+                  "enum": [
+                    "brief",
+                    "clarification",
+                    "engineering"
+                  ],
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "text": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "epicId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "requirementIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taskIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "criteria",
+          "epicId",
+          "id",
+          "requirementIds",
+          "taskIds",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedPaths": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                  "type": "string"
+                },
+                "invocation": {
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "skill",
+                    "agent"
+                  ],
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "name": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "invocation",
+                "kind",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "criterionId": {
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                  "type": "string"
+                },
+                "task": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "criterionId",
+                "task"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dependencies": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "epicId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "foundation",
+              "logic",
+              "ui"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "storyId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowedPaths",
+          "capabilities",
+          "checks",
+          "dependencies",
+          "epicId",
+          "id",
+          "kind",
+          "storyId",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "title": {
+      "minLength": 1,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "createdAt",
+    "epicOrder",
+    "epics",
+    "kind",
+    "planRevision",
+    "preset",
+    "projectMode",
+    "requirementDigest",
+    "requirementRevision",
+    "runId",
+    "schemaVersion",
+    "stories",
+    "tasks",
+    "title"
+  ],
+  "title": "Agent Toolkit for Android vibe-plan record, version 1",
+  "type": "object"
+}

@@ -82,7 +82,12 @@
         "tool_call",
         "verification_run",
         "issue_raised",
-        "repair_attempt"
+        "repair_attempt",
+        "intake_recorded",
+        "plan_created",
+        "plan_invalidated",
+        "orchestration_progress",
+        "export_written"
       ],
       "minLength": 1,
       "type": "string"

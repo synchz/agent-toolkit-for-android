@@ -14,6 +14,8 @@ from the generated one. Example records are in `scripts/fixtures/contracts/`.
 | Evidence | Criterion, command, environment, times, exit code, executed tests, artifact hash, tested revision and verdict |
 | Policy | Forbidden paths, allowed tools, attempt limit and actions that need approval |
 | Clarification | One business question: requirement ids, requirement revision and digest, category, source, options, recommendation, blocking, status, authorized respondent, answer with respondent and role, and affected tasks and criteria; see [clarification.md](clarification.md) |
+| VibePlan | The plan of a Vibe Mode run: plan revision, requirement revision and digest, project mode, preset, epics in dependency order with their requirements and stories, stories with their criteria, and tasks with dependencies, allowed paths, checks and suggested skills and agents; see [vibe-mode.md](vibe-mode.md) |
+| RequirementsTraceability | The trace of a Vibe Mode plan: each requirement with its epics, stories, tasks and checks, one link per Requirement, Epic, Story, Task and Verification check, the checks, coverage (uncovered requirements, orphan tasks, tasks without checks, stories without tasks) and problems; see [vibe-mode.md](vibe-mode.md#traceability) |
 | RunEvent | One line of a run recording: event id, sequence number, UTC timestamp, run, event type, actor, correlation id, requirement revision, task, outcome, structured payload, artifact references, notes on unavailable fields and the digest of the previous event; see [recording-and-export.md](recording-and-export.md) |
 
 Every record has `schemaVersion` 1, except RunEvent, whose fields are all

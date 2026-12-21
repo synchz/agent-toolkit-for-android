@@ -1,7 +1,9 @@
 """Versioned records of the delivery loop and the rules that bind them.
 
-The records are WorkItem, TaskSpec, Run, Evidence, Policy, Clarification and
-RunEvent (one line of a run recording; see docs/recording-and-export.md).
+The records are WorkItem, TaskSpec, Run, Evidence, Policy, Clarification,
+RunEvent (one line of a run recording; see docs/recording-and-export.md),
+VibePlan and RequirementsTraceability (the plan and the trace of a Vibe Mode
+run; see docs/vibe-mode.md).
 They are plain dictionaries. This module reads and writes nothing and imports only the
 standard library, so any caller can use it: a command line, a CI job or a
 service.
@@ -22,7 +24,8 @@ import posixpath
 import re
 
 SCHEMA_VERSION = 1
-KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification", "run-event")
+KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification", "run-event",
+         "vibe-plan", "requirements-traceability")
 
 VERDICTS = ("passed", "failed", "blocked", "skipped", "unavailable")
 VERIFICATIONS = ("test", "manual")
@@ -88,6 +91,9 @@ RUN_EVENT_STREAMS = {
     "tool_call": "agent_runs",
     "verification_run": "verification_runs",
     "issue_raised": "issues_raised", "repair_attempt": "issues_raised",
+    # Vibe Mode app runs (see docs/vibe-mode.md).
+    "intake_recorded": None, "plan_created": None, "plan_invalidated": None,
+    "orchestration_progress": None, "export_written": None,
 }
 RUN_EVENT_TYPES = tuple(RUN_EVENT_STREAMS)
 EVENT_ID = re.compile(r"^EV-[0-9a-f]{24}$")
@@ -213,6 +219,60 @@ FIELDS["run-event"] = {
         "field": {"type": _STR}, "reason": {"type": _STR}}}},
     "prev_event_sha256": {"type": _STR, "pattern": SHA256.pattern, "nullable": True},
 }
+# Vibe Mode records. See docs/vibe-mode.md.
+VIBE_PROJECT_MODES = ("new", "existing")
+VIBE_PRESETS = ("quick", "standard", "thorough", "enterprise")
+VIBE_TASK_KINDS = ("foundation", "logic", "ui")
+VIBE_CRITERION_SOURCES = ("brief", "clarification", "engineering")
+_IDENTS = {"type": "list", "item": _ident()}
+_BINDING = {"requirementRevision": {"type": _INT, "min": 1},
+            "requirementDigest": {"type": _STR, "pattern": SHA256.pattern}}
+FIELDS["vibe-plan"] = dict({
+    "kind": {"type": _STR, "enum": ("vibe-plan",)},
+    "runId": _ident(), "planRevision": {"type": _INT, "min": 1},
+    "projectMode": {"type": _STR, "enum": VIBE_PROJECT_MODES},
+    "preset": {"type": _STR, "enum": VIBE_PRESETS},
+    "title": {"type": _STR, "nullable": True},
+    "createdAt": {"type": _STR, "pattern": UTC_TIMESTAMP.pattern},
+    "epicOrder": _IDENTS,
+    "epics": {"type": "list", "item": {"type": "object", "fields": {
+        "id": _ident(), "title": {"type": _STR}, "theme": {"type": _STR},
+        "requirementIds": _IDENTS, "dependsOn": _IDENTS, "storyIds": _IDENTS}}},
+    "stories": {"type": "list", "item": {"type": "object", "fields": {
+        "id": _ident(), "epicId": _ident(), "title": {"type": _STR},
+        "requirementIds": _IDENTS, "taskIds": _IDENTS,
+        "criteria": {"type": "list", "item": {"type": "object", "fields": {
+            "id": _ident(), "text": {"type": _STR},
+            "source": {"type": _STR, "enum": VIBE_CRITERION_SOURCES}}}}}}},
+    "tasks": {"type": "list", "item": {"type": "object", "fields": {
+        "id": _ident(), "epicId": _ident(), "storyId": _ident(), "title": {"type": _STR},
+        "kind": {"type": _STR, "enum": VIBE_TASK_KINDS}, "dependencies": _IDENTS,
+        "allowedPaths": {"type": "list", "item": {"type": _STR}},
+        "checks": {"type": "list", "item": {"type": "object", "fields": {
+            "criterionId": _ident(), "task": {"type": _STR}}}},
+        "capabilities": {"type": "list", "item": {"type": "object", "fields": {
+            "kind": {"type": _STR, "enum": ("skill", "agent")}, "id": _ident(),
+            "name": {"type": _STR}, "invocation": {"type": _STR, "nullable": True}}}}}}},
+}, **_BINDING)
+FIELDS["requirements-traceability"] = dict({
+    "kind": {"type": _STR, "enum": ("requirements-traceability",)},
+    "runId": _ident(), "planRevision": {"type": _INT, "min": 1},
+    "requirements": {"type": "list", "item": {"type": "object", "fields": {
+        "id": _ident(), "text": {"type": _STR}, "mvp": {"type": _STR, "enum": ("in", "out")},
+        "epicIds": _IDENTS, "storyIds": _IDENTS, "taskIds": _IDENTS,
+        "checkIds": _IDENTS, "covered": {"type": _BOOL}}}},
+    "links": {"type": "list", "item": {"type": "object", "fields": {
+        "requirementId": _ident(), "epicId": _ident(), "storyId": _ident(),
+        "taskId": _ident(), "checkId": dict(_ident(), nullable=True)}}},
+    "checks": {"type": "list", "item": {"type": "object", "fields": {
+        "id": _ident(), "taskId": _ident(), "criterionId": _ident(),
+        "gradleTask": {"type": _STR}}}},
+    "coverage": {"type": "object", "fields": {
+        "requirements": {"type": _INT, "min": 0}, "covered": {"type": _INT, "min": 0},
+        "uncovered": _IDENTS, "orphanTasks": _IDENTS, "tasksWithoutChecks": _IDENTS,
+        "storiesWithoutTasks": _IDENTS}},
+    "problems": {"type": "list", "item": {"type": _STR}},
+}, **_BINDING)
 # The name of the version field of each kind. Run events use snake case
 # throughout, like the clarification fields, including their version.
 VERSION_KEYS = {"run-event": "schema_version"}
