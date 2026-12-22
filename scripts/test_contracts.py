@@ -24,7 +24,9 @@ class FixtureCase(unittest.TestCase):
         for name, kind in (("workitem-feature", "workitem"), ("workitem-bug", "workitem"),
                            ("workitem-blocked", "workitem"), ("run", "run"),
                            ("evidence", "evidence"), ("policy", "policy"),
-                           ("taskspec-feature", "taskspec"), ("taskspec-bug", "taskspec")):
+                           ("taskspec-feature", "taskspec"), ("taskspec-bug", "taskspec"),
+                           ("clarification-open", "clarification"),
+                           ("clarification-answered", "clarification")):
             with self.subTest(name):
                 self.assertEqual(contracts.shape_problems(kind, load(name)), [])
 
@@ -47,6 +49,70 @@ class FixtureCase(unittest.TestCase):
         self.assertTrue(contracts.shape_problems("workitem", item))
         self.assertTrue(contracts.shape_problems("nothing", {}))
         self.assertTrue(contracts.shape_problems("run", []))
+
+
+class ClarificationRecordCase(unittest.TestCase):
+    def test_nullable_fields_and_answered_attribution(self):
+        record = load("clarification-open")
+        self.assertIsNone(record["answered_by"])
+        self.assertEqual(contracts.shape_problems("clarification", record), [])
+        answered = dict(record, status="answered")
+        self.assertIn("clarification.answered_by: required when status is answered",
+                      contracts.shape_problems("clarification", answered))
+        self.assertEqual(contracts.shape_problems("clarification",
+                                                  load("clarification-answered")), [])
+
+    def test_unions_enums_and_patterns(self):
+        record = load("clarification-answered")
+        for change in ({"answer": 3}, {"answer": {"option_id": "x"}}, {"options": [1]},
+                       {"respondent_role": "admin"}, {"answered_by": "toolkit"},
+                       {"answer_timestamp": "yesterday"}, {"category": "other"},
+                       {"source_of_ambiguity": "other"}, {"status": "closed"},
+                       {"requirement_digest": "x"}, {"requirement_revision": 0}):
+            with self.subTest(change):
+                self.assertTrue(contracts.shape_problems("clarification",
+                                                         dict(record, **change)))
+        ok = dict(record, answer={"option_id": "queue-server-wins", "text": None})
+        self.assertEqual(contracts.shape_problems("clarification", ok), [])
+
+    def test_a_respondent_with_a_trailing_newline_is_rejected(self):
+        record = load("clarification-answered")
+        for field in ("answered_by", "authorized_respondent"):
+            with self.subTest(field):
+                self.assertEqual(contracts.shape_problems(
+                    "clarification", dict(record, **{field: "owner:example"})), [])
+                self.assertTrue(contracts.shape_problems(
+                    "clarification", dict(record, **{field: "owner:example\n"})))
+        self.assertIsNone(contracts.RESPONDENT.fullmatch("owner:example\n"))
+
+    def test_the_schema_states_the_answered_rule(self):
+        schema = contracts.json_schema("clarification")
+        rule = schema["allOf"][0]
+        self.assertEqual(rule["if"]["properties"]["status"], {"const": "answered"})
+        self.assertEqual(sorted(rule["then"]["properties"]),
+                         sorted(contracts.ANSWERED_REQUIRED))
+        self.assertEqual(schema["properties"]["respondent_role"]["enum"],
+                         ["owner", "delegated_architect", None])
+
+    def test_requirement_binding(self):
+        expected = contracts.requirement_binding(2, "a" * 64)
+        self.assertEqual(contracts.requirement_binding_problems(dict(expected), expected), [])
+        cases = {"not bound": {}, "stale": contracts.requirement_binding(1, "a" * 64),
+                 "unknown": contracts.requirement_binding(3, "a" * 64),
+                 "does not match": contracts.requirement_binding(2, "b" * 64),
+                 "positive integer": {"requirementRevision": True,
+                                      "requirementDigest": "a" * 64}}
+        for text, record in cases.items():
+            with self.subTest(text):
+                self.assertTrue(any(text in p for p in
+                                    contracts.requirement_binding_problems(record, expected)))
+
+    def test_waiting_for_input_pauses_and_resumes(self):
+        self.assertEqual(contracts.transition("running", "waiting_for_input"),
+                         "waiting_for_input")
+        self.assertEqual(contracts.transition("waiting_for_input", "running"), "running")
+        with self.assertRaises(ValueError):
+            contracts.transition("closed", "waiting_for_input")
 
 
 class WorkItemCase(unittest.TestCase):
@@ -170,6 +236,30 @@ class EvidenceCase(unittest.TestCase):
     def test_zero_executed_tests_or_nonzero_exit_never_passes(self):
         self.assertTrue(self.problems(dict(self.good, executedTests=0)))
         self.assertTrue(self.problems(dict(self.good, exitCode=1)))
+
+    def test_a_build_command_without_the_sealed_kind_still_needs_a_test(self):
+        for task in (":app:assembleDebug", ":app:lintDebug", "test",
+                     ":app:testDebugUnitTest", ":core:domain:test"):
+            with self.subTest(task):
+                record = dict(self.good, command="./gradlew " + task, executedTests=0)
+                self.assertTrue(self.problems(record))
+                self.assertFalse(contracts.is_build_record(record))
+
+    def test_the_relaxed_minimum_needs_the_sealed_kind_and_a_build_command(self):
+        for task in (":app:assembleDebug", ":app:lintDebug"):
+            with self.subTest(task):
+                self.assertTrue(contracts.is_build_record(
+                    {"command": "./gradlew " + task, "taskKind": "build"}))
+        for record in ({"command": "./gradlew :app:test", "taskKind": "build"},
+                       {"command": "./gradlew :app:lintDebug", "taskKind": "test"},
+                       {"command": "./gradlew :app:lintDebug"}):
+            with self.subTest(record):
+                self.assertFalse(contracts.is_build_record(record))
+
+    def test_a_task_kind_field_is_not_part_of_the_contract_record(self):
+        record = dict(self.good, command="./gradlew :app:lintDebug", executedTests=0,
+                      taskKind="build")
+        self.assertTrue(self.problems(record))
 
     def test_malformed_record_is_ignored(self):
         self.assertTrue(self.problems(dict(self.good, extra=1)))

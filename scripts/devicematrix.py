@@ -97,8 +97,11 @@ COMPONENTS = ("activity", "service", "receiver", "provider")
 
 def scan_manifest(text, justified_permissions=()):
     """Findings in a manifest: `[{severity, kind, name}]`, sorted. Never raises on bad XML."""
+    # A manifest never needs a DTD; refusing one keeps entity expansion out.
+    if any(token in text for token in ("<!DOCTYPE", "<!ENTITY")):
+        return [{"severity": "error", "kind": "unreadable-manifest", "name": ""}]
     try:
-        root = ET.fromstring(text)
+        root = ET.fromstring(text)  # nosec B314
     except ET.ParseError:
         return [{"severity": "error", "kind": "unreadable-manifest", "name": ""}]
     found = []

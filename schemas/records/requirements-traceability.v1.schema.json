@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "checks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "criterionId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "gradleTask": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "taskId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterionId",
+          "gradleTask",
+          "id",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "covered": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "orphanTasks": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "requirements": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "storiesWithoutTasks": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tasksWithoutChecks": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "uncovered": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "covered",
+        "orphanTasks",
+        "requirements",
+        "storiesWithoutTasks",
+        "tasksWithoutChecks",
+        "uncovered"
+      ],
+      "type": "object"
+    },
+    "kind": {
+      "enum": [
+        "requirements-traceability"
+      ],
+      "minLength": 1,
+      "type": "string"
+    },
+    "links": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "checkId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epicId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "requirementId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "storyId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "taskId": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkId",
+          "epicId",
+          "requirementId",
+          "storyId",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "planRevision": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "problems": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "requirementDigest": {
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "requirementRevision": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "requirements": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "checkIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "covered": {
+            "type": "boolean"
+          },
+          "epicIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "mvp": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "storyIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taskIds": {
+            "items": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkIds",
+          "covered",
+          "epicIds",
+          "id",
+          "mvp",
+          "storyIds",
+          "taskIds",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "runId": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "checks",
+    "coverage",
+    "kind",
+    "links",
+    "planRevision",
+    "problems",
+    "requirementDigest",
+    "requirementRevision",
+    "requirements",
+    "runId",
+    "schemaVersion"
+  ],
+  "title": "Agent Toolkit for Android requirements-traceability record, version 1",
+  "type": "object"
+}

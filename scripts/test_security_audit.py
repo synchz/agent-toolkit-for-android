@@ -9,6 +9,7 @@ the repository holds one.
 """
 
 import contextlib
+import hashlib
 import io
 import json
 import subprocess
@@ -112,6 +113,28 @@ class RedactionCase(unittest.TestCase):
                ("bearer-header", BEARER), ("url-credentials", URL_CREDS),
                ("credential-assignment", ASSIGNMENT), ("jwt", JWT),
                ("inline-image", INLINE_IMAGE))
+
+    def test_fingerprint_is_a_deterministic_key_derivation_not_a_plain_digest(self):
+        value = "made-up-fixture-value"
+        expected = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8"),
+                                       redaction.FINGERPRINT_SALT,
+                                       redaction.FINGERPRINT_ITERATIONS).hex()
+        self.assertEqual(redaction.fingerprint(value), expected[:redaction.FINGERPRINT_LENGTH])
+        self.assertEqual(redaction.fingerprint(value), redaction.fingerprint(value))
+        self.assertEqual(len(redaction.fingerprint(value)), redaction.FINGERPRINT_LENGTH)
+        self.assertNotEqual(redaction.fingerprint(value),
+                            hashlib.sha256(value.encode("utf-8")).hexdigest()[:12])
+        self.assertGreaterEqual(redaction.FINGERPRINT_ITERATIONS, 100_000)
+
+    def test_fingerprint_keeps_no_process_wide_cache_of_values(self):
+        self.assertFalse(hasattr(redaction.fingerprint, "cache_info"))
+
+    def test_scan_limit_fingerprints_only_the_first_spans(self):
+        text = "\n".join([GITHUB_TOKEN, ANTHROPIC_KEY, AWS_KEY])
+        found = redaction.scan_for_secrets(text, limit=1)
+        self.assertEqual(len(found), 3)
+        self.assertIsNotNone(found[0]["fingerprint"])
+        self.assertEqual([f["fingerprint"] for f in found[1:]], [None, None])
 
     def test_each_kind_is_found_and_redacted_without_returning_the_value(self):
         for kind, sample in self.SAMPLES:
@@ -573,6 +596,32 @@ class RepositoryChecksCase(Base):
         self.assertEqual([(f["file"], f["kind"]) for f in left],
                          [("NOTICE", "unused-allowlist-entry")])
 
+    def test_secret_scan_fails_closed_past_the_fingerprint_budget(self):
+        write(self.kit, "a.txt", GITHUB_TOKEN + "\n" + ANTHROPIC_KEY + "\n")
+        write(self.kit, "b.txt", "\n".join([GITHUB_TOKEN, ANTHROPIC_KEY, AWS_KEY]) + "\n")
+        derived = []
+        original = redaction.fingerprint
+
+        def counting(value):
+            derived.append(1)
+            return original(value)
+
+        redaction.fingerprint = counting
+        try:
+            found = sa.secret_scan(self.kit, allowlist={}, max_fingerprints=3)
+        finally:
+            redaction.fingerprint = original
+        self.assertLessEqual(len(derived), 3)
+        self.assertEqual([(f["file"], f["kind"]) for f in found
+                          if f["kind"] == "fingerprint-budget-exceeded"],
+                         [("b.txt", "fingerprint-budget-exceeded")])
+        self.assertNotIn(None, [f["fingerprint"] for f in found])
+        self.assertNotIn(GITHUB_TOKEN, json.dumps(found))
+        under = sa.secret_scan(self.kit, allowlist={}, max_fingerprints=5)
+        self.assertEqual(len(under), 5)
+        self.assertTrue(all(len(f["fingerprint"]) == redaction.FINGERPRINT_LENGTH
+                            for f in under))
+
     def test_secret_scan_skips_binary_and_cache_directories(self):
         (self.kit / "image.bin").write_bytes(b"\0\1" + GITHUB_TOKEN.encode())
         write(self.kit, ".git/config", GITHUB_TOKEN)
@@ -592,6 +641,41 @@ class RepositoryChecksCase(Base):
         for message in ("references repository secrets", "contents: read",
                         "keeps the checkout token", "not pinned to a commit"):
             self.assertIn(message, found)
+
+    def test_privacy_rules_reject_read_all_and_the_automatic_token(self):
+        good = ("permissions:\n  contents: read\njobs:\n  a:\n    steps:\n"
+                "      - uses: actions/checkout@" + "1" * 40 + "\n"
+                "        with:\n          persist-credentials: false\n")
+        write(self.kit, ".github/workflows/scan.yml", good)
+        self.assertEqual(sa.privacy_problems(self.kit), [])
+        read_all = good.replace("permissions:\n  contents: read", "permissions: read-all")
+        scoped = read_all.replace("  a:\n", "  a:\n    permissions:\n      contents: read\n")
+        token = good + "      - uses: example/scan@" + "2" * 40 + "\n" \
+            "        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+        for bad, message in (
+                (token, "references repository secrets"),
+                (good + "        env:\n          KEY: ${{ secrets.API_KEY }}\n",
+                 "references repository secrets"),
+                (read_all, "contents: read"),
+                (scoped, "contents: read"),
+                (good.replace("contents: read", "write-all").replace(":\n  write-all", ": write-all"),
+                 "contents: read")):
+            with self.subTest(message=message, bad=bad[-40:]):
+                write(self.kit, ".github/workflows/scan.yml", bad)
+                self.assertIn(message, " | ".join(sa.privacy_problems(self.kit)))
+
+    def test_privacy_rules_allow_read_all_only_for_job_scoped_scorecard(self):
+        scoped = ("permissions: read-all\njobs:\n  analysis:\n    permissions:\n"
+                  "      security-events: write\n    steps:\n"
+                  "      - uses: actions/checkout@" + "1" * 40 + "\n"
+                  "        with:\n          persist-credentials: false\n"
+                  "  other:\n    permissions:\n      contents: read\n    steps:\n"
+                  "      - run: echo ok\n")
+        write(self.kit, ".github/workflows/scorecard.yml", scoped)
+        self.assertEqual(sa.privacy_problems(self.kit), [])
+        unscoped = scoped.replace("    permissions:\n      contents: read\n", "")
+        write(self.kit, ".github/workflows/scorecard.yml", unscoped)
+        self.assertIn("contents: read", " | ".join(sa.privacy_problems(self.kit)))
 
     def test_network_script_breaks_privacy(self):
         write(self.kit, "scripts/phone_home.py", "import urllib.request\n")

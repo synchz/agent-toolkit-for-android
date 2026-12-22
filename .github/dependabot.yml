@@ -1,0 +1,11 @@
+# Dependabot version updates. The toolkit has no third-party runtime
+# dependency, so only the GitHub Actions used by the workflows are tracked.
+# Each update arrives as a pull request with the action pinned to a commit.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: beta
+    open-pull-requests-limit: 5

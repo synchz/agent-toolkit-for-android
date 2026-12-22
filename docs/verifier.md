@@ -9,9 +9,17 @@ as arguments so tests need no Gradle.
 
 ## Steps of `verify`
 
-1. The task must match an allowed pattern. The defaults are unit test, lint,
-   assemble and connected Android test tasks of any module. Anything else,
-   including options and shell text, is `blocked` and nothing runs.
+1. The task must match an allowed pattern. The defaults are unit test
+   (`:<module>:test<Variant>UnitTest`), lint, assemble and connected Android
+   test tasks of any module, and the `test` task of a pure JVM module
+   (`test`, `:test`, `:<module>:test` at any depth, such as
+   `:core:domain:test`). A task that only starts with `test`, such as
+   `testClasses` or `testFixturesJar`, is not a test task. Anything else,
+   including options, extra arguments, whitespace and shell text, is
+   `blocked` and nothing runs. The results of a JVM `test` task are read from
+   `build/test-results/test/TEST-*.xml` with the same default result glob and
+   the same removal of stale result files as any other test task. An assemble
+   or lint task is a build task; see [Build and lint tasks](#build-and-lint-tasks).
 2. The head of the checkout must equal the expected revision, and the tree
    must be clean unless the caller allows a dirty tree. Otherwise `blocked`.
    If the head moves while the task runs, `blocked` as `revision-moved`.
@@ -52,7 +60,7 @@ as arguments so tests need no Gradle.
 
 | Verdict | Classes |
 |---|---|
-| `passed` | none: exit code 0, no failure, at least one executed test |
+| `passed` | none: exit code 0, no failure, at least one executed test (a build or lint task: exit code 0) |
 | `failed` | `test-failure`, `build-failure`, `timeout`, `no-results`, `no-tests`, `malformed-results` |
 | `skipped` | `all-skipped`: every test was skipped |
 | `blocked` | `task-not-allowed`, `result-glob-not-allowed`, `stale-revision`, `revision-moved`, `dirty-tree`, `tree-changed` |
@@ -60,14 +68,32 @@ as arguments so tests need no Gradle.
 
 Only `passed` satisfies a required automatic gate. The evidence record has these
 fields: criterion, command, environment, times, exit code, executed tests,
-artifact hash (over the counted result files), tested revision, verdict,
-`trackedState` (`before` and `after` digests) and `skippedTrackedResults`.
+artifact hash (over the counted result files, or the build outputs of a
+build task), tested revision, verdict, `trackedState` (`before` and `after`
+digests) and `skippedTrackedResults`, plus `taskKind` for a build task.
+
+## Build and lint tasks
+
+A task whose last name starts with `assemble` or `lint` (`:app:assembleDebug`,
+`:app:lintDebug`) writes no JUnit results. For such a task `verify` removes
+and reads no result file: steps 4 and 6 do not apply, so a stale or broken
+`TEST-*.xml` neither counts nor is deleted, and no build output is touched.
+The verdict comes from the exit code: 0 is `passed`, anything else `failed` as
+`build-failure`. The revision, tracked-file, wrapper, timeout and
+infrastructure checks are the same as for a test task. The record carries
+`taskKind: "build"` and `executedTests` 0, and `artifactSha256` is the hash of
+the names and contents of the APKs under `build/outputs/apk` and the lint
+reports under `build/reports/lint*` present after the run. Gradle may report
+the task up to date and write nothing new, so the outputs are not required to
+be fresh, and a run with no output hashes empty input. A test record has no
+`taskKind`, so test records keep their earlier form and seal.
 
 ## Gate
 
 `gate(evidence, expected_revision, claim)` accepts only evidence whose seal is
 intact, with verdict `passed`, the expected revision, exit code 0, at least one
-executed test and the same `trackedState` before and after the run, each a
+executed test (none for a build record, below) and the same `trackedState`
+before and after the run, each a
 non empty lowercase hex digest (a number, list or empty value is "not
 recorded"). These
 rules live in `scripts/evidencecheck.py` as `acceptance_problems`; the review
@@ -75,6 +101,15 @@ bundle calls the same function, so the two never disagree. A claim, such as a wo
 decision; when the evidence is not a pass, the claim is reported as
 contradicting it. A claim that is given but is not a JSON object is rejected
 with the reason `claim is not an object`.
+
+A build record needs no executed test only when its sealed `taskKind` is
+`build` and its own `command` runs an assemble or lint task through the
+wrapper. The field is never trusted alone: a test record that claims
+`taskKind` `build` is refused with `task kind does not match the command`,
+and still with `no test was executed` when it has no executed test. A build
+command without `taskKind` still needs an executed test.
+`contracts.check_evidence` applies the same exception to an automatic check
+whose evidence command is an assemble or lint task.
 
 ## Evidence seal
 

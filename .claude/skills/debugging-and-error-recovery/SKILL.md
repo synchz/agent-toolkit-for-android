@@ -23,6 +23,16 @@ Covers: debugging-and-error-recovery.
    - Prefer a failing automated test as the reproduction:
      `./gradlew :<module>:testDebugUnitTest --tests "<Class>.<method>"`.
    - If it does not reproduce, collect more data before changing code.
+   - For a crash, ANR or out-of-memory kill reported from the field, the
+     Android CLI (see `android-cli`), after the user approves
+     `android auth login`, reads Firebase Crashlytics:
+     `android signals crashes list` for the top issues, `facets` and
+     `samples` for affected devices and events,
+     `describe --include=stack` for the stack trace, and
+     `android signals heaps list`, `describe` and `download` for
+     out-of-memory heap dumps. Without the CLI, use the Crashlytics console.
+     Field data points at the failure; it is not a reproduction. Redact
+     personal data before quoting it.
 2. Read the stack trace.
    - Start at the last `Caused by:` block; it is the root cause. Find the
      first frame in the project's package (`com.example.<app>`).

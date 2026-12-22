@@ -327,7 +327,7 @@ class HarnessCase(unittest.TestCase):
         self.assertTrue(self.report["ok"], self.report["gates"])
         self.assertEqual(self.report["notRun"], [])
         self.assertEqual(self.report["budget"]["state"], "ok")
-        self.assertEqual(self.report["families"]["routing"], 54)
+        self.assertEqual(self.report["families"]["routing"], 62)
         self.assertEqual(set(self.report["families"]),
                          {"routing", "verification", "permissions", "parallel", "stale", "crash"})
 

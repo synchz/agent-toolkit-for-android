@@ -18,7 +18,9 @@ Covers: documentation-and-adrs, grounded-writing, source-driven-development.
 ## Decision record format
 
 Store records as `docs/decisions/NNN-<slug>.md`, numbered in order, never
-renumbered. Sections:
+renumbered. When the project already keeps decision records in another
+directory (for example `docs/architecture/` or `docs/adr/`), add new records
+there and follow its numbering instead. Sections:
 
 1. Title line `# NNN: <decision as a statement>`, then `Date:` and
    `Status:` (Proposed, Accepted, Superseded by NNN, Deprecated).
@@ -51,7 +53,8 @@ An accepted record is not edited in substance; supersede it with a new one.
    blocks for commands and file excerpts; placeholders such as `<module>`
    instead of real secrets or personal data.
 5. Keep documents next to what they describe: module notes in the module,
-   decisions in `docs/decisions/`, and link them from the README by name.
+   decisions in `docs/decisions/` (or the project's existing decision record
+   directory), and link them from the README by name.
 6. Update the document in the same change as the code it describes; remove
    statements the change made false.
 7. Re-read every claim against its source before finishing.

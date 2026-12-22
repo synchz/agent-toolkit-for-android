@@ -190,11 +190,6 @@
       "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
     },
     {
-      "from": "SK-010",
-      "into": "SK-076",
-      "reason": "One skill asset covers both; it is implemented as part of gradle-troubleshooting."
-    },
-    {
       "from": "SK-011",
       "into": "SK-160",
       "reason": "One skill asset covers both; it is implemented as part of room."
@@ -311,8 +306,8 @@
     },
     {
       "from": "SK-040",
-      "into": "SK-146",
-      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
+      "into": "SK-089",
+      "reason": "One skill asset covers both; it is implemented as part of jetpack-compose-performance."
     },
     {
       "from": "SK-041",
@@ -473,11 +468,6 @@
       "from": "SK-085",
       "into": "SK-148",
       "reason": "One skill asset covers both; it is implemented as part of planning-and-task-breakdown."
-    },
-    {
-      "from": "SK-089",
-      "into": "SK-146",
-      "reason": "One skill asset covers both; it is implemented as part of performance-optimization."
     },
     {
       "from": "SK-094",
@@ -796,6 +786,11 @@
     "ui diff": ["screenshot", "visual", "compare", "test"],
     "visual diff": ["screenshot", "compare", "test"],
     "preview": ["compose", "screenshot", "visual"],
+    "android preview": ["cli", "render", "component"],
+    "android signals": ["cli", "crashlytics"],
+    "android profiler": ["cli", "systemtrace", "perfetto"],
+    "android analyze": ["cli", "r8", "dex"],
+    "component tree": ["cli", "preview", "render"],
     "interactive": ["ui", "screen", "interaction"],
     "crash": ["exception", "error", "debugging", "fix", "defect"],
     "exception": ["crash", "error", "debugging", "defect"],
@@ -936,7 +931,7 @@
   "categories": {
     "visual": {
       "terms": "screenshot image mockup design visual compare preview diff render golden",
-      "members": ["SK-181", "SK-043", "AG-047", "AG-022", "AG-046", "SK-022", "SK-132", "AG-045"]
+      "members": ["SK-181", "SK-043", "AG-047", "AG-022", "AG-046", "SK-022", "SK-132", "AG-045", "SK-010"]
     },
     "ui": {
       "terms": "ui screen layout interface compose view component",
@@ -968,11 +963,11 @@
     },
     "debugging": {
       "terms": "crash bug error defect failure debug fix",
-      "members": ["AG-008", "AG-014", "SK-056", "SK-023"]
+      "members": ["AG-008", "AG-014", "SK-056", "SK-023", "SK-010"]
     },
     "performance": {
       "terms": "performance slow memory leak jank profiling bottleneck",
-      "members": ["AG-036", "SK-009", "SK-020", "SK-023", "SK-040", "SK-089", "SK-146"]
+      "members": ["AG-036", "SK-009", "SK-020", "SK-023", "SK-040", "SK-089", "SK-146", "SK-010"]
     },
     "security": {
       "terms": "security secure vulnerability audit privacy sensitive",
@@ -996,7 +991,7 @@
     },
     "review": {
       "terms": "review reviewer check audit changes",
-      "members": ["AG-017", "AG-018", "AG-020", "AG-022", "AG-031", "AG-036", "AG-037", "SK-033"]
+      "members": ["AG-017", "AG-018", "AG-020", "AG-022", "AG-031", "AG-036", "AG-037", "SK-033", "SK-089"]
     }
   },
   "terms": {
@@ -1029,6 +1024,7 @@
     "SK-004": "agp android gradle plugin 9 upgrade migration",
     "SK-006": "accessibility talkback screen reader assistive contrast wcag touch target content description reduced motion",
     "SK-008": "background work workmanager periodic scheduling job alarm upload sync",
+    "SK-010": "android cli preview render component tree crashlytics signals crash heap oom profiler systemtrace perfetto heapdump analyze apk aab r8 shrinking dex declared permissions",
     "SK-011": "persistence storage database datastore local data",
     "SK-015": "inspect existing project structure modules gradle versions plugins libraries version catalog static analysis",
     "SK-016": "intent exported activity component security data exposure",
@@ -1050,7 +1046,7 @@
     "SK-078": "hilt dagger dependency injection scopes",
     "SK-080": "image loading coil glide cache",
     "SK-088": "compose composable material3 theme preview state hoisting declarative",
-    "SK-089": "compose performance jank recomposition lazycolumn scrolling",
+    "SK-089": "compose performance audit jank recomposition lazycolumn scrolling stability strong skipping backwards write derivedstateof computedstateof graphicslayer modifier node lazy layouts animation shared transitions effects drawwithcache",
     "SK-094": "koin dependency injection modules",
     "SK-100": "agp 9 kotlin migration android gradle plugin",
     "SK-105": "java kotlin convert conversion",

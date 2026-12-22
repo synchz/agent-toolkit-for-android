@@ -40,7 +40,11 @@ import designcheck  # noqa: E402
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 CORE_COMMANDS = ("start", "doctor", "help", "find", "agents", "skills", "inspect")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")
-PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS
+VIBE_COMMANDS = ("vibe",)
+PLUGIN_COMMANDS = CORE_COMMANDS + UI_COMMANDS + VIBE_COMMANDS
+VIBE_BRIEF = ("# Notes\n\n## Requirements\n\n- A person creates a note with a title of at most "
+              "80 characters\n  - When the title is empty the note is rejected with an error\n"
+              "\n## Out of scope\n\n- Sharing notes\n")
 BASE_CHECKS = ["python", "platform", "root", "git", "android-sdk", "java", "claude"]
 TOOL_CHECKS = ["os", "git-version", "jdk", "adb", "emulator"]
 
@@ -166,9 +170,9 @@ class FindCase(Base):
 
     def test_browse_all(self):
         _, document, _ = self.json_of("find", "--all")
-        # 241 entries; 163 are consolidated into the asset that implements them.
-        self.assertEqual(document["total"], 65)
-        self.assertEqual(len(document["results"]), 65)
+        # 241 entries; 161 are consolidated into the asset that implements them.
+        self.assertEqual(document["total"], 67)
+        self.assertEqual(len(document["results"]), 67)
 
     def test_select_loads_instructions(self):
         code, out, _ = self.in_process("find", "--select", "android-inspector")
@@ -176,8 +180,8 @@ class FindCase(Base):
         self.assertIn("notice 'android-inspector' is an alias", out)
         self.assertIn("name: android-inspect-project", out)
         _, document, _ = self.json_of("find", "--select", "mobile-compactor")
-        self.assertFalse(document["selected"]["available"])
-        self.assertIsNone(document["selected"]["instructions"])
+        self.assertTrue(document["selected"]["available"])
+        self.assertIn("# mobile-compactor", document["selected"]["instructions"])
 
     def test_usage_errors(self):
         for args, text in ((["find"], "give a QUERY, or --all"),
@@ -203,11 +207,33 @@ class ShowCase(Base):
         self.assertIn("AG-013 android-architect (agent, core-android, implemented)", out)
         self.assertIn("You are an Android architecture specialist.", out)
 
-    def test_planned_capability(self):
-        code, document, _ = self.json_of("show", "REF-002")
-        self.assertEqual(code, 0)
-        self.assertEqual(document["selected"]["canonical_name"], "mobile-pattern-extractor")
-        self.assertIn("no implementation", document["selected"]["message"])
+    def test_reference_documents_are_no_longer_missing(self):
+        """REF-001 to REF-003 were listed as missing; show now prints their text."""
+        expected = {"REF-001": "mobile-compactor", "REF-002": "mobile-pattern-extractor",
+                    "REF-003": "mobile-verifier"}
+        for entry_id, name in expected.items():
+            with self.subTest(entry_id):
+                code, document, _ = self.json_of("show", entry_id)
+                self.assertEqual(code, 0)
+                selected = document["selected"]
+                self.assertEqual(selected["canonical_name"], name)
+                self.assertEqual(selected["status"], "implemented")
+                self.assertTrue(selected["available"])
+                self.assertIsNone(selected["message"])
+                self.assertEqual(selected["asset_path"], "docs/reference-docs/%s.md" % name)
+                self.assertIn("Reference document %s" % entry_id, selected["instructions"])
+                self.assertEqual(selected["evidence"], {"structural_valid": True,
+                                                        "exercised_in_claude": False,
+                                                        "verified_on_target": False})
+                code, out, _ = self.in_process("show", entry_id)
+                self.assertEqual(code, 0)
+                self.assertIn("%s %s (reference_doc, core-android, implemented)"
+                              % (entry_id, name), out)
+                self.assertIn("# " + name, out)
+                code, document, _ = self.json_of("find", "--select", name)
+                self.assertEqual(code, 0)
+                self.assertEqual(document["selected"]["id"], entry_id)
+                self.assertTrue(document["selected"]["available"])
 
     def test_consolidated_capability_loads_its_asset(self):
         code, document, _ = self.json_of("show", "room-patterns")
@@ -228,7 +254,7 @@ class ShowCase(Base):
 class ListingCase(Base):
     def test_agents_and_skills(self):
         # Consolidated entries are listed through the entry that replaced them.
-        for command, kind, total in (("agents", "agent", 17), ("skills", "skill", 45)):
+        for command, kind, total in (("agents", "agent", 17), ("skills", "skill", 47)):
             with self.subTest(command=command):
                 code, document, _ = self.json_of(command)
                 self.assertEqual((code, document["total"]), (0, total))
@@ -238,7 +264,7 @@ class ListingCase(Base):
     def test_filters_and_query(self):
         _, document, _ = self.json_of("skills", "--status", "implemented")
         names = [r["canonical_name"] for r in document["results"]]
-        self.assertEqual(len(names), 45)
+        self.assertEqual(len(names), 47)
         self.assertLessEqual({"android-accessibility", "android-inspect-project",
                               "android-select-architecture", "android-ui-engineering",
                               "compose-ui-testing-patterns", "jetpack-compose",
@@ -250,6 +276,21 @@ class ListingCase(Base):
         _, document, _ = self.json_of("agents", "security", "review")
         self.assertTrue(all(r["kind"] == "agent" for r in document["results"]))
         self.assertIn(document["results"][0]["id"], ("AG-018", "AG-037"))
+
+    def test_installed_and_planned_status_aliases(self):
+        # Issue 91: the command docs split installed from planned entries.
+        for command, total in (("agents", 17), ("skills", 47)):
+            with self.subTest(command=command):
+                code, installed, err = self.json_of(command, "--status", "installed")
+                self.assertEqual((code, err, installed["total"]), (0, "", total))
+                self.assertTrue(all(r["installed"] for r in installed["results"]))
+                code, planned, err = self.json_of(command, "--status", "planned")
+                self.assertEqual((code, err), (0, ""))
+                self.assertFalse(any(r["installed"] for r in planned["results"]))
+                self.assertEqual(installed["total"] + planned["total"],
+                                 self.json_of(command)[1]["total"])
+                code, _, err = self.in_process(command, "--status", "bogus")
+                self.assertEqual(code, 2)
 
     def test_text_marks_installed(self):
         code, out, _ = self.in_process("agents", "--status", "implemented")
@@ -281,7 +322,7 @@ class BenchmarkCommandCase(Base):
     def test_benchmark_passes_the_gate(self):
         code, document, _ = self.json_of("discovery-benchmark")
         self.assertEqual(code, 0)
-        self.assertEqual((document["prompts"], document["k"]), (54, 3))
+        self.assertEqual((document["prompts"], document["k"]), (62, 3))
         self.assertGreaterEqual(document["topk"], 0.9)
         code, out, _ = self.in_process("discovery-benchmark")
         self.assertRegex(out, r"(?m)^top-3 accuracy 1\.0000$|^top-3 accuracy 0\.9[0-9]{3}$")
@@ -307,7 +348,15 @@ class StartCase(Base):
         packs = {p["pack"]: p for p in document["packs"]}
         self.assertEqual(packs["core-android"]["state"], "installed")
         self.assertEqual(packs["pack-specialist-devices"]["state"], "optional")
-        self.assertEqual(packs["pack-specialist-devices"]["installed"], 7)
+        self.assertEqual(packs["pack-specialist-devices"]["installed"], 5)
+        # Issue 90: the pack counts are the rows aat skills and aat agents list.
+        for pack, row in packs.items():
+            listed = [json.loads(self.in_process(kind, "--pack", pack, "--format", "json")[1])
+                      for kind in ("agents", "skills")]
+            self.assertEqual(row["kinds"].get("agent", 0), listed[0]["total"])
+            self.assertEqual(row["kinds"].get("skill", 0), listed[1]["total"])
+            self.assertEqual(row["installed"] + row["planned"], sum(row["kinds"].values()))
+            self.assertGreater(row["consolidated"], 0)
         self.assertEqual(set(packs), {"core-android", "pack-specialist-devices"})
         self.assertNotIn(str(self.tmp), json.dumps(document))
 
@@ -495,10 +544,14 @@ class CleanWorkspaceSmokeCase(Base):
         found = {}
         for name in PLUGIN_COMMANDS:
             text = (ROOT / "commands" / (name + ".md")).read_text(encoding="utf-8")
-            match = re.search(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (.+)$',
-                              text, re.MULTILINE)
+            match = re.search(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/aat.py" (%s.+)$'
+                              % ("vibe preview" if name == "vibe" else ""), text, re.MULTILINE)
             self.assertIsNotNone(match, name)
             line = match.group(1).replace("<search words>", "screenshot")
+            if name == "vibe":
+                brief = self.tmp / "vibe-brief.md"
+                brief.write_text(VIBE_BRIEF, encoding="utf-8")
+                line = line.replace("<brief-file>", shlex.quote(str(brief)))
             if name in UI_COMMANDS:
                 placeholder = "<spec-file>" if name == "visual-diff" else "<request-file>"
                 line = line.replace(placeholder, shlex.quote(str(self.ui_inputs()[name])))

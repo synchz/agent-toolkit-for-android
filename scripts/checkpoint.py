@@ -35,8 +35,14 @@ profile is never returned; the result says which part changed.
 `audit_clean` scans every file of a run directory with `redaction` and lists
 secret-like findings by kind and fingerprint, never by value.
 
-Only the standard library, `gitenv` and `redaction` are used. Nothing is
-written inside the project.
+A run started with a business scope keeps its clarification ledger (questions,
+answers, history and the requirement revision and digest) in the checkpoint,
+so a run that waits for input still waits after a restart. A loaded ledger
+whose records do not have the clarification shape is refused.
+`waiting_for_input` lists the open blocking questions of a saved state.
+
+Only the standard library, `gitenv`, `redaction` and `clarification` are used.
+Nothing is written inside the project.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import clarification
 import gitenv
 import redaction
 
@@ -167,6 +174,28 @@ def check_seal(state):
     return []
 
 
+def clarification_problems(state):
+    """Problems of the clarification ledger saved in a state. Empty when absent or sound."""
+    ledger = state.get("clarification") if isinstance(state, dict) else None
+    if ledger is None:
+        return []
+    if not (isinstance(ledger, dict) and isinstance(ledger.get("questions"), list)
+            and isinstance(ledger.get("history"), list)
+            and isinstance(ledger.get("requirementRevision"), int)):
+        return ["checkpoint clarification state is malformed"]
+    if clarification.ledger_problems(ledger):
+        return ["checkpoint clarification state is malformed"]
+    return []
+
+
+def waiting_for_input(state):
+    """Ids of the open blocking clarification questions of a saved state, sorted."""
+    if clarification_problems(state) or not isinstance(state.get("clarification"), dict):
+        return []
+    return sorted(q["question_id"] for q in
+                  clarification.open_questions(state["clarification"], blocking_only=True))
+
+
 def new_run_id(seed):
     digest = hashlib.sha256(("%s\0%d" % (seed, time.time_ns())).encode("utf-8"))
     return "ORC-" + digest.hexdigest()[:12]
@@ -224,7 +253,7 @@ class RunStore:
         state = read_json(path)
         if not isinstance(state, dict) or state.get("schemaVersion") != SCHEMA_VERSION:
             raise CheckpointError("no such run")
-        problems = check_seal(state)
+        problems = check_seal(state) or clarification_problems(state)
         if problems:
             raise CheckpointError(problems[0])
         state.pop(SEAL, None)

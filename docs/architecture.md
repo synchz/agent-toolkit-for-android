@@ -56,7 +56,16 @@ scripts/
   runtime.py                       runtime contract, stub and Claude Code
                                    runtimes, modes, budgets (orchestration.md)
   checkpoint.py                    atomic checkpoints, run store, profile cache
+  clarification.py                 business questions, answers and requirement
+                                   revision binding (clarification.md)
+  recorder.py                      append-only structured run recording and
+                                   its integrity checks (recording-and-export.md)
+  exporter.py                      public-safe, redacted export of a recording
+                                   (recording-and-export.md)
   orchestrator.py                  wires the control plane to the runtimes
+  vibe.py                          Vibe Mode: prompt or brief to clarified
+                                   requirements, a traced multi-epic plan and
+                                   an orchestrated run (vibe-mode.md)
   test_*.py                        deterministic tests, one module per script
                                    and test_installation_docs.py for the docs
 schemas/
@@ -71,6 +80,11 @@ docs/
   development.md                   setup, tests and first task for contributors
   ci.md, cli.md, schemas.md        CI, command line and JSON schemas
   orchestration.md                 live orchestration: modes, invariants
+  vibe-mode.md                     Vibe Mode workflow, commands and records
+  recording-and-export.md          run recording and public-safe export
+  reference-docs/                  reference documents REF-001 to REF-003,
+                                   procedures the main session follows
+                                   (reference-docs/README.md)
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read

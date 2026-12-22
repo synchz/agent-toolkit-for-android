@@ -48,6 +48,7 @@ UI_PIPELINE_ASSETS = UI_PIPELINE_AGENTS + [
     ".claude/skills/compose-ui-testing-patterns/SKILL.md",
     ".claude/skills/compose-ui-testing-patterns/references/ui-test-request.md",
     ".claude/skills/jetpack-compose/SKILL.md",
+    ".claude/skills/jetpack-compose/references/motion-tokens.md",
     ".claude/skills/mobile-verification/SKILL.md",
     ".claude/skills/mobile-verification/references/visual-diff-spec.md",
     ".claude/skills/ui-from-image/SKILL.md",
@@ -103,6 +104,13 @@ SPECIALIST_SKILLS = [
     ".claude/skills/shipping-and-launch/SKILL.md",
     ".claude/skills/testing/SKILL.md",
     ".claude/skills/viewmodel-stateflow/SKILL.md",
+]
+# The Android CLI and Compose performance skills, each with one reference.
+ANDROID_CLI_ASSETS = [
+    ".claude/skills/android-cli/SKILL.md",
+    ".claude/skills/android-cli/references/android-cli-commands.md",
+    ".claude/skills/jetpack-compose-performance/SKILL.md",
+    ".claude/skills/jetpack-compose-performance/references/compose-performance-categories.md",
 ]
 
 def _git_supports_audit_options():
@@ -2507,7 +2515,7 @@ class BoundaryCase(FixtureBase):
         self.assertEqual(sorted(files), sorted([
             SKILL, SKILL_REF, INSPECT_SKILL, INSPECT_SKILL_REF, AGENT,
             "templates/consumer-claude-guidance.md"] + UI_PIPELINE_ASSETS
-            + SPECIALIST_AGENTS + SPECIALIST_SKILLS))
+            + SPECIALIST_AGENTS + SPECIALIST_SKILLS + ANDROID_CLI_ASSETS))
         for relative in files:
             # Optional packs are copied only by `aat packs enable`.
             self.assertFalse(relative.startswith("packs/"), relative)
@@ -5212,6 +5220,15 @@ class UiPipelineAssetsCase(unittest.TestCase):
             self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name,
                           validate_toolkit.COMMAND_DECLARED_TOOLS)
         for name in ("verify", "work", "review", "orchestrate", "run"):
+            self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+
+    def test_vibe_command_declares_only_its_read_only_actions(self):
+        for name in ("vibe preview", "vibe status"):
+            self.assertIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
+            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" %s *)' % name,
+                          validate_toolkit.COMMAND_DECLARED_TOOLS)
+        for name in ("vibe", "vibe start", "vibe answer", "vibe resume", "vibe amend",
+                     "vibe export"):
             self.assertNotIn(name, validate_toolkit.COMMAND_AAT_SUBCOMMANDS)
 
     def test_ui_agents_are_read_only_and_listed_in_the_manifest(self):

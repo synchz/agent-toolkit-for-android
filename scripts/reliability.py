@@ -446,7 +446,9 @@ def drill_install_upgrade_rollback(work, source_root=None):
                        false_pass=conflict["status"] == "upgraded"))
 
     refused = []
-    for path in ("..\\outside\\x.md", "C:\\temp\\x.md", "/tmp/x.md", "a/../../b"):
+    # Paths that must be refused; nothing is written to them.
+    absolute = "/tmp/x.md"  # nosec B108
+    for path in ("..\\outside\\x.md", "C:\\temp\\x.md", absolute, "a/../../b"):
         try:
             maintenance.safe_relpath(path)
             refused.append(False)

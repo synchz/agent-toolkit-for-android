@@ -10,7 +10,9 @@ allowed-tools:
 Request: `$ARGUMENTS`
 
 Run this command once, adding any search words and the `--pack` or `--status`
-options that the request names:
+options that the request names. `--status` accepts `installed`, `planned` or
+a catalog status (`implemented`, `partially_implemented`, `missing`,
+`blocked`, `verified`):
 
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" agents --format text

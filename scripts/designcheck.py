@@ -285,9 +285,9 @@ def check_motion(samples, definition, reduced_motion=False, tolerance_ms=1):
     middle = samples[1:-1]
     if duration > 0 and not middle:
         found.append("no intermediate sample")
-    if any(not 0 < p < 1 for _, p in middle) and "spring" not in str(definition.get("easing")):
+    spring = "spring" in str(definition.get("easing", "")).lower()
+    if any(not 0 < p < 1 for _, p in middle) and not spring:
         found.append("an intermediate value is outside 0 to 1 for a non spring easing")
-    if any(b[1] < a[1] for a, b in zip(samples, samples[1:])) \
-            and "spring" not in str(definition.get("easing")):
+    if any(b[1] < a[1] for a, b in zip(samples, samples[1:])) and not spring:
         found.append("progress goes backwards")
     return found

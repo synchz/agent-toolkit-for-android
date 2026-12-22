@@ -13,8 +13,17 @@ from the generated one. Example records are in `scripts/fixtures/contracts/`.
 | Run | State, base and head revision, model, policy version, lease and attempts |
 | Evidence | Criterion, command, environment, times, exit code, executed tests, artifact hash, tested revision and verdict |
 | Policy | Forbidden paths, allowed tools, attempt limit and actions that need approval |
+| Clarification | One business question: requirement ids, requirement revision and digest, category, source, options, recommendation, blocking, status, authorized respondent, answer with respondent and role, and affected tasks and criteria; see [clarification.md](clarification.md) |
+| VibePlan | The plan of a Vibe Mode run: plan revision, requirement revision and digest, project mode, preset, epics in dependency order with their requirements and stories, stories with their criteria, and tasks with dependencies, allowed paths, checks and suggested skills and agents; see [vibe-mode.md](vibe-mode.md) |
+| RequirementsTraceability | The trace of a Vibe Mode plan: each requirement with its epics, stories, tasks and checks, one link per Requirement, Epic, Story, Task and Verification check, the checks, coverage (uncovered requirements, orphan tasks, tasks without checks, stories without tasks) and problems; see [vibe-mode.md](vibe-mode.md#traceability) |
+| RunEvent | One line of a run recording: event id, sequence number, UTC timestamp, run, event type, actor, correlation id, requirement revision, task, outcome, structured payload, artifact references, notes on unavailable fields and the digest of the previous event; see [recording-and-export.md](recording-and-export.md) |
 
-Every record has `schemaVersion` 1. Unknown fields are errors.
+Every record has `schemaVersion` 1, except RunEvent, whose fields are all
+snake_case and whose version field is `schema_version` 1. Unknown fields are
+errors. Clarification fields use snake_case and some may be null; an answered
+question must carry its answer, respondent, role, time and answer revision.
+The RunEvent `payload` is the one open object: it holds the detail of each
+event type, and `scripts/recorder.py` writes it.
 
 ## Rules
 
@@ -28,8 +37,13 @@ Every record has `schemaVersion` 1. Unknown fields are errors.
 - Evidence counts only when its verdict is `passed`, it was taken at the
   tested revision, and an automatic check has exit code 0 and at least one
   executed test. Failed, blocked, skipped and unavailable never satisfy a gate.
-- `transition` allows the forward path of the run, pausing, cancelling and
-  resuming, and refuses any change out of a final state.
+- `transition` allows the forward path of the run, pausing (including
+  `waiting_for_input` for business answers), cancelling and resuming, and
+  refuses any change out of a final state.
+- `requirement_binding_problems` refuses a packet, task or evidence record
+  bound to an older requirement revision or another requirement digest.
+- `RUN_EVENT_STREAMS` names, for each run event type, the stream file the
+  recorder copies it to besides the master log, or none.
 - `migrate` brings a version 0 work item (plain string criteria, no scope hash)
   to version 1 and refuses unknown versions.
 

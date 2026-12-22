@@ -11,7 +11,7 @@ Run from the repository root, with Python 3.11 and with Python 3.13:
 ```
 ruff check --no-cache .
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
 python scripts/aat.py security-audit --root . --format text
@@ -42,7 +42,7 @@ Each command must exit 0.
 ## Workflow
 
 - Runs on `ubuntu-latest`, once for Python 3.11 and once for 3.13, with a
-  20-minute limit per job.
+  30-minute limit per job.
 - Runs on pull requests to `beta`, `develop` and `main`, and on pushes to
   `beta`, `develop` and `main`.
 - Has `contents: read` permission and uses no repository secrets, including on
@@ -65,6 +65,48 @@ on `beta` is a GitHub repository setting; the workflow file cannot enforce it.
 runs on demand and on pull requests to `beta` that change the runner, its
 tests or the workflow. See [device-runner.md](device-runner.md). Its unit tests,
 `scripts.test_devicerunner`, are part of the suite above.
+
+## Security workflows
+
+CodeQL and the security scans run on pushes to and pull requests against
+`beta`, `develop` and `main`, weekly on a schedule and on demand. Scorecard
+runs on pushes to `main` only, on `branch_protection_rule` events, weekly on
+a schedule and on demand (`workflow_dispatch`). Each of the three pins its
+actions to a full commit SHA, sets a time limit and does not keep the
+checkout token. See [security.md](security.md#continuous-integration).
+
+- `.github/workflows/codeql.yml`: CodeQL analysis of the Python code. The
+  job has `actions: read`, `contents: read` and `security-events: write`.
+- `.github/workflows/security-scans.yml`, with `contents: read`:
+  - Bandit 1.9.4: `bandit -r scripts/ -x 'scripts/test_*.py' -ll -ii`. Medium
+    or higher severity and confidence fail. The four accepted findings carry
+    a `# nosec` comment with the reason on the line above.
+  - gitleaks 8.30.1, the Linux x64 release binary downloaded from the
+    gitleaks releases page and checked against its published SHA-256 digest
+    before it runs, with `.gitleaks.toml` (default rules plus an allowlist
+    for the made-up test fixtures only). The scan range depends on the
+    event: `pull_request` scans `base..head` and `push` scans
+    `before..after`, every commit in the range including merge commits and
+    second-parent commits; a push that creates a branch (`before` is all
+    zeros), `schedule` and `workflow_dispatch` scan the full git history.
+    No token or secret is passed to the step.
+  - `python scripts/validate_toolkit.py` and
+    `python scripts/aat.py security-audit --root . --format text`.
+- `.github/workflows/scorecard.yml`: OpenSSF Scorecard, also on
+  `branch_protection_rule`, with `read-all` at the top level and
+  `security-events: write` and `id-token: write` for its job.
+
+| Action | Tag | Commit |
+|---|---|---|
+| `github/codeql-action` (`init`, `analyze`, `upload-sarif`) | v4.39.7 | `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` |
+| `ossf/scorecard-action` | v2.6.0 | `23f22cd43608bae7a1f1fa2603d7314dee9538a5` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+
+Bandit and gitleaks are CI tools, like Ruff; `scripts/*.py` never import
+them. To run them locally, install them outside this repository, for example
+`pip install bandit==1.9.4` in a virtual environment and the gitleaks 8.30.1
+release binary, then run `gitleaks git .` from the repository root.
+`.github/dependabot.yml` proposes weekly action updates against `beta`.
 
 ## Not part of this CI
 

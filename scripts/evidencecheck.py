@@ -14,7 +14,17 @@ The digest proves integrity, not origin: anyone who can write the record can
 also recompute the digest. It catches a record edited by hand or by a tool that
 does not know the rule, and a record damaged in transit.
 
-Only the standard library is used. Nothing is read or written.
+When the work is bound to business requirements, `bind` adds the requirement
+revision and digest to a record and seals it again, and `acceptance_problems`
+given the expected binding refuses a record for an older revision or another
+digest: evidence gathered before a requirement or an answer changed cannot
+satisfy the gate.
+
+A build or lint record carries `taskKind: "build"`; `acceptance_problems`
+accepts it without an executed test only when its own command runs an
+assemble or lint task.
+
+Only the standard library and `contracts` are used. Nothing is read or written.
 """
 
 from __future__ import annotations
@@ -22,8 +32,19 @@ from __future__ import annotations
 import hashlib
 import json
 
+import contracts
+
 DIGEST_FIELD = "evidenceSha256"
 PASSED = "passed"
+# `taskKind` of a record written for a build or lint task. A test record has no
+# `taskKind`, so records written before the field existed keep their seal.
+BUILD_KIND = "build"
+is_build_task = contracts.is_build_task
+command_task = contracts.command_task
+# Whether a record is a build or lint record: its sealed `taskKind` is `build`
+# and its own command runs an assemble or lint task. The field alone is never
+# trusted.
+build_record = contracts.is_build_record
 
 
 def canonical(evidence):
@@ -70,13 +91,28 @@ def _digest_text(value):
         c in "0123456789abcdef" for c in value)
 
 
-def acceptance_problems(evidence, expected_sha):
+def bind(evidence, requirement):
+    """A sealed copy of the record bound to `requirement` (see `contracts.requirement_binding`)."""
+    bound = {k: v for k, v in evidence.items() if k != DIGEST_FIELD}
+    bound.update(requirement)
+    return seal(bound)
+
+
+def requirement_problems(evidence, requirement):
+    """Why the record is not bound to the `requirement` binding. Empty means it is."""
+    return contracts.requirement_binding_problems(evidence, requirement)
+
+
+def acceptance_problems(evidence, expected_sha, requirement=None):
     """Why the record does not satisfy a required automatic gate at `expected_sha`.
 
     An empty list means it does. The record must be intact, passed, for the
     expected revision, with exit code 0, at least one executed test, and the
     same tracked-file state before and after the run, each recorded as a non
-    empty lowercase hex digest.
+    empty lowercase hex digest. A build or lint record (`build_record`) needs
+    no executed test; a `taskKind` on a record whose command is not an
+    assemble or lint task is refused. With a `requirement` binding the record
+    must also carry that requirement revision and digest.
     """
     if not isinstance(evidence, dict):
         return ["evidence is missing"]
@@ -88,7 +124,10 @@ def acceptance_problems(evidence, expected_sha):
     exit_code, tests = evidence.get("exitCode"), evidence.get("executedTests")
     if not _count(exit_code) or exit_code != 0:
         reasons.append("exit code is not 0")
-    if not _count(tests) or tests < 1:
+    build = build_record(evidence)
+    if "taskKind" in evidence and not build:
+        reasons.append("task kind does not match the command")
+    if not _count(tests) or tests < (0 if build else 1):
         reasons.append("no test was executed")
     state = evidence.get("trackedState")
     if not (isinstance(state, dict) and _digest_text(state.get("before"))
@@ -96,4 +135,6 @@ def acceptance_problems(evidence, expected_sha):
         reasons.append("tracked-file state was not recorded")
     elif state["before"] != state["after"]:
         reasons.append("tracked files changed during the run")
+    if requirement is not None:
+        reasons += requirement_problems(evidence, requirement)
     return reasons

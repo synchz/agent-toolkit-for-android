@@ -33,7 +33,8 @@ skill) and the plan of the `android-ui-engineering` skill.
   48 dp target, and a role when it is not a standard component.
 - Respect reduced motion: read the animator duration scale or the project's
   motion setting and end animations at once when motion is reduced. Use the
-  catalog's motion durations and easings.
+  catalog's motion durations and easings; see
+  [references/motion-tokens.md](references/motion-tokens.md).
 - Provide previews for each required state (loading, empty, success, error,
   offline) and for dark theme and a large font scale.
 - Do not convert an XML screen to Compose unless the user asked for that
@@ -57,9 +58,13 @@ compose-component-design, compose-animations, compose-focus-navigation.
   `derivedStateOf` only when a derived value changes less often than its
   inputs, and `snapshotFlow` to turn state into a Flow. Never launch a
   coroutine or write state during composition.
-- **Structure.** Keep composables small and named for what they show. Mark UI
-  state classes `@Immutable` or use immutable collections so they are stable;
-  give lazy list items a stable `key` and a `contentType`.
+- **Structure.** Keep composables small and named for what they show. Keep
+  UI state classes flat and immutable (`val` properties); under strong
+  skipping do not add `@Stable`, `@Immutable` or `ImmutableList` to models
+  that hold collections (see `jetpack-compose-performance`). Give lazy list
+  items a stable, unique and saveable `key` (an `Int`, `Long` or `String` id
+  from the data; the index is not a stable identity), and a `contentType`
+  where item structures differ.
 - **Component API.** A reusable component takes `modifier: Modifier =
   Modifier` first among optional parameters, slot lambdas
   (`content: @Composable () -> Unit`) for flexible content, explicit
@@ -68,7 +73,9 @@ compose-component-design, compose-animations, compose-focus-navigation.
 - **Animations.** Prefer `animate*AsState` for one value, `updateTransition`
   for several values driven by one state, `AnimatedVisibility` and
   `AnimatedContent` for enter and exit, and `Animatable` for gesture-driven
-  motion. Use the catalog's durations and easings and honor reduced motion.
+  motion. Use the catalog's durations and easings
+  ([references/motion-tokens.md](references/motion-tokens.md)) and honor
+  reduced motion.
 - **Focus and directional navigation.** Use `FocusRequester` with
   `Modifier.focusRequester`, `focusProperties { next = ...; down = ... }` and
   `Modifier.focusGroup()` for keyboard and D-pad order; request focus from a
@@ -78,13 +85,17 @@ compose-component-design, compose-animations, compose-focus-navigation.
 Checklist:
 
 - [ ] No state write or coroutine launch in composition
-- [ ] Lazy items have stable keys; UI state is stable
+- [ ] Lazy items have stable, unique, saveable keys (not the index)
 - [ ] Reusable components expose `modifier` and slot parameters
 - [ ] Each animation has a reduced-motion path
 - [ ] Keyboard and D-pad order checked with a hardware keyboard or emulator
 
 Verification: run `./gradlew :<module>:testDebugUnitTest` and the Compose UI
-tests (`./gradlew :<module>:connectedDebugAndroidTest`), and use the
-`performance-optimization` skill with the Compose compiler stability reports
-when recomposition is the concern. Record exit codes; do not claim a run that
-did not happen.
+tests (`./gradlew :<module>:connectedDebugAndroidTest`). When the Android CLI
+is installed, `android preview list :<module>` and
+`android preview render :<module> --fqn=<fqn> --component-tree` render the
+previews on the host as a quick check (see `android-cli`); that is host
+rendered evidence, not a device run. When recomposition or jank is the
+concern, use the `jetpack-compose-performance` skill for the code audit and
+`performance-optimization` for the measurement. Record exit codes; do not
+claim a run that did not happen.

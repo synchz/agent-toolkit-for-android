@@ -20,6 +20,10 @@ without `..`, and may not lead outside it through a link.
 }
 ```
 
+A pair takes only `id`, `reference` and `actual`; any other key, including
+`masks`, is a spec problem. Masks apply to every pair and belong in the
+top-level `masks` list.
+
 `tolerance` may also be `{"channelTolerance": N, "maxRatio": R}` with N from
 0 to 24 and R from 0 to 0.05.
 

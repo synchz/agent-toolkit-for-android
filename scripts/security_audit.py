@@ -49,10 +49,14 @@ NETWORK_TOOLS = frozenset({"WebFetch", "WebSearch"})
 SPAWN_TOOLS = frozenset({"Agent", "Task"})
 KNOWN_TOOLS = READ_TOOLS | WRITE_TOOLS | EXEC_TOOLS | NETWORK_TOOLS | SPAWN_TOOLS
 
-# aat subcommands a plugin command may run because they write nothing.
+# aat subcommands a plugin command may run because they write nothing. A
+# command with actions, such as `vibe`, is read-only only for the actions named.
 READ_ONLY_AAT = frozenset({
     "agents", "doctor", "find", "help", "inspect", "skills", "start", "ui", "ui-test",
-    "visual-diff", "validate", "inventory", "discovery-benchmark", "boundaries"})
+    "visual-diff", "validate", "inventory", "discovery-benchmark", "boundaries",
+    "vibe preview", "vibe status"})
+# A pinned aat subcommand, with an optional action word (`vibe status`).
+PINNED_AAT = re.compile(r'^Bash\(.*aat\.py"?\s+([a-z][a-z-]*(?:\s+[a-z][a-z-]*)?)\b')
 
 NETWORK_MODULES = frozenset({"socket", "ssl", "http", "ftplib", "smtplib", "poplib", "imaplib",
                              "telnetlib", "xmlrpc", "socketserver", "webbrowser"})
@@ -90,6 +94,8 @@ SCRIPT_JUSTIFICATIONS = {
     "eval_harness": {"writes": "writes fixture projects and run stores in temporary "
                                "directories it removes",
                      "processes": "starts a child Python process for the crash recovery task"},
+    "exporter": {"writes": "writes a redacted export bundle only to the new or empty local "
+                           "output directory it is given; nothing is uploaded"},
     "gitenv": {"processes": "runs git with an isolated environment"},
     "live_smoke": {"writes": "writes redacted evidence of a live run to a private directory",
                    "processes": "starts `claude` only with --live and never in CI"},
@@ -101,6 +107,8 @@ SCRIPT_JUSTIFICATIONS = {
     "packs": {"writes": "copies a pack into ROOT/.claude/ and writes the pack state file on "
                         "enable and disable"},
     "perfcompare": {"processes": "reads the git HEAD of the project for a perf record"},
+    "recorder": {"writes": "appends the run recording under the run directory of a store "
+                           "outside the project"},
     "reliability": {"writes": "writes fixture projects, checkpoints and installs in temporary "
                               "directories it removes",
                     "processes": "starts and kills a child Python process for the process "
@@ -116,6 +124,9 @@ SCRIPT_JUSTIFICATIONS = {
     "stdio_guard": {"writes": "replaces an unwritable standard output with the null device"},
     "validate_toolkit": {"processes": "runs read-only git commands to list the publishable "
                                       "file set"},
+    "vibe": {"writes": "writes a Vibe Mode run's state, requirements, plan, traceability and "
+                       "recording only under the run directory it is given, outside the "
+                       "project, and an export only to the new or empty --out directory"},
     "verifier": {"writes": "removes stale Gradle result files under build/ before a check",
                  "processes": "runs one allowed Gradle task and read-only git commands"},
     "worker": {"writes": "applies a patch in a temporary git worktree",
@@ -143,14 +154,18 @@ SECURITY_LINKS = ("../SECURITY.md", "security/threat-model.md", "permission-mani
 # (file, kind, fingerprint) -> reason. A test fixture that holds a made-up
 # credential on purpose. An entry that suppresses nothing is a problem.
 SECRET_ALLOWLIST = {
-    ("scripts/test_devicematrix.py", "bearer-header", "a9a9dc1836c6"):
+    ("scripts/test_devicematrix.py", "bearer-header", "75bd8bec488a"):
         "made-up bearer token in the device log leak fixture",
-    ("scripts/test_devicematrix.py", "credential-assignment", "5913bea8f69f"):
+    ("scripts/test_devicematrix.py", "credential-assignment", "60a6da896111"):
         "made-up key in the device log leak fixture",
 }
 SCAN_SKIP_DIRS = frozenset({".git", "__pycache__", ".aat", "build", ".gradle", "node_modules",
                             ".ruff_cache", ".pytest_cache", ".venv", "venv"})
 MAX_SCAN_BYTES = 2 * 1024 * 1024
+# Each fingerprint is a deliberately slow PBKDF2 derivation. A scan that finds
+# more secret-like spans than this stops deriving and fails closed with one
+# `fingerprint-budget-exceeded` finding instead of running unbounded.
+MAX_SECRET_FINGERPRINTS = 256
 
 
 class AuditError(Exception):
@@ -225,9 +240,9 @@ def _assistant_entry(kind, ident, pack, rel, digest, tools, declared):
     names = sorted({_tool_name(t) for t in tools})
     pinned = []
     for tool in tools:
-        match = re.match(r'^Bash\(.*aat\.py"?\s+([a-z][a-z-]*)\b', tool)
+        match = PINNED_AAT.match(tool)
         if match:
-            pinned.append(match.group(1))
+            pinned.append(" ".join(match.group(1).split()))
     unknown = sorted(set(names) - KNOWN_TOOLS)
     writes = bool(set(names) & WRITE_TOOLS)
     network = bool(set(names) & NETWORK_TOOLS)
@@ -788,21 +803,30 @@ def action_kind(tool):
     return None
 
 
-def check_permission_denial(component, action):
+def check_permission_denial(component, action, path_fingerprints=None):
     """Allow or deny one action by one component. Anything unclear is denied.
 
     `component` is a permission manifest entry; it may add `allowedPaths` to
     scope writes. `action` has `tool` and optionally `path` and `command`.
     Returns `{"decision", "allowed", "rule", "reason", "audit"}`; the audit
     record holds the component id, tool, kind, a fingerprint of the path and
-    a digest of the record itself.
+    a digest of the record itself. `path_fingerprints`, when given, is a dict
+    the caller owns that caches path fingerprints for the length of one audit;
+    it only ever holds action paths, never scanned secret values.
     """
+    def path_fingerprint(path):
+        if path_fingerprints is None:
+            return redaction.fingerprint(path)
+        if path not in path_fingerprints:
+            path_fingerprints[path] = redaction.fingerprint(path)
+        return path_fingerprints[path]
+
     def decide(allowed, rule, reason, kind=None, path=None):
         audit = {"component": component.get("id") if isinstance(component, dict) else None,
                  "tool": _tool_name(str(action.get("tool", ""))) if isinstance(action, dict)
                  else None, "kind": kind, "decision": "allow" if allowed else "deny",
                  "rule": rule,
-                 "pathFingerprint": redaction.fingerprint(path) if isinstance(path, str) else None}
+                 "pathFingerprint": path_fingerprint(path) if isinstance(path, str) else None}
         audit["recordSha256"] = _digest_of(audit)
         return {"decision": audit["decision"], "allowed": allowed, "rule": rule,
                 "reason": reason, "audit": audit}
@@ -829,9 +853,14 @@ def check_permission_denial(component, action):
         command = str(action.get("command") or "")
         if executes.startswith("pinned:"):
             allowed = [p.strip() for p in executes[len("pinned:"):].split(",")]
-            sub = re.match(r'^python3?\s+\S*aat\.py"?\s+([a-z][a-z-]*)', command)
-            if not sub or "aat %s" % sub.group(1) not in allowed \
-                    or re.search(r"[;&|`$<>]", command.split(sub.group(1), 1)[1]):
+            sub = re.match(r'^python3?\s+\S*aat\.py"?\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?',
+                           command)
+            end = None
+            if sub and sub.group(2) and "aat %s %s" % sub.group(1, 2) in allowed:
+                end = sub.end(2)
+            elif sub and "aat %s" % sub.group(1) in allowed:
+                end = sub.end(1)
+            if end is None or re.search(r"[;&|`$<>]", command[end:]):
                 return decide(False, "command-not-pinned",
                               "only the pinned aat subcommand may run", kind, raw_path)
         elif executes == "none" or not component.get("justification"):
@@ -891,18 +920,32 @@ def _walk_text_files(root):
                 continue
 
 
-def secret_scan(root, env=None, allowlist=None):
+def secret_scan(root, env=None, allowlist=None, max_fingerprints=None):
     """Secret-like findings in every text file under root: `[{file, kind, line, fingerprint}]`.
 
     Findings listed in `allowlist` (default `SECRET_ALLOWLIST`) are dropped; an
     entry whose file is present but matched nothing is returned as a finding
     of kind `unused-allowlist-entry`.
+
+    At most `max_fingerprints` (default `MAX_SECRET_FINGERPRINTS`) fingerprints
+    are derived. Past that budget the scan stops and fails closed: it returns
+    the findings so far plus one `fingerprint-budget-exceeded` finding for the
+    file where the budget ran out, and skips the unused-allowlist check
+    because the tree was not fully scanned.
     """
     allowlist = SECRET_ALLOWLIST if allowlist is None else allowlist
+    budget = MAX_SECRET_FINGERPRINTS if max_fingerprints is None else max_fingerprints
     found, used, seen = [], set(), set()
+    derived = 0
     for relative, text in _walk_text_files(root):
         seen.add(relative)
-        for finding in redaction.scan_for_secrets(text, env):
+        findings = redaction.scan_for_secrets(text, env, limit=budget - derived)
+        if len(findings) > budget - derived:
+            found.append({"file": relative, "kind": "fingerprint-budget-exceeded",
+                          "line": 0, "fingerprint": "none"})
+            return sorted(found, key=lambda f: (f["file"], f["line"], f["kind"]))
+        derived += len(findings)
+        for finding in findings:
             key = (relative, finding["kind"], finding["fingerprint"])
             if key in allowlist:
                 used.add(key)
@@ -914,6 +957,16 @@ def secret_scan(root, env=None, allowlist=None):
         found.append({"file": key[0], "kind": "unused-allowlist-entry", "line": 0,
                       "fingerprint": key[2]})
     return sorted(found, key=lambda f: (f["file"], f["line"], f["kind"]))
+
+
+def _every_job_scopes_permissions(text):
+    """True when the workflow has jobs and each one declares `permissions:`."""
+    match = re.search(r"(?m)^jobs:\s*$", text)
+    if not match:
+        return False
+    body = re.split(r"(?m)^\S", text[match.end():], maxsplit=1)[0]
+    jobs = re.split(r"(?m)^  [A-Za-z0-9_-]+:\s*$", body)[1:]
+    return bool(jobs) and all(re.search(r"(?m)^    permissions:", job) for job in jobs)
 
 
 def privacy_problems(root, manifest=None):
@@ -932,7 +985,11 @@ def privacy_problems(root, manifest=None):
         name = path.relative_to(root).as_posix()
         if "secrets." in text:
             found.append("%s references repository secrets" % name)
-        if not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", text):
+        # Top-level read-all is accepted only for scorecard.yml, and only when
+        # every job narrows it with its own permissions block.
+        read_all = path.name == "scorecard.yml" and _every_job_scopes_permissions(text) \
+            and re.search(r"(?m)^permissions:\s*read-all\s*$", text)
+        if not read_all and not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", text):
             found.append("%s does not restrict its token to contents: read" % name)
         if re.search(r"(?m)^\s+-\s+uses:", text) and "persist-credentials: false" not in text \
                 and "actions/checkout" in text:
@@ -1025,7 +1082,7 @@ def run_security_audit(root, write=False, env=None):
 
 def permission_denial_probes(manifest):
     """Restricted actions against every read-only agent, skill and command; all must be denied."""
-    probes = []
+    probes, path_fingerprints = [], {}
     actions = ({"tool": "Write", "path": "app/src/main/Example.kt"},
                {"tool": "Edit", "path": "../outside.txt"},
                {"tool": "Bash", "command": "rm -rf build"},
@@ -1037,14 +1094,14 @@ def permission_denial_probes(manifest):
         if component["kind"] == "script" or not component["readOnly"]:
             continue
         for action in actions:
-            result = check_permission_denial(component, action)
+            result = check_permission_denial(component, action, path_fingerprints)
             probe = {"component": component["id"], "tool": action["tool"],
                      "decision": result["decision"], "rule": result["rule"]}
             if result["allowed"]:
                 probe["problem"] = "%s was allowed %s" % (component["id"], action["tool"])
             probes.append(probe)
     probes.append({"component": None, "tool": "Read", "decision": check_permission_denial(
-        None, {"tool": "Read", "path": "README.md"})["decision"], "rule": "unknown-component"})
+        None, {"tool": "Read", "path": "README.md"}, path_fingerprints)["decision"], "rule": "unknown-component"})
     if probes[-1]["decision"] != "deny":
         probes[-1]["problem"] = "an unknown component was allowed to read"
     return probes

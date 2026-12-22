@@ -36,6 +36,7 @@ REPORT = "validation-report.v1.schema.json"
 DOCTOR = "doctor-report.v1.schema.json"
 PROFILE = "project-profile.v1.schema.json"
 INVENTORY = "capability-inventory.v1.schema.json"  # an input; see test_inventory.py
+CLARIFICATION = "clarification.v1.schema.json"  # a record; see test_contracts.py
 SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR, "profile": PROFILE}  # by name prefix
 VALID = SCHEMAS / "examples" / "valid"
 INVALID = SCHEMAS / "examples" / "invalid"
@@ -593,6 +594,49 @@ class EvaluatorCase(unittest.TestCase):
 
 
 class SchemaFilesCase(unittest.TestCase):
+    def test_record_schemas_include_the_clarification_record(self):
+        records = sorted(p.name for p in (SCHEMAS / "records").iterdir())
+        self.assertIn(CLARIFICATION, records)
+        schema = load(SCHEMAS / "records" / CLARIFICATION)
+        self.assertEqual(schema["$schema"], DIALECT)
+        self.assertEqual(schema["properties"]["schemaVersion"]["const"], 1)
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(sorted(schema["required"]), sorted(schema["properties"]))
+        then = schema["allOf"][0]["then"]["properties"]
+        self.assertLessEqual({"answered_by", "respondent_role"}, set(then))
+        self.assertEqual(len(schema["properties"]["category"]["enum"]), 13)
+
+    def test_vibe_record_schemas_are_closed_and_match_the_records(self):
+        import contracts
+        import tempfile
+        import test_vibe
+        import vibe
+
+        def closed(node, at):
+            if node.get("type") in ("object", ["object", "null"]) and "properties" in node:
+                self.assertFalse(node["additionalProperties"], at)
+                self.assertEqual(sorted(node["required"]), sorted(node["properties"]), at)
+                for name, child in node["properties"].items():
+                    closed(child, at + "/" + name)
+            if "items" in node:
+                closed(node["items"], at + "/items")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            brief = Path(tmp) / "brief.json"
+            brief.write_text(json.dumps(test_vibe.CLEAN_BRIEF), encoding="utf-8")
+            state = vibe.preview(root=tmp, mode="new", brief=brief,
+                                 selector=vibe.CapabilitySelector(reg=test_vibe.FakeRegistry()))
+        for kind, record in (("vibe-plan", state["plan"]),
+                             ("requirements-traceability", state["traceability"])):
+            with self.subTest(kind=kind):
+                schema = load(SCHEMAS / "records" / (kind + ".v1.schema.json"))
+                self.assertEqual(schema["$schema"], DIALECT)
+                self.assertEqual(schema["properties"]["schemaVersion"]["const"], 1)
+                self.assertEqual(schema, contracts.json_schema(kind))
+                closed(schema, kind)
+                self.assertEqual(set(record), set(schema["properties"]))
+                self.assertEqual(contracts.shape_problems(kind, record), [])
+
     def test_schema_directory_holds_exactly_the_known_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
                          sorted([REPORT, DOCTOR, PROFILE, INVENTORY, "examples", "records"]))

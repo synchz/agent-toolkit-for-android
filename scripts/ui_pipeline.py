@@ -86,8 +86,21 @@ VISUAL_PROP_WORDS = ("color", "tint", "background", "font", "text", "typography"
 SPACING_PROP_WORDS = ("padding", "margin", "spacing", "gap")
 
 # Untrusted text. Characters removed outright, and directives that are flagged.
-INVISIBLE = re.compile("[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f"
-                       "\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# C0 controls except tab, line feed and carriage return, DEL and C1 controls,
+# zero-width and direction marks, embeddings and overrides, invisible
+# operators, isolates and the byte order mark.
+INVISIBLE_CODE_POINTS = frozenset(
+    [*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), *range(0x7F, 0xA0),
+     *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x2065),
+     *range(0x2066, 0x206A), 0xFEFF])
+_INVISIBLE_TABLE = dict.fromkeys(INVISIBLE_CODE_POINTS)
+
+
+def strip_invisible(value):
+    """`value` without the code points in `INVISIBLE_CODE_POINTS`."""
+    return value.translate(_INVISIBLE_TABLE)
+
+
 INJECTION_PATTERNS = (
     ("override-instructions", re.compile(
         r"(?i)\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:instructions?|prompts?|"
@@ -129,7 +142,7 @@ def sanitize_text(value):
     if not isinstance(value, str):
         value = "" if value is None else str(value)
     flags = []
-    cleaned = INVISIBLE.sub("", unicodedata.normalize("NFKC", value))
+    cleaned = strip_invisible(unicodedata.normalize("NFKC", value))
     if cleaned != unicodedata.normalize("NFKC", value):
         flags.append("invisible-characters")
     if len(cleaned) > MAX_TEXT:
@@ -1051,13 +1064,21 @@ MIN_CALIBRATION_PAIRS = 2
 MAX_CHANNEL_TOLERANCE = 24
 MAX_RATIO = 0.05
 VISUAL_KEYS = {"version", "pairs", "tolerance", "calibration", "masks", "baseline"}
+VISUAL_PAIR_KEYS = {"id", "reference", "actual"}
+
+
+def _one_line(text):
+    """`text` with each control or line-breaking character escaped, so an
+    untrusted key cannot split a one-line refusal."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+                   for c in str(text))
 
 
 def check_visual(spec):
     """Shape problems of a visual diff spec."""
     if not isinstance(spec, dict) or spec.get("version") != VERSION:
         return ["version must be %d" % VERSION]
-    found = ["unknown key %s" % k for k in sorted(set(spec) - VISUAL_KEYS)]
+    found = ["unknown key %s" % _one_line(k) for k in sorted(set(spec) - VISUAL_KEYS)]
     pairs = spec.get("pairs")
     if not isinstance(pairs, list) or not pairs:
         found.append("pairs must be a non empty list")
@@ -1068,6 +1089,12 @@ def check_visual(spec):
             found.append("pair %d needs a unique identifier id" % index)
             continue
         seen.add(pair["id"])
+        for key in sorted(set(pair) - VISUAL_PAIR_KEYS):
+            if key == "masks":
+                found.append("pair %s masks are not supported; put masks in the top-level "
+                             "masks list" % pair["id"])
+            else:
+                found.append("pair %s unknown key %s" % (pair["id"], _one_line(key)))
         for key in ("reference", "actual"):
             if relative_path_problem(pair.get(key)):
                 found.append("pair %s %s %s" % (pair["id"], key,

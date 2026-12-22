@@ -58,6 +58,14 @@
     {"id": "DB-53", "prompt": "migrate a Leanback TV app to Compose for TV", "expected": ["SK-111"], "topic": "devices", "scenario": "W09"},
     {"id": "DB-54", "prompt": "home screen widget with Glance that updates without using too much memory", "expected": ["SK-072"], "topic": "devices"},
     {"id": "DB-57", "prompt": "review support for foldables, TV, cars and XR glasses", "expected": ["AG-052", "SK-003"], "topic": "devices"},
-    {"id": "DB-58", "prompt": "store data offline first and sync with WorkManager when online", "expected": ["SK-143", "SK-008"], "topic": "persistence"}
+    {"id": "DB-58", "prompt": "store data offline first and sync with WorkManager when online", "expected": ["SK-143", "SK-008"], "topic": "persistence"},
+    {"id": "DB-59", "prompt": "render a Compose preview to a PNG with its component tree without an emulator", "expected": ["SK-010"], "topic": "android-cli"},
+    {"id": "DB-60", "prompt": "list the top production crashes from Crashlytics with android signals", "expected": ["SK-010"], "topic": "android-cli"},
+    {"id": "DB-61", "prompt": "download the heap dump of an out of memory crash reported in the field", "expected": ["SK-010"], "topic": "android-cli"},
+    {"id": "DB-62", "prompt": "record a Perfetto system trace with android profiler systemtrace", "expected": ["SK-010", "SK-146", "AG-036"], "topic": "android-cli"},
+    {"id": "DB-63", "prompt": "analyze the release APK for declared permissions, DEX size and R8 shrinking", "expected": ["SK-010"], "topic": "android-cli"},
+    {"id": "DB-64", "prompt": "audit this app for Compose performance issues across the seven categories", "expected": ["SK-089", "AG-036", "AG-017"], "topic": "compose"},
+    {"id": "DB-65", "prompt": "jetpack-compose-performance", "expected": ["SK-089"], "topic": "alias"},
+    {"id": "DB-66", "prompt": "android-cli", "expected": ["SK-010"], "topic": "alias"}
   ]
 }

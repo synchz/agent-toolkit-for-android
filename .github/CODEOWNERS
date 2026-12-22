@@ -1,0 +1,20 @@
+# Code owners. GitHub requests a review from the owners of every changed
+# path. Requiring that review is a branch protection setting; this file alone
+# does not enforce it. The last matching pattern wins.
+
+# Default owner for everything in the repository.
+* @synchz
+
+# CI, Dependabot and repository settings that run with the workflow token.
+/.github/ @synchz
+
+# The validator, the security audit and every script and test.
+/scripts/ @synchz
+
+# The capability inventory, routing metadata, permission manifest and SBOM.
+/catalog/ @synchz
+
+# Security policy and security documentation.
+/SECURITY.md @synchz
+/docs/security.md @synchz
+/docs/security/ @synchz

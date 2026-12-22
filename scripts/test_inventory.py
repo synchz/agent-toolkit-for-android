@@ -55,6 +55,7 @@ TRACEABILITY = {
     "SK-003": (".claude/skills/adaptive/SKILL.md", ["SK-063"]),
     "SK-006": (".claude/skills/android-accessibility/SKILL.md", ["SK-001", "SK-002"]),
     "SK-008": (".claude/skills/android-background-work/SKILL.md", []),
+    "SK-010": (".claude/skills/android-cli/SKILL.md", []),
     "SK-015": (".claude/skills/android-inspect-project/SKILL.md", []),
     "SK-021": (".claude/skills/android-select-architecture/SKILL.md",
                ["SK-007", "SK-027", "SK-032", "SK-140", "SK-141"]),
@@ -73,10 +74,11 @@ TRACEABILITY = {
     "SK-072": ("packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
                ["SK-071"]),
     "SK-073": (".claude/skills/gradle-build/SKILL.md", ["SK-074", "SK-106", "SK-107", "SK-179"]),
-    "SK-076": (".claude/skills/gradle-troubleshooting/SKILL.md", ["SK-010", "SK-075", "SK-108"]),
+    "SK-076": (".claude/skills/gradle-troubleshooting/SKILL.md", ["SK-075", "SK-108"]),
     "SK-078": (".claude/skills/hilt-di/SKILL.md", ["SK-094"]),
     "SK-088": (".claude/skills/jetpack-compose/SKILL.md",
                ["SK-036", "SK-037", "SK-038", "SK-039", "SK-041"]),
+    "SK-089": (".claude/skills/jetpack-compose-performance/SKILL.md", ["SK-040"]),
     "SK-095": (".claude/skills/kotlin-api-design/SKILL.md", ["SK-024", "SK-098"]),
     "SK-111": ("packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
                []),
@@ -95,7 +97,7 @@ TRACEABILITY = {
     "SK-144": (".claude/skills/orchestrate/SKILL.md",
                ["SK-046", "SK-058", "SK-081", "SK-110", "SK-166", "SK-169", "SK-182"]),
     "SK-146": (".claude/skills/performance-optimization/SKILL.md",
-               ["SK-009", "SK-020", "SK-023", "SK-040", "SK-089"]),
+               ["SK-009", "SK-020", "SK-023"]),
     "SK-148": (".claude/skills/planning-and-task-breakdown/SKILL.md",
                ["SK-045", "SK-062", "SK-079", "SK-085", "SK-165", "SK-171", "SK-178"]),
     "SK-149": (".claude/skills/platform/SKILL.md",
@@ -114,6 +116,14 @@ TRACEABILITY = {
     "SK-184": (".claude/skills/viewmodel-stateflow/SKILL.md", ["SK-134"]),
     "SK-185": ("packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md", ["SK-186"]),
 }
+# The reference documents (docs/reference-docs/README.md) are read by the main
+# session; they are not agents or skills and nothing is consolidated into them.
+REFERENCE_DOCS = {
+    "REF-001": "docs/reference-docs/mobile-compactor.md",
+    "REF-002": "docs/reference-docs/mobile-pattern-extractor.md",
+    "REF-003": "docs/reference-docs/mobile-verifier.md",
+}
+TRACEABILITY.update({entry_id: (path, []) for entry_id, path in REFERENCE_DOCS.items()})
 # Owner -> path, and every ID -> the path of its owner's asset.
 IMPLEMENTED = {}
 for _owner, (_path, _members) in TRACEABILITY.items():
@@ -137,7 +147,17 @@ EXPECTED_IDS = [entry_id for entry_id in (["AG-%03d" % n for n in range(1, 53)]
                                           + ["SK-%03d" % n for n in range(1, 187)]
                                           + ["REF-%03d" % n for n in range(1, 4)])
                 if entry_id not in REMOVED_IDS]
-PLANNED = ("REF-001", "REF-002", "REF-003")
+
+
+
+def make_planned(entry):
+    """Turn an entry into a planned one with no asset, as REF-001 to REF-003
+    were before their documents existed, for the rules about missing entries."""
+    entry.update(status="missing", asset_path=None,
+                 evidence={"structural_valid": False, "exercised_in_claude": False,
+                           "verified_on_target": False})
+    entry["provenance"]["origin"] = "planned"
+    return entry
 
 
 def real_document():
@@ -161,9 +181,9 @@ class RealCatalogCase(unittest.TestCase):
         summary = inventory.summarize(self.document)
         self.assertEqual(summary["total"], 218)
         self.assertEqual(summary["kind"], {"agent": 45, "skill": 170, "reference_doc": 3})
-        self.assertEqual(summary["status"]["implemented"], 215)
-        self.assertEqual(summary["status"]["missing"], 3)
-        self.assertEqual(summary["evidence"], {"structural_valid": 215,
+        self.assertEqual(summary["status"]["implemented"], 218)
+        self.assertEqual(summary["status"]["missing"], 0)
+        self.assertEqual(summary["evidence"], {"structural_valid": 218,
                                                "exercised_in_claude": 2,
                                                "verified_on_target": 0})
         self.assertEqual(sum(summary["pack"].values()), 218)
@@ -214,7 +234,7 @@ class RealCatalogCase(unittest.TestCase):
                 continue
             with self.subTest(entry["id"]):
                 path = Path(entry["asset_path"])
-                name = path.stem if entry["kind"] == "agent" else path.parent.name
+                name = path.parent.name if entry["kind"] == "skill" else path.stem
                 owner = by_id[ASSET_OWNERS[entry["asset_path"]]]
                 self.assertEqual(owner["canonical_name"], name)
                 if entry["id"] != owner["id"]:
@@ -250,7 +270,9 @@ class RealCatalogCase(unittest.TestCase):
             if entry["asset_path"] is None:
                 continue
             with self.subTest(entry["id"]):
-                if entry["pack"] == "core-android":
+                if entry["kind"] == "reference_doc":
+                    self.assertTrue(entry["asset_path"].startswith("docs/reference-docs/"))
+                elif entry["pack"] == "core-android":
                     self.assertTrue(entry["asset_path"].startswith(".claude/"))
                 else:
                     self.assertTrue(entry["asset_path"].startswith(
@@ -262,19 +284,26 @@ class RealCatalogCase(unittest.TestCase):
             with self.subTest(entry_id):
                 self.assertEqual(by_id[entry_id]["aliases"], [old])
 
-    def test_missing_entries_are_planned(self):
-        self.assertEqual([e["id"] for e in self.entries if e["id"] not in IMPLEMENTED],
-                         list(PLANNED))
-        for entry in self.entries:
-            if entry["id"] in IMPLEMENTED:
-                continue
-            with self.subTest(entry["id"]):
-                self.assertEqual(entry["status"], "missing")
-                self.assertIsNone(entry["asset_path"])
-                self.assertEqual(set(entry["evidence"].values()), {False})
-                self.assertEqual(entry["provenance"], {"origin": "planned",
-                                                       "license": "Apache-2.0",
-                                                       "notice_required": False})
+    def test_no_entry_is_missing(self):
+        self.assertEqual([e["id"] for e in self.entries if e["id"] not in IMPLEMENTED], [])
+        self.assertEqual([e["id"] for e in self.entries
+                          if e["status"] == "missing" or e["asset_path"] is None], [])
+
+    def test_reference_documents_are_implemented_structurally_only(self):
+        """REF-001 to REF-003 point at their documents and claim no evidence
+        above structural validity."""
+        by_id = {e["id"]: e for e in self.entries}
+        for entry_id, path in REFERENCE_DOCS.items():
+            with self.subTest(entry_id):
+                entry = by_id[entry_id]
+                self.assertEqual(entry["kind"], "reference_doc")
+                self.assertEqual(entry["status"], "implemented")
+                self.assertEqual(entry["asset_path"], path)
+                self.assertTrue((ROOT / path).is_file())
+                self.assertEqual(entry["evidence"], {"structural_valid": True,
+                                                     "exercised_in_claude": False,
+                                                     "verified_on_target": False})
+                self.assertEqual(entry["provenance"]["origin"], "original")
 
     def test_every_agent_and_skill_on_disk_is_in_the_catalog(self):
         paths = {e["asset_path"] for e in self.entries if e["asset_path"]}
@@ -285,7 +314,10 @@ class RealCatalogCase(unittest.TestCase):
                           | {p.relative_to(ROOT).as_posix()
                              for p in (ROOT / "packs").glob("*/agents/*.md")}
                           | {p.relative_to(ROOT).as_posix()
-                             for p in (ROOT / "packs").glob("*/skills/*/SKILL.md")})
+                             for p in (ROOT / "packs").glob("*/skills/*/SKILL.md")}
+                          | {p.relative_to(ROOT).as_posix()
+                             for p in (ROOT / "docs" / "reference-docs").glob("*.md")
+                             if p.name != "README.md"})
         self.assertEqual(paths, on_disk_assets)
 
     def test_catalog_is_strict_json_and_stable(self):
@@ -452,6 +484,8 @@ class NegativeCase(unittest.TestCase):
             ("REF-001", "evidence", {"structural_valid": True, "exercised_in_claude": False,
                                      "verified_on_target": False}),
             ("REF-001", "asset_path", IMPLEMENTED["SK-015"]),
+            ("REF-002", "evidence", {"structural_valid": False, "exercised_in_claude": False,
+                                     "verified_on_target": False}),
             ("AG-013", "status", "verified"),
             ("AG-013", "evidence", {"structural_valid": False, "exercised_in_claude": True,
                                     "verified_on_target": False}),
@@ -461,6 +495,8 @@ class NegativeCase(unittest.TestCase):
         for entry_id, key, value in cases:
             with self.subTest(entry_id=entry_id, key=key, value=value):
                 self.document = real_document()
+                if entry_id == "REF-001":
+                    make_planned(self.entry(entry_id))
                 self.entry(entry_id)[key] = value
                 self.assert_codes({"evidence"})
 
@@ -532,13 +568,13 @@ class ParseCase(unittest.TestCase):
         self.assertEqual(summary["total"], 7)
         self.assertEqual(summary["pack"]["core-android"], 0)
         summary = inventory.summarize(document, status="implemented")
-        self.assertEqual(summary["total"], 215)
-        self.assertEqual(summary["kind"], {"agent": 45, "skill": 170, "reference_doc": 0})
+        self.assertEqual(summary["total"], 218)
+        self.assertEqual(summary["kind"], {"agent": 45, "skill": 170, "reference_doc": 3})
         summary = inventory.summarize(document, pack="pack-specialist-devices",
                                       status="implemented")
         self.assertEqual(summary["total"], 7)
         summary = inventory.summarize(document, status="missing")
-        self.assertEqual(summary["kind"], {"agent": 0, "skill": 0, "reference_doc": 3})
+        self.assertEqual(summary["kind"], {"agent": 0, "skill": 0, "reference_doc": 0})
         self.assertEqual(list(summary["status"]), list(inventory.STATUSES))
 
     def test_validate_root(self):
@@ -599,7 +635,8 @@ class CliCase(unittest.TestCase):
         code, out, _ = self.run_aat("inventory", "--json", "--status", "implemented")
         body = json.loads(out)
         self.assertEqual(code, 0)
-        self.assertEqual([c["id"] for c in body["capabilities"]], sorted(IMPLEMENTED))
+        self.assertEqual([c["id"] for c in body["capabilities"]],
+                         [e for e in EXPECTED_IDS if e in IMPLEMENTED])
         self.assertEqual(body["filters"], {"pack": None, "status": "implemented"})
         code, out, _ = self.run_aat("inventory", "--json", "--pack",
                                     "pack-specialist-devices")
@@ -614,7 +651,8 @@ class CliCase(unittest.TestCase):
         self.assertEqual(lines[0], "inventory valid")
         self.assertIn("total 218", lines)
         self.assertIn("kind skill 170", lines)
-        self.assertIn("status implemented 215", lines)
+        self.assertIn("status implemented 218", lines)
+        self.assertIn("status missing 0", lines)
         self.assertIn("evidence verified_on_target 0", lines)
 
     def test_invalid_catalog_exits_1(self):
@@ -694,7 +732,7 @@ class ValidatorCase(FixtureBase):
             "AAT-STRUCT-106": lambda d: entry(d, "SK-015").update(
                 asset_path=".claude/skills/no-such-skill/SKILL.md"),
             "AAT-STRUCT-107": lambda d: entry(d, "REF-001")["evidence"].update(
-                structural_valid=True),
+                structural_valid=False),
         }
         for rule, mutate in cases.items():
             with self.subTest(rule):
