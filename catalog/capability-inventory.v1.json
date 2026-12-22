@@ -17,7 +17,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-developer.md",
@@ -37,7 +37,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-developer.md",
@@ -57,7 +57,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/ui-impl.md",
@@ -77,7 +77,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/data-impl.md",
@@ -97,7 +97,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/data-impl.md",
@@ -117,7 +117,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-architect.md",
@@ -137,7 +137,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-release-engineer.md",
@@ -159,7 +159,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-code-fixer.md",
@@ -179,7 +179,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-build-resolver.md",
@@ -201,7 +201,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-release-engineer.md",
@@ -221,7 +221,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-security-reviewer.md",
@@ -241,7 +241,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/unit-test-writer.md",
@@ -281,7 +281,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-build-resolver.md",
@@ -301,7 +301,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-developer.md",
@@ -321,7 +321,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-developer.md",
@@ -341,7 +341,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-reviewer.md",
@@ -361,7 +361,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-security-reviewer.md",
@@ -381,7 +381,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-developer.md",
@@ -401,7 +401,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-reviewer.md",
@@ -421,7 +421,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/ui-impl.md",
@@ -441,7 +441,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-reviewer.md",
@@ -461,7 +461,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/data-impl.md",
@@ -481,7 +481,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/feature-planner.md",
@@ -501,7 +501,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-build-resolver.md",
@@ -521,7 +521,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-build-resolver.md",
@@ -541,7 +541,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-architect.md",
@@ -561,7 +561,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-reviewer.md",
@@ -581,7 +581,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/ui-impl.md",
@@ -601,7 +601,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-architect.md",
@@ -621,7 +621,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/test-engineer.md",
@@ -641,7 +641,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/mobile-performance-reviewer.md",
@@ -661,7 +661,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-security-reviewer.md",
@@ -681,7 +681,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/unit-test-writer.md",
@@ -701,7 +701,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/data-impl.md",
@@ -723,7 +723,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/feature-planner.md",
@@ -743,7 +743,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/room-migration-planner.md",
@@ -763,7 +763,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/android-security-reviewer.md",
@@ -783,7 +783,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/data-impl.md",
@@ -803,7 +803,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/test-engineer.md",
@@ -823,7 +823,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/ui-impl.md",
@@ -843,7 +843,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/ui-test-writer.md",
@@ -863,7 +863,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/unit-test-writer.md",
@@ -883,7 +883,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/agents/wiring-impl.md",
@@ -903,7 +903,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
@@ -923,7 +923,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-accessibility/SKILL.md",
@@ -943,7 +943,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-accessibility/SKILL.md",
@@ -963,7 +963,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/adaptive/SKILL.md",
@@ -983,7 +983,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -1003,7 +1003,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
@@ -1023,7 +1023,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-accessibility/SKILL.md",
@@ -1043,7 +1043,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
@@ -1063,7 +1063,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-background-work/SKILL.md",
@@ -1083,7 +1083,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/performance-optimization/SKILL.md",
@@ -1103,7 +1103,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-cli/SKILL.md",
@@ -1123,7 +1123,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
@@ -1143,7 +1143,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -1163,7 +1163,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -1183,7 +1183,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -1205,7 +1205,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-inspect-project/SKILL.md",
@@ -1225,7 +1225,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1245,7 +1245,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1265,7 +1265,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/fundamentals/SKILL.md",
@@ -1285,7 +1285,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1305,7 +1305,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/performance-optimization/SKILL.md",
@@ -1345,7 +1345,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
@@ -1365,7 +1365,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/performance-optimization/SKILL.md",
@@ -1385,7 +1385,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
@@ -1405,7 +1405,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/fundamentals/SKILL.md",
@@ -1425,7 +1425,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -1445,7 +1445,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
@@ -1465,7 +1465,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -1485,7 +1485,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -1505,7 +1505,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
@@ -1525,7 +1525,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
@@ -1545,7 +1545,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
@@ -1565,7 +1565,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
@@ -1585,7 +1585,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
@@ -1605,7 +1605,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -1625,7 +1625,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -1645,7 +1645,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -1665,7 +1665,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -1685,7 +1685,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose-performance/SKILL.md",
@@ -1705,7 +1705,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -1725,7 +1725,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
@@ -1745,7 +1745,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/compose-ui-testing-patterns/SKILL.md",
@@ -1765,7 +1765,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
@@ -1785,7 +1785,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -1805,7 +1805,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -1825,7 +1825,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -1845,7 +1845,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -1865,7 +1865,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
@@ -1885,7 +1885,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
@@ -1905,7 +1905,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1925,7 +1925,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1945,7 +1945,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -1965,7 +1965,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
@@ -1985,7 +1985,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/debugging-and-error-recovery/SKILL.md",
@@ -2005,7 +2005,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/navigation/SKILL.md",
@@ -2025,7 +2025,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -2045,7 +2045,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2065,7 +2065,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -2085,7 +2085,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
@@ -2105,7 +2105,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -2125,7 +2125,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/adaptive/SKILL.md",
@@ -2145,7 +2145,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -2165,7 +2165,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/expect-actual/SKILL.md",
@@ -2185,7 +2185,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
@@ -2205,7 +2205,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -2225,7 +2225,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
@@ -2245,7 +2245,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/fundamentals/SKILL.md",
@@ -2265,7 +2265,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ci-cd-and-automation/SKILL.md",
@@ -2285,7 +2285,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
@@ -2305,7 +2305,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/glance-canonical-layouts/SKILL.md",
@@ -2325,7 +2325,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-build/SKILL.md",
@@ -2345,7 +2345,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-build/SKILL.md",
@@ -2365,7 +2365,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
@@ -2385,7 +2385,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
@@ -2405,7 +2405,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
@@ -2425,7 +2425,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/hilt-di/SKILL.md",
@@ -2445,7 +2445,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -2465,7 +2465,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/networking/SKILL.md",
@@ -2485,7 +2485,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -2505,7 +2505,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/feature-vertical-slice/SKILL.md",
@@ -2525,7 +2525,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -2545,7 +2545,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -2565,7 +2565,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -2585,7 +2585,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose/SKILL.md",
@@ -2605,7 +2605,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/jetpack-compose-performance/SKILL.md",
@@ -2625,7 +2625,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/hilt-di/SKILL.md",
@@ -2645,7 +2645,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
@@ -2665,7 +2665,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/coroutines-patterns/SKILL.md",
@@ -2685,7 +2685,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/kotlin-api-design/SKILL.md",
@@ -2705,7 +2705,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2725,7 +2725,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2745,7 +2745,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2765,7 +2765,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2785,7 +2785,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -2805,7 +2805,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-build/SKILL.md",
@@ -2825,7 +2825,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-build/SKILL.md",
@@ -2845,7 +2845,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-troubleshooting/SKILL.md",
@@ -2865,7 +2865,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -2885,7 +2885,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/leanback-to-compose-tv-migration/SKILL.md",
@@ -2905,7 +2905,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -2925,7 +2925,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -2945,7 +2945,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/localization-patterns/SKILL.md",
@@ -2965,7 +2965,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/material3/SKILL.md",
@@ -2985,7 +2985,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/material3/SKILL.md",
@@ -3005,7 +3005,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/material3/SKILL.md",
@@ -3025,7 +3025,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -3045,7 +3045,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -3065,7 +3065,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -3085,7 +3085,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -3105,7 +3105,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -3125,7 +3125,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ml-kit-genai-decision/SKILL.md",
@@ -3145,7 +3145,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -3165,7 +3165,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -3185,7 +3185,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -3205,7 +3205,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -3225,7 +3225,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-memory/SKILL.md",
@@ -3245,7 +3245,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -3265,7 +3265,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -3285,7 +3285,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-verification/SKILL.md",
@@ -3305,7 +3305,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/modularization/SKILL.md",
@@ -3325,7 +3325,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
@@ -3345,7 +3345,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/navigation/SKILL.md",
@@ -3365,7 +3365,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/navigation/SKILL.md",
@@ -3385,7 +3385,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/navigation/SKILL.md",
@@ -3405,7 +3405,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/navigation/SKILL.md",
@@ -3425,7 +3425,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/networking/SKILL.md",
@@ -3445,7 +3445,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
@@ -3465,7 +3465,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-select-architecture/SKILL.md",
@@ -3485,7 +3485,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/observability-and-instrumentation/SKILL.md",
@@ -3505,7 +3505,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/offline-first/SKILL.md",
@@ -3525,7 +3525,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -3545,7 +3545,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/offline-first/SKILL.md",
@@ -3565,7 +3565,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/performance-optimization/SKILL.md",
@@ -3585,7 +3585,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -3605,7 +3605,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -3625,7 +3625,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -3645,7 +3645,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/deprecation-and-migration/SKILL.md",
@@ -3665,7 +3665,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -3685,7 +3685,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -3705,7 +3705,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/projected-hardware/SKILL.md",
@@ -3725,7 +3725,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/platform/SKILL.md",
@@ -3745,7 +3745,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/mobile-verification/SKILL.md",
@@ -3765,7 +3765,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -3785,7 +3785,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -3805,7 +3805,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -3825,7 +3825,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/networking/SKILL.md",
@@ -3845,7 +3845,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
@@ -3865,7 +3865,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
@@ -3885,7 +3885,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -3905,7 +3905,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/expect-actual/SKILL.md",
@@ -3925,7 +3925,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -3945,7 +3945,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -3965,7 +3965,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/shipping-and-launch/SKILL.md",
@@ -3985,7 +3985,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/code-review-and-quality/SKILL.md",
@@ -4005,7 +4005,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -4025,7 +4025,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/documentation-and-adrs/SKILL.md",
@@ -4045,7 +4045,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -4065,7 +4065,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/room/SKILL.md",
@@ -4085,7 +4085,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -4105,7 +4105,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -4125,7 +4125,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/testing/SKILL.md",
@@ -4145,7 +4145,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/planning-and-task-breakdown/SKILL.md",
@@ -4165,7 +4165,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/gradle-build/SKILL.md",
@@ -4185,7 +4185,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/android-ui-engineering/SKILL.md",
@@ -4205,7 +4205,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/ui-from-image/SKILL.md",
@@ -4225,7 +4225,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/orchestrate/SKILL.md",
@@ -4245,7 +4245,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/security-and-hardening/SKILL.md",
@@ -4265,7 +4265,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": ".claude/skills/viewmodel-stateflow/SKILL.md",
@@ -4285,7 +4285,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",
@@ -4305,7 +4305,7 @@
       "status": "implemented",
       "evidence": {
         "structural_valid": true,
-        "exercised_in_claude": false,
+        "exercised_in_claude": true,
         "verified_on_target": false
       },
       "asset_path": "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md",

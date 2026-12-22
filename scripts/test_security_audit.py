@@ -745,5 +745,55 @@ class CliCase(Base):
             self.assertEqual(boundaries.check_module(name, source), [])
 
 
+class GitleaksWorkflowCase(unittest.TestCase):
+    """The gitleaks job in security-scans.yml scans merge commits and the
+    final tree for every event, as docs/ci.md describes."""
+
+    WORKFLOW = ROOT / ".github" / "workflows" / "security-scans.yml"
+    FLAGS = "--verbose --redact --config .gitleaks.toml"
+
+    def setUp(self):
+        text = self.WORKFLOW.read_text(encoding="utf-8")
+        start = text.index("\n  gitleaks:\n")
+        end = text.index("\n  toolkit:\n", start)
+        self.job = text[start:end]
+        self.script = self.job[self.job.index("run: |\n", self.job.index("- name: gitleaks")):]
+
+    def test_checkout_fetches_the_full_history(self):
+        self.assertIn("fetch-depth: 0", self.job)
+        self.assertIn("persist-credentials: false", self.job)
+
+    def test_git_scans_include_merge_commits(self):
+        self.assertIn('scan_git() { gitleaks git %s "$@"; }' % self.FLAGS, self.script)
+        self.assertIn('scan_git --log-opts="-m $PR_BASE..$PR_HEAD"', self.script)
+        self.assertIn('scan_git --log-opts="-m $PUSH_BEFORE..$PUSH_AFTER"', self.script)
+        # A new branch, a schedule and a manual run scan the full history.
+        self.assertEqual(self.script.count('scan_git --log-opts="-m --all --full-history"'), 2)
+        self.assertIn('if [ "$PUSH_BEFORE" = "$zero_sha" ]; then', self.script)
+        self.assertIn('zero_sha="%s"' % ("0" * 40), self.script)
+        job_code = "\n".join(
+            line for line in self.job.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        for omission in ("--first-parent", "--no-merges"):
+            self.assertNotIn(omission, job_code)
+
+    def test_every_event_scans_the_final_tree(self):
+        self.assertIn("scan_dir() { gitleaks dir %s .; }" % self.FLAGS, self.script)
+        after_case = self.script[self.script.index("esac"):]
+        self.assertIn("scan_dir", after_case)
+
+    def test_event_values_reach_the_script_through_env_only(self):
+        self.assertNotIn("${{", self.script)
+        self.assertIn("set -euo pipefail", self.script)
+        for name in ("PR_BASE", "PR_HEAD", "PUSH_BEFORE", "PUSH_AFTER"):
+            self.assertIn("require_sha %s \"$%s\"" % (name, name), self.script)
+
+    def test_ci_page_describes_the_coverage(self):
+        page = (ROOT / "docs" / "ci.md").read_text(encoding="utf-8")
+        self.assertIn('--log-opts="-m', page)
+        self.assertIn("gitleaks dir", page)
+
+
 if __name__ == "__main__":
     unittest.main()

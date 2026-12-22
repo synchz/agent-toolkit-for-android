@@ -84,12 +84,22 @@ checkout token. See [security.md](security.md#continuous-integration).
   - gitleaks 8.30.1, the Linux x64 release binary downloaded from the
     gitleaks releases page and checked against its published SHA-256 digest
     before it runs, with `.gitleaks.toml` (default rules plus an allowlist
-    for the made-up test fixtures only). The scan range depends on the
-    event: `pull_request` scans `base..head` and `push` scans
-    `before..after`, every commit in the range including merge commits and
-    second-parent commits; a push that creates a branch (`before` is all
-    zeros), `schedule` and `workflow_dispatch` scan the full git history.
-    No token or secret is passed to the step.
+    for the made-up test fixtures only). The checkout uses
+    `fetch-depth: 0`. Each run makes two scans, both with
+    `--verbose --redact --config .gitleaks.toml`:
+    - `gitleaks git` over the history. `pull_request` passes
+      `--log-opts="-m <base>..<head>"` and `push` passes
+      `--log-opts="-m <before>..<after>"`; a push that creates a branch
+      (`before` is all zeros), `schedule` and `workflow_dispatch` pass
+      `--log-opts="-m --all --full-history"`, the full history of every ref in
+      the checkout. `-m` scans each merge commit against every parent, and
+      neither `--first-parent` nor `--no-merges` is used, so merge and
+      second-parent commits are covered.
+    - `gitleaks dir .` over the final checked-out tree, for every event.
+
+    The event SHAs reach the script only through step environment
+    variables, and each is checked to be a full 40-character SHA before
+    use. No token or secret is passed to the step.
   - `python scripts/validate_toolkit.py` and
     `python scripts/aat.py security-audit --root . --format text`.
 - `.github/workflows/scorecard.yml`: OpenSSF Scorecard, also on
@@ -105,7 +115,10 @@ checkout token. See [security.md](security.md#continuous-integration).
 Bandit and gitleaks are CI tools, like Ruff; `scripts/*.py` never import
 them. To run them locally, install them outside this repository, for example
 `pip install bandit==1.9.4` in a virtual environment and the gitleaks 8.30.1
-release binary, then run `gitleaks git .` from the repository root.
+release binary, then run
+`gitleaks git --verbose --redact --config .gitleaks.toml --log-opts="-m --all --full-history"` and
+`gitleaks dir --verbose --redact --config .gitleaks.toml .` from the
+repository root.
 `.github/dependabot.yml` proposes weekly action updates against `beta`.
 
 ## Not part of this CI
