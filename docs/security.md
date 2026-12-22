@@ -108,6 +108,18 @@ submodules and relative links that leave the repository, and it checks that
 the files a consumer copies hold nothing else. Findings print a fingerprint,
 never the secret value or link target.
 
+A fingerprint is the first 12 hex characters of PBKDF2-HMAC-SHA256 over the
+value, with 100,000 iterations and a fixed, public salt
+(`scripts/redaction.py`). The fixed salt keeps fingerprints deterministic, so
+the same value gives the same fingerprint in every run and allowlist entries
+stay stable. The iterations make each guess slower than a plain SHA-256
+digest. That is all it provides. Because the salt is public and the same for
+everyone, anyone holding a fingerprint can test candidate values offline, and
+a short, low-entropy or guessable secret, or one whose format narrows the
+search, can still be recovered by a targeted offline search. A fingerprint is
+not encryption and not a substitute for revoking a leaked secret. Treat
+published fingerprints of real findings as sensitive.
+
 It cannot detect confidential prose, secret formats it does not know, secrets
 in git history or files outside the repository, and it says nothing about
 whether Claude Code follows the instructions. See the list under "It cannot
@@ -130,12 +142,15 @@ rules; it does not check whether a workflow starts a Claude Code session. See
   `security-events: write` to upload results to code scanning.
 - `security-scans.yml` runs Bandit on `scripts/` (test files excluded,
   medium or higher severity and confidence fail), a gitleaks scan of the git
-  history with the allowlist in `.gitleaks.toml`, the validator and
-  `aat security-audit`. Gitleaks is the pinned release binary, checked
+  history (merge commits included, with `--log-opts="-m ..."`) and of the
+  final checked-out tree (`gitleaks dir`) with the allowlist in
+  `.gitleaks.toml`, the validator and `aat security-audit`. Gitleaks is the pinned release binary, checked
   against its SHA-256 digest; no token or repository secret is used.
 - `scorecard.yml` runs OpenSSF Scorecard with `read-all` at the top level and
   `security-events: write` and `id-token: write` for its job, publishes the
-  results and uploads them to code scanning.
+  results and uploads them to code scanning. Its `push` trigger runs on
+  `main` only; it also runs on `branch_protection_rule`, weekly on a schedule
+  and on demand. Pushes to `beta` and `develop` do not run Scorecard.
 - `.github/dependabot.yml` proposes weekly updates of the pinned actions.
 - `.github/CODEOWNERS` names the owner of `.github/`, `scripts/`,
   `catalog/` and the security pages.
@@ -171,9 +186,17 @@ repository. Before adopting a revision:
   `python scripts/aat.py security-audit --root .` in your clone recomputes the
   digests and fails if any file differs from the SBOM or the permission
   manifest.
-- **Build provenance.** No SLSA provenance or GitHub artifact attestation is
-  produced yet. The pinned workflows and Scorecard results are the available
-  supply-chain signals.
+- **Integrity is not provenance.** The SHA-256 digests in the SBOM and the
+  permission manifest, and the `export-manifest.json` digests, are integrity
+  checks: they show that the files you have match the digests listed next to
+  them. They do not show who produced the files. Anyone who can change the
+  files can regenerate the digests, so a matching digest is not authenticated
+  provenance. Only a digest obtained from a source you already trust, or a
+  verified signature, ties a revision to its author.
+- **Build provenance.** No cryptographic signature of releases or manifests,
+  no SLSA provenance and no GitHub artifact attestation is produced yet. The
+  pinned workflows and Scorecard results are the available supply-chain
+  signals.
 - **Single maintainer.** The repository has one maintainer. CODEOWNERS
   requests a review, but branch protection cannot require an independent
   second reviewer, and an owner can bypass protection. Treat a revision as

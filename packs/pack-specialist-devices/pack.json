@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "pack-specialist-devices",
   "name": "Specialist devices pack",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-rc.1",
   "description": "Form factors beyond phones: Wear OS with Compose Material 3, tiles and Wear widgets, Glance app widgets, Compose for TV migration from Leanback, Android Auto, Android XR and projected devices, and foldable and large-screen review.",
   "default_enabled": false,
   "platforms": [

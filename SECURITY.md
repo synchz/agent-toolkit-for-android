@@ -41,7 +41,7 @@ The reporter is told when each step is done and when the fix is public.
 
 ## Supported versions
 
-The toolkit is pre-release (`0.1.0-alpha.1`). Security fixes are made on
+The toolkit is a pre-release candidate (`0.2.0-rc.1`). Security fixes are made on
 `beta` and reach `develop` and `main` through the normal flow in
 [CONTRIBUTING.md](CONTRIBUTING.md). Only the latest commit of `main` and of
 `beta` is supported; older commits and tags receive no fixes.
@@ -85,7 +85,10 @@ Python standard library, version 3.11 or newer (N09). A CycloneDX 1.5 SBOM,
 license (Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE)). It is
 generated deterministically by `python scripts/aat.py security-audit --root .
 --write-manifests` and checked in CI. CI actions are pinned to full commit
-SHAs, and CodeQL, Bandit, gitleaks and OpenSSF Scorecard run in CI. Release
+SHAs, and CodeQL, Bandit, gitleaks and OpenSSF Scorecard run in CI
+(Scorecard's push trigger runs on `main` only). The SBOM digests are an
+integrity check, not authenticated provenance: no release, manifest or
+artifact carries a cryptographic signature or SLSA provenance yet. Release
 tags and artifacts are not signed by automation; signing is a manual release
 gate. How to verify a revision, its checksums and the SBOM is described in
 [docs/security.md](docs/security.md). An independent external security audit

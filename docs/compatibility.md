@@ -19,7 +19,19 @@ known to fail.
 | Plugin install scope | local | [plugin-distribution](verification/plugin-distribution.md), [installation-lifecycle](verification/installation-lifecycle.md) | user, project |
 | Plugin install source | a local clone | [plugin-distribution](verification/plugin-distribution.md) | a remote marketplace |
 | Manual copy | Bash blocks with temporary directories | [installation-lifecycle](verification/installation-lifecycle.md) | Discovery after a manual copy |
-| Android | Nothing | none | Any generated or built project |
+| Android consumer projects | Projects built with toolkit agents and skills: Gradle build, lint and JVM or Robolectric tests through `aat verify`; Focus Garden emulator gate on API 26, 34 and 36 at project level | [validation-campaign](verification/validation-campaign.md), [device-runner-emulator](verification/device-runner-emulator.md) | An emulator or device run tied to one capability; the physical-device release test in [real-device-release-test](verification/real-device-release-test.md) |
+
+## Release candidate scope
+
+Release candidate `0.2.0-rc.1` is Android only. Per issue #50:
+
+| Area | Status | Evidence | Not run |
+|---|---|---|---|
+| Phone and tablet Android: architecture, UI, data, testing, build, security, performance, release | Supported | [validation-campaign](verification/validation-campaign.md) | Per-capability emulator and device runs |
+| On-device AI: ML Kit GenAI on AICore and Gemini Nano, LiteRT, LiteRT-LM | Experimental | Built and unit tested in a companion lab | Any model download or inference on a device |
+| Wear OS, Glance widgets, Android TV, Android Auto, Android XR, foldables | Experimental | Built and unit tested in a companion lab; the pack agent was invoked in one session ([packs-and-specialists](verification/packs-and-specialists.md)) | Any specialist device or emulator |
+| Optional pack `pack-specialist-devices` | Disabled by default; not part of the plugin; copied only by `aat packs enable` ([packs.md](packs.md)) | Fixture tests | As above |
+| Kotlin Multiplatform, Apple platforms, backend services | Out of scope for this release candidate | Their packs were removed | Not applicable |
 
 The rest of this page is the assessment made for F01.03, when manual copy was
 the only offered install path, with later results added where noted.
