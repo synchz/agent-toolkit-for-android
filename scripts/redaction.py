@@ -36,11 +36,17 @@ read or written here.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
 
 FINGERPRINT_LENGTH = 12
+# A fingerprint is a key derivation, not a plain digest, so that a short
+# finding cannot be brute-forced back to a weak secret cheaply. The salt is a
+# fixed domain separator so the same value always gives the same fingerprint.
+FINGERPRINT_SALT = b"agent-toolkit-redaction-fingerprint-v1"
+FINGERPRINT_ITERATIONS = 100_000
 MIN_ENV_VALUE = 8
 
 # The private key header is assembled so that this file does not match it.
@@ -108,8 +114,16 @@ class SecretLeakError(Exception):
                          % (label, len(findings), ", ".join(kinds)))
 
 
+@functools.lru_cache(maxsize=1024)
 def fingerprint(value):
-    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:FINGERPRINT_LENGTH]
+    """The first `FINGERPRINT_LENGTH` hex digits of a PBKDF2-HMAC-SHA256 of `value`.
+
+    Results are cached in memory because one audit fingerprints the same path
+    many times and each derivation is deliberately slow.
+    """
+    digest = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8", "replace"), FINGERPRINT_SALT,
+                                 FINGERPRINT_ITERATIONS)
+    return digest.hex()[:FINGERPRINT_LENGTH]
 
 
 def _env_values(env):

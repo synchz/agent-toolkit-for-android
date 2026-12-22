@@ -154,9 +154,9 @@ SECURITY_LINKS = ("../SECURITY.md", "security/threat-model.md", "permission-mani
 # (file, kind, fingerprint) -> reason. A test fixture that holds a made-up
 # credential on purpose. An entry that suppresses nothing is a problem.
 SECRET_ALLOWLIST = {
-    ("scripts/test_devicematrix.py", "bearer-header", "a9a9dc1836c6"):
+    ("scripts/test_devicematrix.py", "bearer-header", "75bd8bec488a"):
         "made-up bearer token in the device log leak fixture",
-    ("scripts/test_devicematrix.py", "credential-assignment", "5913bea8f69f"):
+    ("scripts/test_devicematrix.py", "credential-assignment", "60a6da896111"):
         "made-up key in the device log leak fixture",
 }
 SCAN_SKIP_DIRS = frozenset({".git", "__pycache__", ".aat", "build", ".gradle", "node_modules",

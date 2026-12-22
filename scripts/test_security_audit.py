@@ -9,6 +9,7 @@ the repository holds one.
 """
 
 import contextlib
+import hashlib
 import io
 import json
 import subprocess
@@ -112,6 +113,18 @@ class RedactionCase(unittest.TestCase):
                ("bearer-header", BEARER), ("url-credentials", URL_CREDS),
                ("credential-assignment", ASSIGNMENT), ("jwt", JWT),
                ("inline-image", INLINE_IMAGE))
+
+    def test_fingerprint_is_a_deterministic_key_derivation_not_a_plain_digest(self):
+        value = "made-up-fixture-value"
+        expected = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8"),
+                                       redaction.FINGERPRINT_SALT,
+                                       redaction.FINGERPRINT_ITERATIONS).hex()
+        self.assertEqual(redaction.fingerprint(value), expected[:redaction.FINGERPRINT_LENGTH])
+        self.assertEqual(redaction.fingerprint(value), redaction.fingerprint(value))
+        self.assertEqual(len(redaction.fingerprint(value)), redaction.FINGERPRINT_LENGTH)
+        self.assertNotEqual(redaction.fingerprint(value),
+                            hashlib.sha256(value.encode("utf-8")).hexdigest()[:12])
+        self.assertGreaterEqual(redaction.FINGERPRINT_ITERATIONS, 100_000)
 
     def test_each_kind_is_found_and_redacted_without_returning_the_value(self):
         for kind, sample in self.SAMPLES:
