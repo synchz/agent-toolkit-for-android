@@ -41,6 +41,11 @@ import json
 import re
 
 FINGERPRINT_LENGTH = 12
+# A fingerprint is a key derivation, not a plain digest, so that a short
+# finding cannot be brute-forced back to a weak secret cheaply. The salt is a
+# fixed domain separator so the same value always gives the same fingerprint.
+FINGERPRINT_SALT = b"agent-toolkit-redaction-fingerprint-v1"
+FINGERPRINT_ITERATIONS = 100_000
 MIN_ENV_VALUE = 8
 
 # The private key header is assembled so that this file does not match it.
@@ -109,7 +114,15 @@ class SecretLeakError(Exception):
 
 
 def fingerprint(value):
-    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:FINGERPRINT_LENGTH]
+    """The first `FINGERPRINT_LENGTH` hex digits of a PBKDF2-HMAC-SHA256 of `value`.
+
+    Nothing is cached here: `value` is often a matched credential, and a
+    process-wide cache would keep it in memory. Callers that fingerprint the
+    same non-secret value repeatedly keep their own short-lived cache.
+    """
+    digest = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8", "replace"), FINGERPRINT_SALT,
+                                 FINGERPRINT_ITERATIONS)
+    return digest.hex()[:FINGERPRINT_LENGTH]
 
 
 def _env_values(env):
@@ -146,19 +159,23 @@ def _spans(text, env=None):
     return merged
 
 
-def scan_for_secrets(text, env=None):
+def scan_for_secrets(text, env=None, limit=None):
     """Secret-like spans in `text`: `[{kind, line, fingerprint}]`, never the value.
 
     `env` maps environment variable names to values; the value of any variable
-    whose name looks sensitive is also searched for literally.
+    whose name looks sensitive is also searched for literally. With `limit`,
+    only the first `limit` spans are fingerprinted; the rest are still
+    returned, with `fingerprint` set to None, so a caller can bound the number
+    of slow derivations and still see that more spans exist.
     """
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
     if not isinstance(text, str):
         return []
     return [{"kind": kind, "line": text.count("\n", 0, start) + 1,
-             "fingerprint": fingerprint(text[start:end])}
-            for start, end, kind in _spans(text, env)]
+             "fingerprint": fingerprint(text[start:end])
+             if limit is None or index < limit else None}
+            for index, (start, end, kind) in enumerate(_spans(text, env))]
 
 
 def redact_secrets(text, env=None):

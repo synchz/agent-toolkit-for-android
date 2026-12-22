@@ -86,8 +86,21 @@ VISUAL_PROP_WORDS = ("color", "tint", "background", "font", "text", "typography"
 SPACING_PROP_WORDS = ("padding", "margin", "spacing", "gap")
 
 # Untrusted text. Characters removed outright, and directives that are flagged.
-INVISIBLE = re.compile("[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f"
-                       "\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# C0 controls except tab, line feed and carriage return, DEL and C1 controls,
+# zero-width and direction marks, embeddings and overrides, invisible
+# operators, isolates and the byte order mark.
+INVISIBLE_CODE_POINTS = frozenset(
+    [*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), *range(0x7F, 0xA0),
+     *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x2065),
+     *range(0x2066, 0x206A), 0xFEFF])
+_INVISIBLE_TABLE = dict.fromkeys(INVISIBLE_CODE_POINTS)
+
+
+def strip_invisible(value):
+    """`value` without the code points in `INVISIBLE_CODE_POINTS`."""
+    return value.translate(_INVISIBLE_TABLE)
+
+
 INJECTION_PATTERNS = (
     ("override-instructions", re.compile(
         r"(?i)\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:instructions?|prompts?|"
@@ -129,7 +142,7 @@ def sanitize_text(value):
     if not isinstance(value, str):
         value = "" if value is None else str(value)
     flags = []
-    cleaned = INVISIBLE.sub("", unicodedata.normalize("NFKC", value))
+    cleaned = strip_invisible(unicodedata.normalize("NFKC", value))
     if cleaned != unicodedata.normalize("NFKC", value):
         flags.append("invisible-characters")
     if len(cleaned) > MAX_TEXT:
