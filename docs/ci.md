@@ -68,10 +68,12 @@ tests or the workflow. See [device-runner.md](device-runner.md). Its unit tests,
 
 ## Security workflows
 
-Three more workflows run on pushes to and pull requests against `beta`,
-`develop` and `main` (Scorecard on pushes only), weekly on a schedule and on
-demand. Each pins its actions to a full commit SHA, sets a time limit and
-does not keep the checkout token. See [security.md](security.md#continuous-integration).
+CodeQL and the security scans run on pushes to and pull requests against
+`beta`, `develop` and `main`, weekly on a schedule and on demand. Scorecard
+runs on pushes to `main` only, on `branch_protection_rule` events, weekly on
+a schedule and on demand (`workflow_dispatch`). Each of the three pins its
+actions to a full commit SHA, sets a time limit and does not keep the
+checkout token. See [security.md](security.md#continuous-integration).
 
 - `.github/workflows/codeql.yml`: CodeQL analysis of the Python code. The
   job has `actions: read`, `contents: read` and `security-events: write`.

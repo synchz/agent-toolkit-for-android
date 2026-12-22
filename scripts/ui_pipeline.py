@@ -93,11 +93,12 @@ INVISIBLE_CODE_POINTS = frozenset(
     [*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), *range(0x7F, 0xA0),
      *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x2065),
      *range(0x2066, 0x206A), 0xFEFF])
+_INVISIBLE_TABLE = dict.fromkeys(INVISIBLE_CODE_POINTS)
 
 
 def strip_invisible(value):
     """`value` without the code points in `INVISIBLE_CODE_POINTS`."""
-    return "".join(ch for ch in value if ord(ch) not in INVISIBLE_CODE_POINTS)
+    return value.translate(_INVISIBLE_TABLE)
 
 
 INJECTION_PATTERNS = (

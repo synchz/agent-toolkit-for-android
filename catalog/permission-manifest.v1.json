@@ -1383,7 +1383,7 @@
       "path": "scripts/redaction.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "bbd9ae407958661e26beb6cec56022665431fc9dda571a51643c37e7c75efcb4",
+      "sha256": "3b67f3321218bea803fd273f4ad7ea984db3b82ef25af644537156a38334ebe9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1596,7 +1596,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "e236ede186db1ec1dfb3444de79d9fb5388d31712e38ad1ad6bd2ab393744753",
+      "sha256": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1683,7 +1683,7 @@
       "path": "scripts/ui_pipeline.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "b4507f151d61e068b38517b3fcf6adfb2392d3dd74238daadfeaf2210166535a",
+      "sha256": "261025cbed88165490dfc778848bb9076e113370d906580bb0f7af1a995bf06d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "14836c0b61b5d585c6ff13ebde232fb69e79537e126d2d993139774408a83113",
+  "contentSha256": "7987a02c89a3b9007e2699f0b510c4f60005a60a423b0ab74f3c5c729a000ac0",
   "counts": {
     "agent": 17,
     "command": 11,

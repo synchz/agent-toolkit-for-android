@@ -126,6 +126,16 @@ class RedactionCase(unittest.TestCase):
                             hashlib.sha256(value.encode("utf-8")).hexdigest()[:12])
         self.assertGreaterEqual(redaction.FINGERPRINT_ITERATIONS, 100_000)
 
+    def test_fingerprint_keeps_no_process_wide_cache_of_values(self):
+        self.assertFalse(hasattr(redaction.fingerprint, "cache_info"))
+
+    def test_scan_limit_fingerprints_only_the_first_spans(self):
+        text = "\n".join([GITHUB_TOKEN, ANTHROPIC_KEY, AWS_KEY])
+        found = redaction.scan_for_secrets(text, limit=1)
+        self.assertEqual(len(found), 3)
+        self.assertIsNotNone(found[0]["fingerprint"])
+        self.assertEqual([f["fingerprint"] for f in found[1:]], [None, None])
+
     def test_each_kind_is_found_and_redacted_without_returning_the_value(self):
         for kind, sample in self.SAMPLES:
             with self.subTest(kind):
@@ -585,6 +595,32 @@ class RepositoryChecksCase(Base):
         left = sa.secret_scan(self.kit, allowlist=allow)
         self.assertEqual([(f["file"], f["kind"]) for f in left],
                          [("NOTICE", "unused-allowlist-entry")])
+
+    def test_secret_scan_fails_closed_past_the_fingerprint_budget(self):
+        write(self.kit, "a.txt", GITHUB_TOKEN + "\n" + ANTHROPIC_KEY + "\n")
+        write(self.kit, "b.txt", "\n".join([GITHUB_TOKEN, ANTHROPIC_KEY, AWS_KEY]) + "\n")
+        derived = []
+        original = redaction.fingerprint
+
+        def counting(value):
+            derived.append(1)
+            return original(value)
+
+        redaction.fingerprint = counting
+        try:
+            found = sa.secret_scan(self.kit, allowlist={}, max_fingerprints=3)
+        finally:
+            redaction.fingerprint = original
+        self.assertLessEqual(len(derived), 3)
+        self.assertEqual([(f["file"], f["kind"]) for f in found
+                          if f["kind"] == "fingerprint-budget-exceeded"],
+                         [("b.txt", "fingerprint-budget-exceeded")])
+        self.assertNotIn(None, [f["fingerprint"] for f in found])
+        self.assertNotIn(GITHUB_TOKEN, json.dumps(found))
+        under = sa.secret_scan(self.kit, allowlist={}, max_fingerprints=5)
+        self.assertEqual(len(under), 5)
+        self.assertTrue(all(len(f["fingerprint"]) == redaction.FINGERPRINT_LENGTH
+                            for f in under))
 
     def test_secret_scan_skips_binary_and_cache_directories(self):
         (self.kit / "image.bin").write_bytes(b"\0\1" + GITHUB_TOKEN.encode())

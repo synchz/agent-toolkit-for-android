@@ -162,6 +162,10 @@ SECRET_ALLOWLIST = {
 SCAN_SKIP_DIRS = frozenset({".git", "__pycache__", ".aat", "build", ".gradle", "node_modules",
                             ".ruff_cache", ".pytest_cache", ".venv", "venv"})
 MAX_SCAN_BYTES = 2 * 1024 * 1024
+# Each fingerprint is a deliberately slow PBKDF2 derivation. A scan that finds
+# more secret-like spans than this stops deriving and fails closed with one
+# `fingerprint-budget-exceeded` finding instead of running unbounded.
+MAX_SECRET_FINGERPRINTS = 256
 
 
 class AuditError(Exception):
@@ -799,21 +803,30 @@ def action_kind(tool):
     return None
 
 
-def check_permission_denial(component, action):
+def check_permission_denial(component, action, path_fingerprints=None):
     """Allow or deny one action by one component. Anything unclear is denied.
 
     `component` is a permission manifest entry; it may add `allowedPaths` to
     scope writes. `action` has `tool` and optionally `path` and `command`.
     Returns `{"decision", "allowed", "rule", "reason", "audit"}`; the audit
     record holds the component id, tool, kind, a fingerprint of the path and
-    a digest of the record itself.
+    a digest of the record itself. `path_fingerprints`, when given, is a dict
+    the caller owns that caches path fingerprints for the length of one audit;
+    it only ever holds action paths, never scanned secret values.
     """
+    def path_fingerprint(path):
+        if path_fingerprints is None:
+            return redaction.fingerprint(path)
+        if path not in path_fingerprints:
+            path_fingerprints[path] = redaction.fingerprint(path)
+        return path_fingerprints[path]
+
     def decide(allowed, rule, reason, kind=None, path=None):
         audit = {"component": component.get("id") if isinstance(component, dict) else None,
                  "tool": _tool_name(str(action.get("tool", ""))) if isinstance(action, dict)
                  else None, "kind": kind, "decision": "allow" if allowed else "deny",
                  "rule": rule,
-                 "pathFingerprint": redaction.fingerprint(path) if isinstance(path, str) else None}
+                 "pathFingerprint": path_fingerprint(path) if isinstance(path, str) else None}
         audit["recordSha256"] = _digest_of(audit)
         return {"decision": audit["decision"], "allowed": allowed, "rule": rule,
                 "reason": reason, "audit": audit}
@@ -907,18 +920,32 @@ def _walk_text_files(root):
                 continue
 
 
-def secret_scan(root, env=None, allowlist=None):
+def secret_scan(root, env=None, allowlist=None, max_fingerprints=None):
     """Secret-like findings in every text file under root: `[{file, kind, line, fingerprint}]`.
 
     Findings listed in `allowlist` (default `SECRET_ALLOWLIST`) are dropped; an
     entry whose file is present but matched nothing is returned as a finding
     of kind `unused-allowlist-entry`.
+
+    At most `max_fingerprints` (default `MAX_SECRET_FINGERPRINTS`) fingerprints
+    are derived. Past that budget the scan stops and fails closed: it returns
+    the findings so far plus one `fingerprint-budget-exceeded` finding for the
+    file where the budget ran out, and skips the unused-allowlist check
+    because the tree was not fully scanned.
     """
     allowlist = SECRET_ALLOWLIST if allowlist is None else allowlist
+    budget = MAX_SECRET_FINGERPRINTS if max_fingerprints is None else max_fingerprints
     found, used, seen = [], set(), set()
+    derived = 0
     for relative, text in _walk_text_files(root):
         seen.add(relative)
-        for finding in redaction.scan_for_secrets(text, env):
+        findings = redaction.scan_for_secrets(text, env, limit=budget - derived)
+        if len(findings) > budget - derived:
+            found.append({"file": relative, "kind": "fingerprint-budget-exceeded",
+                          "line": 0, "fingerprint": "none"})
+            return sorted(found, key=lambda f: (f["file"], f["line"], f["kind"]))
+        derived += len(findings)
+        for finding in findings:
             key = (relative, finding["kind"], finding["fingerprint"])
             if key in allowlist:
                 used.add(key)
@@ -1055,7 +1082,7 @@ def run_security_audit(root, write=False, env=None):
 
 def permission_denial_probes(manifest):
     """Restricted actions against every read-only agent, skill and command; all must be denied."""
-    probes = []
+    probes, path_fingerprints = [], {}
     actions = ({"tool": "Write", "path": "app/src/main/Example.kt"},
                {"tool": "Edit", "path": "../outside.txt"},
                {"tool": "Bash", "command": "rm -rf build"},
@@ -1067,14 +1094,14 @@ def permission_denial_probes(manifest):
         if component["kind"] == "script" or not component["readOnly"]:
             continue
         for action in actions:
-            result = check_permission_denial(component, action)
+            result = check_permission_denial(component, action, path_fingerprints)
             probe = {"component": component["id"], "tool": action["tool"],
                      "decision": result["decision"], "rule": result["rule"]}
             if result["allowed"]:
                 probe["problem"] = "%s was allowed %s" % (component["id"], action["tool"])
             probes.append(probe)
     probes.append({"component": None, "tool": "Read", "decision": check_permission_denial(
-        None, {"tool": "Read", "path": "README.md"})["decision"], "rule": "unknown-component"})
+        None, {"tool": "Read", "path": "README.md"}, path_fingerprints)["decision"], "rule": "unknown-component"})
     if probes[-1]["decision"] != "deny":
         probes[-1]["problem"] = "an unknown component was allowed to read"
     return probes

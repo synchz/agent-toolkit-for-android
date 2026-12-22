@@ -36,7 +36,6 @@ read or written here.
 
 from __future__ import annotations
 
-import functools
 import hashlib
 import json
 import re
@@ -114,12 +113,12 @@ class SecretLeakError(Exception):
                          % (label, len(findings), ", ".join(kinds)))
 
 
-@functools.lru_cache(maxsize=1024)
 def fingerprint(value):
     """The first `FINGERPRINT_LENGTH` hex digits of a PBKDF2-HMAC-SHA256 of `value`.
 
-    Results are cached in memory because one audit fingerprints the same path
-    many times and each derivation is deliberately slow.
+    Nothing is cached here: `value` is often a matched credential, and a
+    process-wide cache would keep it in memory. Callers that fingerprint the
+    same non-secret value repeatedly keep their own short-lived cache.
     """
     digest = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8", "replace"), FINGERPRINT_SALT,
                                  FINGERPRINT_ITERATIONS)
@@ -160,19 +159,23 @@ def _spans(text, env=None):
     return merged
 
 
-def scan_for_secrets(text, env=None):
+def scan_for_secrets(text, env=None, limit=None):
     """Secret-like spans in `text`: `[{kind, line, fingerprint}]`, never the value.
 
     `env` maps environment variable names to values; the value of any variable
-    whose name looks sensitive is also searched for literally.
+    whose name looks sensitive is also searched for literally. With `limit`,
+    only the first `limit` spans are fingerprinted; the rest are still
+    returned, with `fingerprint` set to None, so a caller can bound the number
+    of slow derivations and still see that more spans exist.
     """
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
     if not isinstance(text, str):
         return []
     return [{"kind": kind, "line": text.count("\n", 0, start) + 1,
-             "fingerprint": fingerprint(text[start:end])}
-            for start, end, kind in _spans(text, env)]
+             "fingerprint": fingerprint(text[start:end])
+             if limit is None or index < limit else None}
+            for index, (start, end, kind) in enumerate(_spans(text, env))]
 
 
 def redact_secrets(text, env=None):
