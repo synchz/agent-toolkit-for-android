@@ -103,14 +103,14 @@ jobs:
             push)
               require_sha PUSH_BEFORE "$PUSH_BEFORE"
               if [ "$PUSH_BEFORE" = "$zero_sha" ]; then
-                scan_git --log-opts="-m"
+                scan_git --log-opts="-m --all --full-history"
               else
                 require_sha PUSH_AFTER "$PUSH_AFTER"
                 scan_git --log-opts="-m $PUSH_BEFORE..$PUSH_AFTER"
               fi
               ;;
             *)
-              scan_git --log-opts="-m"
+              scan_git --log-opts="-m --all --full-history"
               ;;
           esac
           scan_dir

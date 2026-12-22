@@ -91,9 +91,10 @@ checkout token. See [security.md](security.md#continuous-integration).
       `--log-opts="-m <base>..<head>"` and `push` passes
       `--log-opts="-m <before>..<after>"`; a push that creates a branch
       (`before` is all zeros), `schedule` and `workflow_dispatch` pass
-      `--log-opts="-m"`, the full history of the checkout. `-m` scans each
-      merge commit against every parent, and neither `--first-parent` nor
-      `--no-merges` is used, so merge and second-parent commits are covered.
+      `--log-opts="-m --all --full-history"`, the full history of every ref in
+      the checkout. `-m` scans each merge commit against every parent, and
+      neither `--first-parent` nor `--no-merges` is used, so merge and
+      second-parent commits are covered.
     - `gitleaks dir .` over the final checked-out tree, for every event.
 
     The event SHAs reach the script only through step environment
@@ -115,7 +116,7 @@ Bandit and gitleaks are CI tools, like Ruff; `scripts/*.py` never import
 them. To run them locally, install them outside this repository, for example
 `pip install bandit==1.9.4` in a virtual environment and the gitleaks 8.30.1
 release binary, then run
-`gitleaks git --verbose --redact --config .gitleaks.toml --log-opts="-m"` and
+`gitleaks git --verbose --redact --config .gitleaks.toml --log-opts="-m --all --full-history"` and
 `gitleaks dir --verbose --redact --config .gitleaks.toml .` from the
 repository root.
 `.github/dependabot.yml` proposes weekly action updates against `beta`.

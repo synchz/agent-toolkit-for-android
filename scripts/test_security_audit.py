@@ -768,7 +768,7 @@ class GitleaksWorkflowCase(unittest.TestCase):
         self.assertIn('scan_git --log-opts="-m $PR_BASE..$PR_HEAD"', self.script)
         self.assertIn('scan_git --log-opts="-m $PUSH_BEFORE..$PUSH_AFTER"', self.script)
         # A new branch, a schedule and a manual run scan the full history.
-        self.assertEqual(self.script.count('scan_git --log-opts="-m"'), 2)
+        self.assertEqual(self.script.count('scan_git --log-opts="-m --all --full-history"'), 2)
         self.assertIn('if [ "$PUSH_BEFORE" = "$zero_sha" ]; then', self.script)
         self.assertIn('zero_sha="%s"' % ("0" * 40), self.script)
         job_code = "\n".join(
