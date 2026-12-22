@@ -57,7 +57,7 @@ def synthetic_init(tools=(), installed=True, path=CLONE, version=None, **extra):
              "slash_commands": ["compact"] + ([ls.SKILL] if installed else []),
              "agents": ["general-purpose"] + ([ls.AGENT] if installed else []),
              "plugins": [{"name": ls.PLUGIN, "path": path, "source": ls.PLUGIN_ID,
-                          "version": version or "0.1.0-alpha.1"}] if installed else []}
+                          "version": version or "0.2.0-rc.1"}] if installed else []}
     event.update(extra)
     return event
 
@@ -103,7 +103,7 @@ def a_run(exit_code=0, stdout=b"", stderr=b"", **flags):
 
 
 def context(**extra):
-    value = {"clone": CLONE, "version": "0.1.0-alpha.1", "diffs": [],
+    value = {"clone": CLONE, "version": "0.2.0-rc.1", "diffs": [],
              "revision": "a" * 40, "cloneRevision": "a" * 40,
              "cloneChanged": False, "listed": False}
     value.update(extra)

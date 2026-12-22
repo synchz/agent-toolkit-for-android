@@ -133,8 +133,13 @@ ASSET_OWNERS = {path: owner for owner, (path, _) in TRACEABILITY.items()}
 CONSOLIDATED = {member: owner for owner, (_, members) in TRACEABILITY.items()
                 for member in members}
 # (structural_valid, exercised_in_claude, verified_on_target), per docs/status.md.
-IMPLEMENTED_EVIDENCE = {entry_id: (True, False, False) for entry_id in IMPLEMENTED}
-IMPLEMENTED_EVIDENCE.update({"AG-013": (True, True, False), "SK-021": (True, True, False)})
+# Every agent and skill ID was exercised in a Claude Code session in the
+# validation campaign (docs/verification/validation-campaign.md); a
+# consolidated ID through its canonical asset. The reference documents were
+# not. No entry is verified on target: per-entry emulator and physical-device
+# checks are still pending.
+IMPLEMENTED_EVIDENCE = {entry_id: (True, not entry_id.startswith("REF-"), False)
+                        for entry_id in IMPLEMENTED}
 # The renamed owners keep their catalog names as aliases.
 RENAMED = {"AG-008": "and-code-fixer", "AG-010": "and-release-engineer"}
 # The Kotlin Multiplatform, Apple and backend capabilities were removed with
@@ -184,7 +189,7 @@ class RealCatalogCase(unittest.TestCase):
         self.assertEqual(summary["status"]["implemented"], 218)
         self.assertEqual(summary["status"]["missing"], 0)
         self.assertEqual(summary["evidence"], {"structural_valid": 218,
-                                               "exercised_in_claude": 2,
+                                               "exercised_in_claude": 215,
                                                "verified_on_target": 0})
         self.assertEqual(sum(summary["pack"].values()), 218)
         self.assertEqual(summary["pack"], {"core-android": 211, "pack-specialist-devices": 7})

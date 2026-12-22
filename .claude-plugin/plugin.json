@@ -1,6 +1,6 @@
 {
   "name": "agent-toolkit-for-android",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-rc.1",
   "description": "Claude Code skills and agents that help an Android developer take a new Kotlin/Compose project from architecture choices to implemented, checked features.",
   "author": { "name": "synchz" },
   "license": "Apache-2.0",

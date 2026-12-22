@@ -2822,6 +2822,6 @@
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",
-    "version": "0.1.0-alpha.1"
+    "version": "0.2.0-rc.1"
   }
 }

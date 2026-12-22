@@ -1,5 +1,6 @@
 # Deterministic security scans: Bandit on the scripts, a gitleaks secret scan
-# of the git history, the structural validator and the toolkit security audit.
+# of the git history and of the final tree, the structural validator and the
+# toolkit security audit.
 # See docs/ci.md and docs/security.md.
 name: security-scans
 
@@ -67,10 +68,14 @@ jobs:
           echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
 
       # .gitleaks.toml at the repository root extends the default rules with
-      # an allowlist for the made-up test fixtures only. A pull request or a
-      # push scans every commit in its range, merge commits included; a
-      # scheduled or manual run, or a push that creates a branch, scans the
-      # full history.
+      # an allowlist for the made-up test fixtures only. The history scan
+      # passes -m so every merge commit is scanned against each of its
+      # parents and no merge or side branch is skipped. A pull request or a
+      # push scans every commit in its range; a scheduled or manual run, or a
+      # push that creates a branch, scans the full history of the checkout.
+      # Every run then scans the final checked-out tree with gitleaks dir.
+      # Event values reach the script only through env, never through
+      # expression interpolation in the script text.
       - name: gitleaks
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -80,19 +85,35 @@ jobs:
           PUSH_AFTER: ${{ github.event.after }}
         run: |
           set -euo pipefail
-          scan() { gitleaks git --verbose --redact --config .gitleaks.toml "$@"; }
+          zero_sha="0000000000000000000000000000000000000000"
+          require_sha() {
+            if ! [[ "$2" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::$1 is not a full commit SHA" >&2
+              exit 1
+            fi
+          }
+          scan_git() { gitleaks git --verbose --redact --config .gitleaks.toml "$@"; }
+          scan_dir() { gitleaks dir --verbose --redact --config .gitleaks.toml .; }
           case "$EVENT_NAME" in
             pull_request)
-              scan --log-opts="$PR_BASE..$PR_HEAD" ;;
+              require_sha PR_BASE "$PR_BASE"
+              require_sha PR_HEAD "$PR_HEAD"
+              scan_git --log-opts="-m $PR_BASE..$PR_HEAD"
+              ;;
             push)
-              if [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
-                scan
+              require_sha PUSH_BEFORE "$PUSH_BEFORE"
+              if [ "$PUSH_BEFORE" = "$zero_sha" ]; then
+                scan_git --log-opts="-m"
               else
-                scan --log-opts="$PUSH_BEFORE..$PUSH_AFTER"
-              fi ;;
+                require_sha PUSH_AFTER "$PUSH_AFTER"
+                scan_git --log-opts="-m $PUSH_BEFORE..$PUSH_AFTER"
+              fi
+              ;;
             *)
-              scan ;;
+              scan_git --log-opts="-m"
+              ;;
           esac
+          scan_dir
 
   toolkit:
     name: validator and security audit

@@ -14,8 +14,9 @@ agent requires the plugin installation path (path 1 or 2 in
 edit files. Skills run in your main session with its permissions, so review
 what they propose before you accept a change.
 
-These prompts are examples, not recorded runs. Most of the assets they reach
-have not been exercised in a Claude session; see [status.md](status.md).
+These prompts are examples, not recorded runs. The agents and skills they
+reach were exercised in Claude Code sessions in the validation campaign, but
+not with these exact prompts; see [status.md](status.md).
 
 ## 1. Project onboarding and health check
 
