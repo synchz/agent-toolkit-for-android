@@ -93,7 +93,7 @@ this record.
 
 This addendum adds automated fixture tests only. It does not change the
 evidence levels above: no emulator, device or Android build ran, and no new
-Claude Code session was started.
+live session was started.
 
 `scripts/test_perfcompare.py`, `ConsumerAppEndToEndCase`, uses a temporary
 consumer project with `:app` and `:macrobenchmark` modules and a
@@ -163,4 +163,4 @@ Still requiring target devices, and not run:
   the pack's assets, on an emulator or on hardware.
 - A Macrobenchmark run on a device or emulator feeding `aat perf-record`;
   the T09 tests use fixture samples only.
-- Invocation of the 4 pack skills in a Claude Code session.
+- Invocation of the 4 pack skills in a live session.
