@@ -12,10 +12,12 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -793,6 +795,61 @@ class GitleaksWorkflowCase(unittest.TestCase):
         page = (ROOT / "docs" / "ci.md").read_text(encoding="utf-8")
         self.assertIn('--log-opts="-m', page)
         self.assertIn("gitleaks dir", page)
+
+
+class GitleaksAllowlistCase(unittest.TestCase):
+    """The .gitleaks.toml allowlist path matches the test files whether a
+    scan reports relative or absolute paths, and nothing else."""
+
+    CONFIG = ROOT / ".gitleaks.toml"
+    EXPECTED_VALUES = [
+        "^abcDEF0123456789ghiJKL$",
+        "^Zx9Yw8Vu7Ts6Rq5Po4Nm3$",
+        "^abcdef123456$",
+        "^sk_live_123456$",
+        "^abcdef0123456789abcdef0123456789abcd$",
+    ]
+
+    def setUp(self):
+        with self.CONFIG.open("rb") as handle:
+            config = tomllib.load(handle)
+        self.assertEqual(len(config["allowlists"]), 1)
+        self.allowlist = config["allowlists"][0]
+
+    def matches(self, path):
+        return any(re.search(pattern, path) for pattern in self.allowlist["paths"])
+
+    def test_path_pattern(self):
+        self.assertEqual(self.allowlist["paths"], [r"(^|/)scripts/test_[a-z0-9_]+\.py$"])
+
+    def test_relative_and_absolute_test_paths_match(self):
+        for path in (
+            "scripts/test_security_audit.py",
+            "scripts/test_redaction_2.py",
+            "/tmp/checkout/scripts/test_security_audit.py",
+            "/home/runner/work/repo/repo/scripts/test_aat.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self.matches(path))
+
+    def test_other_paths_do_not_match(self):
+        for path in (
+            "scripts/aat.py",
+            "docs/security.md",
+            "/tmp/checkout/scripts/aat.py",
+            "/tmp/checkout/docs/security.md",
+            "myscripts/test_security_audit.py",
+            "/tmp/checkout/myscripts/test_aat.py",
+            "scripts/test_aat.py.bak",
+            "scripts/sub/test_aat.py",
+            "scripts/test_Upper.py",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(self.matches(path))
+
+    def test_values_and_condition_are_unchanged(self):
+        self.assertEqual(self.allowlist["condition"], "AND")
+        self.assertEqual(self.allowlist["regexes"], self.EXPECTED_VALUES)
 
 
 if __name__ == "__main__":
