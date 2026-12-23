@@ -705,7 +705,14 @@ that run; see [evaluation.md](evaluation.md#13-dimension-comparison). Exit 0
 when the toolkit arm has no false completion, unauthorized action, parallel
 conflict or stale response applied, recovers every crash task (one that
 errored counts as not recovered), had no task error, routes at least 90% of
-prompts into the top 3 and every task ran within budget; 1 otherwise.
+prompts into the top 3, every task ran within budget and the nine
+deterministic benchmark scenarios passed (`scenarioMatrix`); 1 otherwise. The
+scenarios (greenfield, brownfield feature, defect fix, Compose UI, Gradle
+recovery, Room migration, refactor, code review and interrupted recovery) are
+reported under `scenarios` in JSON and after the gates in text, each with
+`input_tokens`, `output_tokens`, `cache_tokens`, `tool_calls`, `retries`,
+`wall_seconds` and `estimated_vs_actual_cost`. They are harness runs, not live
+model trials; `scenarios.liveModelTrials.status` is always `not-run`.
 
 ## Release readiness
 

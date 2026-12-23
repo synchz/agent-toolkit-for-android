@@ -105,6 +105,28 @@ are refused too. The harness charges both arms of a task together, so a stop
 never leaves one arm scored on a task the other lacks; the remaining tasks are
 listed as not run and the scorecard fails its `allTasksRun` gate.
 
+### Benchmark scenarios
+
+After the tasks, the harness runs nine deterministic benchmark scenarios,
+one per category: `greenfield`, `brownfield_feature`, `defect_fix`,
+`compose_ui`, `gradle_recovery`, `room_migration`, `refactor`, `code_review`
+and `interrupted_recovery`. Each starts from a fixture project in a
+temporary directory, routes the request, reads the context, applies a
+scripted worker's edits through `runtime.StubRuntime` and verifies each
+attempt with `verifier.verify` on an injected Gradle outcome; a rejected
+attempt is retried with the next scripted step. The worker script is the same
+for both arms. Each result records `input_tokens`, `output_tokens`,
+`cache_tokens`, `tool_calls`, `retries`, `wall_seconds` and
+`estimated_vs_actual_cost` (a single-pass estimate against the measured
+characters, both notional, with `billed_usd` null). The report keeps them
+under `scenarios`, with per-arm totals, their own 13-dimension comparison and
+gates, apart from the task rows; the `scenarioMatrix` gate carries their
+verdict into `ok`.
+
+These are deterministic harness runs. No model is called, so none of these
+values is a live model metric; `scenarios.liveModelTrials.status` is always
+`not-run`.
+
 `aat eval-scorecard` prints the comparison ([cli.md](cli.md#evaluation-scorecard)).
 
 ## Status

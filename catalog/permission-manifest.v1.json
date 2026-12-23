@@ -973,13 +973,14 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "545971cbe25f15a3b1781080b912d27973fdf3f32344fa2d84b710ee2c61ce17",
+      "sha256": "ca045340204613c8834d033d67e8631104c17b95df797552d8395eec2655a3d1",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
         "path.mkdir",
         "path.write_text",
+        "shutil.rmtree",
         "tempfile.TemporaryDirectory"
       ],
       "writes": true
@@ -2798,7 +2799,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "7987a02c89a3b9007e2699f0b510c4f60005a60a423b0ab74f3c5c729a000ac0",
+  "contentSha256": "288eb1e9c844e55e5391067ecbad061c02a17b5ae5306df6976c4b60c47cf07c",
   "counts": {
     "agent": 17,
     "command": 11,

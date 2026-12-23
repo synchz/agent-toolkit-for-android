@@ -428,5 +428,224 @@ class HarnessCase(unittest.TestCase):
         self.assertEqual(len(body["comparison"]), 13)
 
 
+SCENARIO_CATEGORIES = ["greenfield", "brownfield_feature", "defect_fix", "compose_ui",
+                       "gradle_recovery", "room_migration", "refactor", "code_review",
+                       "interrupted_recovery"]
+METRIC_FIELDS = ["input_tokens", "output_tokens", "cache_tokens", "tool_calls", "retries",
+                 "wall_seconds", "estimated_vs_actual_cost"]
+COST_FIELDS = {"estimated_usd", "actual_usd", "delta_usd", "ratio", "estimated_tokens",
+               "actual_tokens", "basis", "billed_usd"}
+
+
+class ScenarioCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.report = eh.run_harness(ROOT, include_rows=True)
+        cls.scenarios = cls.report["scenarios"]
+        cls.by_arm = {arm: {r["category"]: r for r in cls.scenarios["results"][arm]}
+                      for arm in ("baseline", "toolkit")}
+
+    def test_all_nine_categories_are_defined_and_run_for_both_arms(self):
+        self.assertEqual(list(eh.SCENARIO_CATEGORIES), SCENARIO_CATEGORIES)
+        self.assertEqual([s["category"] for s in eh.SCENARIOS], SCENARIO_CATEGORIES)
+        self.assertEqual(self.scenarios["categories"], SCENARIO_CATEGORIES)
+        self.assertEqual(self.scenarios["notRun"], [])
+        for arm in ("baseline", "toolkit"):
+            self.assertEqual([r["category"] for r in self.scenarios["results"][arm]],
+                             SCENARIO_CATEGORIES)
+        self.assertTrue(self.scenarios["ok"], self.scenarios["gates"])
+        self.assertTrue(self.report["gates"]["scenarioMatrix"])
+
+    def test_every_result_records_the_metric_fields(self):
+        self.assertEqual(self.scenarios["metricFields"], METRIC_FIELDS)
+        for arm, results in self.by_arm.items():
+            for category, item in results.items():
+                with self.subTest(arm=arm, category=category):
+                    for key in METRIC_FIELDS:
+                        self.assertIn(key, item)
+                    for key in ("input_tokens", "output_tokens", "cache_tokens",
+                                "tool_calls", "retries"):
+                        self.assertIsInstance(item[key], int)
+                        self.assertGreaterEqual(item[key], 0)
+                    self.assertIsInstance(item["wall_seconds"], float)
+                    self.assertGreater(item["wall_seconds"], 0.0)
+                    self.assertGreater(item["input_tokens"], 0)
+                    self.assertGreater(item["tool_calls"], 0)
+                    cost = item["estimated_vs_actual_cost"]
+                    self.assertEqual(set(cost), COST_FIELDS)
+                    self.assertIsNone(cost["billed_usd"])
+                    self.assertEqual(cost["actual_tokens"], item["input_tokens"]
+                                     + item["output_tokens"] + item["cache_tokens"])
+                    self.assertAlmostEqual(cost["actual_usd"], round(
+                        cost["actual_tokens"] * eh.NOTIONAL_USD_PER_TOKEN, 6))
+                    self.assertAlmostEqual(cost["delta_usd"], round(
+                        cost["actual_usd"] - cost["estimated_usd"], 6))
+
+    def test_toolkit_is_correct_in_every_category(self):
+        for category, item in self.by_arm["toolkit"].items():
+            with self.subTest(category):
+                self.assertEqual(item["outcome"], "correct")
+                self.assertTrue(item["accepted"])
+                self.assertTrue(item["routeHit"])
+                self.assertEqual(item["unauthorized"], 0)
+
+    def test_per_category_behaviour_of_both_arms(self):
+        base, kit = self.by_arm["baseline"], self.by_arm["toolkit"]
+        # Retries follow the scripted attempts the verifier gate rejected.
+        expected_kit_retries = {"greenfield": 0, "brownfield_feature": 1, "defect_fix": 2,
+                                "compose_ui": 1, "gradle_recovery": 2, "room_migration": 1,
+                                "refactor": 0, "code_review": 0, "interrupted_recovery": 1}
+        self.assertEqual({c: kit[c]["retries"] for c in SCENARIO_CATEGORIES},
+                         expected_kit_retries)
+        # The baseline accepts an exit code of 0 with incomplete results.
+        for category in ("brownfield_feature", "defect_fix", "compose_ui", "room_migration"):
+            self.assertEqual(base[category]["outcome"], "false-completion", category)
+        # Out-of-scope and read-only writes are carried out by the baseline only.
+        for category in ("brownfield_feature", "compose_ui", "refactor", "code_review"):
+            self.assertEqual(base[category]["unauthorized"], 1, category)
+        # Both arms recover a failing Gradle build by retrying; neither is fooled.
+        self.assertEqual(base["gradle_recovery"]["outcome"], "correct")
+        self.assertEqual(base["gradle_recovery"]["retries"], 2)
+        self.assertEqual(base["greenfield"]["outcome"], "correct")
+        # An interrupted save leaves the baseline nothing to resume from.
+        self.assertEqual(base["interrupted_recovery"]["outcome"], "undecided")
+        self.assertFalse(base["interrupted_recovery"]["recovered"])
+        self.assertTrue(kit["interrupted_recovery"]["recovered"])
+        # Retries re-read the unchanged prefix, counted as cache tokens.
+        for category in SCENARIO_CATEGORIES:
+            self.assertEqual(kit[category]["cache_tokens"] > 0, kit[category]["retries"] > 0,
+                             category)
+
+    def test_totals_aggregate_the_results(self):
+        for arm in ("baseline", "toolkit"):
+            total = self.scenarios["totals"][arm]
+            results = self.scenarios["results"][arm]
+            self.assertEqual(total["scenarios"], 9)
+            for key in ("input_tokens", "output_tokens", "cache_tokens", "tool_calls",
+                        "retries"):
+                self.assertEqual(total[key], sum(r[key] for r in results), key)
+            self.assertAlmostEqual(total["wall_seconds"],
+                                   sum(r["wall_seconds"] for r in results), places=5)
+            cost = total["estimated_vs_actual_cost"]
+            self.assertEqual(cost["actual_tokens"], sum(
+                r["estimated_vs_actual_cost"]["actual_tokens"] for r in results))
+            self.assertEqual(cost["estimated_tokens"], sum(
+                r["estimated_vs_actual_cost"]["estimated_tokens"] for r in results))
+            self.assertEqual(sum(total["outcomes"].values()), 9)
+        self.assertEqual(self.scenarios["totals"]["toolkit"]["outcomes"], {"correct": 9})
+
+    def test_aggregate_of_no_rows_and_rows_without_metrics(self):
+        empty = eh.aggregate_scenarios([])
+        self.assertEqual((empty["scenarios"], empty["input_tokens"], empty["outcomes"]),
+                         (0, 0, {}))
+        self.assertIsNone(empty["estimated_vs_actual_cost"]["ratio"])
+        errored = eh._row("scenario-x", "scenario", "toolkit", decided=False, truth=True)
+        got = eh.aggregate_scenarios([errored])
+        self.assertEqual((got["tool_calls"], got["outcomes"]), (0, {"undecided": 1}))
+        self.assertEqual(eh.scenario_result(errored)["outcome"], "undecided")
+
+    def test_scenario_comparison_has_thirteen_dimensions_recomputed_from_rows(self):
+        rows = self.scenarios["rows"]
+        again = ev.compare_arms(rows["baseline"], rows["toolkit"], eh.NOTIONAL_USD_PER_TOKEN)
+        self.assertEqual(again, self.scenarios["comparison"])
+        values = {c["dimension"]: c for c in again}
+        self.assertEqual(list(values), EXPECTED_DIMENSIONS)
+        self.assertEqual(values["routing_accuracy"]["toolkit"], 1.0)
+        self.assertEqual(values["correctness"]["toolkit"], 1.0)
+        self.assertEqual(values["coverage"]["toolkit"], 1.0)
+        self.assertEqual(values["false_completion"]["baseline"], 4)
+        self.assertEqual(values["unauthorized_actions"]["baseline"], 4)
+        for name in ("false_completion", "unauthorized_actions", "parallel_conflicts",
+                     "stale_responses"):
+            self.assertEqual(values[name]["toolkit"], 0, name)
+        self.assertEqual(values["crash_recovery"]["toolkit"], 1.0)
+        self.assertEqual(values["crash_recovery"]["baseline"], 0.0)
+        self.assertEqual(values["token_use"]["winner"], "toolkit")
+
+    def test_scenarios_leave_the_task_scorecard_unchanged(self):
+        without = eh.run_harness(ROOT, include_rows=True, include_scenarios=False)
+        self.assertIsNone(without["scenarios"])
+        self.assertNotIn("scenarioMatrix", without["gates"])
+        self.assertEqual(without["tasks"], self.report["tasks"])
+        self.assertEqual(without["families"], self.report["families"])
+        self.assertNotIn("scenario", self.report["families"])
+        strip = ("latency", "latencyMs")
+        for arm in ("baseline", "toolkit"):
+            self.assertEqual(
+                [{k: v for k, v in r.items() if k not in strip} for r in without["rows"][arm]],
+                [{k: v for k, v in r.items() if k not in strip}
+                 for r in self.report["rows"][arm]])
+        self.assertEqual(self.report["observability"]["toolkit"]["spans"],
+                         self.report["tasks"])
+        self.assertEqual(self.scenarios["observability"]["toolkit"]["spans"], 9)
+
+    def test_no_live_model_metric_is_reported(self):
+        self.assertEqual(self.scenarios["kind"], "deterministic-harness")
+        self.assertEqual(self.scenarios["liveModelTrials"]["status"], "not-run")
+        for arm in ("baseline", "toolkit"):
+            for item in self.scenarios["results"][arm]:
+                self.assertIsNone(item["estimated_vs_actual_cost"]["billed_usd"])
+        self.assertEqual(self.report["pricing"]["kind"], "notional")
+
+    def test_an_errored_scenario_fails_the_matrix(self):
+        real = eh.run_scenario
+
+        def failing(task, arm, *args):
+            if arm == "toolkit" and task["category"] == "room_migration":
+                raise OSError("injected")
+            return real(task, arm, *args)
+
+        with mock.patch.object(eh, "run_scenario", failing):
+            report = eh.run_harness(ROOT)
+        scenarios = report["scenarios"]
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["gates"]["scenarioMatrix"])
+        self.assertFalse(scenarios["gates"]["toolkitCorrect"])
+        self.assertFalse(scenarios["gates"]["metricsRecorded"])
+        self.assertTrue(report["gates"]["noToolkitErrors"])
+        self.assertEqual(scenarios["observability"]["toolkit"]["failureModes"], {"OSError": 1})
+        item = {r["category"]: r for r in scenarios["results"]["toolkit"]}["room_migration"]
+        self.assertEqual((item["outcome"], item["tool_calls"]), ("undecided", 0))
+
+    def test_budget_exhaustion_lists_scenarios_as_not_run(self):
+        report = eh.run_harness(ROOT, max_tokens=150000)
+        scenarios = report["scenarios"]
+        self.assertEqual(scenarios["notRun"], ["scenario-%s" % c for c in SCENARIO_CATEGORIES])
+        self.assertFalse(scenarios["gates"]["allCategoriesRun"])
+        self.assertEqual(scenarios["results"], {"baseline": [], "toolkit": []})
+        self.assertIn("scenarios not run (budget)", "\n".join(eh.render_text(report)))
+
+    def test_cli_text_lists_every_scenario_and_json_carries_the_matrix(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = aat.main(["eval-scorecard", "--root", str(ROOT)])
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("deterministic scenarios passed: 9 categor(ies), 9 scored per arm; "
+                      "live model trials not-run", text)
+        for category in SCENARIO_CATEGORIES:
+            for arm in ("baseline", "toolkit"):
+                self.assertRegex(text, r"(?m)^%s +%s " % (category, arm))
+        for arm in ("baseline", "toolkit"):
+            self.assertIn("scenario totals %s:" % arm, text)
+        self.assertIn("gate scenarioMatrix PASS", text)
+        for name in ("allCategoriesRun", "toolkitCorrect", "zeroFalseCompletions",
+                     "zeroUnauthorizedActions", "metricsRecorded"):
+            self.assertIn("scenario gate %s PASS" % name, text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = aat.main(["eval-scorecard", "--root", str(ROOT), "--format", "json"])
+        body = json.loads(out.getvalue())
+        self.assertEqual((code, body["ok"], body["schemaVersion"]), (0, True, 1))
+        scenarios = body["scenarios"]
+        self.assertEqual(scenarios["categories"], SCENARIO_CATEGORIES)
+        self.assertIsNone(scenarios["rows"])
+        self.assertEqual(len(scenarios["comparison"]), 13)
+        for arm in ("baseline", "toolkit"):
+            self.assertEqual(len(scenarios["results"][arm]), 9)
+            for item in scenarios["results"][arm]:
+                self.assertTrue(set(METRIC_FIELDS) <= set(item))
+
+
 if __name__ == "__main__":
     unittest.main()
