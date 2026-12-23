@@ -88,3 +88,79 @@ this record.
   in a session.
 - The other test modules of the full suite (discovery, runs, verifier,
   worker, scheduler and the rest) and CI were not run for this record.
+
+## Addendum, 24 December 2026: automated coverage of the pack and T09
+
+This addendum adds automated fixture tests only. It does not change the
+evidence levels above: no emulator, device or Android build ran, and no new
+Claude Code session was started.
+
+`scripts/test_perfcompare.py`, `ConsumerAppEndToEndCase`, uses a temporary
+consumer project with `:app` and `:macrobenchmark` modules and a
+`benchmarkData.json` shaped like a Macrobenchmark result (cold startup
+`timeToInitialDisplayMs` and sampled `frameDurationCpuMs`). The samples are
+fixtures; nothing is measured. It covers:
+
+- `aat perf-record` from Macrobenchmark and from plain JSON input, with the
+  device, ABI, build variant, revision, Python and timestamp recorded, the
+  two inputs giving the same measurement set, and the revision read from the
+  consumer's git checkout when `--git-sha` is not given.
+- `aat perf-compare` and `perfcompare.compare()`: an improved candidate
+  passes (exit 0); a regressed one fails (exit 1) with the failure threshold
+  named in each metric's reasons, and a per-metric threshold file changes
+  the result; a moderate regression warns (exit 0) and `--fail-on-warn`
+  turns it into exit 1; a device and ABI mismatch warns, and
+  `--strict-environment` or `strictEnvironment` in a thresholds file fails;
+  `compareFields` limits which fields count; a missing metric and a shared
+  revision are reported; repeated runs give the same result.
+
+`scripts/test_packs.py` adds four cases for `pack-specialist-devices`:
+
+- `SpecialistDevicesAssetsCase`: the manifest lists the 4 skills
+  (`wear-compose-m3`, `glance-canonical-layouts`,
+  `leanback-to-compose-tv-migration`, `projected-hardware`) and the
+  `device-form-factor-reviewer` agent with their capability IDs and the W09,
+  W10 and W14 workflows; each file has a matching name, read-only tools, the
+  enable command and the W14 check; catalog entries point into the pack.
+- `SpecialistDevicesLifecycleCase`: in a temporary consumer project, enable
+  with `--dry-run` writes nothing; enable copies all 5 assets byte for byte
+  and leaves the project's own files alone; status reports missing and
+  edited files and enable repairs them; disable with `--dry-run` keeps every
+  file; disable removes only the pack's files; enable, disable and enable
+  again works; `--state-dir` keeps the state outside the project; a project
+  asset with the same name blocks enable and nothing is written. After every
+  test, the toolkit's `.claude/`, `packs/` and `.claude-plugin/` are checked
+  unchanged, and no pack asset appears in the core directories or the plugin
+  manifest.
+- `SpecialistDevicesDiscoveryCase`: each asset resolves by canonical name,
+  ID, plugin prefix and leading slash; `wear-widgets` and
+  `glance-appwidget-updates-and-memory` route to the asset that took them
+  over; one problem statement per asset ranks it first; the invocation names
+  `aat packs enable` first; `aat find --pack` and `aat show` load the pack
+  asset.
+- `SpecialistDevicesWorkflowCase`: `aat workflow-plan W14` with no pack
+  enabled, with the pack enabled (pack variables passed, signing and Play
+  credentials withheld, no value printed) and with a pack cache directory
+  that is a link (fails); W09 stages a library migration of a `:tv` module
+  with a checkpoint and a rollback; W10 compares Wear startup sets, fails a
+  regression with Baseline Profile remediation and passes an improvement.
+
+Run on 24 December 2026 with Python 3.13.5 on the working tree of this change
+(base commit `2a31d93`), before this table was filled in.
+
+| Command | Exit | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_perfcompare` | 0 | 37 tests, OK |
+| `python3 -m unittest scripts.test_packs` | 0 | 85 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2448 tests, OK |
+| `python3 scripts/validate_toolkit.py` and `--format json` | 0 each | 0 errors, 0 warnings, file set: git |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed; permission manifest and SBOM unchanged |
+| `ruff check --no-cache .` (Ruff 0.17.6) | 0 | All checks passed |
+
+Still requiring target devices, and not run:
+
+- Wear OS, Android TV, Android Auto and Android XR builds and UI tests for
+  the pack's assets, on an emulator or on hardware.
+- A Macrobenchmark run on a device or emulator feeding `aat perf-record`;
+  the T09 tests use fixture samples only.
+- Invocation of the 4 pack skills in a Claude Code session.
