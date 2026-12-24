@@ -8,9 +8,14 @@ Every test works in temporary directories: a greenfield directory, a copy of
 a discovery fixture, and projects with an existing CLAUDE.md. Covered: the
 managed section is created, appended or refreshed while every byte outside
 its markers is kept; running twice changes nothing; --dry-run writes nothing
-in either format; the JSON document; links, files in place of directories,
-paths that leave the root, broken markers and the toolkit root are refused
-with nothing written. No network. Standard library only.
+in either format, and its text output is a unified diff; the JSON document;
+links, hard links, FIFOs, files in place of directories, paths that leave the
+root, broken markers, leftover temporary files, files over the size limit
+before or after the change and the toolkit root are refused with nothing
+written. A plan is bound to what it read: a CLAUDE.md edited, a root link
+retargeted or a parent directory substituted between plan() and apply() is
+refused, and a replacement is written through a 0600 temporary file that is
+removed when the write fails. No network. Standard library only.
 """
 
 import hashlib
@@ -20,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -134,6 +140,19 @@ class GreenfieldCase(InitBase):
             after.pop(path)
         self.assertEqual(after, before)
 
+    def test_section_names_the_full_entry_point(self):
+        root = self.project()
+        self.run_init(root)
+        text = (root / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 <toolkit>/scripts/aat.py init`", text)
+        fixture = materialize("multi-kts")
+        self.addCleanup(shutil.rmtree, str(fixture), True)
+        self.run_init(fixture)
+        text = (fixture / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 <toolkit>/scripts/aat.py inspect --root .`", text)
+        for line in text.splitlines()[1:-1]:  # the markers keep their wording
+            self.assertNotRegex(line, r"`aat ")
+
     def test_section_has_no_absolute_path_or_date(self):
         root = self.project()
         self.run_init(root)
@@ -177,6 +196,35 @@ class PreservationCase(InitBase):
         self.assertTrue(data.startswith(original))
         self.assertNotIn("\n", data.replace("\r\n", ""))
         self.assertEqual(self.actions(self.run_init(root))["CLAUDE.md"], "unchanged")
+
+    def test_cr_only_file_keeps_cr(self):
+        original = "# App\r\rOld Mac text\r"
+        root = self.project(original)
+        self.run_init(root)
+        data = (root / "CLAUDE.md").read_bytes().decode("utf-8")
+        self.assertTrue(data.startswith(original + "\r" + BEGIN + "\r"))
+        self.assertNotIn("\n", data)
+        self.assertTrue(data.endswith(END + "\r"))
+        self.assertEqual(self.actions(self.run_init(root))["CLAUDE.md"], "unchanged")
+
+    def test_cr_only_managed_section_is_refreshed_in_place(self):
+        root = self.project("# App\r")
+        self.run_init(root)
+        path = root / "CLAUDE.md"
+        path.write_bytes(path.read_bytes().replace(b"## Android toolkit assets",
+                                                   b"## Edited") + b"tail\r")
+        self.assertEqual(self.actions(self.run_init(root))["CLAUDE.md"], "update")
+        data = path.read_bytes().decode("utf-8")
+        self.assertTrue(data.startswith("# App\r\r" + BEGIN + "\r"))
+        self.assertTrue(data.endswith(END + "\rtail\r"))
+        self.assertEqual(data.count(BEGIN), 1)
+        self.assertNotIn("\n", data)
+
+    def test_split_lines_breaks_only_at_lf_crlf_and_cr(self):
+        text = "a\r\nb\rc\nd\x0ce\u2028f"
+        self.assertEqual(init_project.split_lines(text),
+                         ["a\r\n", "b\r", "c\n", "d\x0ce\u2028f"])
+        self.assertEqual(init_project.split_lines(""), [])
 
     def test_empty_existing_file_is_appended_not_created(self):
         root = self.project("")
@@ -286,10 +334,30 @@ class DryRunCase(InitBase):
         self.assertEqual(lines[0], "init (dry run)")
         self.assertIn("  append CLAUDE.md", lines)
         self.assertIn("  create .aat/config.json", lines)
-        self.assertIn("    | " + BEGIN, lines)
-        self.assertIn("    | " + END, lines)
-        self.assertIn('    |   "createdBy": "aat init",', lines)
+        self.assertIn("    | --- a/CLAUDE.md", lines)
+        self.assertIn("    | +++ b/CLAUDE.md", lines)
+        self.assertIn("    | +" + BEGIN, lines)
+        self.assertIn("    | +" + END, lines)
+        self.assertIn('    | +  "createdBy": "aat init",', lines)
         self.assertEqual(lines[-1], "nothing written (dry run)")
+
+    def test_text_dry_run_of_an_update_is_a_concise_diff(self):
+        root = self.project(USER_TEXT)
+        self.run_init(root)
+        path = root / "CLAUDE.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "## Android toolkit assets", "## Edited by hand"), encoding="utf-8")
+        done = self.cli("--root", root, "--dry-run")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertIn("  update CLAUDE.md", lines)
+        self.assertIn("    | -## Edited by hand", lines)
+        self.assertIn("    | +## Android toolkit assets", lines)
+        self.assertTrue(any(line.startswith("    | @@ ") for line in lines))
+        # Only the change and one line of context, not the whole file.
+        self.assertNotIn("# My app", done.stdout)
+        self.assertNotIn("| Command | Use |", done.stdout)
+        self.assertIn("  unchanged .aat/config.json", lines)
 
 
 class JsonCase(InitBase):
@@ -323,6 +391,16 @@ class JsonCase(InitBase):
         again = json.loads(self.cli("--root", root, "--format", "json").stdout)
         self.assertEqual(again["written"], [])
         self.assertTrue(all(a["content"] is None for a in again["actions"]))
+
+    def test_json_privacy_is_documented(self):
+        parser = aat.build_parser()
+        commands = next(a for a in parser._actions if a.choices and "init" in a.choices)
+        help_text = commands.choices["init"].format_help()
+        self.assertIn("CLAUDE.md", help_text.split("--format", 1)[1])
+        cli_doc = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+        section = cli_doc.split("## init", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("confidential", section)
+        self.assertIn("public logs", section)
 
 
 class PathSafetyCase(InitBase):
@@ -418,14 +496,49 @@ class PathSafetyCase(InitBase):
         self.assertEqual(self.cli("--root", link).returncode, 0)
         self.assertTrue((root / ".aat" / "config.json").is_file())
 
-    def test_leftover_temporary_file_is_kept_and_nothing_replaced(self):
+    def test_leftover_temporary_file_is_named_kept_and_nothing_replaced(self):
+        for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
+            with self.subTest(name=name):
+                root = self.project(USER_TEXT, name=name)
+                leftover = (root / name).with_name(".CLAUDE.md.aat-init.tmp")
+                leftover.write_text("someone else's\n", encoding="utf-8")
+                shown = name.replace("CLAUDE.md", ".CLAUDE.md.aat-init.tmp")
+                self.assert_refused(root, shown + " is left over")
+                done = self.cli("--root", root, "--dry-run")
+                self.assertEqual(done.returncode, 2)
+                self.assertIn(shown, done.stderr)
+                self.assertEqual((root / name).read_text(encoding="utf-8"), USER_TEXT)
+                self.assertEqual(leftover.read_text(encoding="utf-8"), "someone else's\n")
+
+    def test_leftover_temporary_file_does_not_block_an_unchanged_run(self):
         root = self.project(USER_TEXT)
-        leftover = root / ".CLAUDE.md.aat-init.tmp"
-        leftover.write_text("someone else's\n", encoding="utf-8")
-        done = self.cli("--root", root)
+        self.run_init(root)
+        (root / ".CLAUDE.md.aat-init.tmp").write_text("x\n", encoding="utf-8")
+        report = self.run_init(root)
+        self.assertEqual(set(self.actions(report).values()), {"unchanged"})
+
+    def test_hard_linked_claude_md_is_refused(self):
+        root = self.project()
+        outside = root.parent / "shared.md"
+        outside.write_text("shared\n", encoding="utf-8")
+        os.link(outside, root / "CLAUDE.md")
+        self.assert_refused(root, "hard link")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "shared\n")
+
+    def test_dot_claude_file_is_refused(self):
+        root = self.project()
+        (root / ".claude").write_text("not a directory\n", encoding="utf-8")
+        self.assert_refused(root, ".claude exists and is not a directory")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_claude_md_fifo_is_refused_without_blocking(self):
+        root = self.project()
+        os.mkfifo(root / "CLAUDE.md")
+        done = subprocess.run([sys.executable, str(SCRIPTS / "aat.py"), "init", "--root",
+                               str(root)], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
-        self.assertEqual(leftover.read_text(encoding="utf-8"), "someone else's\n")
+        self.assertIn("not a regular file", done.stderr)
+        self.assert_refused(root, "not a regular file")
 
     def test_link_put_in_place_after_the_plan_is_refused(self):
         root = self.project(USER_TEXT)
@@ -437,6 +550,236 @@ class PathSafetyCase(InitBase):
         with self.assertRaises(init_project.InitError):
             init_project.apply(root, report)
         self.assertEqual(outside.read_text(encoding="utf-8"), "private\n")
+
+
+class PlanBindingCase(InitBase):
+    """apply() refuses a plan whose root, directories or CLAUDE.md changed."""
+
+    def plan(self, root):
+        return init_project.plan(root, "9.9.9", ROOT)
+
+    def assert_apply_refused(self, root, report, message, watched):
+        before = snapshot(watched)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn(message, str(caught.exception))
+        self.assertNotIn(str(watched), str(caught.exception))
+        self.assertEqual(snapshot(watched), before)
+
+    def test_concurrent_edit_of_claude_md_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        edited = USER_TEXT + "A line written by someone else.\n"
+        (root / "CLAUDE.md").write_text(edited, encoding="utf-8")
+        self.assert_apply_refused(root, report, "CLAUDE.md changed after the plan", root)
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), edited)
+        self.assertFalse((root / ".aat").exists())
+
+    def test_same_size_edit_with_restored_mtime_is_refused(self):
+        root = self.project(USER_TEXT)
+        path = root / "CLAUDE.md"
+        info = path.stat()
+        report = self.plan(root)
+        path.write_text(USER_TEXT.replace("My app", "My APP"), encoding="utf-8")
+        os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+        self.assertEqual(path.stat().st_size, info.st_size)
+        self.assert_apply_refused(root, report, "changed after the plan", root)
+
+    def test_claude_md_replaced_by_another_file_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        other = root / "other.md"
+        other.write_text(USER_TEXT, encoding="utf-8")
+        os.replace(other, root / "CLAUDE.md")
+        self.assert_apply_refused(root, report, "changed after the plan", root)
+
+    def test_retargeted_root_link_is_refused(self):
+        first = self.project(USER_TEXT)
+        second = first.parent / "second"
+        second.mkdir()
+        (second / "CLAUDE.md").write_text("# Another project\n", encoding="utf-8")
+        link = first.parent / "current"
+        link.symlink_to(first, target_is_directory=True)
+        report = self.plan(link)
+        link.unlink()
+        link.symlink_to(second, target_is_directory=True)
+        self.assert_apply_refused(link, report, "not the directory that was planned",
+                                  first.parent)
+        self.assertEqual((second / "CLAUDE.md").read_text(encoding="utf-8"),
+                         "# Another project\n")
+        self.assertEqual((first / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+
+    def test_other_root_given_to_apply_is_refused(self):
+        first, second = self.project(USER_TEXT), self.project(USER_TEXT)
+        report = self.plan(first)
+        self.assert_apply_refused(second, report, "not the directory that was planned",
+                                  second)
+
+    def test_parent_directory_swapped_for_a_link_is_refused(self):
+        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+        outside = root.parent / "outside"
+        outside.mkdir()
+        (outside / "CLAUDE.md").write_text(USER_TEXT, encoding="utf-8")
+        report = self.plan(root)
+        (root / ".claude").rename(root / ".claude-old")
+        (root / ".claude").symlink_to(outside, target_is_directory=True)
+        self.assert_apply_refused(root, report, ".claude is a link", root.parent)
+
+    def test_parent_directory_swapped_for_another_directory_is_refused(self):
+        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+        report = self.plan(root)
+        (root / ".claude").rename(root / ".claude-old")
+        (root / ".claude").mkdir()
+        shutil.copy2(root / ".claude-old" / "CLAUDE.md", root / ".claude" / "CLAUDE.md")
+        self.assert_apply_refused(root, report, "parent directory of .claude/CLAUDE.md "
+                                  "changed", root)
+
+    def test_aat_directory_created_after_the_plan_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        (root / ".aat").mkdir()
+        self.assert_apply_refused(root, report, "changed after the plan", root)
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+
+    def test_parent_swapped_during_the_write_is_not_followed(self):
+        # The write goes through the descriptor of the directory that was
+        # checked, so a link put in its place mid-write leads nowhere.
+        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+        outside = root.parent / "outside"
+        outside.mkdir()
+        (outside / "CLAUDE.md").write_text("outside\n", encoding="utf-8")
+        report = self.plan(root)
+        real = init_project._write_all
+
+        def swap_then_write(descriptor, data):
+            if (root / ".claude").is_dir() and not (root / ".claude").is_symlink():
+                (root / ".claude").rename(root / ".claude-old")
+                (root / ".claude").symlink_to(outside, target_is_directory=True)
+            real(descriptor, data)
+        init_project._write_all = swap_then_write
+        self.addCleanup(setattr, init_project, "_write_all", real)
+        init_project.apply(root, report)
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["CLAUDE.md"])
+        self.assertEqual((outside / "CLAUDE.md").read_text(encoding="utf-8"), "outside\n")
+        written = (root / ".claude-old" / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertEqual(written, report["actions"][0]["content"])
+
+    def test_report_without_binding_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = dict(self.plan(root))
+        self.assert_apply_refused(root, report, "not made by plan()", root)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_fifo_put_in_place_after_the_plan_does_not_block(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        (root / "CLAUDE.md").unlink()
+        os.mkfifo(root / "CLAUDE.md")
+        outcome = []
+
+        def attempt():
+            try:
+                init_project.apply(root, report)
+            except init_project.InitError as exc:
+                outcome.append(str(exc))
+        worker = threading.Thread(target=attempt, daemon=True)
+        worker.start()
+        worker.join(30)
+        self.assertFalse(worker.is_alive(), "apply() blocked on a FIFO")
+        self.assertEqual(len(outcome), 1)
+        self.assertIn("not a regular file", outcome[0])
+
+
+class TemporaryFileCase(InitBase):
+    def test_temporary_file_is_0600_and_empty_before_content_is_written(self):
+        for mode in (0o600, 0o640, 0o644):
+            with self.subTest(mode=oct(mode)):
+                root = self.project(USER_TEXT)
+                (root / "CLAUDE.md").chmod(mode)
+                report = init_project.plan(root, "9.9.9", ROOT)
+                real, seen = init_project._write_all, []
+
+                def record(descriptor, data):
+                    info = os.fstat(descriptor)
+                    seen.append((info.st_mode & 0o777, info.st_size))
+                    real(descriptor, data)
+                init_project._write_all = record
+                try:
+                    init_project.apply(root, report)
+                finally:
+                    init_project._write_all = real
+                # The first write is the CLAUDE.md replacement, the second the new config.
+                self.assertEqual(seen[0], (0o600, 0))
+                self.assertEqual((root / "CLAUDE.md").stat().st_mode & 0o777, mode)
+                self.assertFalse((root / ".CLAUDE.md.aat-init.tmp").exists())
+
+    def test_failed_write_removes_the_temporary_file(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project._write_all
+
+        def fail(descriptor, data):
+            real(descriptor, data[:10])
+            raise OSError("no space left")
+        init_project._write_all = fail
+        self.addCleanup(setattr, init_project, "_write_all", real)
+        with self.assertRaises(OSError):
+            init_project.apply(root, report)
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ["CLAUDE.md"])
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+
+    def test_failed_rename_removes_the_temporary_file(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project.os.rename
+
+        def fail(*args, **kwargs):
+            raise OSError("rename failed")
+        init_project.os.rename = fail
+        self.addCleanup(setattr, init_project.os, "rename", real)
+        with self.assertRaises(OSError):
+            init_project.apply(root, report)
+        init_project.os.rename = real
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ["CLAUDE.md"])
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+
+
+class SizeLimitCase(InitBase):
+    def block(self):
+        """The managed section init writes into an empty greenfield project."""
+        report = self.run_init(self.project(), dry_run=True)
+        return report["actions"][0]["content"]
+
+    def filler(self, total):
+        """Existing text that makes the appended file exactly total bytes."""
+        size = total - len(self.block().encode("utf-8")) - 1  # one blank line between
+        return "x" * (size - 1) + "\n"
+
+    def test_result_of_exactly_the_limit_is_written_and_idempotent(self):
+        root = self.project(self.filler(init_project.MAX_CLAUDE_BYTES))
+        report = self.run_init(root)
+        self.assertEqual(self.actions(report)["CLAUDE.md"], "append")
+        self.assertEqual((root / "CLAUDE.md").stat().st_size, init_project.MAX_CLAUDE_BYTES)
+        before = snapshot(root)
+        again = self.run_init(root)
+        self.assertEqual(set(self.actions(again).values()), {"unchanged"})
+        self.assertEqual(snapshot(root), before)
+
+    def test_result_over_the_limit_is_refused_with_nothing_written(self):
+        existing = self.filler(init_project.MAX_CLAUDE_BYTES + 1)
+        self.assertLessEqual(len(existing), init_project.MAX_CLAUDE_BYTES)
+        root = self.project(existing)
+        self.assert_refused(root, "would be larger than 1 MiB")
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), existing)
+
+    def test_update_that_grows_past_the_limit_is_refused(self):
+        root = self.project(self.filler(init_project.MAX_CLAUDE_BYTES))
+        self.run_init(root)
+        before = snapshot(root.parent)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.run(root, toolkit_version="9.9.9-longer", toolkit_root=ROOT)
+        self.assertIn("would be larger than 1 MiB", str(caught.exception))
+        self.assertEqual(snapshot(root.parent), before)
 
 
 class SourceCase(unittest.TestCase):

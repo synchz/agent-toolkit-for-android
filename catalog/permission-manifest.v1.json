@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "eb26833ee2db404b27f4b9feb1464ef6f70013088b4cf1526709a9f1d9a9cc30",
+      "sha256": "32d9323b2413f2806536aed6d0e861d3d49781c7d9a4b290bf6d5ea935d9d3ce",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1090,15 +1090,15 @@
       "path": "scripts/init_project.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "d8ffa85922fa5e74d6871ba419e5dd0dd60a543aea3ebad6c51ed9ca2b44c92c",
+      "sha256": "fb7cf3626bb59e72b2d0c8b2a42d5ebe4344a70fcdcf5e399b9afe55eb2fb118",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
-        "os.chmod",
         "os.mkdir",
-        "os.replace",
-        "os.unlink"
+        "os.rename",
+        "os.unlink",
+        "os.write"
       ],
       "writes": true
     },
@@ -2826,7 +2826,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "8822195c26c0ade3b6e031cb5d29583ae9270cd798d02c6d0db2cd45d8c11479",
+  "contentSha256": "8025d7345e5e483161f8f3f17af0d93fd4a471ad633199271ce5bf1eb58c9804",
   "counts": {
     "agent": 17,
     "command": 11,

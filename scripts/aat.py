@@ -330,7 +330,8 @@ def _add_onboarding(commands):
     command.add_argument("--dry-run", action="store_true", dest="dry_run",
                          help="print the planned changes and write nothing")
     command.add_argument("--format", choices=FORMATS, default="text",
-                         help="output format (default: text)")
+                         help="output format (default: text); the JSON document holds the "
+                              "full new CLAUDE.md content, so review it before sharing it")
     command.set_defaults(handler=run_init)
 
 
