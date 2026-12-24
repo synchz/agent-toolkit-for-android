@@ -159,13 +159,24 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
 - **Jenkins agent.** The template uses a Docker agent, which needs the Docker
   Pipeline plugin. A team without it replaces the `agent` block with
   `agent { label '<android-agent-label>' }` on an agent that has the same
-  tools. The toolkit and the evidence live in `$WORKSPACE_TMP` while the
-  checks run, so the workspace stays clean, and the evidence is copied to
-  `aat-toolkit-evidence/build-<BUILD_NUMBER>/` only in `post`. The first step
-  removes whatever an earlier build left, before any check can fail: its
-  directories in `$WORKSPACE_TMP` and, in the workspace, only the records an
-  earlier build of the template wrote to `aat-toolkit-evidence/`, file by
-  file. The template marks each folder it creates there with a
+  tools. The toolkit and the evidence live in a run directory that `mktemp -d`
+  creates in `$WORKSPACE_TMP` for each build, named
+  `aat-toolkit-run.<BUILD_TAG>.<random>` and marked with a
+  `.aat-toolkit-owned` file that names the job, so the workspace stays clean,
+  and the evidence is copied to `aat-toolkit-evidence/build-<BUILD_NUMBER>/`
+  only in `post`. Later steps find the run directory through `AAT_RUN_DIR`.
+  A run directory is removed only when it is a real directory, not a symbolic
+  link, with that mark for this job and nothing but the mark, `toolkit` and
+  `out` in it, and only `inspect.json` and `evidence.json` in `out`: this
+  build's in `post` `cleanup`, and one an earlier build of the job left, for
+  example after an abort, in the first step. Anything else in
+  `$WORKSPACE_TMP`, including a consumer directory or a symbolic link whose
+  name matches, and the fixed `aat-toolkit` and `aat-toolkit-out-*` names
+  earlier versions of the template used, is left in place, and no link is
+  followed. A run directory the build changed into something else is left
+  too. In the workspace the first step removes only the records an earlier
+  build of the template wrote to `aat-toolkit-evidence/`, file by file, before
+  any check can fail. The template marks each folder it creates there with a
   `.aat-toolkit-owned` file. If `aat-toolkit-evidence`, a `build-*` folder in
   it or a record is a symbolic link, if a folder lacks the mark or if any
   other file is there, the build fails before it removes anything, and
@@ -227,7 +238,13 @@ The jobs of the project keep their own image and variables, and the `aat`
 jobs keep theirs. Each `aat` job makes a new directory with `mktemp -d`,
 named after `CI_JOB_ID`, so two jobs never start from the same toolkit copy,
 and its `after_script` removes that directory so a persistent shell runner
-does not collect them. GitLab ignores the exit status of `after_script`, so
+does not collect them. `before_script` writes a `.aat-toolkit-owned` mark
+that names the job into it, and `after_script` removes a directory matching
+`aat-<CI_JOB_ID>.*` only when it is a real directory, not a symbolic link,
+with that mark and nothing but the mark, `toolkit` and `out` in it; any other
+matching entry is left and no link is followed. A directory whose
+`after_script` never ran, for example because the runner stopped, is not
+removed by a later job. GitLab ignores the exit status of `after_script`, so
 the cleanup never changes the result of the job. A new directory is not
 isolation: see [the trust model](#what-the-checks-prove-and-the-trust-model).
 

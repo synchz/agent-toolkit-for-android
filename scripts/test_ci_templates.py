@@ -530,7 +530,19 @@ class GitLabStructure(unittest.TestCase):
 
     def test_after_script_removes_only_this_jobs_directory(self):
         hidden = self.config[".aat-toolkit"]
-        self.assertEqual(hidden["after_script"], ['rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*'])
+        before = "\n".join(hidden["before_script"])
+        self.assertIn('echo "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" > '
+                      '"$AAT_JOB_TMP/.aat-toolkit-owned"', before)
+        self.assertEqual(len(hidden["after_script"]), 1)
+        after = [line.strip() for line in hidden["after_script"][0].splitlines()]
+        # One removal, of one directory that passed the ownership check, and
+        # never a glob handed to rm.
+        removals = [line for line in after if line.startswith(("rm ", "rmdir "))]
+        self.assertEqual(removals, ['rm -rf -- "$aat_dir"'])
+        self.assertEqual(after[after.index(removals[0]) - 1], 'if [ "$aat_owned" = yes ]; then')
+        self.assertIn('[ "$aat_line" = "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" ]',
+                      hidden["after_script"][0])
+        self.assertIn('[ ! -L "$aat_dir" ]', hidden["after_script"][0])
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 self.assertEqual(job["after_script"], hidden["after_script"])
@@ -632,28 +644,43 @@ class JenkinsStructure(unittest.TestCase):
             with self.subTest(option=option):
                 self.assertIn(option, options)
 
-    def test_evidence_is_per_build_and_cleared_before_any_check(self):
+    def test_evidence_is_per_build_and_removed_only_when_owned(self):
         toolkit = re.search(r"stage\('toolkit'\).*?'''(.*?)'''", self.body, re.S).group(1)
         lines = [line.strip() for line in toolkit.splitlines() if line.strip()]
-        first_check = next(i for i, line in enumerate(lines) if "grep -Eqx" in line)
-        cleanup = next(i for i, line in enumerate(lines) if line.startswith("rm -rf"))
-        self.assertLess(cleanup, first_check)
-        self.assertIn('"$WORKSPACE_TMP"/aat-toolkit-out-*', lines[cleanup])
         # In the workspace only the template's own records are removed, file
         # by file, after the ownership check; never a whole folder by glob and
-        # never a consumer path such as aat-out.
+        # never a consumer path such as aat-out. In WORKSPACE_TMP only a run
+        # directory that aat_run_owned accepted is removed.
         self.assertNotIn('"$WORKSPACE/aat-out"', self.body)
-        self.assertNotIn("$WORKSPACE/aat-toolkit-evidence\"/build-*", lines[cleanup])
         removals = [line for line in lines if line.startswith(("rm ", "rmdir "))]
         self.assertEqual(len(removals), 5, removals)
         self.assertLess(next(i for i, line in enumerate(lines) if "aat_foreign \"$entry\"" in line),
-                        lines.index(removals[1]))
+                        lines.index(removals[0]))
+        stale = lines.index('rm -rf -- "$aat_stale"')
+        self.assertEqual(lines[stale - 1], 'if aat_run_owned "$aat_stale"; then')
         for line in removals:
             with self.subTest(line=line):
-                for target in shlex.split(line)[2 if line.startswith("rm ") else 1:]:
-                    self.assertRegex(target, r"^\$WORKSPACE_TMP/aat-toolkit(-out-\*)?$|"
+                targets = [t for t in shlex.split(line)[1:] if not t.startswith("-")]
+                for target in targets:
+                    self.assertNotIn("*", target)
+                    self.assertRegex(target, r"^\$aat_stale$|"
                                              r"^\$entry(/(inspect|evidence)\.json|/\$AAT_MARK)?$|"
                                              r"^\$AAT_EVIDENCE(/\$AAT_MARK)?$")
+        cleanup = re.search(r"\n        cleanup \{.*?'''(.*?)'''", self.body, re.S).group(1)
+        cleanup_lines = [line.strip() for line in cleanup.splitlines() if line.strip()]
+        self.assertEqual([line for line in cleanup_lines if line.startswith(("rm ", "rmdir "))],
+                         ['rm -rf -- "$AAT_RUN_DIR"'])
+        self.assertEqual(cleanup_lines[cleanup_lines.index('rm -rf -- "$AAT_RUN_DIR"') - 1],
+                         'if aat_run_owned "$AAT_RUN_DIR"; then')
+        # Both steps use the same ownership check.
+        function = re.compile(r"aat_run_owned\(\) \{.*?\n\s*\}\n", re.S)
+        checks = [" ".join(m.group(0).split()) for m in function.finditer(self.body)]
+        self.assertEqual(len(checks), 2)
+        self.assertEqual(checks[0], checks[1])
+        # No other removal anywhere in the template.
+        every = [line.strip() for line in code_lines(JENKINS)
+                 if re.match(r"\s*(rm|rmdir)\s", line)]
+        self.assertEqual(len(every), 6, every)
         archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)", allowEmptyArchive: (\w+)'
                               r', followSymlinks: false', self.body)
         self.assertEqual(archives,
@@ -662,7 +689,7 @@ class JenkinsStructure(unittest.TestCase):
         for line in code_lines(JENKINS):
             if "scripts/aat.py" in line and ("--out" in line or "> " in line):
                 with self.subTest(line=line.strip()):
-                    self.assertIn("aat-toolkit-out-$BUILD_NUMBER/", line)
+                    self.assertIn('"$AAT_RUN_DIR/out/', line)
 
     def test_stages_in_order(self):
         names = re.findall(r"stage\('([\w-]+)'\)", self.body)
@@ -672,11 +699,17 @@ class JenkinsStructure(unittest.TestCase):
         self.assertNotRegex(self.body, r'\bsh\s+"')
         self.assertEqual(len(re.findall(r"\bsh\s+'''", self.body))
                          + len(re.findall(r"\bsh\(returnStatus: true, script: '[^']*'\)",
-                                          self.body)),
+                                          self.body))
+                         + len(re.findall(r"\bsh\(returnStdout: true, script: '''", self.body)),
                          len(re.findall(r"\bsh\b", self.body)))
 
-    def test_toolkit_lives_outside_the_workspace(self):
-        self.assertIn('AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"', self.body)
+    def test_toolkit_lives_in_a_new_run_directory_outside_the_workspace(self):
+        self.assertIn('AAT_RUN_DIR="$(mktemp -d "$WORKSPACE_TMP/aat-toolkit-run.$aat_tag.XXXXXXXXXX")"',
+                      self.body)
+        self.assertIn("printf '%s' \"$BUILD_TAG\" | tr -c 'A-Za-z0-9._-' '_'", self.body)
+        self.assertIn('AAT_TOOLKIT_DIR="$AAT_RUN_DIR/toolkit"', self.body)
+        self.assertNotIn('"$WORKSPACE_TMP/aat-toolkit"', self.body)
+        self.assertNotIn("aat-toolkit-out", self.body)
 
 
 class Commands(unittest.TestCase):
@@ -700,6 +733,7 @@ class Commands(unittest.TestCase):
     def test_every_invocation_parses(self):
         values = {name: "x" for name in ("RUNNER_TEMP", "WORKSPACE", "WORKSPACE_TMP",
                                          "CI_PROJECT_DIR", "AAT_TOOLKIT_DIR", "AAT_OUT",
+                                         "AAT_RUN_DIR",
                                          "BUILD_NUMBER")}
         values.update(REVISION=FAKE_SHA, AAT_GRADLE_TASK=TASK, AAT_CRITERION="unit-tests")
         for path in TEMPLATES:
@@ -740,7 +774,7 @@ class Commands(unittest.TestCase):
 
     def test_security_audit_targets_the_toolkit_copy(self):
         expected = {GITHUB: "aat-toolkit", GITLAB: "$AAT_TOOLKIT_DIR",
-                    JENKINS: "$WORKSPACE_TMP/aat-toolkit"}
+                    JENKINS: "$AAT_RUN_DIR/toolkit"}
         for path in TEMPLATES:
             argv = [a for a in invocations(path) if a[0] == "security-audit"][0]
             with self.subTest(path=path.name):
@@ -1079,12 +1113,15 @@ class GitLabPipelineRun(PipelineRun):
     its needs unpack. `self.toolkits[job]` maps each toolkit copy in TMPDIR,
     just before the job's after_script ran, to the text of its aat.py."""
 
-    def run_pipeline(self, sha=None, gradlew_extra="", consumer=None, committed=None):
+    def run_pipeline(self, sha=None, gradlew_extra="", consumer=None, committed=None,
+                     prepare=None):
         _, jobs = gitlab_pipeline(consumer or {})
         project = self.tmp / "builds" / "project"
         self.revision = self.make_project(project, gradlew_extra, committed)
         runner_tmp = self.tmp / "runner-tmp"
         runner_tmp.mkdir()
+        if prepare:
+            prepare(runner_tmp)
         artifacts, results, order = {}, {}, []
         self.output, self.after, self.toolkits = {}, {}, {}
         pending = dict(jobs)
@@ -1116,7 +1153,8 @@ class GitLabPipelineRun(PipelineRun):
             self.output[name] = out
             self.toolkits[name] = {
                 copy: (copy / "scripts" / "aat.py").read_text(encoding="utf-8")
-                for copy in sorted(runner_tmp.glob("*/toolkit"))}
+                for copy in sorted(runner_tmp.glob("*/toolkit"))
+                if not copy.parent.is_symlink() and (copy / "scripts" / "aat.py").is_file()}
             if job.get("after_script"):
                 self.after[name] = self.shell("\n".join(job["after_script"]), project, env)
             kept = self.tmp / "artifacts" / name
@@ -1154,6 +1192,46 @@ class GitLabPipelineRun(PipelineRun):
                 self.assertTrue(copies[0].parent.name.startswith("aat-%d." % (1001 + number)))
                 self.assertEqual(self.after[name][0], 0, self.after[name][1])
         self.assertEqual(list(self.runner_tmp.iterdir()), [])
+
+    def test_after_script_keeps_matching_entries_it_did_not_create(self):
+        # Entries in TMPDIR named like a job's directory, for the jobs this
+        # pipeline runs: a consumer directory, one with another job's mark,
+        # one with an extra file, a link to a directory laid out as the
+        # template's, and a link to a file. Every one survives, and so does
+        # what the links point to; the jobs' own directories are removed.
+        outside = self.tmp / "consumer-run"
+        (outside / "out").mkdir(parents=True)
+        (outside / ".aat-toolkit-owned").write_text(
+            "created by gitlab-ci-aat-checks.yml for job 1001\n", encoding="utf-8")
+        (self.tmp / "consumer-file").write_text("consumer\n", encoding="utf-8")
+
+        def prepare(runner_tmp):
+            (runner_tmp / "aat-1001.consumer").mkdir()
+            (runner_tmp / "aat-1001.consumer" / "data.txt").write_text("consumer\n",
+                                                                       encoding="utf-8")
+            for name, mark in (("aat-1002.other-job", "for job 9"),
+                               ("aat-1003.extra-file", "for job 1003")):
+                (runner_tmp / name / "out").mkdir(parents=True)
+                (runner_tmp / name / ".aat-toolkit-owned").write_text(
+                    "created by gitlab-ci-aat-checks.yml %s\n" % mark, encoding="utf-8")
+            (runner_tmp / "aat-1003.extra-file" / "notes.txt").write_text("consumer\n",
+                                                                          encoding="utf-8")
+            (runner_tmp / "aat-1001.link").symlink_to(outside, target_is_directory=True)
+            (runner_tmp / "aat-1004.file-link").symlink_to(self.tmp / "consumer-file")
+            self.planted = JenkinsPipelineRun.snapshot(self, runner_tmp)
+
+        target = JenkinsPipelineRun.snapshot(self, outside)
+        order, results, _ = self.run_pipeline(prepare=prepare)
+        self.assertEqual(results, dict.fromkeys(order, 0), self.output)
+        self.assertEqual(JenkinsPipelineRun.snapshot(self, self.runner_tmp), self.planted)
+        self.assertEqual(JenkinsPipelineRun.snapshot(self, outside), target)
+        self.assertEqual((self.tmp / "consumer-file").read_text(encoding="utf-8"), "consumer\n")
+        for name, job in (("aat-1001.consumer", "aat-inspect"), ("aat-1001.link", "aat-inspect"),
+                          ("aat-1002.other-job", "aat-verify"),
+                          ("aat-1003.extra-file", "aat-gate"),
+                          ("aat-1004.file-link", "aat-security-audit")):
+            with self.subTest(name=name):
+                self.assertIn("%s was not created by this template" % name, self.after[job][1])
 
     def test_consumer_aat_out_is_kept_and_not_published(self):
         order, results, artifacts = self.run_pipeline(committed=CONSUMER_AAT_OUT)
@@ -1291,15 +1369,21 @@ class JenkinsPipelineRun(PipelineRun):
                  for m in re.finditer(r"stage\('([\w-]+)'\)", body)]
         post = body.index("\n    post {")
         marks += [(m.start(), "post", m.group(1))
-                  for m in re.finditer(r"(?m)^        (always|success|unsuccessful) \{", body)
+                  for m in re.finditer(r"(?m)^        (always|success|unsuccessful|cleanup) \{",
+                                       body)
                   if m.start() > post]
         found = []
         for m in re.finditer(r"sh '''(.*?)'''|archiveArtifacts artifacts: \"([^\"]+)\", "
                              r"allowEmptyArchive: (true|false)|"
-                             r"if \(sh\(returnStatus: true, script: '([^']*)'\) == 0\)",
+                             r"if \(sh\(returnStatus: true, script: '([^']*)'\) == 0\)|"
+                             r"env\.(\w+) = sh\(returnStdout: true, script: '''(.*?)'''\)\.trim\(\)",
                              body, re.S):
             section = max((mark for mark in marks if mark[0] < m.start()))
-            if m.group(1) is not None:
+            if m.group(5) is not None:
+                # Its trimmed standard output becomes an environment variable
+                # of every later step, as env.NAME = sh(...) does in Jenkins.
+                found.append((section[1:], "capture", (m.group(5), jenkins_shell(m.group(6)))))
+            elif m.group(1) is not None:
                 found.append((section[1:], "sh", jenkins_shell(m.group(1))))
             elif m.group(4) is not None:
                 # A guard: the archive after it in the same section runs
@@ -1313,25 +1397,37 @@ class JenkinsPipelineRun(PipelineRun):
         block = re.search(r"\n    environment \{(.*?)\n    \}", body, re.S).group(1)
         return dict(re.findall(r"(?m)^\s+(\w+) = '([^']*)'\s*$", block))
 
-    def build(self, number, workspace, sha=None, gradlew_extra="", body=None):
+    def build(self, number, workspace, sha=None, gradlew_extra="", body=None,
+              job="android/aat checks"):
         body = body if body is not None else text(JENKINS)
         if not (workspace / ".git").exists():
             self.revision = self.make_project(workspace, gradlew_extra)
         env = dict(self.env, **self.environment(body))
         env.update(AAT_TOOLKIT_URL=self.url, AAT_TOOLKIT_SHA=sha or self.sha,
                    WORKSPACE=str(workspace), WORKSPACE_TMP=str(workspace) + "@tmp",
-                   BUILD_NUMBER=str(number))
+                   BUILD_NUMBER=str(number), JOB_NAME=job,
+                   BUILD_TAG="jenkins-%s-%d" % (job.replace("/", "-"), number))
         result, ran, archived, log = "SUCCESS", [], [], {}
         steps = self.steps(body)
         for (kind, name), step, value in steps:
             if kind != "stage" or result != "SUCCESS":
                 continue
-            code, out = self.shell(value, workspace, env)
-            ran.append(name)
-            log[name] = out
+            if step == "capture":
+                variable, script = value
+                done = subprocess.run(["sh", "-e", "-c", script], cwd=str(workspace), env=env,
+                                      capture_output=True, text=True, timeout=600)
+                code, out = done.returncode, done.stdout + done.stderr
+                if not code:
+                    env[variable] = done.stdout.strip()
+            else:
+                code, out = self.shell(value, workspace, env)
+            if not ran or ran[-1] != name:
+                ran.append(name)
+            log[name] = log.get(name, "") + out
             if code:
                 result = "FAILURE"
-        for condition in ("always", "success", "unsuccessful"):
+        self.run_dir = env.get("AAT_RUN_DIR")
+        for condition in ("always", "success", "unsuccessful", "cleanup"):
             if condition == "success" and result != "SUCCESS":
                 continue
             if condition == "unsuccessful" and result == "SUCCESS":
@@ -1404,8 +1500,7 @@ class JenkinsPipelineRun(PipelineRun):
         self.assertIn("was not created by this template", log["toolkit"])
         self.assertEqual(archived, [])
         self.assertEqual(self.snapshot(workspace / EVIDENCE_DIR), kept)
-        self.assertFalse((Path(str(workspace) + "@tmp") / ("aat-toolkit-out-%d" % number))
-                         .exists())
+        self.assertEqual(list(Path(str(workspace) + "@tmp").glob("aat-toolkit-run.*")), [])
 
     def test_consumer_build_folders_in_the_evidence_directory_are_kept(self):
         # A project that already has aat-toolkit-evidence/build-* of its own,
@@ -1524,7 +1619,7 @@ class JenkinsPipelineRun(PipelineRun):
 
     def test_passing_build_without_evidence_fails(self):
         body = text(JENKINS).replace(
-            ' > "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER/inspect.json"', " > /dev/null")
+            ' > "$AAT_RUN_DIR/out/inspect.json"', " > /dev/null")
         self.assertNotEqual(body, text(JENKINS))
         result, ran, archived, _ = self.build(4, self.tmp / "workspace", body=body)
         self.assertEqual(ran, ["toolkit"] + STAGES)
@@ -1532,11 +1627,11 @@ class JenkinsPipelineRun(PipelineRun):
 
     def test_toolkit_changed_by_the_build_fails_before_gate(self):
         changes = {
-            "modified": 'printf "\\n# changed\\n" >> "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py"',
-            "deleted": 'rm "$WORKSPACE_TMP/aat-toolkit/SECURITY.md"',
-            "added": 'touch "$WORKSPACE_TMP/aat-toolkit/scripts/evidencecheck_override.py"',
-            "ignored": 'mkdir -p "$WORKSPACE_TMP/aat-toolkit/scripts/__pycache__" && '
-                       'touch "$WORKSPACE_TMP/aat-toolkit/scripts/__pycache__/gitenv.pyc"',
+            "modified": 'printf "\\n# changed\\n" >> "$AAT_RUN_DIR/toolkit/scripts/aat.py"',
+            "deleted": 'rm "$AAT_RUN_DIR/toolkit/SECURITY.md"',
+            "added": 'touch "$AAT_RUN_DIR/toolkit/scripts/evidencecheck_override.py"',
+            "ignored": 'mkdir -p "$AAT_RUN_DIR/toolkit/scripts/__pycache__" && '
+                       'touch "$AAT_RUN_DIR/toolkit/scripts/__pycache__/gitenv.pyc"',
         }
         for kind, change in changes.items():
             with self.subTest(kind=kind):
@@ -1548,8 +1643,8 @@ class JenkinsPipelineRun(PipelineRun):
                 self.assertNotIn("gate accepted", log["gate"])
 
     def test_toolkit_change_hidden_by_an_index_flag_fails_before_gate(self):
-        change = ('printf "\\n# changed\\n" >> "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" && '
-                  'git -C "$WORKSPACE_TMP/aat-toolkit" update-index --%s scripts/aat.py')
+        change = ('printf "\\n# changed\\n" >> "$AAT_RUN_DIR/toolkit/scripts/aat.py" && '
+                  'git -C "$AAT_RUN_DIR/toolkit" update-index --%s scripts/aat.py')
         for flag in ("assume-unchanged", "skip-worktree"):
             with self.subTest(flag=flag):
                 self.setUp()
@@ -1559,9 +1654,122 @@ class JenkinsPipelineRun(PipelineRun):
                 self.assertIn("files git does not compare", log["gate"])
                 self.assertNotIn("gate accepted", log["gate"])
 
+    def run_dirs(self, workspace):
+        return sorted(p.name for p in Path(str(workspace) + "@tmp").glob("aat-toolkit-run.*"))
+
+    def owned_run_dir(self, path, job="android/aat checks", extra=None):
+        """A directory laid out as the template's run directory of `job`."""
+        (path / "toolkit").mkdir(parents=True)
+        (path / "out").mkdir()
+        (path / "out" / "inspect.json").write_text("{}\n", encoding="utf-8")
+        (path / ".aat-toolkit-owned").write_text(
+            "created by Jenkinsfile.aat-checks for job %s\n" % job, encoding="utf-8")
+        for name, value in (extra or {}).items():
+            (path / name).write_text(value, encoding="utf-8")
+
+    def test_run_directory_is_new_per_build_and_removed_after_it(self):
+        workspace = self.tmp / "workspace"
+        for number in (1, 2):
+            with self.subTest(build=number):
+                result, ran, archived, log = self.build(number, workspace)
+                self.assertEqual(result, "SUCCESS", log)
+                # mktemp under WORKSPACE_TMP, named after the sanitized BUILD_TAG.
+                run = Path(self.run_dir)
+                self.assertEqual(run.parent, Path(str(workspace) + "@tmp"))
+                self.assertRegex(run.name, r"^aat-toolkit-run\.jenkins-android-aat_checks-%d\."
+                                           r"[A-Za-z0-9]{10}$" % number)
+                self.assertEqual(self.run_dirs(workspace), [])
+                self.assertNotIn("left in place", log.get("post-cleanup", ""))
+
+    def test_stale_run_directory_of_an_earlier_build_is_removed(self):
+        # Build 1 stops before post cleanup, as an aborted build would, and
+        # leaves its run directory; build 2 removes it before it starts.
+        workspace = self.tmp / "workspace"
+        body = re.sub(r"\n        cleanup \{.*?\n        \}\n", "\n", text(JENKINS), flags=re.S)
+        self.assertNotEqual(body, text(JENKINS))
+        first = self.build(1, workspace, body=body)
+        self.assertEqual(first[0], "SUCCESS", first[3])
+        stale = self.run_dirs(workspace)
+        self.assertEqual(len(stale), 1)
+        result, ran, archived, log = self.build(2, workspace)
+        self.assertEqual(result, "SUCCESS", log)
+        self.assertNotIn("left in place", log["toolkit"])
+        self.assertEqual(self.run_dirs(workspace), [])
+        self.assertEqual(archived, ["aat-toolkit-evidence/build-2/evidence.json",
+                                    "aat-toolkit-evidence/build-2/inspect.json"])
+
+    def test_consumer_directories_matching_the_run_name_survive(self):
+        # Directories in WORKSPACE_TMP that look like the template's but are
+        # not: no mark, another job's mark, an unexpected file, a link inside,
+        # and the fixed names earlier versions of the template used.
+        workspace = self.tmp / "workspace"
+        self.revision = self.make_project(workspace)
+        tmp = Path(str(workspace) + "@tmp")
+        outside = self.tmp / "consumer-data"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("consumer\n", encoding="utf-8")
+        consumer = tmp / "aat-toolkit-run.consumer"
+        consumer.mkdir(parents=True)
+        (consumer / "data.txt").write_text("consumer\n", encoding="utf-8")
+        self.owned_run_dir(tmp / "aat-toolkit-run.other-job", job="another job")
+        self.owned_run_dir(tmp / "aat-toolkit-run.extra-file", extra={"notes.txt": "consumer\n"})
+        self.owned_run_dir(tmp / "aat-toolkit-run.extra-record",
+                           extra={"out/report.xml": "<testsuite/>\n"})
+        linked = tmp / "aat-toolkit-run.linked-out"
+        self.owned_run_dir(linked)
+        shutil.rmtree(linked / "out")
+        (linked / "out").symlink_to(outside, target_is_directory=True)
+        for name in ("aat-toolkit-out-3", "aat-toolkit-out-consumer", "aat-toolkit"):
+            (tmp / name).mkdir()
+            (tmp / name / "data.txt").write_text("consumer\n", encoding="utf-8")
+        before, target = self.snapshot(tmp), self.snapshot(outside)
+        result, ran, archived, log = self.build(4, workspace)
+        self.assertEqual(result, "SUCCESS", log)
+        self.assertEqual(self.snapshot(tmp), before)
+        self.assertEqual(self.snapshot(outside), target)
+        for name in ("consumer", "other-job", "extra-file", "extra-record", "linked-out"):
+            with self.subTest(name=name):
+                self.assertIn("aat-toolkit-run.%s was not created by this template" % name,
+                              log["toolkit"])
+
+    def test_symlink_matching_the_run_name_and_its_target_survive(self):
+        # A link named like a run directory, to a directory laid out exactly
+        # as the template's for this job, and a link to a file: neither the
+        # link nor what it points to is removed.
+        workspace = self.tmp / "workspace"
+        self.revision = self.make_project(workspace)
+        tmp = Path(str(workspace) + "@tmp")
+        tmp.mkdir()
+        target = self.tmp / "consumer-run"
+        self.owned_run_dir(target)
+        (self.tmp / "consumer-file").write_text("consumer\n", encoding="utf-8")
+        (tmp / "aat-toolkit-run.link").symlink_to(target, target_is_directory=True)
+        (tmp / "aat-toolkit-run.file-link").symlink_to(self.tmp / "consumer-file")
+        (tmp / "aat-toolkit-run.dangling").symlink_to(self.tmp / "missing")
+        before, kept = self.snapshot(tmp), self.snapshot(target)
+        result, ran, archived, log = self.build(5, workspace)
+        self.assertEqual(result, "SUCCESS", log)
+        self.assertEqual(self.snapshot(tmp), before)
+        self.assertEqual(self.snapshot(target), kept)
+        self.assertEqual((self.tmp / "consumer-file").read_text(encoding="utf-8"), "consumer\n")
+        for name in ("link", "file-link", "dangling"):
+            with self.subTest(name=name):
+                self.assertTrue((tmp / ("aat-toolkit-run." + name)).is_symlink())
+
+    def test_run_directory_changed_by_the_build_is_left_in_place(self):
+        # The Gradle task puts its own file in the run directory: post cleanup
+        # no longer accepts it as the template's and removes nothing.
+        change = 'echo build > "$AAT_RUN_DIR/build-output.txt"'
+        workspace = self.tmp / "workspace"
+        result, ran, archived, log = self.build(6, workspace, gradlew_extra=change)
+        self.assertEqual(result, "SUCCESS", log)
+        self.assertIn("is no longer the template's run directory", log["post-cleanup"])
+        self.assertEqual(self.run_dirs(workspace), [Path(self.run_dir).name])
+        self.assertTrue((Path(self.run_dir) / "build-output.txt").is_file())
+
     def test_build_that_deletes_the_inspect_record_fails(self):
         # Jenkinsfile.aat-checks checks both records in post success.
-        change = 'rm "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER/inspect.json"'
+        change = 'rm "$AAT_RUN_DIR/out/inspect.json"'
         result, ran, archived, log = self.build(8, self.tmp / "workspace",
                                                 gradlew_extra=change)
         self.assertEqual(ran, ["toolkit"] + STAGES)

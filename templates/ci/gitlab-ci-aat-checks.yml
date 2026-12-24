@@ -50,6 +50,7 @@
     # checkout verify tests stays clean. Its name holds the job id so that
     # after_script, which runs in a new shell, can remove it.
     - AAT_JOB_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aat-$CI_JOB_ID.XXXXXXXXXX")"
+    - echo "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" > "$AAT_JOB_TMP/.aat-toolkit-owned"
     - AAT_TOOLKIT_DIR="$AAT_JOB_TMP/toolkit"
     - AAT_OUT="$AAT_JOB_TMP/out"
     - mkdir "$AAT_OUT"
@@ -57,11 +58,36 @@
     - git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
     - git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
     - test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
-  # Removes this job's temporary directory on a persistent runner. GitLab
-  # ignores the exit status of after_script, so the job keeps the status of
-  # its script, and the artifacts are in the project directory.
+  # Removes this job's temporary directory on a persistent runner, and only
+  # a directory shown to be it: a real directory, not a symbolic link, with
+  # the mark before_script wrote for this job and nothing but the mark,
+  # toolkit and out in it. Anything else that matches the name is left, and
+  # no symbolic link is followed. GitLab ignores the exit status of
+  # after_script, so the job keeps the status of its script, and the
+  # artifacts are in the project directory.
   after_script:
-    - rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*
+    - |
+      for aat_dir in "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*; do
+        [ -e "$aat_dir" ] || [ -L "$aat_dir" ] || continue
+        aat_owned=yes
+        { [ -d "$aat_dir" ] && [ ! -L "$aat_dir" ] && [ -f "$aat_dir/.aat-toolkit-owned" ] && [ ! -L "$aat_dir/.aat-toolkit-owned" ]; } || aat_owned=no
+        if [ "$aat_owned" = yes ]; then
+          { IFS= read -r aat_line < "$aat_dir/.aat-toolkit-owned" && [ "$aat_line" = "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" ]; } || aat_owned=no
+        fi
+        if [ "$aat_owned" = yes ]; then
+          for aat_entry in "$aat_dir"/* "$aat_dir"/.*; do
+            case "${aat_entry##*/}" in (.|..|.aat-toolkit-owned) continue ;; esac
+            [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+            case "${aat_entry##*/}" in (toolkit|out) ;; (*) aat_owned=no ;; esac
+            { [ -d "$aat_entry" ] && [ ! -L "$aat_entry" ]; } || aat_owned=no
+          done
+        fi
+        if [ "$aat_owned" = yes ]; then
+          rm -rf -- "$aat_dir"
+        else
+          echo "$aat_dir was not created by this template for this job; it is left in place" >&2
+        fi
+      done
 
 aat-inspect:
   extends: .aat-toolkit
