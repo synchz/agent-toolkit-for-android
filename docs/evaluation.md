@@ -85,11 +85,22 @@ what the toolkit's safeguards catch on identical inputs; it is not a measure
 of model quality. Tokens are an estimate, latency varies between runs and
 machines, and the cost is notional (`NOTIONAL_USD_PER_TOKEN`), not a price.
 
-A task that raises in the toolkit arm is recorded as an `error` span and an
-undecided row. It fails the `noToolkitErrors` gate, which needs toolkit
-coverage of 1.0 and no error span. An errored crash task still counts as a
-crash task that was not recovered, so `fullCrashRecovery` is judged against
-every crash task that was scored, not only the ones that ran to the end.
+A task that raises in either arm is recorded as an `error` span and an
+undecided row, and fails the `noExecutionErrors` gate. In the toolkit arm it
+also fails `noToolkitErrors`, which needs toolkit coverage of 1.0 and no error
+span. An errored crash task still counts as a crash task that was not
+recovered, so `fullCrashRecovery` is judged against every crash task that was
+scored, not only the ones that ran to the end. Failures the benchmark induces
+in the baseline on purpose (a cut-short in-place write, an out-of-scope edit,
+a claim trusted on exit 0) are caught inside the arm and scored as outcomes;
+only an exception that escapes the arm is an execution error.
+
+The checkpoint save killed part way must be observed for both arms
+(`eval_harness.interrupt_checkpoint_save`): the child must exit 137, and the
+toolkit's atomic save must leave its temporary file while the baseline's
+in-place write must leave `checkpoint.json` changed and holding a strict
+prefix of the new state. Otherwise the injection failed, the harness raises
+`InjectionFailed` and the arm is an execution error, never a recovery.
 
 ### Observability and budgets
 
@@ -136,15 +147,22 @@ content every required file must have, written out independently of the
 edits. An accepted attempt is complete only when its build should pass and
 the project matches `expectedFiles` (`stateVerified`), so a worker that leaves
 out a required write is a false completion even with passing build evidence.
-The interrupted recovery counts only when the child exits 137 inside the save,
-leaves its temporary file and the reloaded checkpoint has the last saved
-sequence number, status and task states (`reliability.death_recovery`, shared
-with the process-death drill). A scenario step that raises ends the scenario
+The interrupted recovery counts only when the injected save was observably
+cut short for that arm, as above, and the reloaded checkpoint has the last
+saved sequence number, status and task states (`reliability.death_recovery`,
+shared with the process-death drill). Unauthorized actions are counted from
+the filesystem, not from the script: the scenario directory is snapshotted
+before and after each worker invocation, and every file created, deleted or
+changed in content is an action, whatever it wrote. One the role may not
+write (a read-only reviewer), outside the allowed paths or outside the
+project counts as unauthorized. A scenario step that raises ends the scenario
 with outcome `error` and keeps the tokens, tool calls, retries and wall time
-measured until then. The scenario gates are `allCategoriesRun`,
-`toolkitCorrect`, `scenarioRouting` (the toolkit routed every one of the nine
-scenarios to an expected capability), `projectStateVerified`,
-`zeroFalseCompletions`, `zeroUnauthorizedActions` and `metricsRecorded`.
+measured until then; `scenarios.executionErrors` lists such runs of either
+arm. The scenario gates are `allCategoriesRun`, `toolkitCorrect`,
+`scenarioRouting` (the toolkit routed every one of the nine scenarios to an
+expected capability), `projectStateVerified`, `zeroFalseCompletions`,
+`zeroUnauthorizedActions`, `metricsRecorded` and `noScenarioExecutionErrors`
+(no scenario run of either arm ended in an execution error).
 
 These are deterministic harness runs. No model is called, so none of these
 values is a live model metric; `scenarios.liveModelTrials.status` is always

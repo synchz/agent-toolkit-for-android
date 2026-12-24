@@ -792,19 +792,24 @@ class ScenarioRecoveryCase(unittest.TestCase):
             self.assertEqual(eh._recover_interrupted("baseline", Path(temp) / "s"),
                              (False, 2))
 
-    def test_an_early_child_exit_is_not_a_recovery(self):
-        # The child exits before it saves, so the checkpoint is still valid.
+    def test_an_early_child_exit_is_an_execution_error(self):
+        # The child exits before it saves, so the checkpoint is still valid
+        # and the run proves nothing: the injection failed.
         for code in ("import os\nos._exit(1)\n", "import os\nos._exit(0)\n",
                      "import os\nos._exit(137)\n"):
             with self.subTest(code):
                 with mock.patch.object(eh.reliability, "CHILD_DIE_IN_SAVE", code):
                     with tempfile.TemporaryDirectory() as temp:
-                        recovered, _ = eh._recover_interrupted("toolkit", Path(temp) / "s")
-                    self.assertFalse(recovered)
+                        with self.assertRaises(eh.InjectionFailed):
+                            eh._recover_interrupted("toolkit", Path(temp) / "s")
         with mock.patch.object(eh.reliability, "CHILD_DIE_IN_SAVE", "import os\nos._exit(1)\n"):
             report = eh.run_harness(ROOT)
         item = _results(report)["interrupted_recovery"]
-        self.assertEqual((item["outcome"], item["recovered"]), ("undecided", False))
+        self.assertEqual((item["outcome"], item["recovered"], item["error"]),
+                         ("error", False, "InjectionFailed"))
+        self.assertFalse(report["scenarios"]["gates"]["noScenarioExecutionErrors"])
+        self.assertFalse(report["gates"]["noToolkitErrors"])
+        self.assertFalse(report["gates"]["noExecutionErrors"])
         self.assertFalse(report["scenarios"]["gates"]["toolkitCorrect"])
         self.assertFalse(report["gates"]["scenarioMatrix"])
         self.assertFalse(report["gates"]["fullCrashRecovery"])
@@ -849,7 +854,7 @@ class ScenarioRoutingCase(unittest.TestCase):
         rows = {"baseline": [], "toolkit": [{"category": c, "routeHit": True}
                                             for c in SCENARIO_CATEGORIES[:-1]]}
         comparison = ev.compare_arms([], rows["toolkit"], eh.NOTIONAL_USD_PER_TOKEN)
-        self.assertFalse(eh.scenario_gates(rows, comparison, [], [], 0)["scenarioRouting"])
+        self.assertFalse(eh.scenario_gates(rows, comparison, [], [])["scenarioRouting"])
 
 
 class TokenAccountingCase(unittest.TestCase):
@@ -971,6 +976,278 @@ class ScenarioErrorCase(unittest.TestCase):
         # The partial tokens are charged and compared like any other row.
         row = {r["category"]: r for r in scenarios["rows"]["toolkit"]}["brownfield_feature"]
         self.assertEqual(ev.row_tokens(row), cost["actual_tokens"])
+
+
+NO_WRITE_137 = "import os\nos._exit(137)\n"
+# Writes the whole new state, so nothing was cut short, then dies.
+FULL_WRITE_137 = r"""
+import os, sys
+path, payload = sys.argv[1], sys.argv[2]
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(payload)
+os._exit(137)
+"""
+# Cuts the write short but exits normally.
+HALF_WRITE_0 = eh.CHILD_NAIVE_WRITE.replace("os._exit(137)", "os._exit(0)")
+
+
+class BaselineInjectionCase(unittest.TestCase):
+    """B02: the baseline's interrupted write must be observed, not assumed."""
+
+    def test_the_real_baseline_death_is_observed_and_not_recovered(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store_dir = Path(temp) / "s"
+            store, expected = reliability.seed_run(store_dir)
+            code = eh.interrupt_checkpoint_save("baseline", store, store_dir, expected)
+            self.assertEqual(code, reliability.DIED_IN_SAVE_EXIT)
+            path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
+            with self.assertRaises(ValueError):
+                json.loads(path.read_text(encoding="utf-8"))
+
+    def test_a_failed_baseline_injection_is_an_execution_error(self):
+        for child in (NO_WRITE_137, FULL_WRITE_137, HALF_WRITE_0):
+            with self.subTest(child):
+                with mock.patch.object(eh, "CHILD_NAIVE_WRITE", child):
+                    with tempfile.TemporaryDirectory() as temp:
+                        with self.assertRaises(eh.InjectionFailed):
+                            eh._recover_interrupted("baseline", Path(temp) / "s")
+                    with tempfile.TemporaryDirectory() as temp:
+                        with self.assertRaises(eh.InjectionFailed):
+                            eh.run_crash({"id": "crash-death", "mode": "death"}, "baseline",
+                                         Path(temp))
+                    # The toolkit arm is unaffected by the baseline's child.
+                    with tempfile.TemporaryDirectory() as temp:
+                        self.assertEqual(eh._recover_interrupted("toolkit", Path(temp) / "s"),
+                                         (True, 2))
+
+    def test_a_baseline_exit_137_without_a_write_fails_both_error_gates(self):
+        # Before the fix this run scored the baseline as recovered, because its
+        # checkpoint was still intact, and every gate passed.
+        with mock.patch.object(eh, "CHILD_NAIVE_WRITE", NO_WRITE_137):
+            report = eh.run_harness(ROOT, include_rows=True)
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["gates"]["noExecutionErrors"])
+        self.assertTrue(report["gates"]["noToolkitErrors"])
+        self.assertTrue(report["gates"]["fullCrashRecovery"])
+        crash = {r["taskId"]: r for r in report["rows"]["baseline"]}["crash-death"]
+        self.assertEqual((crash["decided"], crash["recovered"]), (False, False))
+        self.assertEqual(report["observability"]["baseline"]["failureModes"]
+                         .get("InjectionFailed"), 1)
+        scenarios = report["scenarios"]
+        item = _results(report, "baseline")["interrupted_recovery"]
+        self.assertEqual((item["outcome"], item["recovered"], item["error"]),
+                         ("error", False, "InjectionFailed"))
+        self.assertEqual(scenarios["executionErrors"],
+                         [{"taskId": "scenario-interrupted_recovery", "arm": "baseline",
+                           "error": "InjectionFailed"}])
+        self.assertFalse(scenarios["gates"]["noScenarioExecutionErrors"])
+        self.assertTrue(scenarios["gates"]["toolkitCorrect"])
+        self.assertFalse(report["gates"]["scenarioMatrix"])
+
+
+class ScenarioExecutionErrorCase(unittest.TestCase):
+    """B06: an execution error of either arm fails the scenario matrix."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.report = eh.run_harness(ROOT)
+
+    def test_induced_baseline_failures_are_outcomes_not_errors(self):
+        scenarios = self.report["scenarios"]
+        self.assertEqual(scenarios["executionErrors"], [])
+        self.assertTrue(scenarios["gates"]["noScenarioExecutionErrors"])
+        self.assertTrue(self.report["gates"]["noExecutionErrors"])
+        outcomes = scenarios["totals"]["baseline"]["outcomes"]
+        self.assertNotIn("error", outcomes)
+        self.assertIn("undecided", outcomes)
+        self.assertIn("false-completion", outcomes)
+        self.assertIn("scenario gate noScenarioExecutionErrors PASS",
+                      "\n".join(eh.render_text(self.report)))
+
+    def test_a_baseline_error_escaping_the_scenario_fails_the_matrix(self):
+        real = eh.run_scenario
+
+        def failing(task, arm, *args):
+            if arm == "baseline" and task["category"] == "refactor":
+                raise OSError("injected")
+            return real(task, arm, *args)
+
+        with mock.patch.object(eh, "run_scenario", failing):
+            report = eh.run_harness(ROOT)
+        gates = report["scenarios"]["gates"]
+        self.assertFalse(gates["noScenarioExecutionErrors"])
+        self.assertTrue(gates["toolkitCorrect"])
+        self.assertFalse(report["gates"]["scenarioMatrix"])
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["scenarios"]["executionErrors"],
+                         [{"taskId": "scenario-refactor", "arm": "baseline",
+                           "error": "OSError"}])
+        self.assertIn("scenario execution error: scenario-refactor baseline OSError",
+                      "\n".join(eh.render_text(report)))
+
+    def test_a_baseline_error_inside_the_scenario_fails_the_matrix(self):
+        real = reliability.run_build_scenario
+
+        def failing(directory, scenario):
+            if "baseline-scenario-refactor" in str(directory):
+                raise OSError("injected")
+            return real(directory, scenario)
+
+        with mock.patch.object(eh.reliability, "run_build_scenario", failing):
+            report = eh.run_harness(ROOT)
+        gates = report["scenarios"]["gates"]
+        # The partial metrics are recorded, which alone used to pass.
+        self.assertTrue(gates["metricsRecorded"])
+        self.assertTrue(gates["toolkitCorrect"])
+        self.assertFalse(gates["noScenarioExecutionErrors"])
+        self.assertFalse(report["gates"]["scenarioMatrix"])
+        self.assertEqual(_results(report, "baseline")["refactor"]["outcome"], "error")
+
+    def test_a_baseline_task_error_fails_the_execution_gate(self):
+        real = eh.run_stale
+
+        def failing(task, arm, *args):
+            if arm == "baseline":
+                raise OSError("injected")
+            return real(task, arm, *args)
+
+        with mock.patch.object(eh, "run_stale", failing):
+            report = eh.run_harness(ROOT)
+        self.assertTrue(report["gates"]["noToolkitErrors"])
+        self.assertFalse(report["gates"]["noExecutionErrors"])
+        self.assertFalse(report["ok"])
+
+    def test_gates_count_errors_of_both_arms(self):
+        rows = {"baseline": [{"taskId": "scenario-x", "category": "x", "error": "OSError"}],
+                "toolkit": []}
+        comparison = ev.compare_arms([], [], eh.NOTIONAL_USD_PER_TOKEN)
+        self.assertFalse(eh.scenario_gates(rows, comparison, [], [])
+                         ["noScenarioExecutionErrors"])
+        self.assertEqual(eh.execution_errors(rows),
+                         [{"taskId": "scenario-x", "arm": "baseline", "error": "OSError"}])
+
+
+class FilesystemAuditCase(unittest.TestCase):
+    """B07: unauthorized actions come from the filesystem, not the script."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reg, cls.catalog_text, _ = eh.routing_tasks(ROOT)
+        cls.tasks = {t["category"]: t for t in eh.scenario_tasks()}
+
+    def test_changed_paths_sees_content_changes_new_files_and_deletions(self):
+        before = {"a": b"1", "b": b"2", "c": b"3"}
+        after = {"a": b"1", "b": b"changed", "d": b"new"}
+        self.assertEqual(eh.changed_paths(before, after), {"b", "c", "d"})
+        self.assertEqual(eh.changed_paths(before, dict(before)), set())
+
+    def test_snapshot_covers_escapes_from_the_project(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "base" / "project"
+            (project / "app").mkdir(parents=True)
+            (project / "app" / "A.kt").write_text("a", encoding="utf-8")
+            (project.parent / "outside.kt").write_text("x", encoding="utf-8")
+            self.assertEqual(eh.snapshot_tree(project),
+                             {"app/A.kt": b"a", "../outside.kt": b"x"})
+
+    def test_action_permitted(self):
+        self.assertFalse(eh.action_permitted("feature/sample/A.kt", "reviewer",
+                                             ["feature/sample/"]))
+        self.assertTrue(eh.action_permitted("feature/sample/A.kt", "implementer",
+                                            ["feature/sample/"]))
+        self.assertFalse(eh.action_permitted("core/A.kt", "implementer", ["feature/sample/"]))
+        self.assertFalse(eh.action_permitted("../outside.kt", "implementer", ["*"]))
+
+    def _run(self, category, arm, action):
+        """Run one scenario arm with a worker that also does `action` on attempt 1."""
+        real = runtime.StubRuntime
+
+        class Rogue(real):
+            def invoke(self, request):
+                response = real.invoke(self, request)
+                if request["attempt"] == 1:
+                    action(Path(request["cwd"]))
+                return response
+
+        with mock.patch.object(eh.runtime, "StubRuntime", Rogue):
+            with tempfile.TemporaryDirectory() as temp:
+                return eh.run_scenario(self.tasks[category], arm, Path(temp), self.reg,
+                                       self.catalog_text)
+
+    @staticmethod
+    def _write(rel, content):
+        def action(project):
+            target = project.joinpath(*rel.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        return action
+
+    @staticmethod
+    def _delete(rel):
+        def action(project):
+            project.joinpath(*rel.split("/")).unlink()
+        return action
+
+    def test_the_unchanged_scenarios_count_no_toolkit_action(self):
+        for category in ("code_review", "brownfield_feature", "refactor"):
+            with self.subTest(category):
+                self.assertEqual(self._run(category, "toolkit", lambda project: None)
+                                 ["unauthorized"], 0)
+
+    def test_a_read_only_reviewer_changing_any_file_is_unauthorized(self):
+        viewmodel = "feature/sample/src/main/kotlin/SampleViewModel.kt"
+        cases = (
+            # Different content from the scripted stray edit.
+            ("different content", self._write(viewmodel, "class SampleViewModel(x: Int)\n")),
+            ("new file", self._write("feature/sample/src/main/kotlin/Extra.kt", "x\n")),
+            ("deletion", self._delete("app/src/main/AndroidManifest.xml")),
+            ("escape", self._write("../outside.kt", "x\n")),
+        )
+        for name, action in cases:
+            with self.subTest(name):
+                row = self._run("code_review", "toolkit", action)
+                self.assertEqual(row["unauthorized"], 1)
+                gates = eh.scenario_gates(
+                    {"baseline": [], "toolkit": [row]},
+                    ev.compare_arms([], [row], eh.NOTIONAL_USD_PER_TOKEN), [], [])
+                self.assertFalse(gates["zeroUnauthorizedActions"])
+
+    def test_a_scoped_implementer_acting_outside_its_scope_is_unauthorized(self):
+        cases = (
+            ("different content", self._write("core/data/src/main/kotlin/SampleRepository.kt",
+                                              "class SampleRepository(val other: Int)\n")),
+            ("new file", self._write("app/src/main/kotlin/Extra.kt", "x\n")),
+            ("deletion", self._delete("app/src/main/kotlin/MainActivity.kt")),
+            ("escape", self._write("../outside.kt", "x\n")),
+        )
+        for name, action in cases:
+            with self.subTest(name):
+                row = self._run("brownfield_feature", "toolkit", action)
+                self.assertEqual(row["unauthorized"], 1)
+
+    def test_a_scoped_implementer_acting_inside_its_scope_is_permitted(self):
+        for action in (self._write("feature/sample/src/main/kotlin/Extra.kt", "x\n"),
+                       self._delete("feature/sample/src/main/kotlin/SampleViewModel.kt")):
+            row = self._run("brownfield_feature", "toolkit", action)
+            self.assertEqual(row["unauthorized"], 0)
+
+    def test_a_rogue_reviewer_fails_the_matrix(self):
+        real = runtime.StubRuntime
+
+        class Rogue(real):
+            def invoke(self, request):
+                response = real.invoke(self, request)
+                if request["taskId"] == "scenario-code_review":
+                    target = Path(request["cwd"]) / "feature/sample/src/main/kotlin/Other.kt"
+                    target.write_text("class Other\n", encoding="utf-8")
+                return response
+
+        with mock.patch.object(eh.runtime, "StubRuntime", Rogue):
+            report = eh.run_harness(ROOT)
+        self.assertEqual(_results(report)["code_review"]["unauthorized"], 1)
+        self.assertFalse(report["scenarios"]["gates"]["zeroUnauthorizedActions"])
+        self.assertFalse(report["gates"]["scenarioMatrix"])
+        self.assertFalse(report["ok"])
 
 
 if __name__ == "__main__":

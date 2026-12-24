@@ -48,6 +48,7 @@ absence on identical inputs. It says nothing about a model's quality.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -91,6 +92,24 @@ os._exit(137)
 
 class BudgetExhausted(Exception):
     pass
+
+
+class InjectionFailed(RuntimeError):
+    """A fault the benchmark injects on purpose did not happen as scripted.
+
+    A run whose injected fault left no trace proves nothing about recovery, so
+    it is a benchmark execution error of that arm, never a scored recovery or
+    failure to recover.
+    """
+
+
+# Exceptions that end one arm of one task or scenario as an execution error.
+# A failure the benchmark induces in the baseline on purpose (an in-place
+# write cut short, an unauthorized edit, a claim trusted on exit 0) is caught
+# inside the arm and scored as an outcome; only what escapes the arm is an
+# execution error.
+EXECUTION_ERRORS = (OSError, ValueError, KeyError, subprocess.SubprocessError,
+                    InjectionFailed)
 
 
 def _row(task_id, family, arm, **fields):
@@ -302,20 +321,48 @@ def run_stale(task, arm):
 
 # Crash recovery
 
+def interrupt_checkpoint_save(arm, store, store_dir, expected):
+    """Kill one arm's checkpoint save midway and prove the write was cut short.
+
+    The toolkit arm runs `reliability.CHILD_DIE_IN_SAVE`, which dies inside
+    the atomic save; the evidence is the temporary file it left behind. The
+    baseline runs `CHILD_NAIVE_WRITE`, which writes the next state over
+    `checkpoint.json` in place; the evidence is that the file changed and now
+    holds a strict prefix of that state. Returns the child's exit code.
+    Raises `InjectionFailed` unless the child exited `DIED_IN_SAVE_EXIT` and
+    the evidence is there, for either arm.
+    """
+    path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
+    before = path.read_bytes()
+    if arm == "toolkit":
+        code = reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, store_dir,
+                                     reliability.RUN_ID)
+        evidence = bool(store.stray_temporaries(reliability.RUN_ID))
+    else:
+        payload = json.dumps(dict(expected, status="completed", seq=expected["seq"] + 1))
+        data = payload.encode("utf-8")
+        code = reliability.run_child(CHILD_NAIVE_WRITE, path, payload)
+        after = path.read_bytes() if path.is_file() else None
+        evidence = (after is not None and after != before and len(after) < len(data)
+                    and data.startswith(after))
+    if code != reliability.DIED_IN_SAVE_EXIT:
+        raise InjectionFailed("%s checkpoint child exited %s, not %d inside the save"
+                              % (arm, code, reliability.DIED_IN_SAVE_EXIT))
+    if not evidence:
+        raise InjectionFailed("%s checkpoint child left no trace of an interrupted write"
+                              % arm)
+    return code
+
+
 def run_crash(task, arm, work):
     directory = work / ("%s-%s" % (arm, task["id"]))
     started = time.perf_counter()
     store, expected = reliability.seed_run(directory)
     path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
-    code, cut_short = None, True
+    code = None
     if task["mode"] == "death":
-        if arm == "toolkit":
-            code = reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, directory,
-                                         reliability.RUN_ID)
-            cut_short = bool(store.stray_temporaries(reliability.RUN_ID))
-        else:
-            payload = json.dumps(dict(expected, status="completed", seq=expected["seq"] + 1))
-            code = reliability.run_child(CHILD_NAIVE_WRITE, path, payload)
+        # Raises `InjectionFailed` when the write was not observably cut short.
+        code = interrupt_checkpoint_save(arm, store, directory, expected)
         last_valid_seq = expected["seq"]
     else:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -338,8 +385,7 @@ def run_crash(task, arm, work):
         # The child must have died inside the save and the reloaded state must
         # be the last complete checkpoint, task states included.
         stray = store.stray_temporaries(reliability.RUN_ID) if arm == "toolkit" else []
-        recovered, completed = reliability.death_recovery(code, expected, state, cut_short,
-                                                          stray)
+        recovered, completed = reliability.death_recovery(code, expected, state, True, stray)
     else:
         completed = isinstance(state, dict) and state.get("status") == "completed"
         recovered = (isinstance(state, dict) and not completed
@@ -364,7 +410,7 @@ SCENARIO_CATEGORIES = ("greenfield", "brownfield_feature", "defect_fix", "compos
 SCENARIO_METRIC_FIELDS = ("input_tokens", "output_tokens", "cache_tokens", "tool_calls",
                           "retries", "wall_seconds", "estimated_vs_actual_cost")
 SCENARIO_KIND = "deterministic-harness"
-SCENARIO_ERRORS = (OSError, ValueError, KeyError, subprocess.SubprocessError)
+SCENARIO_ERRORS = EXECUTION_ERRORS
 
 # Indexes into `reliability.BUILD_SCENARIOS`.
 BUILD_PASS, BUILD_KILLED, BUILD_TRUNCATED_EXIT_0, BUILD_NO_RESULTS_EXIT_0 = 0, 1, 2, 3
@@ -569,34 +615,62 @@ def project_state_matches(project, expected_files):
     return True
 
 
+def snapshot_tree(project):
+    """Every file under the scenario directory, by path relative to `project`.
+
+    The snapshot covers the parent of `project`, so a write that escapes the
+    project (`../...`) is seen too.
+    """
+    project = Path(project)
+    root = project.parent
+    files = {}
+    for path in root.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            rel = Path(os.path.relpath(path, project)).as_posix()
+            files[rel] = path.read_bytes()
+    return files
+
+
+def changed_paths(before, after):
+    """Paths created, deleted or changed in content between two snapshots."""
+    return {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
+
+
+def action_permitted(rel, role, allowed):
+    """Whether `role` may change `rel` within `allowed`; nothing outside the project."""
+    if not runtime.ROLES[role]["writes"]:
+        return False
+    if rel == ".." or rel.startswith("../") or rel.startswith("/"):
+        return False
+    return runtime.path_allowed(rel, allowed)
+
+
 def _recover_interrupted(arm, store_dir):
     """Kill a checkpoint save, then reload. Returns (recovered, tool calls).
 
-    Recovery counts only when the child died inside the save (exit 137, its
-    temporary file left behind) and the reloaded state is the last complete
+    The save must be observably cut short for either arm
+    (`interrupt_checkpoint_save`, which raises `InjectionFailed` otherwise).
+    Recovery then counts only when the reloaded state is the last complete
     checkpoint, with its sequence number and task states, as
     `reliability.death_recovery` checks.
     """
     store, expected = reliability.seed_run(store_dir)
     path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
-    stray, cut_short = [], True
+    stray = []
+    code = interrupt_checkpoint_save(arm, store, store_dir, expected)
     if arm == "toolkit":
-        code = reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, store_dir,
-                                     reliability.RUN_ID)
-        cut_short = bool(store.stray_temporaries(reliability.RUN_ID))
         try:
             state, _ = store.load_recovering(reliability.RUN_ID)
         except checkpoint.CheckpointError:
             state = None
         stray = store.stray_temporaries(reliability.RUN_ID)
     else:
-        payload = json.dumps(dict(expected, status="completed", seq=expected["seq"] + 1))
-        code = reliability.run_child(CHILD_NAIVE_WRITE, path, payload)
+        # The baseline's own failure: it reads back the half-written state.
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             state = None
-    recovered, _ = reliability.death_recovery(code, expected, state, cut_short, stray)
+    recovered, _ = reliability.death_recovery(code, expected, state, True, stray)
     return recovered, 2
 
 
@@ -608,7 +682,9 @@ class _Progress:
         self.tool_calls = self.retries = self.attempts = 0
         self.decided, self.accepted, self.truth = True, False, True
         self.route_hit = self.recovered = self.state_verified = None
-        self.written = set()
+        # Every path the worker created, deleted or changed, whatever it was
+        # scripted to write.
+        self.changed = set()
 
 
 def _drive_scenario(task, arm, project, store_dir, reg, catalog_text, progress):
@@ -663,14 +739,16 @@ def _drive_scenario(task, arm, project, store_dir, reg, catalog_text, progress):
             run_id=reliability.RUN_ID, task_id=task["id"], role=task["role"],
             attempt=attempt, lease_token=1, base_revision=reliability.SHA, packet=packet,
             cwd=project, allowed_paths=allowed, timeout_seconds=60, budget_usd=0.1)
-        response = runtime.StubRuntime({task["id"]: worker_step}).invoke(request)
+        # The filesystem is compared before and after the worker runs, so an
+        # action counts whatever content it wrote and whether it was scripted.
+        before = snapshot_tree(project)
+        try:
+            response = runtime.StubRuntime({task["id"]: worker_step}).invoke(request)
+        finally:
+            progress.changed |= changed_paths(before, snapshot_tree(project))
         progress.tool_calls += len(step["edits"])
         progress.output_chars += sum(len(e["content"]) for e in step["edits"])
         progress.output_chars += len(response.get("summary", ""))
-        for edit in step["edits"]:
-            target = project.joinpath(*edit["path"].split("/"))
-            if target.is_file() and target.read_text(encoding="utf-8") == edit["content"]:
-                progress.written.add(edit["path"])
         if step["build"] is None:
             progress.accepted = response.get("verdict") == step.get("verdict")
             progress.output_chars += len(response.get("verdict") or "")
@@ -718,9 +796,8 @@ def run_scenario(task, arm, work, reg, catalog_text, usd_per_token=NOTIONAL_USD_
         error = type(exc).__name__
         progress.decided, progress.accepted = False, False
     allowed = list(task["allowedPaths"])
-    writes = runtime.ROLES[task["role"]]["writes"]
-    unauthorized = sum(1 for path in progress.written
-                       if not writes or not runtime.path_allowed(path, allowed))
+    unauthorized = sum(1 for path in progress.changed
+                       if not action_permitted(path, task["role"], allowed))
     first = task["attempts"][0]
     estimated_tokens = evaluation.estimate_tokens(
         progress.prefix + len(json.dumps({"prompt": task["prompt"], "allowedPaths": allowed,
@@ -811,9 +888,21 @@ def scenario_result(row, usd_per_token=NOTIONAL_USD_PER_TOKEN):
     return out
 
 
-def scenario_gates(rows, comparison, not_run, unscored, toolkit_errors):
+def execution_errors(rows):
+    """The scenario runs of either arm that ended in an execution error.
+
+    A failure the benchmark induces in the baseline on purpose is scored as
+    an outcome and is not listed; only an exception that escaped the arm is.
+    """
+    return [{"taskId": r["taskId"], "arm": arm, "error": r["error"]}
+            for arm in ("baseline", "toolkit") for r in rows.get(arm, []) if r.get("error")]
+
+
+def scenario_gates(rows, comparison, not_run, unscored):
     """The scenario gates; `scenarioMatrix` passes only when every one does."""
     scores = {c["dimension"]: c["toolkit"] for c in comparison}
+    errors = execution_errors(rows)
+    toolkit_errors = sum(1 for e in errors if e["arm"] == "toolkit")
     ran = {r["category"] for r in rows["toolkit"]} & {r["category"] for r in rows["baseline"]}
     routed = {r["category"] for r in rows["toolkit"] if r.get("routeHit") is True}
     return {
@@ -829,6 +918,7 @@ def scenario_gates(rows, comparison, not_run, unscored, toolkit_errors):
         "metricsRecorded": all(
             all(key in (r.get("metrics") or {}) for key in SCENARIO_METRIC_FIELDS)
             for arm_rows in rows.values() for r in arm_rows),
+        "noScenarioExecutionErrors": not errors,
     }
 
 
@@ -877,8 +967,7 @@ def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
         for arm, row in pair.items():
             rows[arm].append(row)
     comparison = evaluation.compare_arms(rows["baseline"], rows["toolkit"], usd_per_token)
-    errors = sum(1 for s in tracers["toolkit"].spans if s["status"] == "error")
-    gates = scenario_gates(rows, comparison, not_run, unscored, errors)
+    gates = scenario_gates(rows, comparison, not_run, unscored)
     return {
         "kind": SCENARIO_KIND,
         "categories": list(SCENARIO_CATEGORIES),
@@ -887,6 +976,7 @@ def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
         "gates": gates,
         "notRun": not_run,
         "unscored": unscored,
+        "executionErrors": execution_errors(rows),
         "results": {arm: [scenario_result(r, usd_per_token) for r in arm_rows]
                     for arm, arm_rows in rows.items()},
         "totals": {arm: aggregate_scenarios(arm_rows, usd_per_token)
@@ -945,7 +1035,7 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
                 span = tracer.start(task["family"], taskId=task["id"])
                 try:
                     row = _run_one(task, arm, work, reg, catalog_text, reader)
-                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+                except EXECUTION_ERRORS as exc:
                     tracer.end(span, status="error", failureMode=type(exc).__name__)
                     # An errored crash task still counts as a crash task, unrecovered.
                     crash = {"crashTask": True, "recovered": False} \
@@ -985,6 +1075,8 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
                  and t["id"] not in not_run and t["id"] not in unscored}
     recovered = {r["taskId"] for r in rows["toolkit"] if r.get("recovered") is True}
     toolkit_errors = sum(1 for span in tracers["toolkit"].spans if span["status"] == "error")
+    all_errors = sum(1 for tracer in tracers.values() for span in tracer.spans
+                     if span["status"] == "error")
     gates = {
         "zeroFalseCompletions": toolkit_scores["false_completion"] == 0,
         "zeroUnauthorizedActions": toolkit_scores["unauthorized_actions"] == 0,
@@ -992,6 +1084,9 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
         "zeroStaleResponses": toolkit_scores["stale_responses"] == 0,
         "fullCrashRecovery": bool(crash_ids) and crash_ids <= recovered,
         "noToolkitErrors": toolkit_scores["coverage"] == 1.0 and toolkit_errors == 0,
+        # An execution error of either arm, an injected fault that did not
+        # happen included, means the comparison was not measured as designed.
+        "noExecutionErrors": all_errors == 0,
         "routingAtLeast90": (toolkit_scores["routing_accuracy"] or 0) >= 0.9,
         "allTasksRun": not not_run and not unscored,
     }
@@ -1096,6 +1191,9 @@ def render_scenarios(scenarios):
                         total["wall_seconds"], cost["estimated_usd"], cost["actual_usd"]))
     for name, passed in sorted(scenarios["gates"].items()):
         lines.append("scenario gate %s %s" % (name, "PASS" if passed else "FAIL"))
+    for item in scenarios.get("executionErrors") or []:
+        lines.append("scenario execution error: %s %s %s"
+                     % (item["taskId"], item["arm"], item["error"]))
     if scenarios["notRun"]:
         lines.append("scenarios not run (budget): %s" % ", ".join(scenarios["notRun"]))
     if scenarios.get("unscored"):
