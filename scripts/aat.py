@@ -36,6 +36,7 @@ Usage:
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
+    python scripts/aat.py onboarding-benchmark [--root PATH]
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
@@ -46,6 +47,7 @@ ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 security-audit writes only its two catalog files and only with
 --write-manifests; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
+onboarding-benchmark writes only a temporary directory it removes;
 vibe preview and vibe status write nothing, the other vibe commands write
 only their run directory outside the project (and vibe export its --out);
 the run commands write their store, the orchestration commands write only
@@ -252,6 +254,7 @@ def build_parser():
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
+               "  aat onboarding-benchmark [--root PATH]\n"
                "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
                "      (aat vibe ACTION --help lists the options of each action)\n"
                "every command takes --format text|json\n")
@@ -332,7 +335,9 @@ def _add_assurance(commands):
             ("eval-scorecard", run_eval_scorecard,
              "run the 13-dimension baseline and toolkit comparison on local tasks"),
             ("release-readiness", run_release_readiness,
-             "run every automated release gate and list the manual gates; never publishes")):
+             "run every automated release gate and list the manual gates; never publishes"),
+            ("onboarding-benchmark", run_onboarding_benchmark,
+             "time a clean install and a first useful result in a temporary directory")):
         command = commands.add_parser(name, help=summary, description=summary)
         _toolkit_root_options(command)
         command.set_defaults(handler=handler)
@@ -2004,10 +2009,18 @@ def _release_readiness(args):
     return _emit(args, report["automatedReady"], report, lines)
 
 
+def _onboarding_benchmark(args):
+    benchmark = _sibling("onboarding_benchmark")
+    report = benchmark.run_benchmark(_toolkit_root(args))
+    report["toolkitVersion"] = toolkit_version()
+    return _emit(args, report["ok"], report, benchmark.render_text(report))
+
+
 run_security_audit = _guarded(_security_audit)
 run_reliability_drills = _guarded(_reliability_drills)
 run_eval_scorecard = _guarded(_eval_scorecard)
 run_release_readiness = _guarded(_release_readiness)
+run_onboarding_benchmark = _guarded(_onboarding_benchmark)
 
 # Orchestration. The run store lies outside the project; see docs/cli.md.
 

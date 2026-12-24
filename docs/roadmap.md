@@ -21,7 +21,7 @@ be described as available until it is built and recorded in
 | DX-05 | Fast-path routing for simple tasks | Route a small, well-scoped change to a single skill or agent without the full Vibe Mode ceremony |
 | DX-06 | Android Studio terminal workflows | Documented workflows for the Android Studio terminal, and a thin tool-window integration |
 | DX-07 | Deterministic CI drop-in templates | Copyable GitHub Actions, GitLab CI and Jenkins templates that run the deterministic checks in a consumer project |
-| DX-08 | Clean external onboarding benchmark | A recorded benchmark on a clean machine: install in under 2 minutes and a first useful result in under 5 minutes |
+| DX-08 | Clean external onboarding benchmark | A recorded benchmark on a clean machine: install in under 2 minutes and a first useful result in under 5 minutes. The `aat onboarding-benchmark` command and a run in a temporary directory on a development machine exist (see [status.md](status.md)); a run on a clean external machine is still planned |
 
 ## Open release gates
 

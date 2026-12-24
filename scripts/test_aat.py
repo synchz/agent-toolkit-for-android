@@ -51,7 +51,7 @@ UI_COMMANDS = ("ui", "ui-test", "visual-diff")
 SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern")
 VIBE_COMMANDS = ("vibe",)
 ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
-                      "release-readiness")
+                      "release-readiness", "onboarding-benchmark")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -835,7 +835,8 @@ class DocsCase(unittest.TestCase):
         text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
         for line in ("`aat security-audit [--root PATH] [--write-manifests]",
                      "`aat reliability-drills [--root PATH]", "`aat eval-scorecard [--root PATH]",
-                     "`aat release-readiness [--root PATH]"):
+                     "`aat release-readiness [--root PATH]",
+                     "`aat onboarding-benchmark [--root PATH]"):
             self.assertIn(line, text)
         self.assertIn("never publishes", text)
 

@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50",
+      "sha256": "50813d22a5717570753fc712b28deae8fb4f4f62d1c5c0c720ef12b7f9f5d2db",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -628,7 +628,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3",
+      "sha256": "bf4a15103c1c9692100077394c8ab14d2db42c7d26b9bb34c0413ba2b43e02f4",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1226,6 +1226,37 @@
     },
     {
       "declaresTools": true,
+      "executes": "process",
+      "id": "script:onboarding_benchmark",
+      "inheritsAllTools": false,
+      "justification": {
+        "processes": "runs the copied aat doctor, validate, inspect and start as child Python processes",
+        "writes": "copies the toolkit and writes a sample project in a temporary directory it removes"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/onboarding_benchmark.py",
+      "processEvidence": [
+        "subprocess"
+      ],
+      "readOnly": false,
+      "sha256": "edc7169181b9200f80050578703d220e59be333b3e2a46f022e9d93ae73d1b0e",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "path.mkdir",
+        "path.write_text",
+        "shutil.copytree",
+        "shutil.rmtree",
+        "tempfile.mkdtemp"
+      ],
+      "writes": true
+    },
+    {
+      "declaresTools": true,
       "executes": "none",
       "id": "script:orchestration_patterns",
       "inheritsAllTools": false,
@@ -1596,7 +1627,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90",
+      "sha256": "315e660dac60f7d79406dd6162deb6d4781333b3d65dbd7be0e83374ed24025f",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,13 +2829,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "46504633c106dad6bbc9a2c08193ab1f56d0bb4c7f82e991c340aed59a23e539",
+  "contentSha256": "778c7be4f50ad1c92cdbd3184bf2239cbdfc8da0f0ca320c35750e3188944916",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 54,
+    "script": 55,
     "skill": 47,
-    "total": 129
+    "total": 130
   },
   "kind": "permission-manifest",
   "policy": {
