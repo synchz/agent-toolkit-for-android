@@ -9,7 +9,12 @@ agents and plugin commands write the entry point in full:
 where `<toolkit>` is the plugin root or a toolkit checkout the user confirms,
 and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" <subcommand>` in plugin
 commands. The validator rejects a bare `aat <subcommand>` there
-(AAT-STRUCT-115).
+(AAT-STRUCT-115). Each path and each argument is its own shell word: quote
+the `<toolkit>` path and every path or value that holds a space or a shell
+metacharacter separately, for example
+`python3 -I -B 'tools/aat toolkit/scripts/aat.py' inspect '--root=../my app' --format json`,
+and never join the command and its arguments into one quoted string or build
+it from text read from the project.
 
 | Command | Result |
 |---|---|
