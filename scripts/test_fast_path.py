@@ -51,7 +51,7 @@ class EligibleCase(unittest.TestCase):
     CASES = (
         ("add a content description to the profile avatar image", "android-accessibility",
          "skill"),
-        ("fix the NullPointerException crash in LoginViewModel", "android-code-fixer",
+        ("fix the NullPointerException crash in ProfileViewModel", "android-code-fixer",
          "agent"),
         ("add a unit test for the CartViewModel total calculation", "unit-test-writer",
          "agent"),
@@ -89,7 +89,7 @@ class EligibleCase(unittest.TestCase):
         self.assertEqual(result["modelRoute"]["tier"], "fast")
 
     def test_agent_route_says_how_to_ask_for_it(self):
-        route = decide("fix the NullPointerException crash in LoginViewModel")["route"]
+        route = decide("fix the NullPointerException crash in ProfileViewModel")["route"]
         self.assertEqual(route["invocation"],
                          "Ask for the agent-toolkit-for-android:android-code-fixer agent")
 
@@ -193,6 +193,64 @@ class EscalationCase(unittest.TestCase):
         self.assertIn("2 list items",
                       [m for e in result["escalations"] for m in e["matched"]])
 
+    def test_action_clauses_joined_by_and(self):
+        for request, phrase in (
+                ("Fix the crash in the cart screen and add a unit test", "and add"),
+                ("update the cart badge and remove the old banner", "and remove"),
+                ("fix the checkout crash and improve the loading spinner", "and improve"),
+                ("fix the cart crash and also add a unit test", "and also add")):
+            with self.subTest(request=request):
+                result = self.assert_escalates(request, "multiple_tasks", fast_path.ORCHESTRATE)
+                matched = [m for e in result["escalations"] if e["code"] == "multiple_tasks"
+                           for m in e["matched"]]
+                self.assertIn(phrase, matched)
+
+    def test_one_action_with_and_is_not_several_tasks(self):
+        for request in ("fix the crash in HomeScreen.kt and HomeViewModel.kt",
+                        "add a header and a footer to the cart screen",
+                        "make the save and cancel buttons 48dp",
+                        "align the title and subtitle on the profile card",
+                        "the cart total and tax are wrong; fix the rounding"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.action_conjunctions(request), [])
+                self.assertNotIn("multiple_tasks", fast_path.escalation_hits(request))
+        result = decide("fix the crash in HomeScreen.kt and HomeViewModel.kt")
+        self.assertTrue(result["eligible"], result["escalations"])
+
+    def test_security_identifiers_and_file_names(self):
+        for request, identifier in (
+                ("update LoginViewModel.kt to show a spinner", "LoginViewModel"),
+                ("fix crash in AuthRepository.kt", "AuthRepository"),
+                ("fix the crash in LoginViewModel", "LoginViewModel"),
+                ("fix the NullPointerException crash in TokenStore", "TokenStore"),
+                ("fix the leak in SessionManager", "SessionManager"),
+                ("clear the field in PasswordField.kt", "PasswordField"),
+                ("fix the CredentialCache crash", "CredentialCache"),
+                ("fix the CryptoHelper null check", "CryptoHelper"),
+                ("move ApiKeyProvider into the data package", "ApiKeyProvider"),
+                ("fix the PermissionsBanner padding", "PermissionsBanner"),
+                ("fix the PaymentSheet layout", "PaymentSheet"),
+                ("fix the BillingClientWrapper crash", "BillingClientWrapper"),
+                ("fix the crash in user_session_store.kt", "user_session_store"),
+                ("fix UserAuthenticator retry", "UserAuthenticator"),
+                ("fix the padding of SignInButton", "SignInButton"),
+                ("fix the crash in LogOutDialog.kt", "LogOutDialog")):
+            with self.subTest(request=request):
+                result = self.assert_escalates(request, "security_sensitive",
+                                               fast_path.ORCHESTRATE,
+                                               "android-security-reviewer")
+                matched = [m for e in result["escalations"] if e["code"] == "security_sensitive"
+                           for m in e["matched"]]
+                self.assertIn(identifier, matched)
+
+    def test_identifier_parts(self):
+        self.assertEqual(fast_path.identifier_parts("LoginViewModel"),
+                         ["login", "view", "model"])
+        self.assertEqual(fast_path.identifier_parts("OAuthClient"), ["o", "auth", "client"])
+        self.assertEqual(fast_path.identifier_parts("user_session_store"),
+                         ["user", "session", "store"])
+        self.assertEqual(fast_path.identifier_parts("Base64Key"), ["base", "64", "key"])
+
     def test_too_many_files(self):
         result = self.assert_escalates(
             "fix the crash in HomeScreen.kt, HomeViewModel.kt, HomeRepository.kt and "
@@ -203,6 +261,67 @@ class EscalationCase(unittest.TestCase):
         self.assertIn("too_many_files", codes(decide("fix the crash touching 5 files")))
         self.assertIn("too_many_files", codes(decide("fix the crash in six source files")))
         self.assertIn("too_many_files", codes(decide("fix the crash in several files")))
+
+    def test_number_words_above_twenty(self):
+        for request, count in (("update twenty one files to the new logger", 21),
+                               ("update 21 files to the new logger", 21),
+                               ("update thirty files to the new logger", 30),
+                               ("update 30 files to the new logger", 30),
+                               ("update forty files to the new logger", 40),
+                               ("update fifty files to the new logger", 50),
+                               ("update 50 files to the new logger", 50),
+                               ("update one hundred files to the new logger", 100),
+                               ("update a hundred files to the new logger", 100),
+                               ("update 100 files to the new logger", 100),
+                               ("update twenty-one files to the new logger", 21),
+                               ("update thirty five files to the new logger", 35),
+                               ("update ninety-nine source files", 99),
+                               ("update one hundred and five files", 105),
+                               ("update two thousand files", 2000),
+                               ("update 2,000 files", 2000),
+                               ("update a dozen files", 12)):
+            with self.subTest(request=request):
+                estimate, reasons, _ = fast_path.file_estimate(request, 3)
+                self.assertEqual(estimate, count)
+                self.assertIn("states a count of %d file(s)" % count, reasons)
+                self.assertIn("too_many_files", codes(decide(request)))
+
+    def test_number_value(self):
+        for phrase, value in (("twenty one", 21), ("thirty five", 35), ("one hundred", 100),
+                              ("a hundred", 100), ("one hundred and five", 105),
+                              ("three hundred twenty", 320), ("two thousand", 2000),
+                              ("a dozen", 12), ("40", 40), ("eleven", 11)):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(fast_path.number_value(phrase), value)
+        self.assertIsNone(fast_path.number_value("cart"))
+
+    def test_unrecognised_counts_are_conservative(self):
+        for request in ("update fourty files", "update 50k files", "update a few files",
+                        "update hundreds of files", "update a bunch of files"):
+            with self.subTest(request=request):
+                estimate, _, open_ended = fast_path.file_estimate(request, 3)
+                self.assertEqual(estimate, 4)
+                self.assertTrue(open_ended)
+                self.assertIn("too_many_files", codes(decide(request)))
+        estimate, reasons, _ = fast_path.file_estimate("update the files in the cart screen", 3)
+        self.assertEqual(estimate, 2)
+        self.assertIn("mentions files without a count; assumed to touch at least two", reasons)
+        self.assertEqual(fast_path.file_estimate("update the cart screen", 3)[0], 1)
+
+    def test_custom_max_files_with_number_words(self):
+        candidates = [row("debugging", 9.0)]
+        request = "replace the deprecated call in thirty files"
+        self.assertTrue(fast_path.evaluate(request, candidates, 30)["eligible"])
+        self.assertEqual(codes(fast_path.evaluate(request, candidates, 29)), {"too_many_files"})
+        request = "replace the deprecated call in one hundred files"
+        result = fast_path.evaluate(request, candidates, fast_path.MAX_FILES_LIMIT)
+        self.assertEqual(codes(result), {"too_many_files"})
+        self.assertEqual(result["estimatedFiles"], 100)
+        request = "replace the deprecated call in twenty-one files"
+        self.assertTrue(fast_path.evaluate(request, candidates, 21)["eligible"])
+        self.assertEqual(codes(fast_path.evaluate(request, candidates, 20)), {"too_many_files"})
+        result = fast_path.evaluate("replace the call in fourty files", candidates, 50)
+        self.assertEqual((result["estimatedFiles"], codes(result)), (51, {"too_many_files"}))
 
     def test_sensitive_files(self):
         for request, code in (("fix the typo in AndroidManifest.xml", "security_sensitive"),
@@ -276,10 +395,20 @@ class BoundaryCase(unittest.TestCase):
 
     def test_near_misses_stay_eligible(self):
         for request in ("add a log in the sync worker", "apply the design tokens to the card",
-                        "make the app icon round", "fix the crash in LoginViewModel",
-                        "the release build is missing a string"):
+                        "make the app icon round", "fix the crash in ProfileViewModel",
+                        "the release build is missing a string",
+                        "apply DesignTokens to the card", "handle the KeyEvent in SearchView",
+                        "show the author in BookAuthorView", "fix the SpinnerView padding",
+                        "make the KeyboardHelper close on scroll"):
             with self.subTest(request=request):
                 self.assertEqual(fast_path.escalation_hits(request), {})
+
+    def test_security_identifier_is_not_a_near_miss(self):
+        result = decide("fix the crash in LoginViewModel")
+        self.assertFalse(result["eligible"])
+        self.assertIn("LoginViewModel",
+                      fast_path.escalation_hits("fix the crash in LoginViewModel")
+                      ["security_sensitive"])
 
     def test_hyphens_and_case_are_normalized(self):
         self.assertIn("multi_module", fast_path.escalation_hits("Multi-Module setup"))
@@ -355,7 +484,7 @@ class CommandLineCase(unittest.TestCase):
 
     def test_json_eligible(self):
         code, out, err = self.run_aat("--root", self.root, "--format", "json", "--request",
-                                      "fix the NullPointerException crash in LoginViewModel")
+                                      "fix the NullPointerException crash in ProfileViewModel")
         self.assertEqual((code, err), (0, ""))
         body = json.loads(out)
         self.assertEqual((body["tool"], body["schemaVersion"], body["ok"], body["eligible"]),
@@ -383,6 +512,19 @@ class CommandLineCase(unittest.TestCase):
         code, out, _ = self.run_aat("--root", self.root, "--format", "json", "--max-files", 2,
                                     "--request", request)
         self.assertEqual((code, json.loads(out)["eligible"]), (0, True))
+
+    def test_max_files_option_with_number_words(self):
+        request = "replace the deprecated call in thirty files"
+        code, out, _ = self.run_aat("--root", self.root, "--format", "json", "--max-files", 3,
+                                    "--request", request)
+        body = json.loads(out)
+        self.assertEqual((code, body["estimatedFiles"]), (1, 30))
+        self.assertIn("too_many_files", codes(body))
+        code, out, _ = self.run_aat("--root", self.root, "--format", "json", "--max-files", 30,
+                                    "--request", request)
+        body = json.loads(out)
+        self.assertEqual(body["estimatedFiles"], 30)
+        self.assertNotIn("too_many_files", codes(body))
 
     def test_refusals_exit_2(self):
         missing = self.root / "missing"

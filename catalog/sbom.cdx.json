@@ -1774,7 +1774,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2794c10858bd14d0e1522a199b7c6421aa8335d216db04bb5e7f6926c247a747"
+          "content": "7d25a191b1b94c305cbd3f504f9c5ff44a331c9c2a5a589865242d0fb26ad9ed"
         }
       ],
       "licenses": [
@@ -4757,7 +4757,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:a9c82c9d-2b3b-5772-8ef0-97d7d6577282",
+  "serialNumber": "urn:uuid:bf00e0d5-389a-55e0-a209-aae8aaba05f2",
   "specVersion": "1.5",
   "version": 1
 }

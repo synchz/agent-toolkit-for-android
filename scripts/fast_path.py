@@ -10,9 +10,14 @@ A request is eligible when every rule below holds:
     single scope     no escalation phrase matched (schema or migration,
                      multi-module or architecture, security-sensitive,
                      release or platform upgrade, greenfield or open-ended
-                     brief, broad scope, several tasks in one request)
-    bounded files    the files the request names or counts do not exceed
-                     max_files, and no named file is sensitive (the
+                     brief, broad scope, several tasks in one request,
+                     including two action clauses joined by "and"; a
+                     camelCase or snake_case identifier or file name with a
+                     security part such as LoginViewModel or AuthRepository)
+    bounded files    the files the request names or counts (digits or number
+                     words such as "thirty five" or "one hundred") do not
+                     exceed max_files; an open or unreadable count exceeds
+                     it; and no named file is sensitive (the
                      manifest, settings.gradle, a version catalog, a Room
                      schema directory, a keystore)
     short            at most MAX_WORDS words
@@ -116,6 +121,36 @@ TRIGGERS = (
       r"then also")),
 )
 
+# Verbs that start an action of their own. "and <verb>" after an earlier
+# action verb joins a second task ("fix X and add Y"). Words that are as often
+# nouns or part of one change ("test", "show", "use", "set") are left out.
+ACTION_VERBS = ("add", "remove", "delete", "fix", "update", "improve", "create", "implement",
+                "refactor", "rename", "rewrite", "write", "change", "move", "replace",
+                "convert", "extract", "introduce", "increase", "decrease", "reduce", "enable",
+                "disable", "migrate", "make", "build", "document", "optimize", "optimise",
+                "clean up", "drop", "insert", "redesign", "upgrade", "bump", "translate",
+                "localize", "localise", "support", "integrate", "wire up", "hook up",
+                "redo", "restyle", "debug", "investigate", "speed up")
+_VERBS = "|".join(sorted(ACTION_VERBS, key=len, reverse=True))
+ACTION_VERB_RE = re.compile(r"(?<![a-z0-9])(?:%s)(?![a-z0-9])" % _VERBS)
+ACTION_AND_RE = re.compile(r"(?<![a-z0-9])and (?:(?:also|then|please|to) )?(?:%s)(?![a-z0-9])"
+                           % _VERBS)
+
+# Security terms matched against the parts of a camelCase or snake_case
+# identifier or file name, singular or plural; "auth", "authent", "authori" and
+# "crypt" also match as a prefix of a part.
+IDENTIFIER_SECURITY_TERMS = frozenset({
+    "auth", "login", "logout", "signin", "token", "session", "password", "passwd",
+    "credential", "crypto", "key", "keystore", "permission", "payment", "billing", "secret",
+    "oauth", "passkey", "biometric", "pin", "otp"})
+# Parts after "key" that make it keyboard input rather than a secret, as in
+# KeyEvent or onKeyDown.
+KEY_INPUT_PARTS = frozenset({"event", "events", "down", "up", "press", "pressed", "code",
+                             "codes", "listener", "frame", "frames", "board", "pad", "line",
+                             "lines", "word", "words", "stroke", "strokes", "s"})
+IDENTIFIER_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
 # A named file whose change reaches beyond one place, whatever the request says.
 SENSITIVE_FILES = (
     ("androidmanifest.xml", "security_sensitive"),
@@ -133,14 +168,33 @@ FILE_EXTENSIONS = ("kt", "kts", "java", "xml", "gradle", "toml", "json", "pro", 
                    "c", "h")
 FILE_RE = re.compile(r"(?<![\w./-])([\w./-]*\w\.(?:%s))(?![\w-])" % "|".join(FILE_EXTENSIONS),
                      re.IGNORECASE)
-NUMBERS = {"a": 1, "an": 1, "one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-           "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
-           "twelve": 12, "fifteen": 15, "twenty": 20}
-OPEN_COUNTS = ("several", "many", "multiple", "numerous", "dozens of", "lots of", "various")
-COUNT_RE = re.compile(r"(?<![a-z0-9])(\d+|%s)(?: [a-z]+){0,2} files?(?![a-z0-9])"
-                      % "|".join(sorted(NUMBERS, key=len, reverse=True)))
+UNITS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+         "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+         "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+         "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+         "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+SCALES = {"hundred": 100, "thousand": 1000}
+# Quantities with a fixed meaning that are not number words.
+QUANTITIES = {"a": 1, "an": 1, "single": 1, "both": 2, "couple": 2, "pair": 2, "dozen": 12}
+_NUMBER_WORD = "|".join(sorted(list(UNITS) + list(SCALES) + list(QUANTITIES),
+                               key=len, reverse=True))
+# One count: digits, or number words such as "thirty five", "twenty one" (after
+# normalize, "twenty-one") or "one hundred and five", then up to two other
+# words, then "file" or "files".
+COUNT_RE = re.compile(r"(?<![a-z0-9])(\d+|(?:%s)(?: (?:and )?(?:%s))*)(?: [a-z]+){0,2} files?"
+                      r"(?![a-z0-9])" % (_NUMBER_WORD, _NUMBER_WORD))
+OPEN_COUNTS = ("several", "many", "multiple", "numerous", "dozens of", "lots of", "various",
+               "few", "bunch of", "handful of", "hundreds of", "thousands of", "tons of",
+               "loads of", "a lot of", "countless")
 OPEN_COUNT_RE = re.compile(r"(?<![a-z0-9])(?:%s)(?: [a-z]+){0,2} files(?![a-z0-9])"
                            % "|".join(OPEN_COUNTS))
+# A word just before "files" that looks like a quantity but is not one that
+# number_value() reads, such as "50k", "fourty" or "zillion". It is taken as
+# more files than the limit allows.
+UNREADABLE_COUNT_RE = re.compile(
+    r"(?<![a-z0-9])([a-z]*\d[a-z0-9]*|[a-z]+(?:teen|ty|ties|illions?|hundreds|thousands))"
+    r"(?: [a-z]+){0,2} files(?![a-z0-9])")
+PLURAL_FILES_RE = re.compile(r"(?<![a-z0-9])files(?![a-z0-9])")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\S", re.MULTILINE)
 
 
@@ -157,14 +211,69 @@ def _matches(pattern, text):
     return [m.group(0) for m in re.finditer(_WORD % pattern, text)]
 
 
+def action_conjunctions(text):
+    """Sorted "and <action>" phrases that join a second, independent action.
+
+    "fix the crash and add a unit test" joins two actions; "fix the crash in
+    HomeScreen.kt and HomeViewModel.kt" or "add a header and a footer" joins
+    two objects of one action and is not reported. A phrase counts only when
+    an action verb also comes before it.
+    """
+    normalized = normalize(text)
+    found = set()
+    for match in ACTION_AND_RE.finditer(normalized):
+        if ACTION_VERB_RE.search(normalized[:match.start()]):
+            found.add(match.group(0))
+    return sorted(found)
+
+
+def identifier_parts(identifier):
+    """Lowercased camelCase, PascalCase and snake_case parts of one identifier."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", identifier)
+    return [p.casefold() for p in re.split(r"[\s_\-]+|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])",
+                                           spaced) if p]
+
+
+def _security_part(parts, index):
+    part = parts[index]
+    previous = parts[index - 1] if index else ""
+    following = parts[index + 1] if index + 1 < len(parts) else ""
+    if part in ("token", "tokens") and previous == "design":
+        return False
+    if part in ("key", "keys") and following in KEY_INPUT_PARTS:
+        return False
+    if (part, following) in (("sign", "in"), ("sign", "up"), ("sign", "out"), ("log", "in"),
+                             ("log", "out")):
+        return True
+    if part.startswith(("authent", "authori", "crypt")):
+        return True
+    return part in IDENTIFIER_SECURITY_TERMS or (part.endswith("s")
+                                                 and part[:-1] in IDENTIFIER_SECURITY_TERMS)
+
+
+def security_identifiers(text):
+    """Sorted identifiers and file names whose camelCase or snake_case parts name a
+    security term, such as LoginViewModel.kt, AuthRepository or session_store."""
+    found = set()
+    for token in IDENTIFIER_RE.findall(str(text)):
+        parts = identifier_parts(token)
+        if len(parts) > 1 and any(_security_part(parts, i) for i in range(len(parts))):
+            found.add(token)
+    return sorted(found)
+
+
 def escalation_hits(text):
     """{code: sorted matched phrases} of the escalation triggers in text."""
     normalized = normalize(text)
     hits = {}
     for code, _, _, _, patterns in TRIGGERS:
-        found = sorted({m for p in patterns for m in _matches(p, normalized)})
+        found = {m for p in patterns for m in _matches(p, normalized)}
+        if code == "security_sensitive":
+            found.update(security_identifiers(text))
+        elif code == "multiple_tasks":
+            found.update(action_conjunctions(text))
         if found:
-            hits[code] = found
+            hits[code] = sorted(found)
     return hits
 
 
@@ -173,16 +282,52 @@ def file_references(text):
     return sorted({m.group(1).strip("./") or m.group(1) for m in FILE_RE.finditer(str(text))})
 
 
+def number_value(phrase):
+    """The whole number a count phrase states: digits, number words or a quantity.
+
+    "thirty five" is 35, "twenty one" 21, "one hundred and five" 105 and
+    "a dozen" 12. None when the phrase is not a number.
+    """
+    words = phrase.split()
+    if len(words) == 1 and words[0].isdigit():
+        return int(words[0])
+    total = current = 0
+    seen = False
+    for index, word in enumerate(words):
+        if word == "and":
+            continue
+        if word in UNITS:
+            current += UNITS[word]
+        elif word in SCALES:
+            current = (current or 1) * SCALES[word]
+            if SCALES[word] >= 1000:
+                total, current = total + current, 0
+        elif word in QUANTITIES:
+            value = QUANTITIES[word]
+            if value == 1 and index + 1 < len(words):
+                continue  # "a hundred", "a dozen": the article multiplies by one
+            current = current * value if current and value > 1 else current + value
+        else:
+            return None
+        seen = True
+    return total + current if seen else None
+
+
 def file_estimate(text, max_files):
     """(estimated file count, list of reasons, open-ended flag)."""
     names = file_references(text)
-    normalized = normalize(text)
+    normalized = normalize(re.sub(r"(?<=\d)[,_](?=\d{3}(?!\d))", "", str(text)))
+    open_spans = [m.span() for m in OPEN_COUNT_RE.finditer(normalized)]
     counts = []
     for match in COUNT_RE.finditer(normalized):
-        word = match.group(1)
-        counts.append(int(word) if word.isdigit() else NUMBERS[word])
+        value = number_value(match.group(1))
+        overlaps = any(start < match.end() and match.start() < end for start, end in open_spans)
+        if value is not None and not overlaps:
+            counts.append(value)
     reasons = []
-    open_ended = bool(OPEN_COUNT_RE.search(normalized))
+    open_ended = bool(open_spans)
+    unreadable = [m.group(1) for m in UNREADABLE_COUNT_RE.finditer(normalized)
+                  if number_value(m.group(1)) is None]
     estimate = max([len(names)] + counts)
     if names:
         reasons.append("names %d file(s): %s" % (len(names), ", ".join(names)))
@@ -191,6 +336,14 @@ def file_estimate(text, max_files):
     if open_ended:
         estimate = max(estimate, max_files + 1)
         reasons.append("states an open number of files")
+    if unreadable:
+        estimate = max(estimate, max_files + 1)
+        open_ended = True
+        reasons.append("states a count that is not understood (%s); assumed above the limit"
+                       % ", ".join(sorted(set(unreadable))))
+    if estimate < 2 and not counts and PLURAL_FILES_RE.search(normalized):
+        estimate = 2
+        reasons.append("mentions files without a count; assumed to touch at least two")
     if estimate == 0:
         estimate = 1
         reasons.append("names no file; assumed to touch one")

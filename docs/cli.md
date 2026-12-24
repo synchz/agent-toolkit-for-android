@@ -860,11 +860,28 @@ A request is eligible when every rule holds:
   (`security_sensitive`); a release, Play publishing or an AGP, Gradle, Kotlin
   or SDK level upgrade (`release_or_upgrade`); a new app or product brief
   (`greenfield_brief`); the whole app or every screen (`broad_scope`); several
-  tasks joined by "and then", "as well as" and the like, or more than one list
-  item (`multiple_tasks`).
+  tasks joined by "and then", "as well as" and the like, two action clauses
+  joined by "and" ("fix the crash and add a unit test": an action verb such
+  as add, remove, fix, update or improve right after "and", with another
+  action verb before it), or more than one list item (`multiple_tasks`). An
+  "and" between two objects of one action ("HomeScreen.kt and
+  HomeViewModel.kt", "a header and a footer") does not escalate.
+- A camelCase, PascalCase or snake_case identifier or file name with a
+  security part escalates as `security_sensitive`: the parts are matched
+  against auth, login, logout, sign-in, token, session, password,
+  credential, crypto, key, keystore, permission, payment, billing, secret,
+  passkey, biometric, PIN and OTP, singular or plural, with `auth`,
+  `authent`, `authori` and `crypt` also as a prefix. `LoginViewModel.kt`,
+  `AuthRepository.kt` and `user_session_store.kt` escalate; `DesignTokens`
+  and key input such as `KeyEvent` or `onKeyDown` do not.
 - The files the request names (paths with a source, resource or build file
-  extension) or counts ("5 files", "three files") are at most `--max-files`;
-  an open count such as "several files" exceeds it (`too_many_files`). A named
+  extension) or counts are at most `--max-files` (`too_many_files`). A count
+  is digits ("30 files", "2,000 files"), number words including compounds
+  ("thirty files", "twenty-one files", "thirty five files", "one hundred and
+  five files") or a fixed quantity ("a dozen", "a couple", "both"). An open
+  count such as "several", "a few" or "hundreds of" files, or a count that is
+  not understood ("50k files", "fourty files"), is taken as one more than the
+  limit. "files" with no count is taken as at least two. A named
   `AndroidManifest.xml`, `network_security_config`, keystore, `settings.gradle`,
   `libs.versions.toml` or file under `schemas/` or `migrations/` escalates
   with the matching code.
