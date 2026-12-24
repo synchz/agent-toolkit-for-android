@@ -4,10 +4,13 @@
 Usage:
     python -m unittest scripts.test_ci_templates -v
 
-The templates are read as text: no YAML or Groovy parser, no CI system and no
-network. Every `aat` invocation is parsed with the real command-line parser,
-and the inspect, verify and gate commands of the GitHub template are run on a
-temporary git project whose `gradlew` is a stub. Standard library only.
+The templates are read as text with a small reader for the subset of YAML
+they use; no YAML or Groovy library, no CI system and no network. Every `aat`
+invocation is parsed with the real command-line parser. The shell commands of
+each template are extracted and run in order, as its CI system would run them,
+on a temporary git project whose `gradlew` is a stub and against a local git
+copy of the toolkit in place of the network fetch. Standard library only;
+`actionlint` is used when it is already on PATH and never downloaded.
 """
 
 import argparse
@@ -17,6 +20,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -91,7 +95,7 @@ def invocations(path):
         if "scripts/aat.py" not in line:
             continue
         tail = line.split("scripts/aat.py", 1)[1]
-        tail = tail.lstrip('"').split(">", 1)[0]
+        tail = re.split(r"\s(?:>|\|\||&&|;)", tail.lstrip('"'), maxsplit=1)[0]
         found.append(shlex.split(tail))
     return found
 
@@ -115,6 +119,153 @@ def has_git():
     except (OSError, subprocess.SubprocessError):
         return False
     return True
+
+
+class MiniYaml:
+    """A reader for the YAML subset the templates use: block mappings and
+    sequences, `|` block scalars, `[a, b]` flow sequences, quoted and plain
+    scalars and comments. Every scalar is returned as a string."""
+
+    KEY = re.compile(r"""^([^\s:"'#-][^:]*|"[^"]*"):(?:\s+(.*))?$""")
+
+    def __init__(self, body):
+        self.lines = body.splitlines()
+        self.i = 0
+
+    @classmethod
+    def load(cls, body):
+        reader = cls(body)
+        reader.skip()
+        if reader.i >= len(reader.lines):
+            return {}
+        node = reader.node(reader.indent())
+        reader.skip()
+        if reader.i < len(reader.lines):
+            raise ValueError("unparsed line %d: %r" % (reader.i + 1, reader.lines[reader.i]))
+        return node
+
+    def skip(self):
+        while self.i < len(self.lines):
+            stripped = self.lines[self.i].strip()
+            if stripped and not stripped.startswith("#"):
+                return
+            self.i += 1
+
+    def indent(self):
+        line = self.lines[self.i]
+        return len(line) - len(line.lstrip(" "))
+
+    def content(self):
+        return self.lines[self.i].strip()
+
+    def at(self, indent):
+        self.skip()
+        return self.i < len(self.lines) and self.indent() == indent
+
+    def node(self, indent):
+        if self.content() == "-" or self.content().startswith("- "):
+            return self.sequence(indent)
+        return self.mapping(indent)
+
+    def mapping(self, indent):
+        found = {}
+        while self.at(indent) and not self.content().startswith("- "):
+            match = self.KEY.match(self.content())
+            if not match:
+                raise ValueError("line %d: %r" % (self.i + 1, self.lines[self.i]))
+            key = match.group(1).strip('"')
+            self.i += 1
+            found[key] = self.value(match.group(2) or "", indent)
+        return found
+
+    def sequence(self, indent):
+        found = []
+        while self.at(indent) and self.content().startswith("- "):
+            rest = self.content()[2:].strip()
+            if self.KEY.match(rest) and not rest.startswith(("'", '"')):
+                # The item is a mapping that starts on the dash line.
+                self.lines[self.i] = " " * (indent + 2) + rest
+                found.append(self.mapping(indent + 2))
+            else:
+                self.i += 1
+                found.append(self.value(rest, indent))
+        return found
+
+    def value(self, rest, indent):
+        if rest == "|":
+            return self.block(indent)
+        if rest == "":
+            self.skip()
+            if self.i < len(self.lines):
+                deeper = self.indent()
+                if deeper > indent or (deeper == indent and self.content().startswith("- ")):
+                    return self.node(deeper)
+            return None
+        return self.scalar(rest)
+
+    def block(self, indent):
+        found = []
+        while self.i < len(self.lines):
+            line = self.lines[self.i]
+            if line.strip() and len(line) - len(line.lstrip(" ")) <= indent:
+                break
+            found.append(line)
+            self.i += 1
+        while found and not found[-1].strip():
+            found.pop()
+        margin = min(len(x) - len(x.lstrip(" ")) for x in found if x.strip())
+        return "\n".join(x[margin:] for x in found) + "\n"
+
+    @staticmethod
+    def scalar(rest):
+        if rest.startswith('"'):
+            end = rest.index('"', 1)
+            return rest[1:end]
+        if rest.startswith("'"):
+            end = rest.index("'", 1)
+            return rest[1:end]
+        rest = re.sub(r"\s+#.*$", "", rest).strip()
+        if rest.startswith("[") and rest.endswith("]"):
+            return [MiniYaml.scalar(x.strip()) for x in rest[1:-1].split(",") if x.strip()]
+        return rest
+
+
+def deep_merge(base, override):
+    """GitLab's merge of configuration: mappings merge key by key, the
+    override wins, and any other value, a sequence included, is replaced."""
+    if not (isinstance(base, dict) and isinstance(override, dict)):
+        return override
+    merged = dict(base)
+    for key, value in override.items():
+        merged[key] = deep_merge(base[key], value) if key in base else value
+    return merged
+
+
+GITLAB_DEFAULT_STAGES = [".pre", "build", "test", "deploy", ".post"]
+GITLAB_GLOBAL_KEYWORDS = ("default", "include", "stages", "variables", "workflow",
+                          "image", "services", "cache", "before_script",
+                          "after_script")
+
+
+def gitlab_pipeline(consumer, template_body=None):
+    """The configuration GitLab builds when `consumer` includes the template:
+    (merged top level, resolved jobs by name)."""
+    template = MiniYaml.load(template_body if template_body is not None else text(GITLAB))
+    merged = deep_merge(template, {k: v for k, v in consumer.items() if k != "include"})
+    jobs = {}
+    for name, job in merged.items():
+        if name in GITLAB_GLOBAL_KEYWORDS or name.startswith(".") or name == "include":
+            continue
+        resolved = job
+        if "extends" in job:
+            resolved = deep_merge(merged[job["extends"]], job)
+        jobs[name] = resolved
+    return merged, jobs
+
+
+def doc_yaml_blocks():
+    return [MiniYaml.load(block) for block in
+            re.findall(r"```yaml\n(.*?)```", text(DOC), re.S)]
 
 
 class TemplatesExist(unittest.TestCase):
@@ -196,7 +347,7 @@ class Pinned(unittest.TestCase):
                 self.assertIn(use, known)
 
     def test_images_are_pinned_by_digest(self):
-        self.assertRegex(text(GITLAB), r'(?m)^image:\s*"[^"\s]+@sha256:[^"\s]+"\s*$')
+        self.assertRegex(text(GITLAB), r'(?m)^  image:\s*"[^"\s]+@sha256:[^"\s]+"\s*$')
         self.assertRegex(text(JENKINS), r"(?m)^\s+image\s+'[^'\s]+@sha256:[^'\s]+'\s*$")
         for path in (GITLAB, JENKINS):
             for line in code_lines(path):
@@ -268,50 +419,122 @@ class GitHubStructure(unittest.TestCase):
 class GitLabStructure(unittest.TestCase):
     def setUp(self):
         self.body = text(GITLAB)
+        self.config = MiniYaml.load(self.body)
+        self.jobs = gitlab_pipeline({})[1]
 
-    def jobs(self):
-        """Top-level job name -> its block of text."""
-        blocks = re.split(r"(?m)^(?=[A-Za-z.][\w.-]*:)", self.body)
-        found = {}
-        for block in blocks:
-            match = re.match(r"([A-Za-z.][\w.-]*):", block)
-            if match:
-                found[match.group(1)] = block
-        return found
+    def test_no_global_keyword(self):
+        # A global array such as stages is replaced, not appended, when the
+        # file is included, so the template sets none.
+        self.assertEqual(sorted(self.config),
+                         sorted([".aat-toolkit", "aat-inspect", "aat-verify", "aat-gate",
+                                 "aat-security-audit"]))
+        self.assertNotRegex(self.body, r"(?m)^(image|stages|variables|default):")
 
-    def test_stages_in_order(self):
-        block = self.jobs()["stages"]
-        self.assertEqual(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", block), STAGES)
-
-    def test_one_job_per_stage(self):
-        jobs = {name: block for name, block in self.jobs().items()
-                if name.startswith("aat-")}
-        stages = [re.search(r"(?m)^\s+stage:\s*(\S+)", block).group(1)
-                  for block in jobs.values()]
-        self.assertEqual(sorted(stages), sorted(STAGES))
-        for name, block in jobs.items():
+    def test_image_is_scoped_to_the_hidden_job(self):
+        hidden = self.config[".aat-toolkit"]
+        self.assertRegex(hidden["image"], r"^[^\s]+@sha256:[^\s]+$")
+        for name, job in self.jobs.items():
             with self.subTest(job=name):
-                self.assertIn("extends: .aat-toolkit", block)
-                self.assertIn("script:", block)
+                self.assertEqual(job["image"], hidden["image"])
+                self.assertEqual(job["extends"], ".aat-toolkit")
+                self.assertIn("script", job)
+
+    def test_jobs_run_in_order_through_needs(self):
+        order, done = [], set()
+        while len(order) < len(self.jobs):
+            ready = [name for name, job in self.jobs.items() if name not in done
+                     and all(n["job"] in done for n in job.get("needs") or [])]
+            self.assertEqual(len(ready), 1, ready)
+            order.append(ready[0])
+            done.add(ready[0])
+        self.assertEqual(order, ["aat-" + stage for stage in STAGES])
+        self.assertEqual({job["stage"] for job in self.jobs.values()}, {"test"})
 
     def test_verify_job_unpacks_no_artifact(self):
-        self.assertRegex(self.jobs()["aat-verify"], r"(?m)^\s+dependencies:\s*\[\]\s*$")
+        self.assertEqual(self.jobs["aat-verify"]["needs"],
+                         [{"job": "aat-inspect", "artifacts": "false"}])
+        self.assertNotIn("dependencies", self.jobs["aat-verify"])
 
     def test_gate_job_reads_the_verify_artifact(self):
-        self.assertRegex(self.jobs()["aat-gate"],
-                         r"(?m)^\s+dependencies:\s*\n\s+-\s+aat-verify\s*$")
+        self.assertEqual(self.jobs["aat-gate"]["needs"],
+                         [{"job": "aat-verify", "artifacts": "true"}])
 
-    def test_toolkit_lives_outside_the_project(self):
-        self.assertRegex(self.body, r'(?m)^\s+AAT_TOOLKIT_DIR:\s*"/tmp/[\w-]+"\s*$')
+    def test_audit_job_unpacks_no_artifact(self):
+        self.assertEqual(self.jobs["aat-security-audit"]["needs"],
+                         [{"job": "aat-gate", "artifacts": "false"}])
+
+    def test_toolkit_lives_in_a_new_directory_per_job(self):
+        before = "\n".join(self.config[".aat-toolkit"]["before_script"])
+        self.assertIn('AAT_JOB_TMP="$(mktemp -d)"', before)
+        self.assertIn('AAT_TOOLKIT_DIR="$AAT_JOB_TMP/toolkit"', before)
+        self.assertNotIn("/tmp", self.body)
+        self.assertNotIn("AAT_TOOLKIT_DIR", self.config[".aat-toolkit"]["variables"])
 
     def test_template_has_a_time_limit(self):
-        self.assertRegex(self.jobs()[".aat-toolkit"], r"(?m)^\s+timeout:\s*\d+ minutes\s*$")
+        self.assertRegex(self.config[".aat-toolkit"]["timeout"], r"^\d+ minutes$")
 
     def test_indentation_is_even(self):
         for number, line in enumerate(self.body.splitlines(), 1):
             if line.strip():
                 indent = len(line) - len(line.lstrip(" "))
                 self.assertEqual(indent % 2, 0, "line %d" % number)
+
+
+class GitLabInclude(unittest.TestCase):
+    """The template included in a pipeline, merged as GitLab merges an
+    included file: mappings key by key, arrays replaced."""
+
+    CONSUMER = {
+        "stages": ["build", "test", "deploy"],
+        "image": "<project-image>@sha256:<digest>",
+        "variables": {"PROJECT_FLAG": "1"},
+        "include": [{"local": "ci/aat-checks.yml"}],
+        "build-app": {"stage": "build", "script": ["./gradlew assembleDebug"]},
+        "deploy-app": {"stage": "deploy", "script": ["./deploy.sh"]},
+    }
+
+    def check(self, consumer):
+        merged, jobs = gitlab_pipeline(consumer)
+        stages = merged.get("stages", GITLAB_DEFAULT_STAGES)
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                self.assertIn(job.get("stage", "test"), stages)
+        return merged, jobs
+
+    def test_existing_build_and_deploy_stages_are_kept(self):
+        merged, jobs = self.check(self.CONSUMER)
+        self.assertEqual(merged["stages"], ["build", "test", "deploy"])
+        self.assertEqual(merged["image"], self.CONSUMER["image"])
+        self.assertEqual(merged["variables"], {"PROJECT_FLAG": "1"})
+        self.assertEqual(sorted(jobs), sorted(["build-app", "deploy-app", "aat-inspect",
+                                               "aat-verify", "aat-gate",
+                                               "aat-security-audit"]))
+        self.assertNotIn("image", jobs["build-app"])
+        self.assertRegex(jobs["aat-verify"]["image"], r"@sha256:")
+        self.assertEqual(jobs["aat-verify"]["variables"]["AAT_GRADLE_TASK"], TASK)
+
+    def test_a_global_stages_array_would_drop_the_project_stages(self):
+        # The failure the template avoids: GitLab replaces the array.
+        template = text(GITLAB) + "\nstages:\n  - inspect\n  - verify\n"
+        merged, _ = gitlab_pipeline({"build-app": {"stage": "build", "script": ["x"]}},
+                                    template_body=template)
+        self.assertNotIn("build", merged["stages"])
+
+    def test_documented_examples_merge(self):
+        blocks = doc_yaml_blocks()
+        self.assertEqual(len(blocks), 2)
+        standalone, existing = blocks
+        self.assertEqual(standalone, {"include": [{"local": "ci/aat-checks.yml"}]})
+        self.check(standalone)
+        merged, jobs = self.check(existing)
+        self.assertEqual(merged["stages"], ["build", "checks", "deploy"])
+        for name in ("aat-" + stage for stage in STAGES):
+            with self.subTest(job=name):
+                self.assertEqual(jobs[name]["stage"], "checks")
+                self.assertEqual(jobs[name]["variables"]["AAT_TOOLKIT_SHA"], PLACEHOLDER_SHA)
+                self.assertEqual(jobs[name]["variables"]["AAT_CRITERION"], "unit-tests")
+        self.assertEqual(jobs["build-app"]["stage"], "build")
+        self.assertEqual(jobs["deploy-app"]["stage"], "deploy")
 
 
 class JenkinsStructure(unittest.TestCase):
@@ -339,6 +562,27 @@ class JenkinsStructure(unittest.TestCase):
             with self.subTest(section=section):
                 self.assertIn(section, code)
         self.assertRegex(code, r"timeout\(time: \d+, unit: 'MINUTES'\)")
+        options = re.search(r"options \{(.*?)\n    \}", code, re.S).group(1)
+        for option in ("disableConcurrentBuilds()", "disableRestartFromStage()"):
+            with self.subTest(option=option):
+                self.assertIn(option, options)
+
+    def test_evidence_is_per_build_and_cleared_before_any_check(self):
+        toolkit = re.search(r"stage\('toolkit'\).*?'''(.*?)'''", self.body, re.S).group(1)
+        lines = [line.strip() for line in toolkit.splitlines() if line.strip()]
+        first_check = next(i for i, line in enumerate(lines) if "grep -Eqx" in line)
+        cleanup = next(i for i, line in enumerate(lines) if line.startswith("rm -rf"))
+        self.assertLess(cleanup, first_check)
+        self.assertIn('"$WORKSPACE_TMP"/aat-out-*', lines[cleanup])
+        self.assertIn('"$WORKSPACE/aat-out"', lines[cleanup])
+        archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)", allowEmptyArchive: (\w+)',
+                              self.body)
+        self.assertEqual(archives, [("aat-out/build-${env.BUILD_NUMBER}/*.json", "false"),
+                                    ("aat-out/build-${env.BUILD_NUMBER}/*.json", "true")])
+        for line in code_lines(JENKINS):
+            if "scripts/aat.py" in line and ("--out" in line or "> " in line):
+                with self.subTest(line=line.strip()):
+                    self.assertIn("aat-out-$BUILD_NUMBER/", line)
 
     def test_stages_in_order(self):
         names = re.findall(r"stage\('([\w-]+)'\)", self.body)
@@ -373,7 +617,8 @@ class Commands(unittest.TestCase):
 
     def test_every_invocation_parses(self):
         values = {name: "x" for name in ("RUNNER_TEMP", "WORKSPACE", "WORKSPACE_TMP",
-                                         "CI_PROJECT_DIR", "AAT_TOOLKIT_DIR")}
+                                         "CI_PROJECT_DIR", "AAT_TOOLKIT_DIR", "AAT_OUT",
+                                         "BUILD_NUMBER")}
         values.update(REVISION=FAKE_SHA, AAT_GRADLE_TASK=TASK, AAT_CRITERION="unit-tests")
         for path in TEMPLATES:
             for argv in invocations(path):
@@ -401,6 +646,11 @@ class Commands(unittest.TestCase):
                 verify = argvs["verify"]
                 gate = argvs["gate"]
                 out = verify[verify.index("--out") + 1]
+                if path == GITLAB:
+                    # Written outside the checkout, then copied into the
+                    # aat-out artifact that the gate job unpacks.
+                    self.assertEqual(out, "$AAT_OUT/evidence.json")
+                    out = "aat-out/evidence.json"
                 self.assertEqual(gate[gate.index("--evidence") + 1], out)
                 self.assertEqual(verify[verify.index("--root") + 1],
                                  gate[gate.index("--root") + 1])
@@ -479,6 +729,467 @@ class GitHubCommandsRun(unittest.TestCase):
         gate = substitute([a for a in invocations(GITHUB) if a[0] == "gate"][0],
                           dict(values, REVISION=FAKE_SHA))
         self.assertEqual(self.run_aat(gate)[0], 1)
+
+
+STUB_GRADLEW = GRADLEW + """%(extra)s
+"""
+_TOOLKIT = {}
+
+
+def toolkit_repository():
+    """A local git repository with the toolkit's tracked files as they are in
+    the working tree, committed once: (file URL, commit). It stands in for
+    the network fetch of the pinned toolkit commit."""
+    if not _TOOLKIT:
+        tmp = tempfile.TemporaryDirectory()
+        _TOOLKIT["tmp"] = tmp
+        repo = Path(tmp.name) / "toolkit.git"
+        repo.mkdir()
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], env=ENV,
+                                capture_output=True, check=True).stdout
+        for name in filter(None, listed.decode("utf-8").split("\0")):
+            source = ROOT / name
+            if source.is_file() and not source.is_symlink():
+                target = repo / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+        git(repo, "init", "-q")
+        git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "toolkit")
+        _TOOLKIT["url"] = repo.as_uri()
+        _TOOLKIT["sha"] = git(repo, "rev-parse", "HEAD").strip()
+        _TOOLKIT["path"] = repo
+    return _TOOLKIT["url"], _TOOLKIT["sha"]
+
+
+def tearDownModule():
+    if "tmp" in _TOOLKIT:
+        _TOOLKIT.pop("tmp").cleanup()
+        _TOOLKIT.clear()
+
+
+def jenkins_shell(block):
+    """The shell text of a Groovy ''' string: Groovy turns \\\\ into \\."""
+    return block.replace("\\\\", "\\")
+
+
+@unittest.skipUnless(os.name == "posix" and has_git() and shutil.which("sh")
+                     and shutil.which("bash") and (ROOT / ".git").exists(),
+                     "needs git, sh, bash and a git checkout of the toolkit")
+class PipelineRun(unittest.TestCase):
+    """Base of the end-to-end runs: a temporary Android-like project whose
+    `gradlew` is a stub, `python` and `python3` on PATH and a local toolkit
+    repository in place of the network."""
+
+    maxDiff = None
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.url, self.sha = toolkit_repository()
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        for name in ("python", "python3"):
+            shim = self.bin / name
+            shim.write_text('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable, encoding="utf-8")
+            shim.chmod(0o755)
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith(("AAT_", "GITHUB_", "CI_", "RUNNER_", "WORKSPACE",
+                                           "BUILD_", "PYTHON"))}
+        self.env.update(ENV)
+        self.env["PATH"] = str(self.bin) + os.pathsep + os.environ.get("PATH", "")
+        self.env["HOME"] = str(self.tmp / "home")
+        (self.tmp / "home").mkdir()
+
+    def make_project(self, path, gradlew_extra=""):
+        files = {"settings.gradle.kts": "include(\":app\")\n",
+                 "app/src/main/Feature.kt": "val x = 1\n", ".gitignore": "build/\n",
+                 "gradlew": STUB_GRADLEW % {"extra": gradlew_extra}}
+        for name, value in files.items():
+            target = path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(value, encoding="utf-8")
+        (path / "gradlew").chmod(0o755)
+        git(path, "init", "-q")
+        git(path, "add", "-A")
+        git(path, "commit", "-q", "-m", "base")
+        return git(path, "rev-parse", "HEAD").strip()
+
+    def shell(self, script, cwd, env, shell=("sh", "-e")):
+        done = subprocess.run(list(shell) + ["-c", script], cwd=str(cwd), env=env,
+                              capture_output=True, text=True, timeout=600)
+        return done.returncode, done.stdout + done.stderr
+
+
+class GitHubPipelineRun(PipelineRun):
+    """Every step of the GitHub template in order, as the runner runs them:
+    `run` steps with `bash -e -o pipefail`, the checkout steps as local
+    clones, the setup steps as no-ops and the upload step as a check of
+    `if-no-files-found`."""
+
+    def run_pipeline(self, sha=None, gradlew_extra=""):
+        workflow = MiniYaml.load(text(GITHUB))
+        steps = workflow["jobs"]["aat-checks"]["steps"]
+        workspace = self.tmp / "workspace"
+        workspace.mkdir()
+        runner_temp = self.tmp / "runner-temp"
+        runner_temp.mkdir()
+        env = dict(self.env, **workflow["env"])
+        env.update(AAT_TOOLKIT_SHA=sha or self.sha, RUNNER_TEMP=str(runner_temp),
+                   GITHUB_WORKSPACE=str(workspace))
+        failed, log, uploaded = False, [], None
+        for step in steps:
+            if failed and step.get("if") != "always()":
+                continue
+            label = step.get("name") or step.get("uses")
+            code, out = 0, ""
+            uses = step.get("uses", "")
+            if "run" in step:
+                code, out = self.shell(step["run"], workspace, env,
+                                       shell=("bash", "--noprofile", "--norc", "-e", "-o",
+                                              "pipefail"))
+            elif uses.startswith("actions/checkout@"):
+                target = workspace / step["with"]["path"]
+                if "repository" in step["with"]:
+                    self.assertEqual(step["with"]["ref"], "${{ env.AAT_TOOLKIT_SHA }}")
+                    subprocess.run(["git", "clone", "-q", str(_TOOLKIT["path"]), str(target)],
+                                   env=ENV, check=True, capture_output=True)
+                    git(target, "checkout", "-q", "--detach", env["AAT_TOOLKIT_SHA"])
+                else:
+                    self.revision = self.make_project(target, gradlew_extra)
+            elif uses.startswith("actions/upload-artifact@"):
+                path = Path(step["with"]["path"].replace("${{ runner.temp }}", str(runner_temp)))
+                uploaded = sorted(p.name for p in path.glob("*")) if path.is_dir() else []
+                if not uploaded and step["with"]["if-no-files-found"] == "error":
+                    code, out = 1, "no files found"
+            log.append((label, code, out))
+            failed = failed or code != 0
+        self.workspace, self.runner_temp = workspace, runner_temp
+        return failed, log, uploaded
+
+    def failed_step(self, log):
+        return next(((label, code) for label, code, _ in log if code), None)
+
+    def test_whole_pipeline_passes(self):
+        failed, log, uploaded = self.run_pipeline()
+        self.assertFalse(failed, log)
+        self.assertEqual([label for label, _, _ in log],
+                         [step.get("name") or step.get("uses") for step in
+                          MiniYaml.load(text(GITHUB))["jobs"]["aat-checks"]["steps"]])
+        self.assertEqual(uploaded, ["evidence.json", "inspect.json"])
+        evidence = json.loads((self.runner_temp / "aat-out" / "evidence.json")
+                              .read_text(encoding="utf-8"))
+        self.assertEqual(evidence["revision"], self.revision)
+        self.assertEqual(evidence["executedTests"], 2)
+        self.assertIn("security audit passed", dict((l, o) for l, _, o in log)["Security audit"])
+        app = self.workspace / "app"
+        self.assertEqual(git(app, "status", "--porcelain", "--untracked-files=no"), "")
+
+    def test_placeholder_sha_fails_first_and_uploads_nothing(self):
+        failed, log, uploaded = self.run_pipeline(sha=PLACEHOLDER_SHA)
+        self.assertTrue(failed)
+        self.assertEqual(self.failed_step(log), ("Require a pinned toolkit commit", 2))
+        self.assertEqual(uploaded, [])
+        self.assertEqual(log[-1][:2], ("Upload aat evidence", 1))
+
+    def test_failing_gradle_task_fails_verify_and_keeps_the_evidence(self):
+        failed, log, uploaded = self.run_pipeline(gradlew_extra="exit 1")
+        self.assertTrue(failed)
+        self.assertEqual(self.failed_step(log)[0], "Verify")
+        self.assertEqual(uploaded, ["evidence.json", "inspect.json"])
+
+    def test_toolkit_changed_by_the_build_fails_before_gate(self):
+        changes = {
+            "modified": 'printf "\\n# changed\\n" >> ../aat-toolkit/scripts/verifier.py',
+            "deleted": "rm ../aat-toolkit/SECURITY.md",
+            "added": "touch ../aat-toolkit/scripts/sitecustomize.py",
+            "ignored": "mkdir -p ../aat-toolkit/scripts/__pycache__ && "
+                       "touch ../aat-toolkit/scripts/__pycache__/aat.cpython-311.pyc",
+        }
+        for kind, change in changes.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                failed, log, _ = self.run_pipeline(gradlew_extra=change)
+                self.assertTrue(failed)
+                self.assertEqual(self.failed_step(log)[0], "Gate", log)
+                ran = [label for label, _, _ in log]
+                self.assertNotIn("Security audit", ran)
+                gate_output = dict((l, o) for l, _, o in log)["Gate"]
+                self.assertNotIn("gate accepted", gate_output)
+
+
+class GitLabPipelineRun(PipelineRun):
+    """The jobs of the GitLab template in the order their needs give, each in
+    a fresh shell with its before_script and script, a cleaned project
+    directory, its own TMPDIR shared by the runner and the artifacts its needs
+    unpack."""
+
+    def run_pipeline(self, sha=None, gradlew_extra="", consumer=None):
+        _, jobs = gitlab_pipeline(consumer or {})
+        project = self.tmp / "builds" / "project"
+        self.revision = self.make_project(project, gradlew_extra)
+        runner_tmp = self.tmp / "runner-tmp"
+        runner_tmp.mkdir()
+        artifacts, results, order = {}, {}, []
+        self.output = {}
+        pending = dict(jobs)
+        while pending:
+            name = next(n for n, job in pending.items()
+                        if all(need["job"] in results for need in job.get("needs") or []))
+            job = pending.pop(name)
+            order.append(name)
+            needs = job.get("needs") or []
+            if any(results[need["job"]] != 0 for need in needs):
+                results[name] = None
+                continue
+            subprocess.run(["git", "-C", str(project), "clean", "-q", "-ffdx"], env=ENV,
+                           check=True)
+            for need in needs:
+                if need.get("artifacts", "true") == "true":
+                    for source in artifacts.get(need["job"], []):
+                        (project / "aat-out").mkdir(exist_ok=True)
+                        shutil.copy2(source, project / "aat-out" / source.name)
+            env = dict(self.env, **job.get("variables", {}))
+            env.update(AAT_TOOLKIT_URL=self.url, AAT_TOOLKIT_SHA=sha or self.sha,
+                       CI_PROJECT_DIR=str(project), TMPDIR=str(runner_tmp))
+            script = "\n".join(job.get("before_script", []) + job["script"])
+            code, out = self.shell(script, project, env)
+            results[name] = code
+            self.output[name] = out
+            kept = self.tmp / "artifacts" / name
+            kept.mkdir(parents=True)
+            artifacts[name] = []
+            if "artifacts" in job and (code == 0 or job["artifacts"].get("when") == "always"):
+                for source in sorted((project / "aat-out").glob("*")):
+                    shutil.copy2(source, kept / source.name)
+                    artifacts[name].append(kept / source.name)
+        self.project, self.runner_tmp = project, runner_tmp
+        return order, results, {n: sorted(p.name for p in a) for n, a in artifacts.items()}
+
+    def test_whole_pipeline_passes(self):
+        order, results, artifacts = self.run_pipeline()
+        self.assertEqual(order, ["aat-" + stage for stage in STAGES])
+        self.assertEqual(results, dict.fromkeys(order, 0), self.output)
+        self.assertEqual(artifacts["aat-inspect"], ["inspect.json"])
+        self.assertEqual(artifacts["aat-verify"], ["evidence.json"])
+        self.assertIn("gate accepted", self.output["aat-gate"])
+        self.assertIn("security audit passed", self.output["aat-security-audit"])
+        # One new toolkit copy per job, never a shared fixed directory.
+        self.assertEqual(len(list(self.runner_tmp.glob("*/toolkit"))), 4)
+
+    def test_pipeline_included_beside_build_and_deploy_stages_passes(self):
+        order, results, _ = self.run_pipeline(consumer=GitLabInclude.CONSUMER)
+        self.assertEqual([n for n in order if n.startswith("aat-")],
+                         ["aat-" + stage for stage in STAGES])
+        self.assertTrue(all(results[n] == 0 for n in order if n.startswith("aat-")),
+                        self.output)
+
+    def test_placeholder_sha_fails_every_job_that_runs(self):
+        order, results, artifacts = self.run_pipeline(sha=PLACEHOLDER_SHA)
+        self.assertEqual(results["aat-inspect"], 2)
+        self.assertEqual([results[n] for n in order[1:]], [None, None, None])
+        self.assertEqual(artifacts["aat-inspect"], [])
+
+    def test_failing_gradle_task_fails_verify_and_keeps_the_evidence(self):
+        order, results, artifacts = self.run_pipeline(gradlew_extra="exit 1")
+        self.assertEqual(results["aat-inspect"], 0)
+        self.assertEqual(results["aat-verify"], 1)
+        self.assertEqual(artifacts["aat-verify"], ["evidence.json"])
+        self.assertIsNone(results["aat-gate"])
+
+    def test_toolkit_changed_by_the_build_is_not_used_by_gate_or_audit(self):
+        # The stub breaks the toolkit copy of the verify job. The gate and the
+        # audit fetch copies of their own and still pass.
+        change = ('for f in "$TMPDIR"/*/toolkit/scripts/aat.py; do '
+                  'printf "\\nraise SystemExit(9)\\n" >> "$f"; done')
+        order, results, _ = self.run_pipeline(gradlew_extra=change)
+        self.assertEqual(results, dict.fromkeys(order, 0), self.output)
+        # The copies of the inspect and verify jobs were changed; the gate and
+        # the audit fetched theirs after the Gradle task had run.
+        changed = [p for p in self.runner_tmp.glob("*/toolkit/scripts/aat.py")
+                   if "SystemExit(9)" in p.read_text(encoding="utf-8")]
+        self.assertEqual(len(changed), 2)
+        self.assertEqual(len(list(self.runner_tmp.glob("*/toolkit"))), 4)
+
+    def test_verify_records_stay_outside_the_checkout_until_copied(self):
+        # A second verify command, as docs/ci-templates.md describes, still
+        # tests a clean checkout because the first record is not in it yet.
+        jobs = gitlab_pipeline({})[1]
+        script = jobs["aat-verify"]["script"][1]
+        line = next(l for l in script.splitlines() if " verify " in l)
+        second = line.replace("evidence.json", "evidence-2.json").replace(
+            '"$AAT_CRITERION"', "unit-tests-2")
+        consumer = {"aat-verify": {"script": [jobs["aat-verify"]["script"][0],
+                                              script.replace(line, line + "\n" + second)]}}
+        order, results, artifacts = self.run_pipeline(consumer=consumer)
+        self.assertEqual(results, dict.fromkeys(order, 0), self.output)
+        self.assertEqual(artifacts["aat-verify"], ["evidence-2.json", "evidence.json"])
+        # The two records, combined as the documentation shows, pass one gate.
+        kept = self.tmp / "artifacts" / "aat-verify"
+        command = re.search(r"`(python3 -c 'import json.*?> all\.json)`", text(DOC)).group(1)
+        code, out = self.shell(command.replace("a.json b.json", "evidence.json evidence-2.json"),
+                               kept, self.env)
+        self.assertEqual(code, 0, out)
+        code, out = self.shell('python3 "%s" gate --root "%s" --evidence all.json --revision %s'
+                               % (_TOOLKIT["path"] / "scripts" / "aat.py", self.project,
+                                  self.revision), kept, self.env)
+        self.assertEqual(code, 0, out)
+        self.assertIn("unit-tests-2 accepted", out)
+
+
+class JenkinsPipelineRun(PipelineRun):
+    """The sh steps of the Jenkins template in stage order, with `sh -e` as
+    the sh step uses, followed by the post conditions: always, then success
+    or unsuccessful. archiveArtifacts is a glob in the workspace; with
+    allowEmptyArchive false and no match the build fails, as in Jenkins."""
+
+    def steps(self, body):
+        """(section, kind, value) in file order: section is a stage name or a
+        post condition, kind is `sh` or `archive`."""
+        marks = [(m.start(), "stage", m.group(1))
+                 for m in re.finditer(r"stage\('([\w-]+)'\)", body)]
+        post = body.index("\n    post {")
+        marks += [(m.start(), "post", m.group(1))
+                  for m in re.finditer(r"(?m)^        (always|success|unsuccessful) \{", body)
+                  if m.start() > post]
+        found = []
+        for m in re.finditer(r"sh '''(.*?)'''|archiveArtifacts artifacts: \"([^\"]+)\", "
+                             r"allowEmptyArchive: (true|false)", body, re.S):
+            section = max((mark for mark in marks if mark[0] < m.start()))
+            if m.group(1) is not None:
+                found.append((section[1:], "sh", jenkins_shell(m.group(1))))
+            else:
+                found.append((section[1:], "archive", (m.group(2), m.group(3) == "true")))
+        return found
+
+    def environment(self, body):
+        block = re.search(r"\n    environment \{(.*?)\n    \}", body, re.S).group(1)
+        return dict(re.findall(r"(?m)^\s+(\w+) = '([^']*)'\s*$", block))
+
+    def build(self, number, workspace, sha=None, gradlew_extra="", body=None):
+        body = body if body is not None else text(JENKINS)
+        if not (workspace / ".git").exists():
+            self.revision = self.make_project(workspace, gradlew_extra)
+        env = dict(self.env, **self.environment(body))
+        env.update(AAT_TOOLKIT_URL=self.url, AAT_TOOLKIT_SHA=sha or self.sha,
+                   WORKSPACE=str(workspace), WORKSPACE_TMP=str(workspace) + "@tmp",
+                   BUILD_NUMBER=str(number))
+        result, ran, archived, log = "SUCCESS", [], [], {}
+        steps = self.steps(body)
+        for (kind, name), step, value in steps:
+            if kind != "stage" or result != "SUCCESS":
+                continue
+            code, out = self.shell(value, workspace, env)
+            ran.append(name)
+            log[name] = out
+            if code:
+                result = "FAILURE"
+        for condition in ("always", "success", "unsuccessful"):
+            if condition == "success" and result != "SUCCESS":
+                continue
+            if condition == "unsuccessful" and result == "SUCCESS":
+                continue
+            for (kind, name), step, value in steps:
+                if (kind, name) != ("post", condition):
+                    continue
+                if step == "sh":
+                    code, out = self.shell(value, workspace, env)
+                    log["post-" + condition] = out
+                    if code:
+                        result = "FAILURE"
+                else:
+                    pattern, allow_empty = value
+                    pattern = pattern.replace("${env.BUILD_NUMBER}", str(number))
+                    matched = sorted(str(p.relative_to(workspace))
+                                     for p in workspace.glob(pattern))
+                    if not matched and not allow_empty:
+                        result = "FAILURE"
+                    archived.extend(matched)
+        return result, ran, archived, log
+
+    def test_whole_pipeline_passes(self):
+        workspace = self.tmp / "workspace"
+        result, ran, archived, log = self.build(7, workspace)
+        self.assertEqual(result, "SUCCESS", log)
+        self.assertEqual(ran, ["toolkit"] + STAGES)
+        self.assertEqual(archived, ["aat-out/build-7/evidence.json",
+                                    "aat-out/build-7/inspect.json"])
+        self.assertIn("gate accepted", log["gate"])
+        self.assertIn("security audit passed", log["security-audit"])
+
+    def test_early_failure_archives_nothing(self):
+        result, ran, archived, _ = self.build(1, self.tmp / "workspace", sha=PLACEHOLDER_SHA)
+        self.assertEqual((result, ran, archived), ("FAILURE", ["toolkit"], []))
+
+    def test_reused_workspace_never_archives_an_earlier_build(self):
+        workspace = self.tmp / "workspace"
+        first = self.build(1, workspace)
+        self.assertEqual(first[0], "SUCCESS", first[3])
+        # The next build on the same workspace fails its first check.
+        result, ran, archived, _ = self.build(2, workspace, sha=FAKE_SHA[:12])
+        self.assertEqual((result, ran, archived), ("FAILURE", ["toolkit"], []))
+        self.assertFalse((workspace / "aat-out" / "build-1").exists())
+        self.assertEqual(sorted(p.name for p in Path(str(workspace) + "@tmp").iterdir()), [])
+        # A build that fails at verify archives only its own records.
+        (workspace / "gradlew").write_text(STUB_GRADLEW % {"extra": "exit 1"}, encoding="utf-8")
+        git(workspace, "commit", "-q", "-am", "failing")
+        result, ran, archived, _ = self.build(3, workspace)
+        self.assertEqual((result, ran[-1]), ("FAILURE", "verify"))
+        self.assertEqual(archived, ["aat-out/build-3/evidence.json",
+                                    "aat-out/build-3/inspect.json"])
+
+    def test_passing_build_without_evidence_fails(self):
+        body = text(JENKINS).replace(
+            ' > "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER/inspect.json"', " > /dev/null")
+        self.assertNotEqual(body, text(JENKINS))
+        result, ran, archived, _ = self.build(4, self.tmp / "workspace", body=body)
+        self.assertEqual(ran, ["toolkit"] + STAGES)
+        self.assertEqual(result, "FAILURE")
+
+    def test_toolkit_changed_by_the_build_fails_before_gate(self):
+        changes = {
+            "modified": 'printf "\\n# changed\\n" >> "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py"',
+            "deleted": 'rm "$WORKSPACE_TMP/aat-toolkit/SECURITY.md"',
+            "added": 'touch "$WORKSPACE_TMP/aat-toolkit/scripts/evidencecheck_override.py"',
+            "ignored": 'mkdir -p "$WORKSPACE_TMP/aat-toolkit/scripts/__pycache__" && '
+                       'touch "$WORKSPACE_TMP/aat-toolkit/scripts/__pycache__/gitenv.pyc"',
+        }
+        for kind, change in changes.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                result, ran, archived, log = self.build(5, self.tmp / "workspace",
+                                                        gradlew_extra=change)
+                self.assertEqual((result, ran[-1]), ("FAILURE", "gate"))
+                self.assertIn("the toolkit copy differs", log["gate"])
+                self.assertNotIn("gate accepted", log["gate"])
+
+
+class DocumentedCombination(unittest.TestCase):
+    def test_combination_command_makes_one_array(self):
+        command = re.search(r"`(python3 -c 'import json.*?> all\.json)`", text(DOC)).group(1)
+        record = {"criterionId": "a"}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, criterion in (("a.json", "a"), ("b.json", "b")):
+                (Path(tmp) / name).write_text(json.dumps(dict(record, criterionId=criterion)),
+                                              encoding="utf-8")
+            subprocess.run(["sh", "-c", command.replace("python3", shlex.quote(sys.executable),
+                                                         1)],
+                           cwd=tmp, check=True)
+            combined = json.loads((Path(tmp) / "all.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["criterionId"] for r in combined], ["a", "b"])
+
+
+class ProviderTools(unittest.TestCase):
+    """Provider-native checks with tools that are already installed. Nothing
+    is downloaded; without the tool the test is skipped."""
+
+    @unittest.skipUnless(shutil.which("actionlint"), "actionlint is not on PATH")
+    def test_actionlint_accepts_the_github_template(self):
+        done = subprocess.run(["actionlint", "-no-color", str(GITHUB)],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

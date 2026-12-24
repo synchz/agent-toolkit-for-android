@@ -8,7 +8,7 @@ session, and none needs a repository secret or credential.
 | Template | CI system | Copy it to |
 |---|---|---|
 | [github-actions-aat-checks.yml](../templates/ci/github-actions-aat-checks.yml) | GitHub Actions | `.github/workflows/aat-checks.yml` |
-| [gitlab-ci-aat-checks.yml](../templates/ci/gitlab-ci-aat-checks.yml) | GitLab CI/CD | `.gitlab-ci.yml`, or a file named in its `include:` |
+| [gitlab-ci-aat-checks.yml](../templates/ci/gitlab-ci-aat-checks.yml) | GitLab CI/CD | A file such as `ci/aat-checks.yml`, named in the `include:` of `.gitlab-ci.yml` ([including it](#including-the-gitlab-template)) |
 | [Jenkinsfile.aat-checks](../templates/ci/Jenkinsfile.aat-checks) | Jenkins declarative pipeline | `Jenkinsfile`, or the script path of a pipeline job |
 
 These files are not toolkit assets. No skill or agent refers to them, and
@@ -25,14 +25,55 @@ The checks run in this order. A failing check fails the pipeline.
 | inspect | `aat inspect --root <project> --format text`, then `--format json` into the evidence directory | A profile is printed. The command is static: it never runs Gradle or a project script ([cli.md](cli.md#inspect)) |
 | verify | `aat verify --root <project> --gradle-task <task> --criterion <id> --revision <sha> --out <evidence>` | The one Gradle task ran at the checked-out commit, on a clean checkout, and its verdict is `passed` ([verifier.md](verifier.md)) |
 | gate | `aat gate --root <project> --evidence <evidence> --revision <sha>` | The sealed evidence record is intact and passed at the same commit |
-| security-audit | `aat security-audit --root <toolkit> --format text` | Every check passes on the toolkit copy the pipeline fetched ([cli.md](cli.md#security-audit)) |
+| security-audit | `aat security-audit --root <toolkit> --format text` | Every policy check passes on the toolkit copy the pipeline fetched ([cli.md](cli.md#security-audit)) |
 
 `<sha>` is the commit the CI system checked out, read with
 `git rev-parse HEAD`. The security audit checks the toolkit copy, not the
-Android project: it confirms that the pinned toolkit commit is intact before
-its results are trusted. The evidence directory, with `inspect.json` and
+Android project. The evidence directory, with `inspect.json` and
 `evidence.json`, is kept as a build artifact for 14 days on GitHub and
-GitLab and archived on Jenkins.
+GitLab and archived on Jenkins. A run that passes without both files fails:
+GitHub uploads with `if-no-files-found: error`, and Jenkins checks both
+files before it archives them.
+
+## What the checks prove, and the trust model
+
+Three different things are checked, and none of them stands in for another.
+
+- **Toolkit checkout integrity.** Each template refuses a toolkit reference
+  that is not a full commit id and confirms that the fetched copy is at that
+  commit. On GitHub and Jenkins the Gradle task runs in the same job as the
+  toolkit copy, with write access to it, so the gate and the audit each start
+  by confirming that the copy still matches the pinned commit:
+  `git rev-parse HEAD`, `git diff --quiet <sha> --` for changed or removed
+  tracked files, and `git status --porcelain --untracked-files=all --ignored`
+  for any added file, including an ignored one such as a planted
+  `__pycache__` file. `PYTHONDONTWRITEBYTECODE=1` keeps the toolkit's own
+  runs from writing one. On GitLab each job fetches a new copy into a
+  temporary directory of its own, so the gate and the audit never run a copy
+  the Gradle task could reach.
+- **Policy audit.** `aat security-audit` checks the toolkit's rules: its
+  permission manifest and SBOM match its files, no secret-like text, no
+  network egress, read-only defaults and the security documents. It is not a
+  comparison of the copy with the pinned commit; the integrity check above
+  is.
+- **Evidence integrity.** `aat verify` seals each record with
+  `evidenceSha256`, and `aat gate` refuses a record whose seal is broken or
+  that is not a pass at `<sha>`. The seal is a digest, not a signature: it
+  catches a record that was edited or damaged, not one written by someone
+  who can also recompute the digest.
+
+None of the templates gives **authenticated provenance**: no record is
+signed, and nothing proves to a third party which machine or which toolkit
+code produced it. The supported trust model is therefore that the project's
+own build is not hostile to its CI job. The checks catch a build that
+changes, adds or deletes toolkit files by accident or carelessly. They do not
+stop a build written to defeat them, for example one that leaves a Gradle
+daemon or another process running to change files later, rewrites the
+toolkit's `.git` directory or edits the evidence and recomputes its seal on
+GitHub or Jenkins, where it shares the job with the toolkit. A team that must
+treat the build as untrusted runs the gate and the audit in a separate job
+on a fresh runner or agent, as the GitLab template does, and keeps the
+verify job's results to what that job can show.
 
 ## Before the first run
 
@@ -61,8 +102,17 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   `task-not-allowed`. A connected test also needs an emulator or device on
   the agent, which the templates do not provide.
 - **More than one task.** Repeat the verify command once per task, each with
-  its own `--criterion` and `--out` file, and pass every file to `gate`, or
-  run `gate` once per file.
+  its own `--criterion` and `--out` file. Each `--out` file holds one
+  record, a JSON object, and `aat gate --evidence` reads one file, either one
+  record or a JSON array of records. Either run `gate` once per file, or
+  combine the records into one array first, for example with
+  `python3 -c 'import json, sys; print(json.dumps([json.load(open(f)) for f in sys.argv[1:]]))' a.json b.json > all.json`,
+  and gate that file; every record in it must be accepted. On GitLab, write
+  every record to `$AAT_OUT`, outside the project directory, and copy them
+  into `aat-out/` only after the last verify command has run, as the
+  template does for one: a record written into the checkout makes it dirty
+  for the next verify command. The GitHub and Jenkins templates already
+  write outside the checkout.
 - **Criterion.** `AAT_CRITERION` names what the task proves, for example
   `unit-tests` or an acceptance criterion id. It is 1 to 64 letters, digits,
   `.`, `_` or `-`, starting with a letter or digit.
@@ -80,15 +130,74 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   Pipeline plugin. A team without it replaces the `agent` block with
   `agent { label '<android-agent-label>' }` on an agent that has the same
   tools. The toolkit and the evidence live in `$WORKSPACE_TMP`, so the
-  workspace stays clean.
+  workspace stays clean. The evidence directory is named after
+  `BUILD_NUMBER`, and the first step removes whatever an earlier build left
+  before any check can fail, so a reused workspace never archives an earlier
+  build's records. `disableRestartFromStage()` stops a restart from a later
+  stage, which would skip the stages before it.
+
+## Including the GitLab template
+
+The GitLab template sets no global keyword: no `image`, no `stages` and no
+`variables`. GitLab merges an included file with the including one, but a
+global array such as `stages` is replaced rather than appended, so a template
+that set one would drop the project's stages or its own. The image, the
+variables and the stage live in the hidden `.aat-toolkit` job instead, and
+the four jobs run in order through `needs:`.
+
+The jobs use the `test` stage, which GitLab defines when a pipeline has no
+`stages` list. A project without its own pipeline copies the template to
+`ci/aat-checks.yml` and adds this `.gitlab-ci.yml`:
+
+```yaml
+include:
+  - local: ci/aat-checks.yml
+```
+
+A project with its own pipeline keeps its `stages` list. If that list has no
+`test` stage, it either adds one or moves the jobs to a stage it has by
+overriding the hidden job, which GitLab merges key by key. The values in angle
+brackets can be overridden the same way instead of editing the copy:
+
+```yaml
+stages:
+  - build
+  - checks
+  - deploy
+
+include:
+  - local: ci/aat-checks.yml
+
+.aat-toolkit:
+  stage: checks
+  variables:
+    AAT_TOOLKIT_SHA: "<toolkit-commit-sha>"
+
+build-app:
+  stage: build
+  script:
+    - ./gradlew assembleDebug
+
+deploy-app:
+  stage: deploy
+  script:
+    - ./deploy.sh
+```
+
+The jobs of the project keep their own image and variables, and the `aat`
+jobs keep theirs. Each `aat` job makes a new directory with `mktemp -d`, so
+two jobs on one shared runner never use the same toolkit copy; on a shell
+executor these directories are left for the runner's temporary-file cleanup.
 
 Keep these properties when editing a template:
 
 - The checkout that `aat verify` tests must be clean. The toolkit is fetched
   outside it, and nothing is written into it before the Gradle task has run.
-  The GitLab verify job sets `dependencies: []` so no earlier artifact is
-  unpacked into it. `aat verify --allow-dirty` exists but weakens the
-  evidence.
+  The GitLab verify job needs `aat-inspect` with `artifacts: false` so no
+  earlier artifact is unpacked into it. `aat verify --allow-dirty` exists but
+  weakens the evidence.
+- Every toolkit command that runs after the Gradle task, in the same job, is
+  preceded by the integrity check of the toolkit copy.
 - GitHub permissions stay at `contents: read`, both checkouts keep
   `persist-credentials: false`, and each action stays pinned to a full commit
   SHA. The pins match `.github/workflows/` of the toolkit; see
@@ -108,7 +217,17 @@ physical device. See [status.md](status.md#evidence-levels).
 `scripts/test_ci_templates.py` checks the three files without network access
 or a CI system: that each exists and has the expected structure, that no
 secret, credential, `latest` tag or unpinned action is referenced, that every
-`aat` invocation parses with the real command-line parser, and that the
-inspect, verify and gate commands of the GitHub template pass when run on a
-temporary git project whose `gradlew` is a stub. The templates have not been
-run on GitHub Actions, GitLab CI/CD or Jenkins.
+`aat` invocation parses with the real command-line parser, and that the GitLab
+template sets no global keyword and merges into a pipeline with its own build
+and deploy stages. It also extracts the shell commands of each template and
+runs them in order, as the CI system would, on a temporary git project whose
+`gradlew` is a stub and against a local git copy of the toolkit in place of
+the network fetch. The whole pipeline passes, and it fails when the toolkit
+SHA is not a full commit or the Gradle task fails. On GitHub and Jenkins it
+fails at the gate when the stub `gradlew` changes, deletes or adds a toolkit
+file; on GitLab the gate and the audit still pass on copies of their own. On
+Jenkins a reused workspace never archives an earlier build's evidence, and a
+passing build without evidence fails. A separate test runs the gate with
+another revision and sees it rejected. When `actionlint` is on `PATH` the GitHub
+template is also checked with it; no tool is downloaded. The templates have
+not been run on GitHub Actions, GitLab CI/CD or Jenkins.

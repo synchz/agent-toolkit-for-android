@@ -7,7 +7,14 @@
 //
 // Stages: inspect (static project profile), verify (one allowed Gradle task,
 // sealed evidence), gate (accept the evidence for the revision) and
-// security-audit (the pinned toolkit copy is intact).
+// security-audit (policy checks of the pinned toolkit copy). The gate and the
+// audit first confirm that the toolkit copy still matches the pinned commit,
+// because the Gradle task can change files in it. The trust model is in
+// docs/ci-templates.md.
+//
+// Evidence goes to a directory named after BUILD_NUMBER, and only that
+// directory is archived, so a reused workspace never publishes the evidence of
+// an earlier build.
 //
 // The shell blocks use single-quoted Groovy strings, so every $ is expanded by
 // the shell and never by Groovy.
@@ -23,6 +30,8 @@ pipeline {
     options {
         timeout(time: 45, unit: 'MINUTES')
         disableConcurrentBuilds()
+        // A restart from a later stage would skip the stages before it.
+        disableRestartFromStage()
     }
 
     environment {
@@ -34,6 +43,8 @@ pipeline {
         // or :<module>:connected<Variant>AndroidTest.
         AAT_GRADLE_TASK = ':app:testDebugUnitTest'
         AAT_CRITERION = 'unit-tests'
+        // No __pycache__ is written into the toolkit copy.
+        PYTHONDONTWRITEBYTECODE = '1'
     }
 
     stages {
@@ -42,14 +53,16 @@ pipeline {
                 // Outside the workspace, so the checkout verify tests stays clean.
                 sh '''
                     set -eu
+                    # Whatever an earlier build left is removed before any check
+                    # can fail, so it is never archived as this build's evidence.
+                    rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-out-* "$WORKSPACE/aat-out"
+                    printf '%s\\n' "$BUILD_NUMBER" | grep -Eqx '[0-9]+'
                     printf '%s\\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
                         echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
                         exit 2
                     }
                     AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
-                    # A copy left by an earlier build would make the checkout dirty.
-                    rm -rf "$AAT_TOOLKIT_DIR" "$WORKSPACE_TMP/aat-out" "$WORKSPACE/aat-out"
-                    mkdir -p "$WORKSPACE_TMP/aat-out"
+                    mkdir -p "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER"
                     git init --quiet "$AAT_TOOLKIT_DIR"
                     git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
                     git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
@@ -63,7 +76,7 @@ pipeline {
                 sh '''
                     set -eu
                     python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format text
-                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format json > "$WORKSPACE_TMP/aat-out/inspect.json"
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format json > "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER/inspect.json"
                 '''
             }
         }
@@ -73,7 +86,7 @@ pipeline {
                 sh '''
                     set -eu
                     REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
-                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" verify --root "$WORKSPACE" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$WORKSPACE_TMP/aat-out/evidence.json"
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" verify --root "$WORKSPACE" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER/evidence.json"
                 '''
             }
         }
@@ -82,8 +95,13 @@ pipeline {
             steps {
                 sh '''
                     set -eu
+                    AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+                    AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+                    test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
                     REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
-                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" gate --root "$WORKSPACE" --evidence "$WORKSPACE_TMP/aat-out/evidence.json" --revision "$REVISION"
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" gate --root "$WORKSPACE" --evidence "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER/evidence.json" --revision "$REVISION"
                 '''
             }
         }
@@ -92,6 +110,11 @@ pipeline {
             steps {
                 sh '''
                     set -eu
+                    AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+                    AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+                    test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
                     python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" security-audit --root "$WORKSPACE_TMP/aat-toolkit" --format text
                 '''
             }
@@ -100,12 +123,28 @@ pipeline {
 
     post {
         always {
-            // Copied into the workspace only now, after every check has run.
+            // Copied into the workspace only now, after every check has run,
+            // and only from this build's directory.
             sh '''
-                mkdir -p "$WORKSPACE/aat-out"
-                cp "$WORKSPACE_TMP"/aat-out/*.json "$WORKSPACE/aat-out/" 2>/dev/null || true
+                set -u
+                mkdir -p "$WORKSPACE/aat-out/build-$BUILD_NUMBER"
+                for f in "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER"/*.json; do
+                    if [ -f "$f" ]; then cp "$f" "$WORKSPACE/aat-out/build-$BUILD_NUMBER/"; fi
+                done
             '''
-            archiveArtifacts artifacts: 'aat-out/*.json', allowEmptyArchive: true
+        }
+        success {
+            // A passing build must have produced both records.
+            sh '''
+                set -eu
+                test -s "$WORKSPACE/aat-out/build-$BUILD_NUMBER/inspect.json"
+                test -s "$WORKSPACE/aat-out/build-$BUILD_NUMBER/evidence.json"
+            '''
+            archiveArtifacts artifacts: "aat-out/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: false
+        }
+        unsuccessful {
+            // A failed build may have stopped before writing any record.
+            archiveArtifacts artifacts: "aat-out/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: true
         }
     }
 }

@@ -7,7 +7,10 @@
 #
 # Stages: inspect (static project profile), verify (one allowed Gradle task,
 # sealed evidence), gate (accept the evidence for the revision) and
-# security-audit (the pinned toolkit copy is intact).
+# security-audit (policy checks of the pinned toolkit copy). The gate and the
+# audit first confirm that the toolkit copy still matches the pinned commit,
+# because the Gradle task can change files in it. The trust model is in
+# docs/ci-templates.md.
 name: aat-checks
 
 on:
@@ -27,6 +30,9 @@ env:
   # :<module>:connected<Variant>AndroidTest.
   AAT_GRADLE_TASK: ":app:testDebugUnitTest"
   AAT_CRITERION: unit-tests
+  # No __pycache__ is written into the toolkit copy, so it stays identical to
+  # the pinned commit and the integrity check can refuse any extra file.
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   aat-checks:
@@ -78,11 +84,20 @@ jobs:
 
       - name: Gate
         run: |
+          test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+          AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+          test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
           REVISION="$(git -C app rev-parse HEAD)"
           python aat-toolkit/scripts/aat.py gate --root app --evidence "$RUNNER_TEMP/aat-out/evidence.json" --revision "$REVISION"
 
       - name: Security audit
-        run: python aat-toolkit/scripts/aat.py security-audit --root aat-toolkit --format text
+        run: |
+          test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+          AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+          test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
+          python aat-toolkit/scripts/aat.py security-audit --root aat-toolkit --format text
 
       - name: Upload aat evidence
         if: always()
@@ -91,4 +106,4 @@ jobs:
           name: aat-evidence
           path: ${{ runner.temp }}/aat-out/
           retention-days: 14
-          if-no-files-found: warn
+          if-no-files-found: error
