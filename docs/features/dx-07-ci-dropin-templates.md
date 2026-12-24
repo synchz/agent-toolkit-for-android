@@ -68,10 +68,22 @@ each is checked by `scripts/test_ci_templates.py`.
   run without both records fails.
 - The GitLab template sets no global keyword and merges into a pipeline with
   its own build and deploy stages; each job removes its temporary directory
-  in `after_script`.
+  in `after_script`, and only when that directory carries the mark
+  `before_script` wrote for the job, is not a symbolic link and holds nothing
+  but the mark, `toolkit` and `out`. A consumer directory or a symbolic link
+  whose name matches `aat-<CI_JOB_ID>.*`, and the link's target, survive.
 - On Jenkins, a symbolic link or unmarked content in `aat-toolkit-evidence`
   fails the build with consumer files unchanged, and a reused workspace never
   archives an earlier build's evidence.
+- On Jenkins, the toolkit copy and the records live in a run directory that
+  `mktemp -d` creates per build in `$WORKSPACE_TMP`, named
+  `aat-toolkit-run.<BUILD_TAG>.<random>` with an ownership mark naming the
+  job. Only a run directory verified as the template's (mark present, not a
+  symbolic link, expected contents) is removed: this build's in `post`
+  `cleanup`, and an earlier build's stale one in the first step. A consumer
+  directory or a symbolic link whose name matches `aat-toolkit-run.*` or the
+  old `aat-toolkit-out-*`, and the link's target, survive; no link is
+  followed.
 - The toolkit's CI installs a checksum-verified actionlint and requires the
   actionlint test to run there (`AAT_REQUIRE_ACTIONLINT=1`).
 
@@ -115,12 +127,51 @@ DX-02, the part of DX-04 its row names and DX-07 as implemented. The generated
 catalog files merged without conflict, and regenerating them made no change.
 The README sentence on which DX items are implemented now names DX-02 as well.
 
+Merging `beta` at 6e1a4ed (pull request #122, DX-08) into this branch
+conflicted in the same four test lists, which now list both
+`scripts.test_onboarding_benchmark` and `scripts.test_ci_templates`, and in
+`docs/roadmap.md`, which keeps this branch's DX-07 row and beta's DX-08 row.
+The generated catalog files merged without conflict, and regenerating them
+made no change.
+
+A later review found that the Jenkins first step ran
+`rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*`,
+which removed any consumer directory or symbolic link with a matching name;
+this was reproduced locally. The GitLab `after_script` had the same pattern
+with `rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*`. Both now remove only a
+directory verified as the template's own, as the acceptance criteria above
+describe. The GitHub template removes nothing: it writes only to a
+`$RUNNER_TEMP` subdirectory, which the runner provides per job. Regression
+tests in `scripts/test_ci_templates.py`:
+`JenkinsPipelineRun.test_consumer_directories_matching_the_run_name_survive`,
+`test_symlink_matching_the_run_name_and_its_target_survive`,
+`test_stale_run_directory_of_an_earlier_build_is_removed`,
+`test_run_directory_is_new_per_build_and_removed_after_it`,
+`test_run_directory_changed_by_the_build_is_left_in_place`,
+`GitLabPipelineRun.test_after_script_keeps_matching_entries_it_did_not_create`,
+and the structural tests
+`JenkinsStructure.test_evidence_is_per_build_and_removed_only_when_owned`,
+`JenkinsStructure.test_toolkit_lives_in_a_new_run_directory_outside_the_workspace`
+and `GitLabStructure.test_after_script_removes_only_this_jobs_directory`.
+Each of the new pipeline and structural tests fails or errors against the
+previous templates.
+
 ## Out of scope and known limits
 
-- The templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.
-  The tests run their shell commands locally with a stub `gradlew`.
-- The GitLab and Jenkins linters are not run in the toolkit's CI, and
-  actionlint is skipped locally when it is not on `PATH`.
+- No real provider pipeline run: the templates have not been run on GitHub
+  Actions, GitLab CI/CD or Jenkins infrastructure. The tests run their shell
+  commands locally with a stub `gradlew`, so they do not show that the
+  complete pipelines work on a real runner, executor or Jenkins controller.
+  In particular, the Jenkins `script { env.AAT_RUN_DIR = sh(returnStdout:
+  true, ...) }` step and the `post` `cleanup` condition are simulated by the
+  test harness, not run by Jenkins.
+- No native provider linter has run: `glab ci lint` for the GitLab template
+  and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
+  locally or in the toolkit's CI. Their tests are skipped unless the tool is
+  installed and `AAT_CI_PROVIDER_LINT=1` is set. actionlint runs in the
+  toolkit's CI and is skipped locally when it is not on `PATH`.
+- A GitLab job directory whose `after_script` never ran, for example because
+  the runner stopped, is not removed by a later job.
 - No record is signed: the evidence seal is a digest, not authenticated
   provenance. The supported trust model is a project build that is not
   hostile to its CI job; see
@@ -135,21 +186,26 @@ The README sentence on which DX items are implemented now names DX-02 as well.
 
 ## Tests and evidence
 
-Run on the merge commit b8d48fb with Python 3.13.5, Linux:
+Run on 8c103fe (tree c0dee71), which holds the temporary-directory fix on top
+of the merge of `beta` at 6e1a4ed, with Python 3.13.5, Linux:
 
-- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2859
-  tests, OK, 4 skipped. actionlint was not on `PATH` and
-  `AAT_CI_PROVIDER_LINT` was not set, so the provider linter tests did not
-  run; the skipped tests were not listed by name.
+- `python3 -m unittest scripts.test_ci_templates`: exit 0, 96 tests, OK,
+  3 skipped (actionlint was not on `PATH` and `AAT_CI_PROVIDER_LINT` was not
+  set, so the three provider linter tests did not run).
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2900
+  tests, OK, 4 skipped; the skipped tests were not listed by name.
 - `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
-- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`,
+  0 errors, 0 warnings.
 - `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
-  passed.
+  passed. `--write-manifests` made no change to the permission manifest or
+  the SBOM.
 - `ruff check --no-cache .` (ruff 0.17.6): exit 0, all checks passed.
 
-The commit that adds this page, the README sentence and the architecture
-entry was checked again after it was made; those results, against that
-commit, go in the pull request's Verification section.
+The commit that updates this page changes only this page; the validator, the
+security audit, Ruff and `scripts.test_ci_templates` were run again against
+it, and those results go in the pull request's Verification section. The
+full suite was not run again on that commit.
 
 CI run: see the pull request checks.
 
@@ -157,5 +213,7 @@ CI run: see the pull request checks.
 
 - Run each template once on its real CI system and record the commands and
   results in a record under `docs/verification/`.
+- Run `glab ci lint` on the GitLab template and the Jenkins
+  `declarative-linter` on the Jenkinsfile, and record the results.
 - Add a `scripts.test_ci_templates` row to the test module table in
   [development.md](../development.md).
