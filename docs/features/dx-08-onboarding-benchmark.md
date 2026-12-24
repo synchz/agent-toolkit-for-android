@@ -97,17 +97,25 @@ Feature record for pull request #122, branch
 
 ## Tests and evidence
 
-Run on the merge commit `c0118e2` (this branch merged with `beta` at
-`2215f28`), Linux, Python 3.13.5:
+Run on the merge commit `0be7f31` (this branch merged with `beta` at
+`300358a`), Linux, Python 3.13.5:
 
 | Command | Exit | Result |
 |---|---|---|
-| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2698 tests, OK (1 skipped), 1214.9 s |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2790 tests, OK (1 skipped), 1211.5 s |
 | `python3 scripts/validate_toolkit.py` | 0 | 0 error(s), 0 warning(s), file set git |
 | `python3 scripts/validate_toolkit.py --format json` | 0 | `ok` true, 0 errors, 0 warnings |
 | `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
 | `ruff check --no-cache .` (Ruff 0.17.6) | 0 | All checks passed |
-| `python3 scripts/aat.py onboarding-benchmark --root . --format text` | 0 | Verdict pass: `install_seconds` 0.052, `first_result_seconds` 1.573; temporary directory removed |
+| `python3 scripts/aat.py onboarding-benchmark --root . --format text` | 0 | Verdict pass: `install_seconds` 0.054, `first_result_seconds` 1.466; temporary directory removed |
+
+That merge brought in `aat init` (DX-02) from `beta`. Conflicts were only
+list additions on both sides: the suite lists in `.claude/CLAUDE.md`,
+`.github/workflows/ci.yml`, [ci.md](../ci.md) and
+[development.md](../development.md) now name both `scripts.test_init` and
+`scripts.test_onboarding_benchmark`; `scripts/boundaries.py` classifies both
+`init_project` and `onboarding_benchmark`; [cli.md](../cli.md) keeps both
+write-behaviour sentences; the two catalog files were regenerated.
 
 In that benchmark run `doctor` exited 0 with no required prerequisite
 missing, unlike the run recorded in
