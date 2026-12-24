@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Make one screen or app layout respond to the window, not to the device type,
 and draw edge to edge with correct insets. This skill does not redesign the
 visual style (see `material3`) or the navigation graph (see `navigation`).
@@ -72,8 +78,8 @@ Record the exit code of each command:
 - `./gradlew lint` reports locked orientation and resizability issues.
 - `./gradlew :<module>:connectedDebugAndroidTest` on a phone, a tablet and a
   foldable emulator proves layout tests per window class.
-- `aat ui-test --root . --input <request.json>` checks interactions per size.
-- `aat visual-diff ...` compares compact and expanded references.
+- `python3 -I -B <toolkit>/scripts/aat.py ui-test --root . --input <request.json>` checks interactions per size.
+- `python3 -I -B <toolkit>/scripts/aat.py visual-diff ...` compares compact and expanded references.
 
 Compose previews with `@PreviewScreenSizes` are design aids, not evidence.
 Report which window sizes and postures ran on an emulator and which on a

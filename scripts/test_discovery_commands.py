@@ -363,12 +363,29 @@ class StartCase(Base):
     def test_empty_directory(self):
         empty = self.tmp / "empty"
         empty.mkdir()
-        code, out, _ = self.in_process("start", "--root", empty, path=self.bin_dir(claude=False))
+        clean = {k: v for k, v in os.environ.items() if k not in aat.SESSION_MARKERS}
+        code, out, _ = self.in_process("start", "--root", empty, path=self.bin_dir(claude=False),
+                                       env=clean)
         self.assertEqual(code, 0)
         self.assertIn("project gradle not found", out)
         self.assertIn("next /agent-toolkit-for-android:android-select-architecture", out)
         self.assertIn("tool claude MISSING", out)
         self.assertTrue(out.rstrip().endswith("nothing was changed and no build was run"))
+
+    def test_claude_missing_inside_a_plugin_session_is_unverified(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        clean = {k: v for k, v in os.environ.items() if k not in aat.SESSION_MARKERS}
+        for marker in ("CLAUDECODE", "CLAUDE_PLUGIN_ROOT"):
+            with self.subTest(marker=marker), \
+                    mock.patch.object(subprocess, "run", side_effect=AssertionError("ran")):
+                code, document, _ = self.json_of(
+                    "start", "--root", empty, path=self.bin_dir(claude=False),
+                    env=dict(clean, **{marker: "1"}))
+                self.assertEqual(code, 0)
+                tools = {t["id"]: t for t in document["tools"]}
+                self.assertEqual(tools["claude"]["status"], "UNVERIFIED")
+                self.assertIn("plugin session", tools["claude"]["detail"])
 
     def test_start_does_not_run_claude(self):
         with mock.patch.object(subprocess, "run", side_effect=AssertionError("ran")), \
@@ -441,9 +458,10 @@ class DoctorToolsCase(Base):
                     encoding="utf-8")
         _, _, checks = self.checks("--tools", env=self.environ(ANDROID_HOME=str(sdk)))
         self.assertEqual(checks["adb"], {"id": "adb", "required": False, "status": "OK",
-                                         "detail": "found in the Android SDK, version 35.0.2"})
+                                         "detail": "found in the Android SDK named by ANDROID_HOME, "
+                                                   "version 35.0.2"})
         self.assertEqual(checks["emulator"]["detail"],
-                         "found in the Android SDK, version not recorded")
+                         "found in the Android SDK named by ANDROID_HOME, version not recorded")
 
     def test_git_version(self):
         path = self.bin_dir()
