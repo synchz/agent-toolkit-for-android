@@ -329,6 +329,52 @@ class BuildCase(Base):
                 self.assertIn("blocked: nothing was run and nothing was changed", lines)
                 self.assertFalse(any(line.startswith("ran ") for line in lines))
 
+    def test_stale_results_removed_before_a_failed_launch_are_reported(self):
+        root = self.project()
+        stale = root / "app" / "build" / "test-results" / "testDebugUnitTest"
+        stale.mkdir(parents=True)
+        (stale / "TEST-Old.xml").write_text("<testsuite tests='1'/>", encoding="utf-8")
+
+        def refuse_launch(*_args):
+            raise OSError("cannot start the wrapper")
+
+        def verify(directory, task, criterion, sha):
+            return verifier.verify(directory, task, criterion, sha, runner=refuse_launch,
+                                   revision=clean_git,
+                                   tree=lambda _root: {"head": SHA, "status": "",
+                                                       "files": []})
+        report = cs.plan_build(root, task=":app:testDebugUnitTest", execute=True,
+                               revision=clean_git, verify=verify)
+        self.assertFalse((stale / "TEST-Old.xml").exists())
+        self.assertFalse(report["ran"])
+        self.assertFalse(report["result"]["executed"])
+        self.assertEqual(report["result"]["failureClass"], verifier.INFRASTRUCTURE)
+        rel = "app/build/test-results/testDebugUnitTest/TEST-Old.xml"
+        self.assertEqual(report["result"]["removedStaleResults"], [rel])
+        self.assertFalse(report["dryRun"])
+        self.assertEqual(report["writes"], ["removed stale test result file %s" % rel])
+        lines = cs.render(report)
+        self.assertNotIn("blocked: nothing was run and nothing was changed", lines)
+        self.assertIn("removed stale test result file %s" % rel, lines)
+        self.assertFalse(any(line.startswith("ran ") for line in lines))
+
+    def test_result_keeps_the_complete_sealed_evidence(self):
+        root = self.project()
+
+        def verify(directory, task, criterion, sha):
+            return verifier.verify(directory, task, criterion, sha,
+                                   runner=lambda *_a: 0, revision=clean_git,
+                                   tree=lambda _root: {"head": SHA, "status": "",
+                                                       "files": []})
+        report = cs.plan_build(root, execute=True, revision=clean_git, verify=verify)
+        evidence = report["result"]["evidence"]
+        self.assertEqual(report["result"]["verdict"], verifier.PASSED)
+        self.assertEqual(verifier.verify_signature(evidence), [])
+        accepted, reasons = verifier.gate(evidence, SHA)
+        self.assertTrue(accepted, reasons)
+        self.assertEqual(verifier.verify_signature(json.loads(json.dumps(report))["result"]
+                                                   ["evidence"]), [])
+
     def test_tree_changed_run_does_not_claim_build_outputs_only(self):
         fake = FakeVerify(verifier.BLOCKED, verifier.TREE_CHANGED)
         report = cs.plan_build(self.project(), execute=True, revision=clean_git, verify=fake)
@@ -433,7 +479,51 @@ class FeatureCase(Base):
                 feature = cs.plan_feature(self.project(), request, registry=None)
                 fix = cs.plan_fix(self.project(), request)
                 for command in (feature["equivalent"][-1], fix["equivalent"][-1]):
-                    self.assertEqual(shlex.split(command), ["aat", "find", request])
+                    self.assertEqual(shlex.split(command), ["aat", "find", "--", request])
+
+    def test_request_starting_with_a_hyphen_is_not_an_option(self):
+        request = "--kind agent add a login screen"
+        for report in (cs.plan_feature(self.project(), request, registry=None),
+                       cs.plan_fix(self.project(), request)):
+            with self.subTest(report["intent"]):
+                argv = shlex.split(report["equivalent"][-1])[1:]
+                self.assertEqual(argv, ["find", "--", request])
+                parsed = aat.build_parser().parse_args(argv)
+                self.assertEqual(parsed.query, [request])
+                self.assertIsNone(parsed.kind)
+
+    def test_check_task_follows_the_module_type(self):
+        root = self.project(modules=(("app", "com.android.application"),
+                                     ("ui", "com.android.library"),
+                                     ("domain", "org.jetbrains.kotlin.jvm"),
+                                     ("model", "java-library")))
+        for request, task in (("add a use case to domain", ":domain:test"),
+                              ("add a field to model", ":model:test"),
+                              ("add a card to ui", ":ui:testDebugUnitTest"),
+                              ("add a screen to app", ":app:testDebugUnitTest")):
+            with self.subTest(request):
+                report = cs.plan_feature(root, request, registry=None)
+                self.assertEqual(report["checkTask"], task)
+                self.assertTrue(verifier.task_allowed(task))
+                self.assertIn("aat build --root <project> --task %s --execute" % task,
+                              [s["command"] for s in report["steps"]])
+
+    def test_check_task_is_unresolved_for_an_unknown_module_type(self):
+        root = self.project(modules=(("app", "com.android.application"),
+                                     ("shared", "org.jetbrains.kotlin.multiplatform"),
+                                     ("tools", "com.example.custom")))
+        for request, module in (("add a model to shared", ":shared"),
+                                ("add a task to tools", ":tools")):
+            with self.subTest(request):
+                report = cs.plan_feature(root, request, registry=None)
+                self.assertEqual(report["scope"], [module])
+                self.assertIsNone(report["checkTask"])
+                commands = [s["command"] for s in report["steps"]]
+                self.assertIn("aat build --root <project> --task <test task> --execute",
+                              commands)
+                self.assertFalse(any("testDebugUnitTest" in (c or "") for c in commands))
+                self.assertTrue(any(module in n and "unit test task" in n
+                                    for n in report["notes"]))
 
     def test_render_escapes_control_characters(self):
         report = cs.plan_feature(self.project(), "add café screen", registry=None)
@@ -482,10 +572,38 @@ class FixCase(Base):
     def test_app_out_of_memory_crash_is_a_defect(self):
         report = cs.plan_fix(self.project(), "the app crashes on launch",
                              log_text=OOM_CRASH_LOG, registry=self.registry)
-        self.assertEqual(report["w08"]["primaryClass"], "daemon-memory")
         self.assertEqual(report["kind"], "defect")
+        # The W08 match is kept out of the actionable findings (N03).
+        self.assertIsNone(report["w08"])
+        self.assertEqual(report["ignoredW08Classes"], ["daemon-memory"])
+        lines = cs.render(report)
+        self.assertFalse(any(line.startswith(("primary class", "class ")) for line in lines))
+        self.assertTrue(any(line.startswith("not a build failure") and "daemon-memory" in line
+                            for line in lines))
         self.assertEqual(report["evidence"]["line"], 1)
         self.assertEqual([r["name"] for r in report["routes"]][:3], list(cs.DEFECT_ROUTES))
+
+    def test_runtime_crash_outweighs_build_words_in_the_request(self):
+        for request in ("The release build crashes on launch",
+                        "the app crashes after enabling R8",
+                        "crash after a dependency upgrade"):
+            with self.subTest(request):
+                self.assertIsNotNone(cs.BUILD_WORDS.search(request))
+                report = cs.plan_fix(self.project(), request, log_text=OOM_CRASH_LOG,
+                                     registry=self.registry)
+                self.assertEqual(report["kind"], "defect")
+                self.assertEqual([r["name"] for r in report["routes"]][:3],
+                                 list(cs.DEFECT_ROUTES))
+                self.assertIsNone(report["w08"])
+
+    def test_build_words_with_a_gradle_failure_log_stay_w08(self):
+        for log in (GRADLE_OOM_LOG, GRADLE_OOM_LOG + OOM_CRASH_LOG, GRADLE_LOG):
+            with self.subTest(log[:40]):
+                report = cs.plan_fix(self.project(), "The release build crashes",
+                                     log_text=log)
+                self.assertEqual(report["kind"], "build")
+                self.assertIsNotNone(report["w08"])
+                self.assertEqual(report["ignoredW08Classes"], [])
 
     def test_gradle_out_of_memory_is_still_a_build_failure(self):
         report = cs.plan_fix(self.project(), "it broke", log_text=GRADLE_OOM_LOG)
@@ -523,6 +641,18 @@ class CheckCase(Base):
         self.assertEqual([r["name"] for r in report["routes"]], list(cs.CHECK_ROUTES[True]))
         for check in report["checks"]:
             self.assertIn(check["status"], cs.CHECK_STATUSES)
+
+    def test_check_says_it_is_readiness_only(self):
+        report = cs.run_check(self.project(), revision=clean_git)
+        self.assertTrue(report["readinessOnly"])
+        self.assertIn("the project's tests", report["notRun"])
+        self.assertIn("the toolkit validator", report["notRun"])
+        self.assertEqual(report["verifyWith"], "aat build --root <project> --task <task> --execute")
+        line = next(x for x in cs.render(report) if x.startswith("readiness only"))
+        self.assertIn("were not run", line)
+        self.assertIn("aat build", line)
+        toolkit = cs.run_check(ROOT, revision=clean_git)
+        self.assertEqual(toolkit["verifyWith"], "python scripts/validate_toolkit.py")
 
     def test_check_report_has_no_steps(self):
         # docs/cli.md lists `steps` for build, feature and fix only.

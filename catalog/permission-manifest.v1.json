@@ -731,7 +731,7 @@
         "delegates:verifier.verify"
       ],
       "readOnly": false,
-      "sha256": "d50490d6350ecdccfa0a471587ba6a0e41e0d4aef62cb8fa4b091b9797d4b3c6",
+      "sha256": "29d3c7505f8eb7ebbe7f49b50d2997a99737e3c0490e25be712e99bee6907c33",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1771,7 +1771,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "944e8fdedd657e6d663bb0e2079cd4fb517ab14bda79357ef821d6d5f1d17fc5",
+      "sha256": "01b414f53501c7bfd96c2dd6a73b02b014ded59009e7fb7120773cb444610bc9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2837,7 +2837,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "2a43e50e1a78330628ab5bd076a5b0f91ecfcb6e38ea90ff9909e9fe3c1dbc17",
+  "contentSha256": "0cb310a472c8fa593d8c166ec8c7cc0408c02ee1aa247c9f5a0a5784ff6429a5",
   "counts": {
     "agent": 17,
     "command": 11,

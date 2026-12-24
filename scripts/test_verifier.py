@@ -242,6 +242,25 @@ class BindingCase(Base):
                 self.assertEqual(result["evidence"]["exitCode"], -1)
 
 
+    def test_stale_results_removed_before_a_failed_launch_are_reported(self):
+        # Nothing ran, but the cleanup before the launch did change files.
+        self.write("TEST-old.xml", "x")
+        rel = (self.results / "TEST-old.xml").relative_to(self.root).as_posix()
+        result = self.verify(runner=self.runner(raises=OSError("cannot start")))
+        self.assert_verdict(result, "unavailable", "infrastructure")
+        self.assertFalse(result["executed"])
+        self.assertFalse((self.results / "TEST-old.xml").exists())
+        self.assertEqual(result["removedStaleResults"], [rel])
+        self.assertEqual(self.verify(expected=OTHER)["removedStaleResults"], [])
+
+    def test_remove_stale_records_each_deletion(self):
+        self.write("TEST-a.xml", "x")
+        self.write("TEST-b.xml", "y")
+        removed = []
+        verifier._remove_stale(self.root, verifier.RESULT_GLOB, (), removed)
+        self.assertEqual(sorted(Path(r).name for r in removed), ["TEST-a.xml", "TEST-b.xml"])
+
+
 class TrackedStateCase(Base):
     def test_state_is_recorded_on_a_pass(self):
         result = self.verify()

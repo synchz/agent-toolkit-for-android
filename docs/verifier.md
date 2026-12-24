@@ -74,7 +74,11 @@ digests) and `skippedTrackedResults`, plus `taskKind` for a build task.
 Next to the sealed evidence, the result returned by `verify` carries
 `executed`: true only when the Gradle process ran (it exited or timed out),
 false for a refusal before the run. `exitCode` alone cannot tell, because it
-stays -1 both for a refusal and after a timeout.
+stays -1 both for a refusal and after a timeout. It also carries
+`removedStaleResults`, the stale result files (relative to the root) removed
+in step 4. That list is kept apart from `executed`: when the Gradle process
+then fails to start (`infrastructure`), `executed` is false but those files
+are already gone.
 
 ## Build and lint tasks
 

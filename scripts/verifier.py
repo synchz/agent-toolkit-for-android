@@ -184,13 +184,15 @@ def _snapshot(root, pattern):
     return seen
 
 
-def _remove_stale(root, pattern, tracked=()):
+def _remove_stale(root, pattern, tracked=(), removed=None):
     """Delete earlier result files and result symlinks; a link's target is untouched.
 
     A path in `tracked` (relative to `root`, with "/") is under version
     control and is never deleted. Returns those skipped paths, sorted. Only a
     path with a `build` directory segment, and none inside `.git` or
-    `.gradle`, is ever deleted, whatever `pattern` matches.
+    `.gradle`, is ever deleted, whatever `pattern` matches. Each deleted path
+    is appended to `removed` when it is a list, as soon as it is deleted, so
+    a caller still knows what was deleted when a later deletion fails.
     """
     root = Path(root)
     files, links = _scan(root, pattern)
@@ -204,6 +206,8 @@ def _remove_stale(root, pattern, tracked=()):
             skipped.append(rel)
             continue
         path.unlink()
+        if removed is not None:
+            removed.append(rel)
     return sorted(skipped)
 
 
@@ -355,8 +359,9 @@ def _environment(prefix):
             "toolchain": "gradle-wrapper" + ("+prefix" if prefix else "")}
 
 
-def _result(verdict, failure_class, evidence, executed=False):
+def _result(verdict, failure_class, evidence, executed=False, removed=()):
     return {"verdict": verdict, "failureClass": failure_class, "executed": executed,
+            "removedStaleResults": sorted(removed),
             "evidence": evidencecheck.seal(evidence)}
 
 
@@ -389,6 +394,10 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     exited or timed out). A refusal before the run (a task, revision, dirty
     tree, wrapper or infrastructure check) is `executed: False`; `exitCode`
     alone cannot tell, since it stays -1 both then and after a timeout.
+
+    `removedStaleResults` lists the stale result files (relative to `root`)
+    deleted before the run. It is tracked apart from `executed`: when the
+    launch fails after the cleanup, nothing ran but those files are gone.
     """
     # Resolved, so the wrapper is run by path: `Path(".") / "gradlew"` is the
     # bare name `gradlew`, which a process launcher looks up on PATH instead.
@@ -404,10 +413,11 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
               "skippedTrackedResults": []}
 
     ran = []
+    removed = []
 
     def done(verdict, failure_class, **changes):
         record.update(changes, verdict=verdict, finishedAt=clock())
-        return _result(verdict, failure_class, record, executed=bool(ran))
+        return _result(verdict, failure_class, record, executed=bool(ran), removed=removed)
 
     if not task_allowed(task, allowed):
         return done(BLOCKED, TASK_NOT_ALLOWED)
@@ -438,7 +448,7 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     # A build or lint task writes no result files, so none are removed or read.
     if not build:
         try:
-            skipped = _remove_stale(root, pattern, state_before["files"])
+            skipped = _remove_stale(root, pattern, state_before["files"], removed)
         except OSError:
             return done(UNAVAILABLE, INFRASTRUCTURE)
         record["skippedTrackedResults"] = skipped

@@ -62,7 +62,7 @@ it from text read from the project.
 | `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
 | `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
 | `aat fix --root PATH --request TEXT [--log FILE] [--dry-run]` | Routes a failing build to the W08 recovery plan, or a defect to the defect specialists; writes nothing |
-| `aat check --root PATH` | Static inspection, readiness checks and, on a toolkit root, the script import boundaries; writes nothing |
+| `aat check --root PATH` | Static inspection, readiness checks and, on a toolkit root, the script import boundaries; writes nothing and runs no Gradle task, test or validator |
 | `aat vibe start\|preview\|answer\|resume\|amend\|status\|export ...` | Vibe Mode: a product prompt or brief to clarified requirements, a traced multi-epic plan and an orchestrated run; see [Vibe Mode](#vibe-mode) |
 
 | Option | Meaning |
@@ -673,16 +673,22 @@ by default. Only `build --execute` runs anything.
 | Command | Plan | Exit 1 when |
 |---|---|---|
 | `build` | The task (by default `assembleDebug` of the first application module, else of the first library module), the git revision, the blockers and the `aat verify` call it stands for. A task the verifier does not allow exits 2. With `--execute` and no blocker, it calls the verifier once from the detected Gradle root (the checkout itself, or a nested root such as `android/`), with criterion `build` and the current `HEAD`, and prints the verdict; a failure is routed to W08. Blockers are no Gradle project, no wrapper (both `gradlew` and `gradle/wrapper/gradle-wrapper.properties` at the Gradle root), no Android module without `--task` (an Android plugin applied in the root build script counts as module `:`, whose tasks are `:assembleDebug` and `:testDebugUnitTest`) and, for `--execute`, no git commit or uncommitted changes | A blocker is found, or the executed task's verdict is not `passed` |
-| `feature` | The modules the request names (its scope), the unit test task that checks each slice, and the workflow: inspect, `feature-planner`, `feature-vertical-slice`, `aat build --execute` and `android-reviewer`, followed by the best registry matches of the request. Without a Gradle project the plan starts with `android-select-architecture` | Never |
-| `fix` | `kind` `build` when the request names a build failure or `--log` holds a failure W08 classifies, else `defect`. A log that shows an app crash or ANR (`FATAL EXCEPTION`, `AndroidRuntime`, `ANR in`) and no failed Gradle build is a `defect`, even when W08 matches a shared name such as `OutOfMemoryError`. A build plan holds the W08 classes and recovery steps, least invasive first, routed to `android-build-resolver` and `gradle-troubleshooting`; without `--log` its first step asks for the failing output. A defect plan routes to `debugging-and-error-recovery`, `android-code-fixer` and `unit-test-writer`, and quotes the first exception line of `--log` | Never |
-| `check` | Checks `gradle-project`, `gradle-wrapper`, `support`, `modules`, `git`, `project-guidance` and `boundaries`, each `OK`, `MISSING`, `UNSUPPORTED`, `FAILED`, `UNVERIFIED` or `SKIPPED`, and whether it is required. On a toolkit root (`.claude-plugin/plugin.json` and `scripts/boundaries.py`) the Gradle checks are not required and `boundaries` runs `boundaries.check_tree` on `ROOT/scripts`; elsewhere it is `SKIPPED` | A required check is `MISSING`, `UNSUPPORTED` or `FAILED` |
+| `feature` | The modules the request names (its scope), the unit test task that checks each slice (`testDebugUnitTest` for an Android application, library or dynamic feature module, `test` for a Kotlin JVM or `java-library` module; for any other or unknown module type the task is left unresolved as `<test task>`, `checkTask` is null and a note asks for it), and the workflow: inspect, `feature-planner`, `feature-vertical-slice`, `aat build --execute` and `android-reviewer`, followed by the best registry matches of the request. Without a Gradle project the plan starts with `android-select-architecture` | Never |
+| `fix` | `kind` `build` when the request names a build failure or `--log` holds a failure W08 classifies, else `defect`. A log that shows an app crash or ANR (`FATAL EXCEPTION`, `AndroidRuntime`, `ANR in`) and no failed Gradle build is a `defect`, even when W08 matches a shared name such as `OutOfMemoryError`, and even when the request uses build words such as `build`, `R8` or `dependency` ("the release build crashes on launch"); a log that also shows a failed Gradle build stays `build`. In a defect plan `w08` is null and the W08 classes the log matched are listed only under `ignoredW08Classes`, as not applied. A build plan holds the W08 classes and recovery steps, least invasive first, routed to `android-build-resolver` and `gradle-troubleshooting`; without `--log` its first step asks for the failing output. A defect plan routes to `debugging-and-error-recovery`, `android-code-fixer` and `unit-test-writer`, and quotes the first exception line of `--log` | Never |
+| `check` | Readiness only: it never runs Gradle, the project's tests or the toolkit validator, and its report says so (`readinessOnly`, `notRun` and `verifyWith`, the command that does verify: `aat build --execute` on a project, `python scripts/validate_toolkit.py` on a toolkit root). Checks `gradle-project`, `gradle-wrapper`, `support`, `modules`, `git`, `project-guidance` and `boundaries`, each `OK`, `MISSING`, `UNSUPPORTED`, `FAILED`, `UNVERIFIED` or `SKIPPED`, and whether it is required. On a toolkit root (`.claude-plugin/plugin.json` and `scripts/boundaries.py`) the Gradle checks are not required and `boundaries` runs `boundaries.check_tree` on `ROOT/scripts`; elsewhere it is `SKIPPED` | A required check is `MISSING`, `UNSUPPORTED` or `FAILED` |
 
 The JSON document holds the report under `shortcut`, with `intent`, `mode`
 (`plan`, `execute` or `read-only`), `dryRun`, `ran`, `writes` (empty unless
 the task ran), `project`, `steps` (not in `check`), `routes`, `equivalent`
 and `ok`. `ran` is true only when the verifier reports that Gradle ran
 (`executed`); a refusal before the run, such as `stale-revision`,
-`dirty-tree` or `no-wrapper`, leaves it false. A
+`dirty-tree` or `no-wrapper`, leaves it false. When the verifier removed stale
+test result files before a launch that then failed, `ran` stays false but
+`dryRun` is false, `writes` names each removed file and `result` lists them
+under `removedStaleResults`. An executed `result` holds the verifier's whole
+sealed record under `evidence`. The `aat find -- REQUEST` equivalent puts
+`--` before the request, so a request that starts with a dash is not read as
+an option. A
 `--request` that is empty or longer than 2000 characters exits 2.
 
 ## Orchestration patterns
