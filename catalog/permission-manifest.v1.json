@@ -663,6 +663,30 @@
     },
     {
       "declaresTools": true,
+      "executes": "process",
+      "id": "script:check_feature_docs",
+      "inheritsAllTools": false,
+      "justification": {
+        "processes": "runs read-only git commands (rev-parse, diff, cat-file) through gitenv to compare two revisions"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/check_feature_docs.py",
+      "processEvidence": [
+        "subprocess"
+      ],
+      "readOnly": false,
+      "sha256": "f0a3fc64c2df6b52e7397b4de42fcfc956e99a54ada910de3eb36bfd66b19f50",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
+    },
+    {
+      "declaresTools": true,
       "executes": "none",
       "id": "script:checkpoint",
       "inheritsAllTools": false,
@@ -1664,7 +1688,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "cb85ecfc998fbbec7535403bacaf61a5c2f3488bd83cfd78998d3404fa4c98a4",
+      "sha256": "2773007d39299b44ad2d1fd8a8477330d51a29ef32b5b074be64471352509bb2",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2886,13 +2910,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "1d3455d3e75caa59e8664c4b31ef6abbbdfb18d3c75ba36f70ed0cfdf3e4acea",
+  "contentSha256": "dc46f2b35e2f0e615fd3cc045993e46b78dce0eea6188aa6e5063b8ac84671a6",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 57,
+    "script": 58,
     "skill": 47,
-    "total": 132
+    "total": 133
   },
   "kind": "permission-manifest",
   "policy": {

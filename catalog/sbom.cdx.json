@@ -1124,6 +1124,40 @@
       "version": "0.2.0-rc.1"
     },
     {
+      "bom-ref": "script:check_feature_docs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f0a3fc64c2df6b52e7397b4de42fcfc956e99a54ada910de3eb36bfd66b19f50"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/check_feature_docs.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
       "bom-ref": "script:checkpoint",
       "hashes": [
         {
@@ -2556,7 +2590,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "cb85ecfc998fbbec7535403bacaf61a5c2f3488bd83cfd78998d3404fa4c98a4"
+          "content": "2773007d39299b44ad2d1fd8a8477330d51a29ef32b5b074be64471352509bb2"
         }
       ],
       "licenses": [
@@ -4560,6 +4594,7 @@
         "script:background",
         "script:boundaries",
         "script:check_claude_code",
+        "script:check_feature_docs",
         "script:checkpoint",
         "script:clarification",
         "script:cli_shortcuts",
@@ -4722,7 +4757,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:4de702db-0721-5c90-8743-8ff82cf59c05",
+  "serialNumber": "urn:uuid:e2218914-6b41-5917-a8f1-b90f0f9cab89",
   "specVersion": "1.5",
   "version": 1
 }
