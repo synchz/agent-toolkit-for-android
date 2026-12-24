@@ -11,7 +11,7 @@ Run from the repository root, with Python 3.11 and with Python 3.13:
 ```
 ruff check --no-cache .
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_onboarding_benchmark scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
 python scripts/aat.py security-audit --root . --format text
@@ -65,6 +65,24 @@ on `beta` is a GitHub repository setting; the workflow file cannot enforce it.
 runs on demand and on pull requests to `beta` that change the runner, its
 tests or the workflow. See [device-runner.md](device-runner.md). Its unit tests,
 `scripts.test_devicerunner`, are part of the suite above.
+
+## Onboarding benchmark workflow
+
+`.github/workflows/onboarding-benchmark.yml` is a separate workflow for
+DX-08. It runs on demand (`workflow_dispatch`) and on pull requests to
+`beta`, `develop` and `main` that change `scripts/onboarding_benchmark.py`,
+its tests, `scripts/maintenance.py` or the workflow. On a fresh
+`ubuntu-latest` runner it checks out the commit, records the runner (OS,
+image, CPU count, memory, disk, Python), installs the toolkit by exporting the
+committed files with `git archive` into a new directory, and runs
+`aat onboarding-benchmark --runs 5` from that copy in text and JSON. The
+install and the benchmark run inside a network namespace with no network
+(`sudo unshare --net`, then back to the runner user), and a connection
+attempt in that namespace must fail. The temporary directory the benchmark
+uses is listed before and after the run and must be empty afterwards. The
+output is uploaded as the artifact `onboarding-benchmark-<commit>`. It uses no
+secret and no Claude Code CLI. See
+[verification/onboarding-benchmark.md](verification/onboarding-benchmark.md).
 
 ## Security workflows
 
