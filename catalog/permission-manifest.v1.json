@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "bf66dddc9bd79a4aae3f069671afba1613faba5174600ff3a728d38aed7b0045",
+      "sha256": "d0ddeb99fd1d60b924804957d1f5c60f41926611819561068133b25bc068dcb6",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -888,7 +888,7 @@
       "path": "scripts/discovery_modules.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "d328b2df263ee018c06a370b7ab5d165ddcb8b6b4b2578147634b2c8dcb0da4b",
+      "sha256": "b6eec8574cdd583f4e465eb1f4d9010f526b2a088c1397f27008c112bed66d96",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1088,7 +1088,7 @@
       "path": "scripts/inspect_project.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "0c2aced27ed50ba713996adf83da963ff3824b9002a6c68d54997fd113a0eca6",
+      "sha256": "350f2a1eb9b8406fbdd8e7580d226c42b5cd623cfa4f871fc1380a3dea06ba70",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1910,7 +1910,7 @@
       "pack": "core",
       "path": ".claude/skills/android-inspect-project/",
       "readOnly": true,
-      "sha256": "1b713f361909c31bc5e6ea8e9891adb61df4ce0ad2085d53cb7d889fb90db51c",
+      "sha256": "cb513455922ce3eecdab1d519bdafc7968ae5abb275035a71d5df176f07b2157",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2799,7 +2799,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "e98d6c4f7ff8868ecd49f958ab506d405ae9125fcb27dcc1974931d5953f25f8",
+  "contentSha256": "bbb120f25b1daf3c92f0843f42a0f2bb887d5b678b2e06f9e5212d25c5b7450a",
   "counts": {
     "agent": 17,
     "command": 11,
