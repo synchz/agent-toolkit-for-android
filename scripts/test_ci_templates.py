@@ -639,18 +639,23 @@ class JenkinsStructure(unittest.TestCase):
         cleanup = next(i for i, line in enumerate(lines) if line.startswith("rm -rf"))
         self.assertLess(cleanup, first_check)
         self.assertIn('"$WORKSPACE_TMP"/aat-toolkit-out-*', lines[cleanup])
-        # Only earlier builds' folders inside the toolkit's own directory are
-        # removed from the workspace, never a consumer path such as aat-out.
-        self.assertIn('"$WORKSPACE/aat-toolkit-evidence"/build-*', lines[cleanup])
+        # In the workspace only the template's own records are removed, file
+        # by file, after the ownership check; never a whole folder by glob and
+        # never a consumer path such as aat-out.
         self.assertNotIn('"$WORKSPACE/aat-out"', self.body)
-        for line in lines:
-            if line.startswith("rm "):
-                with self.subTest(line=line):
-                    for target in shlex.split(line)[2:]:
-                        self.assertRegex(target, r"^\$WORKSPACE_TMP/aat-toolkit(-out-\*)?$|"
-                                                 r"^\$WORKSPACE/aat-toolkit-evidence/build-\*$")
-        archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)", allowEmptyArchive: (\w+)',
-                              self.body)
+        self.assertNotIn("$WORKSPACE/aat-toolkit-evidence\"/build-*", lines[cleanup])
+        removals = [line for line in lines if line.startswith(("rm ", "rmdir "))]
+        self.assertEqual(len(removals), 5, removals)
+        self.assertLess(next(i for i, line in enumerate(lines) if "aat_foreign \"$entry\"" in line),
+                        lines.index(removals[1]))
+        for line in removals:
+            with self.subTest(line=line):
+                for target in shlex.split(line)[2 if line.startswith("rm ") else 1:]:
+                    self.assertRegex(target, r"^\$WORKSPACE_TMP/aat-toolkit(-out-\*)?$|"
+                                             r"^\$entry(/(inspect|evidence)\.json|/\$AAT_MARK)?$|"
+                                             r"^\$AAT_EVIDENCE(/\$AAT_MARK)?$")
+        archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)", allowEmptyArchive: (\w+)'
+                              r', followSymlinks: false', self.body)
         self.assertEqual(archives,
                          [("aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", "false"),
                           ("aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", "true")])
@@ -665,7 +670,9 @@ class JenkinsStructure(unittest.TestCase):
 
     def test_shell_steps_are_not_interpolated_by_groovy(self):
         self.assertNotRegex(self.body, r'\bsh\s+"')
-        self.assertEqual(len(re.findall(r"\bsh\s+'''", self.body)),
+        self.assertEqual(len(re.findall(r"\bsh\s+'''", self.body))
+                         + len(re.findall(r"\bsh\(returnStatus: true, script: '[^']*'\)",
+                                          self.body)),
                          len(re.findall(r"\bsh\b", self.body)))
 
     def test_toolkit_lives_outside_the_workspace(self):
@@ -1173,6 +1180,25 @@ class GitLabPipelineRun(PipelineRun):
         self.assertEqual((self.project / EVIDENCE_DIR / "notes.txt").read_text(
             encoding="utf-8"), "consumer\n")
 
+    def test_symlinked_toolkit_evidence_directory_is_refused(self):
+        # A committed link named aat-toolkit-evidence: mkdir without -p fails
+        # on it, so nothing is written or removed through it.
+        workspace = self.tmp / "builds" / "project"
+        workspace.mkdir(parents=True)
+        (workspace / EVIDENCE_DIR).symlink_to("reports", target_is_directory=True)
+        committed = {"reports/build-1/inspect.json": '{"consumer": 1}\n',
+                     "reports/notes.txt": "consumer\n"}
+        order, results, artifacts = self.run_pipeline(committed=committed)
+        self.assertNotEqual(results["aat-inspect"], 0)
+        self.assertIn("File exists", self.output["aat-inspect"])
+        self.assertEqual([results[n] for n in order[1:]], [None, None, None])
+        self.assertTrue((self.project / EVIDENCE_DIR).is_symlink())
+        self.assertEqual(sorted(p.relative_to(self.project / "reports").as_posix()
+                                for p in (self.project / "reports").rglob("*") if p.is_file()),
+                         ["build-1/inspect.json", "notes.txt"])
+        self.assertEqual((self.project / "reports" / "build-1" / "inspect.json").read_text(
+            encoding="utf-8"), '{"consumer": 1}\n')
+
     def test_pipeline_included_beside_build_and_deploy_stages_passes(self):
         order, results, _ = self.run_pipeline(consumer=GitLabInclude.CONSUMER)
         self.assertEqual([n for n in order if n.startswith("aat-")],
@@ -1269,10 +1295,16 @@ class JenkinsPipelineRun(PipelineRun):
                   if m.start() > post]
         found = []
         for m in re.finditer(r"sh '''(.*?)'''|archiveArtifacts artifacts: \"([^\"]+)\", "
-                             r"allowEmptyArchive: (true|false)", body, re.S):
+                             r"allowEmptyArchive: (true|false)|"
+                             r"if \(sh\(returnStatus: true, script: '([^']*)'\) == 0\)",
+                             body, re.S):
             section = max((mark for mark in marks if mark[0] < m.start()))
             if m.group(1) is not None:
                 found.append((section[1:], "sh", jenkins_shell(m.group(1))))
+            elif m.group(4) is not None:
+                # A guard: the archive after it in the same section runs
+                # only when this shell exits 0.
+                found.append((section[1:], "guard", m.group(4)))
             else:
                 found.append((section[1:], "archive", (m.group(2), m.group(3) == "true")))
         return found
@@ -1304,10 +1336,15 @@ class JenkinsPipelineRun(PipelineRun):
                 continue
             if condition == "unsuccessful" and result == "SUCCESS":
                 continue
+            guarded = True
             for (kind, name), step, value in steps:
                 if (kind, name) != ("post", condition):
                     continue
-                if step == "sh":
+                if step == "guard":
+                    guarded = self.shell(value, workspace, env)[0] == 0
+                elif not guarded:
+                    continue
+                elif step == "sh":
                     code, out = self.shell(value, workspace, env)
                     log["post-" + condition] = out
                     if code:
@@ -1346,7 +1383,123 @@ class JenkinsPipelineRun(PipelineRun):
                 consumer_files_unchanged(self, workspace)
         # Build 8 removed build 7's folder, inside the toolkit's directory only.
         self.assertEqual(sorted(p.name for p in (workspace / EVIDENCE_DIR).iterdir()),
-                         ["build-8"])
+                         [".aat-toolkit-owned", "build-8"])
+
+    def snapshot(self, root):
+        """Every path under root, without following links, with each file's
+        text and each link's target."""
+        found = {}
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                found[relative] = ("link", os.readlink(path))
+            elif path.is_file():
+                found[relative] = ("file", path.read_text(encoding="utf-8"))
+            else:
+                found[relative] = ("dir", None)
+        return found
+
+    def assert_refused(self, workspace, number, result, ran, archived, log, kept):
+        self.assertEqual((result, ran), ("FAILURE", ["toolkit"]), log)
+        self.assertIn("was not created by this template", log["toolkit"])
+        self.assertEqual(archived, [])
+        self.assertEqual(self.snapshot(workspace / EVIDENCE_DIR), kept)
+        self.assertFalse((Path(str(workspace) + "@tmp") / ("aat-toolkit-out-%d" % number))
+                         .exists())
+
+    def test_consumer_build_folders_in_the_evidence_directory_are_kept(self):
+        # A project that already has aat-toolkit-evidence/build-* of its own,
+        # without the template's mark, or with the mark at the top but its own
+        # files in a build folder: the build fails and changes nothing there.
+        cases = {
+            "unmarked": {EVIDENCE_DIR + "/build-3/inspect.json": '{"consumer": 3}\n',
+                         EVIDENCE_DIR + "/build-3/notes.txt": "consumer\n",
+                         EVIDENCE_DIR + "/build-4/evidence.json": '{"consumer": 4}\n'},
+            "marked-top": {EVIDENCE_DIR + "/.aat-toolkit-owned": "consumer\n",
+                           EVIDENCE_DIR + "/build-3/inspect.json": '{"consumer": 3}\n'},
+            "extra-file": {EVIDENCE_DIR + "/.aat-toolkit-owned": "consumer\n",
+                           EVIDENCE_DIR + "/build-3/.aat-toolkit-owned": "consumer\n",
+                           EVIDENCE_DIR + "/build-3/inspect.json": '{"consumer": 3}\n',
+                           EVIDENCE_DIR + "/build-3/report.xml": "<testsuite/>\n"},
+            "other-entry": {EVIDENCE_DIR + "/.aat-toolkit-owned": "consumer\n",
+                            EVIDENCE_DIR + "/notes.txt": "consumer\n"},
+            "this-build": {EVIDENCE_DIR + "/build-9/inspect.json": '{"consumer": 9}\n'},
+        }
+        for name, committed in cases.items():
+            with self.subTest(case=name):
+                self.setUp()
+                workspace = self.tmp / "workspace"
+                self.revision = self.make_project(workspace, committed=committed)
+                kept = self.snapshot(workspace / EVIDENCE_DIR)
+                result, ran, archived, log = self.build(9, workspace)
+                self.assert_refused(workspace, 9, result, ran, archived, log, kept)
+
+    def test_symlinked_evidence_directory_is_refused(self):
+        workspace = self.tmp / "workspace"
+        self.revision = self.make_project(workspace, committed={
+            "reports/build-5/inspect.json": '{"consumer": 5}\n',
+            "reports/build-5/.aat-toolkit-owned": "consumer\n",
+            "reports/build-9/inspect.json": '{"consumer": 9}\n',
+            "reports/.aat-toolkit-owned": "consumer\n"})
+        (workspace / EVIDENCE_DIR).symlink_to("reports", target_is_directory=True)
+        target = self.snapshot(workspace / "reports")
+        result, ran, archived, log = self.build(9, workspace)
+        self.assertEqual((result, ran, archived), ("FAILURE", ["toolkit"], []), log)
+        self.assertIn("was not created by this template", log["toolkit"])
+        self.assertTrue((workspace / EVIDENCE_DIR).is_symlink())
+        self.assertEqual(self.snapshot(workspace / "reports"), target)
+
+    def test_symlinked_build_folder_or_record_is_refused(self):
+        for name in ("folder", "record", "mark"):
+            with self.subTest(case=name):
+                self.setUp()
+                workspace = self.tmp / "workspace"
+                self.revision = self.make_project(workspace, committed={
+                    "reports/inspect.json": '{"consumer": 1}\n',
+                    "reports/.aat-toolkit-owned": "consumer\n"})
+                first = self.build(1, workspace)
+                self.assertEqual(first[0], "SUCCESS", first[3])
+                build = workspace / EVIDENCE_DIR / "build-1"
+                if name == "folder":
+                    shutil.rmtree(build)
+                    build.symlink_to("../reports", target_is_directory=True)
+                elif name == "record":
+                    (build / "inspect.json").unlink()
+                    (build / "inspect.json").symlink_to("../../reports/inspect.json")
+                else:
+                    (build / ".aat-toolkit-owned").unlink()
+                    (build / ".aat-toolkit-owned").symlink_to(
+                        "../../reports/.aat-toolkit-owned")
+                kept = self.snapshot(workspace / EVIDENCE_DIR)
+                reports = self.snapshot(workspace / "reports")
+                result, ran, archived, log = self.build(2, workspace)
+                self.assert_refused(workspace, 2, result, ran, archived, log, kept)
+                self.assertEqual(self.snapshot(workspace / "reports"), reports)
+
+    def test_consumer_files_beside_a_consumer_evidence_directory_survive(self):
+        # The refusal leaves the rest of the workspace as it was too.
+        workspace = self.tmp / "workspace"
+        committed = dict(CONSUMER_AAT_OUT)
+        committed[EVIDENCE_DIR + "/build-1/inspect.json"] = '{"consumer": 1}\n'
+        self.revision = self.make_project(workspace, committed=committed)
+        add_ignored_consumer_file(workspace)
+        result, ran, archived, log = self.build(2, workspace)
+        self.assertEqual((result, ran, archived), ("FAILURE", ["toolkit"], []), log)
+        consumer_files_unchanged(self, workspace)
+        self.assertEqual((workspace / EVIDENCE_DIR / "build-1" / "inspect.json")
+                         .read_text(encoding="utf-8"), '{"consumer": 1}\n')
+
+    def test_evidence_folder_replaced_during_the_build_is_not_written(self):
+        # The Gradle task swaps the marked folder for a link to a consumer
+        # directory; post copies nothing through it and archives nothing.
+        change = ('rm -rf "$WORKSPACE/aat-toolkit-evidence" && mkdir -p "$WORKSPACE/reports" && '
+                  'ln -s reports "$WORKSPACE/aat-toolkit-evidence"')
+        workspace = self.tmp / "workspace"
+        result, ran, archived, log = self.build(4, workspace, gradlew_extra=change)
+        self.assertEqual(result, "FAILURE")
+        self.assertIn("was made during the build, not by this template", log["post-always"])
+        self.assertEqual(archived, [])
+        self.assertEqual(list((workspace / "reports").iterdir()), [])
 
     def test_early_failure_archives_nothing(self):
         result, ran, archived, _ = self.build(1, self.tmp / "workspace", sha=PLACEHOLDER_SHA)

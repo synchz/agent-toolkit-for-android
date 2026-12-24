@@ -13,9 +13,13 @@
 // docs/ci-templates.md.
 //
 // Evidence goes to aat-toolkit-evidence/build-<BUILD_NUMBER> in the
-// workspace, a directory the template owns, and only that folder is archived,
-// so a reused workspace never publishes the evidence of an earlier build. No
-// other workspace path, such as a project's own aat-out, is written or removed.
+// workspace, and only that folder is archived, so a reused workspace never
+// publishes the evidence of an earlier build. The template marks every folder
+// it creates there with a .aat-toolkit-owned file. A build fails before it
+// changes anything if aat-toolkit-evidence is a symbolic link, lacks the mark
+// or holds anything the template did not create; only the template's own
+// records of earlier builds are removed. No other workspace path, such as a
+// project's own aat-out, is written or removed.
 //
 // The shell blocks use single-quoted Groovy strings, so every $ is expanded by
 // the shell and never by Groovy.
@@ -56,15 +60,51 @@ pipeline {
                     set -eu
                     # Whatever an earlier build left is removed before any check
                     # can fail, so it is never archived as this build's evidence.
-                    # In the workspace only the template's own build folders go.
-                    rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-* "$WORKSPACE/aat-toolkit-evidence"/build-*
+                    rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*
+                    # In the workspace only records the template created go, and
+                    # only after every entry has been shown to be the template's.
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_MARK=.aat-toolkit-owned
+                    aat_owned() { [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$1/$AAT_MARK" ] && [ ! -L "$1/$AAT_MARK" ]; }
+                    aat_foreign() {
+                        echo "$1 was not created by this template; nothing in aat-toolkit-evidence is changed" >&2
+                        exit 5
+                    }
+                    if [ -e "$AAT_EVIDENCE" ] || [ -L "$AAT_EVIDENCE" ]; then
+                        aat_owned "$AAT_EVIDENCE" || aat_foreign "$AAT_EVIDENCE"
+                        for entry in "$AAT_EVIDENCE"/* "$AAT_EVIDENCE"/.*; do
+                            name="${entry##*/}"
+                            case "$name" in (.|..|"$AAT_MARK") continue ;; esac
+                            [ -e "$entry" ] || [ -L "$entry" ] || continue
+                            case "$name" in (build-|build-*[!0-9]*) aat_foreign "$entry" ;; (build-*) ;; (*) aat_foreign "$entry" ;; esac
+                            aat_owned "$entry" || aat_foreign "$entry"
+                            for file in "$entry"/* "$entry"/.*; do
+                                case "${file##*/}" in (.|..) continue ;; esac
+                                [ -e "$file" ] || [ -L "$file" ] || continue
+                                case "${file##*/}" in ("$AAT_MARK"|inspect.json|evidence.json) ;; (*) aat_foreign "$file" ;; esac
+                                [ -f "$file" ] && [ ! -L "$file" ] || aat_foreign "$file"
+                            done
+                        done
+                        for entry in "$AAT_EVIDENCE"/build-*; do
+                            if [ -d "$entry" ]; then
+                                rm -f "$entry/inspect.json" "$entry/evidence.json" "$entry/$AAT_MARK"
+                                rmdir "$entry"
+                            fi
+                        done
+                        # Gone until post, so the checkout verify tests is clean.
+                        rm -f "$AAT_EVIDENCE/$AAT_MARK"
+                        rmdir "$AAT_EVIDENCE"
+                    fi
                     printf '%s\\n' "$BUILD_NUMBER" | grep -Eqx '[0-9]+'
                     printf '%s\\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
                         echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
                         exit 2
                     }
                     AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
-                    mkdir -p "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER"
+                    # Made only once aat-toolkit-evidence is known to be absent;
+                    # post copies and archives nothing without it.
+                    mkdir -p "$WORKSPACE_TMP"
+                    mkdir "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER"
                     git init --quiet "$AAT_TOOLKIT_DIR"
                     git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
                     git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
@@ -132,13 +172,25 @@ pipeline {
     post {
         always {
             // Copied into the workspace only now, after every check has run,
-            // and only from this build's directory.
+            // only from this build's directory and only into a folder this
+            // step creates and marks. The toolkit stage removed the template's
+            // folder, so anything found there now was made by someone else.
             sh '''
                 set -u
-                mkdir -p "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER"
-                for f in "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER"/*.json; do
-                    if [ -f "$f" ]; then cp "$f" "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/"; fi
-                done
+                AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                if [ -d "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER" ]; then
+                    if [ -e "$AAT_EVIDENCE" ] || [ -L "$AAT_EVIDENCE" ] || ! mkdir "$AAT_EVIDENCE"; then
+                        echo "$AAT_EVIDENCE was made during the build, not by this template; no evidence is copied" >&2
+                        exit 5
+                    fi
+                    echo "created by Jenkinsfile.aat-checks" > "$AAT_EVIDENCE/.aat-toolkit-owned"
+                    mkdir "$AAT_BUILD"
+                    echo "created by Jenkinsfile.aat-checks" > "$AAT_BUILD/.aat-toolkit-owned"
+                    for f in "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER"/*.json; do
+                        if [ -f "$f" ]; then cp "$f" "$AAT_BUILD/"; fi
+                    done
+                fi
             '''
         }
         success {
@@ -148,11 +200,17 @@ pipeline {
                 test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/inspect.json"
                 test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/evidence.json"
             '''
-            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: false
+            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: false, followSymlinks: false
         }
         unsuccessful {
-            // A failed build may have stopped before writing any record.
-            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: true
+            // A failed build may have stopped before writing any record, or
+            // before it showed that aat-toolkit-evidence is the template's;
+            // then nothing is archived.
+            script {
+                if (sh(returnStatus: true, script: 'test -d "$WORKSPACE_TMP/aat-toolkit-out-$BUILD_NUMBER"') == 0) {
+                    archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: true, followSymlinks: false
+                }
+            }
         }
     }
 }

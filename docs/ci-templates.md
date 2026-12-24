@@ -39,7 +39,10 @@ artifact for 14 days on GitHub and GitLab and archived on Jenkins. No
 template writes, removes or publishes any other project path, such as an
 `aat-out/` directory the project uses for its own reports. On GitLab a job
 fails, without changing the directory, if the checkout already has
-`aat-toolkit-evidence/`. A run that passes without both files fails:
+`aat-toolkit-evidence/`, including as a symbolic link. On Jenkins the first
+step fails, without changing anything in it, if `aat-toolkit-evidence` is a
+symbolic link or holds anything the template did not create and mark with a
+`.aat-toolkit-owned` file. A run that passes without both files fails:
 GitHub checks that both files exist and are not empty in a step that runs
 only when every check before it passed, before the upload, and Jenkins
 checks both files before it archives them. The GitHub upload runs also after
@@ -160,9 +163,16 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   checks run, so the workspace stays clean, and the evidence is copied to
   `aat-toolkit-evidence/build-<BUILD_NUMBER>/` only in `post`. The first step
   removes whatever an earlier build left, before any check can fail: its
-  directories in `$WORKSPACE_TMP` and the `build-*` folders in
-  `aat-toolkit-evidence/`, and nothing else in the workspace. A reused
-  workspace therefore never archives an earlier build's records. `disableRestartFromStage()` stops a restart from a later
+  directories in `$WORKSPACE_TMP` and, in the workspace, only the records an
+  earlier build of the template wrote to `aat-toolkit-evidence/`, file by
+  file. The template marks each folder it creates there with a
+  `.aat-toolkit-owned` file. If `aat-toolkit-evidence`, a `build-*` folder in
+  it or a record is a symbolic link, if a folder lacks the mark or if any
+  other file is there, the build fails before it removes anything, and
+  nothing is archived from it. `post` creates the folder again with `mkdir`
+  without `-p`, so a folder or link the build made in its place is not
+  written to. A reused workspace therefore never archives an earlier build's
+  records. `disableRestartFromStage()` stops a restart from a later
   stage, which would skip the stages before it.
 
 ## Including the GitLab template
@@ -261,7 +271,12 @@ SHA is not a full commit or the Gradle task fails. On GitHub and Jenkins it
 fails at the gate when the stub `gradlew` changes, deletes or adds a toolkit
 file; on GitLab the gate and the audit still pass on copies of their own. On
 Jenkins a reused workspace never archives an earlier build's evidence, and a
-passing build without evidence fails. On each provider a project's own
+passing build without evidence fails. On Jenkins a project's own
+`aat-toolkit-evidence/build-*` folders, a symbolic link in place of
+`aat-toolkit-evidence`, of a `build-*` folder or of a record, and a link the
+build puts there make the build fail with every consumer file unchanged; on
+GitLab a linked `aat-toolkit-evidence` fails the inspect job and leaves the
+link target unchanged. On each provider a project's own
 `aat-out/` files, committed or ignored and including `inspect.json` and
 `evidence.json`, are left unchanged and are not published; only the two
 records in `aat-toolkit-evidence` are. On GitHub and Jenkins it also fails at
