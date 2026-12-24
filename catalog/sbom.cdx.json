@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9c6e28981a8082e95a4903d0ea747907e48e7553503592977225bc2e452a2b03"
+          "content": "72a1369696d0bd14e82f10b0538412a2f4349eee2388ff3c2644db82447bc681"
         }
       ],
       "licenses": [
@@ -1638,7 +1638,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "545971cbe25f15a3b1781080b912d27973fdf3f32344fa2d84b710ee2c61ce17"
+          "content": "4231554146778c91cb38b572ac0d5f2163a528f456efb16ea8c3e5233a6210f9"
         }
       ],
       "licenses": [
@@ -1672,7 +1672,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "672de6044a5b3d05b3e7518c8171a4adc135630637ae78304c16db4cf18648f4"
+          "content": "ce1da1db29101344e851e5d4d58c2a48f0fac35de376af1e2be14d20abefac12"
         }
       ],
       "licenses": [
@@ -2352,7 +2352,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4c50c10fdcba402ae4fe708098b2ce48d091bed4cc85cd26409cd07aed8891ad"
+          "content": "d1ada3d78128a7b3d8f51b0b614a64d2394ce6df596fd14cd1741d2064ebb93a"
         }
       ],
       "licenses": [
@@ -4652,7 +4652,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:c77269c3-2126-5e2d-ac27-0a243b4caf5e",
+  "serialNumber": "urn:uuid:496f05e8-eed8-5a48-a42d-040aa485ebf3",
   "specVersion": "1.5",
   "version": 1
 }
