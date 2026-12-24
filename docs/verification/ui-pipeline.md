@@ -66,6 +66,8 @@ module is given.
 | T03 to T08 layers | `LayersCase`, `InteractionGateCase`, `AccessibilityCase`, `DeviceCase` |
 | A09 broken controls fail the interaction gate despite a matching render, whatever `requiredLayers` lists | `InteractionGateCase.test_broken_controls_fail_even_when_the_render_matches`, `test_broken_state_transition_and_unexercised_control_fail`, `test_required_layers_cannot_skip_broken_controls`, `test_interactive_controls_always_require_t05`, `test_empty_required_layers_is_rejected`; `CommandCase.test_ui_test_required_layers_cannot_hide_broken_controls` |
 | T07 content descriptions, 48 dp targets, WCAG contrast, reduced motion | `AccessibilityCase` |
+| T07 passes only on evidence (a passed T07 test or computed contrast); otherwise `not_run`, and an animation without a reduced-motion check fails it (issue #103) | `T07EvidenceCase` |
+| Test framework values including `junit`, and identifier errors that name the invalid characters | `FrameworkAndIdentifierCase` |
 | T06 and A10 calibrated tolerances and immutable baseline with independent review; names compared without case or whitespace differences | `VisualDiffCase`, `BaselineHoldCase` (including `test_author_cannot_self_approve_with_case_or_whitespace`); `scripts/test_designcheck.py` `GoldenCase`, `PipelineReuseCase` |
 | T08 and A14 API 34 emulator versus physical device and gap report | `DeviceCase` |
 | CLI in text and JSON | `CommandCase`; `scripts/test_aat.py` `UiCommandsCase`, `DocsCase`; `scripts/test_discovery_commands.py` clean workspace smoke test of the plugin command lines |

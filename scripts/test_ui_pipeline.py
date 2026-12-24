@@ -753,6 +753,135 @@ class LayersCase(unittest.TestCase):
                     ui.ui_test_gate(bad)
 
 
+def bare_control(id_, **kwargs):
+    """An accessible control with no contrast inputs."""
+    return control(id_, foreground=None, background=None, textSizeSp=None, **kwargs)
+
+
+class T07EvidenceCase(unittest.TestCase):
+    """Issue 103: T07 passes only on evidence, never on declared controls alone."""
+
+    T07_NOT_RUN = [{"layer": "T05", "name": "click", "framework": "compose-ui-test",
+                    "result": "passed"},
+                   {"layer": "T07", "name": "a11yLabels", "framework": "compose-ui-test",
+                    "result": "not_run"},
+                   {"layer": "T07", "name": "a11yContrast", "framework": "compose-ui-test",
+                    "result": "not_run"}]
+
+    def test_all_not_run_without_contrast_inputs_is_not_run(self):
+        result = ui.ui_test_gate(gate_request(
+            tests=self.T07_NOT_RUN, controls=[bare_control("save", navigatesTo="detail")]))
+        self.assertEqual(result["layers"]["T07"]["verdict"], "not_run")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["motionNote"], "no animation declared")
+        self.assertEqual(result["accessibilityEvidence"],
+                         {"t07TestsPassed": [], "contrastChecked": []})
+        self.assertIn("contrast was not computed", result["accessibilityNote"])
+        self.assertIn("note " + result["accessibilityNote"], ui.render_ui_test(result))
+
+    def test_contrast_evidence_passes_and_low_contrast_fails(self):
+        result = ui.ui_test_gate(gate_request(tests=self.T07_NOT_RUN))
+        self.assertEqual(result["layers"]["T07"]["verdict"], "passed")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["accessibilityEvidence"]["contrastChecked"], ["save"])
+        self.assertEqual(result["accessibilityNote"], "")
+        low = ui.ui_test_gate(gate_request(tests=self.T07_NOT_RUN, controls=[
+            control("save", navigatesTo="detail", foreground="#777777",
+                    background="#ffffff")]))
+        self.assertEqual(low["layers"]["T07"]["verdict"], "failed")
+
+    def test_passed_t07_test_is_evidence(self):
+        tests = self.T07_NOT_RUN[:2] + [{"layer": "T07", "name": "a11yContrast",
+                                         "framework": "compose-ui-test", "result": "passed"}]
+        result = ui.ui_test_gate(gate_request(
+            tests=tests, controls=[bare_control("save", navigatesTo="detail")]))
+        self.assertEqual(result["layers"]["T07"]["verdict"], "passed")
+        self.assertEqual(result["accessibilityEvidence"]["t07TestsPassed"], ["a11yContrast"])
+        self.assertTrue(result["ok"])
+
+    def test_declared_animation_without_reduced_motion_check_does_not_pass(self):
+        animation = {"name": "fade", "definition": {"durationMs": 300, "easing": "ease-out"},
+                     "samples": [[0, 0], [150, 0.6], [300, 1]]}
+        for controls in ([control("save", navigatesTo="detail")],
+                         [bare_control("save", navigatesTo="detail")]):
+            with self.subTest(contrast=bool(controls[0].get("foreground"))):
+                result = ui.ui_test_gate(gate_request(
+                    tests=self.T07_NOT_RUN, controls=controls,
+                    motion={"animations": [animation]}))
+                self.assertEqual(result["layers"]["T07"]["verdict"], "failed")
+                self.assertEqual([p["kind"] for p in result["motionProblems"]],
+                                 ["reduced-motion-unchecked"])
+                self.assertFalse(result["ok"])
+        checked = dict(animation, reducedMotionSamples=[[0, 0], [0, 1]])
+        result = ui.ui_test_gate(gate_request(tests=self.T07_NOT_RUN,
+                                              motion={"animations": [checked]}))
+        self.assertEqual(result["layers"]["T07"]["verdict"], "passed")
+        self.assertEqual(result["motionNote"], "1 animation(s) checked")
+
+    def test_failed_t07_test_fails_whatever_the_evidence(self):
+        tests = [{"layer": "T07", "name": "a11y", "result": "failed"}]
+        result = ui.ui_test_gate(gate_request(tests=self.T07_NOT_RUN[:1] + tests))
+        self.assertEqual(result["layers"]["T07"]["verdict"], "failed")
+
+
+class FrameworkAndIdentifierCase(unittest.TestCase):
+    def test_junit_framework_is_accepted_for_jvm_layers(self):
+        tests = [{"layer": "T03", "name": "viewModel", "framework": "junit",
+                  "result": "passed"},
+                 {"layer": "T05", "name": "click", "framework": "compose-ui-test",
+                  "result": "passed"}]
+        result = ui.ui_test_gate(gate_request(tests=tests, requiredLayers=["T03", "T05"]))
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["layers"]["T03"]["verdict"], "passed")
+        self.assertIn("junit", ui.TEST_FRAMEWORKS)
+
+    def test_junit_cannot_drive_a_screen(self):
+        result = ui.ui_test_gate(gate_request(tests=[
+            {"layer": "T05", "name": "click", "framework": "junit", "result": "passed"}]))
+        self.assertEqual(result["layers"]["T05"]["verdict"], "failed")
+        self.assertEqual(result["interactionProblems"][0]["kind"], "framework")
+
+    def test_unknown_framework_is_rejected(self):
+        with self.assertRaises(ui.UiInputError) as caught:
+            ui.ui_test_gate(gate_request(tests=[
+                {"layer": "T03", "name": "vm", "framework": "kotest", "result": "passed"}]))
+        self.assertIn("framework must be one of", str(caught.exception))
+        self.assertIn("junit", str(caught.exception))
+
+    def test_placeholder_id_error_names_the_angle_brackets(self):
+        with self.assertRaises(ui.UiInputError) as caught:
+            ui.ui_test_gate(gate_request(controls=[control("garden_plant_<id>")]))
+        message = str(caught.exception)
+        self.assertIn("control 0 id contains characters not allowed", message)
+        self.assertIn("'<' '>'", message)
+        self.assertIn("replace a placeholder such as <id> with a real value", message)
+        with self.assertRaises(ui.UiInputError) as caught:
+            ui.ui_test_gate(gate_request(interactions=[
+                {"control": "plant <id>", "expectState": "x", "observedState": "x"}]))
+        self.assertIn("interaction 0 control contains characters not allowed",
+                      str(caught.exception))
+        self.assertIn("' ' '<' '>'", str(caught.exception))
+
+    def test_placeholder_screen_error_names_the_angle_brackets(self):
+        with self.assertRaises(ui.UiInputError) as caught:
+            ui.ui_test_gate(gate_request(screen="garden_<screen>"))
+        self.assertIn("screen contains characters not allowed", str(caught.exception))
+        self.assertIn("'<' '>'", str(caught.exception))
+
+    def test_other_identifier_errors(self):
+        cases = {"_save": "must start with a letter or digit",
+                 "a" * 129: "must be at most 128 characters", "": "must be a non-empty string"}
+        for bad, text in cases.items():
+            with self.subTest(bad=bad[:10]):
+                with self.assertRaises(ui.UiInputError) as caught:
+                    ui.ui_test_gate(gate_request(controls=[control(bad)]))
+                self.assertIn(text, str(caught.exception))
+        with self.assertRaises(ui.UiInputError) as caught:
+            ui.ui_test_gate(gate_request(controls=[control("a"), control("a")]))
+        self.assertIn("control 1 id a is not unique", str(caught.exception))
+        self.assertTrue(ui._is_ident("garden_plant_42"))
+
+
 class DeviceCase(unittest.TestCase):
     def emulator(self, **kwargs):
         return dict({"kind": "emulator", "api": 34, "verdict": "passed", "revision": SHA,
