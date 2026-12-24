@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Review one change, report findings by severity and propose simplifications
 that keep behavior. This skill does not approve its own changes and does not
 replace specialist reviews such as `security-and-hardening` or
@@ -85,7 +91,7 @@ Record the exit code of each command:
   them, prove style and complexity rules.
 - `./gradlew :<module>:testDebugUnitTest` proves behavior is unchanged after
   a simplification.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals evidence for a criterion.
 
 A review reads code; it is not evidence that the code runs. Report the

@@ -9,9 +9,15 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 This skill belongs to the optional `pack-specialist-devices` pack, which is
 off by default and is enabled with
-`aat packs enable pack-specialist-devices --root .`. It migrates TV screens
+`python3 -I -B <toolkit>/scripts/aat.py packs enable pack-specialist-devices --root .`. It migrates TV screens
 from Leanback to Compose one screen at a time. General Compose rules belong
 to the core `jetpack-compose` skill; staged migration mechanics to
 `deprecation-and-migration`.
@@ -90,9 +96,9 @@ The invoking session runs these; success needs the recorded exit code.
 - `./gradlew :<tv-module>:connectedDebugAndroidTest` - D-pad focus tests on
   an Android TV emulator; record the image and API level.
 - `./gradlew lint` - TV lint checks (missing banner, touchscreen required).
-- `aat workflow-plan W09 --root . --input <migration.json>` - staged plan
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09 --root . --input <migration.json>` - staged plan
   with checkpoints and rollback.
-- `aat workflow-plan W14 --root .` - pack isolation holds.
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W14 --root .` - pack isolation holds.
 
 An emulator pass is not a TV device pass. Keep structurally valid,
 exercised in Claude and verified in Android apart.

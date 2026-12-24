@@ -9,8 +9,14 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the toolkit path resolved under Inputs.
+
 Produce a factual report of an Android project's structure, based on a
-ProjectProfile: the static, read-only description that `aat inspect` prints.
+ProjectProfile: the static, read-only description that the step 2 inspect
+command prints.
 Every detected observation in the report cites the file and line it came
 from. Facts that cannot be established statically are reported as unknown,
 never guessed.
@@ -106,8 +112,8 @@ trusted toolkit path exists, say so and use step 3.
 ### 3. Manual inspection fallback
 
 A manual inspection is a best-effort list of observations. It is not
-equivalent to `aat inspect`: it applies fewer rules, it is not deterministic
-and it is not checked against the ProjectProfile schema. It uses Read, Glob
+equivalent to the step 2 inspect command: it applies fewer rules, it is not
+deterministic and it is not checked against the ProjectProfile schema. It uses Read, Glob
 and Grep only, with the rules and the limited detection rules in
 [references/profile-fields.md](references/profile-fields.md).
 
@@ -141,8 +147,8 @@ not read the path and report the affected observation as `unknown`.
 - If any limit is reached, report the search as incomplete.
 
 State at the top of the report that it is a manual, best-effort inspection, not
-produced by `aat inspect`, not equivalent to it, and not validated against the
-ProjectProfile schema. List the rules that were not applied and the
+produced by the step 2 inspect command, not equivalent to it, and not
+validated against the ProjectProfile schema. List the rules that were not applied and the
 observations reported as `unknown` because of them.
 
 ### 4. Report
