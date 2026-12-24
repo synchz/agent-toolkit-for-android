@@ -145,9 +145,14 @@ rules; it does not check whether a workflow starts a Claude Code session. See
   history (merge commits included, with `--log-opts="-m ..."`) and of the
   final checked-out tree (`gitleaks dir`) with the allowlist in
   `.gitleaks.toml`, the validator and `aat security-audit`. The allowlist
-  path pattern, `(^|/)scripts/test_[a-z0-9_]+\.py$`, matches both relative
-  and absolute paths, so a directory scan given `.` or an absolute checkout
-  path allows the same made-up fixture values. Gitleaks is the pinned release binary, checked
+  path pattern, `^scripts/test_[a-z0-9_]+\.py$`, is anchored to the
+  repository root, so it matches the root-relative paths of `gitleaks git`
+  and of `gitleaks dir .` run from the checkout root, and never a nested
+  `scripts/` directory such as `examples/scripts/`. A directory scan given an
+  absolute path reports absolute paths, which the allowlist does not match,
+  so it reports the made-up fixture values too; the workflow scans `.` from
+  the checkout root. The value patterns are checked against the detected
+  secret (`regexTarget = "secret"`). Gitleaks is the pinned release binary, checked
   against its SHA-256 digest; no token or repository secret is used.
 - `scorecard.yml` runs OpenSSF Scorecard with `read-all` at the top level and
   `security-events: write` and `id-token: write` for its job, publishes the

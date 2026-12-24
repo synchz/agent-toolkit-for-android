@@ -12,7 +12,9 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -798,8 +800,9 @@ class GitleaksWorkflowCase(unittest.TestCase):
 
 
 class GitleaksAllowlistCase(unittest.TestCase):
-    """The .gitleaks.toml allowlist path matches the test files whether a
-    scan reports relative or absolute paths, and nothing else."""
+    """The .gitleaks.toml allowlist path is anchored to the repository root:
+    it matches the root-relative test files that `gitleaks git` and
+    `gitleaks dir .` report, and no nested or absolute path."""
 
     CONFIG = ROOT / ".gitleaks.toml"
     EXPECTED_VALUES = [
@@ -820,17 +823,36 @@ class GitleaksAllowlistCase(unittest.TestCase):
         return any(re.search(pattern, path) for pattern in self.allowlist["paths"])
 
     def test_path_pattern(self):
-        self.assertEqual(self.allowlist["paths"], [r"(^|/)scripts/test_[a-z0-9_]+\.py$"])
+        self.assertEqual(self.allowlist["paths"], [r"^scripts/test_[a-z0-9_]+\.py$"])
 
-    def test_relative_and_absolute_test_paths_match(self):
+    def test_root_relative_test_paths_match(self):
         for path in (
             "scripts/test_security_audit.py",
             "scripts/test_redaction_2.py",
-            "/tmp/checkout/scripts/test_security_audit.py",
-            "/home/runner/work/repo/repo/scripts/test_aat.py",
+            "scripts/test_aat.py",
         ):
             with self.subTest(path=path):
                 self.assertTrue(self.matches(path))
+
+    def test_nested_relative_paths_do_not_match(self):
+        for path in (
+            "examples/scripts/test_aat.py",
+            "a/b/scripts/test_security_audit.py",
+            "docs/scripts/test_redaction_2.py",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(self.matches(path))
+
+    def test_absolute_paths_do_not_match(self):
+        for path in (
+            "/tmp/checkout/examples/scripts/test_aat.py",
+            "/home/runner/work/repo/repo/examples/scripts/test_aat.py",
+            "/tmp/checkout/scripts/test_security_audit.py",
+            "/home/runner/work/repo/repo/scripts/test_aat.py",
+            "/scripts/test_aat.py",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(self.matches(path))
 
     def test_other_paths_do_not_match(self):
         for path in (
@@ -847,10 +869,104 @@ class GitleaksAllowlistCase(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(self.matches(path))
 
+    def test_values_are_checked_against_the_secret(self):
+        self.assertEqual(self.allowlist["regexTarget"], "secret")
+
     def test_values_and_condition_are_unchanged(self):
         self.assertEqual(self.allowlist["condition"], "AND")
         self.assertEqual(self.allowlist["regexes"], self.EXPECTED_VALUES)
 
+
+GITLEAKS_VERSION = "8.30.1"
+# Two made-up values the allowlist lists, and one it does not.
+LISTED_FIXTURE = 'VALUES = ["%s", "%s"]\n' % (
+    fake("api_", "key=", "sk_live_", "123456"),
+    fake("tok", "en: ", "abcdef0123456789", "abcdef0123456789abcd"),
+)
+UNLISTED_FIXTURE = 'VALUES = ["%s"]\n' % fake("api_", "key=", "Qm7Rt2Vx9", "Kp4Ws8Ny3Lb")
+
+
+def find_gitleaks():
+    """Return the gitleaks binary to run, or None. AAT_GITLEAKS names it;
+    otherwise gitleaks is looked up on PATH. Only the pinned version is
+    accepted."""
+    binary = os.environ.get("AAT_GITLEAKS") or shutil.which("gitleaks")
+    if not binary:
+        return None
+    try:
+        done = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0 or done.stdout.strip() != GITLEAKS_VERSION:
+        return None
+    return binary
+
+
+class GitleaksScanCase(unittest.TestCase):
+    """The allowlist as the pinned gitleaks applies it. Skipped unless
+    gitleaks 8.30.1 is on PATH or named by AAT_GITLEAKS."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gitleaks = find_gitleaks()
+        if cls.gitleaks is None:
+            raise unittest.SkipTest("gitleaks %s not available" % GITLEAKS_VERSION)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.checkout = Path(self.tmp.name).resolve() / "checkout"
+        self.checkout.mkdir()
+        (self.checkout / ".gitleaks.toml").write_bytes(
+            (ROOT / ".gitleaks.toml").read_bytes())
+        self.report = Path(self.tmp.name) / "report.json"
+
+    def write(self, relative, text):
+        path = self.checkout / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def scan(self, *args):
+        done = subprocess.run(
+            [self.gitleaks, *args, "--no-banner", "--log-level", "error", "--redact",
+             "--config", ".gitleaks.toml", "--report-format", "json",
+             "--report-path", str(self.report)],
+            cwd=self.checkout, capture_output=True, text=True, timeout=120)
+        self.assertIn(done.returncode, (0, 1), done.stderr)
+        findings = json.loads(self.report.read_text(encoding="utf-8") or "[]")
+        return done.returncode, sorted({finding["File"] for finding in findings})
+
+    def test_relative_dir_scan_allows_root_fixtures(self):
+        self.write("scripts/test_fixture.py", LISTED_FIXTURE)
+        self.assertEqual(self.scan("dir", "."), (0, []))
+
+    def test_relative_dir_scan_rejects_nested_fixtures(self):
+        self.write("scripts/test_fixture.py", LISTED_FIXTURE)
+        self.write("examples/scripts/test_aat.py", LISTED_FIXTURE)
+        self.write("scripts/fixture.py", LISTED_FIXTURE)
+        self.assertEqual(
+            self.scan("dir", "."),
+            (1, ["examples/scripts/test_aat.py", "scripts/fixture.py"]))
+
+    def test_absolute_dir_scan_reports_every_fixture(self):
+        self.write("scripts/test_fixture.py", LISTED_FIXTURE)
+        self.write("examples/scripts/test_aat.py", LISTED_FIXTURE)
+        root = str(self.checkout)
+        self.assertEqual(
+            self.scan("dir", root),
+            (1, [root + "/examples/scripts/test_aat.py", root + "/scripts/test_fixture.py"]))
+
+    def test_git_scan_allows_only_listed_root_fixtures(self):
+        self.write("scripts/test_fixture.py", LISTED_FIXTURE)
+        self.write("scripts/test_other.py", UNLISTED_FIXTURE)
+        self.write("examples/scripts/test_aat.py", LISTED_FIXTURE)
+        identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"]
+        for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "fixtures"]):
+            subprocess.run(["git", *identity, *command], cwd=self.checkout, check=True,
+                           capture_output=True, timeout=60)
+        self.assertEqual(
+            self.scan("git", "--log-opts=-m --all --full-history", "."),
+            (1, ["examples/scripts/test_aat.py", "scripts/test_other.py"]))
 
 if __name__ == "__main__":
     unittest.main()
