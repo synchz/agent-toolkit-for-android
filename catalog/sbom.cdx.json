@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5b899eb240e2563ea059775a104c6a62bf949703b44c328823f7a9e6337dab74"
+          "content": "ef31a3b0ba30624bb654a3cb317453e86c0c9bbb9281cf60385b6081eac6c573"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "edd92e13193748f91eaa31742d01f87c541224102eb92769af27726604526862"
+          "content": "82843309376d7f71d03c347dcf98b81e61b7b29809f22514eacace26f4d03496"
         }
       ],
       "licenses": [
@@ -2042,6 +2042,40 @@
       "version": "0.2.0-rc.1"
     },
     {
+      "bom-ref": "script:onboarding_benchmark",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3e54aeb8e396dca222cd7e057b0932296f84c9cfe97da071228503354b455c3f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/onboarding_benchmark.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
       "bom-ref": "script:orchestration_patterns",
       "hashes": [
         {
@@ -2556,7 +2590,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a45b46707e38ed7c1bb38ec8fa64980144551cfd2a51c83a6d2ff367eba579e5"
+          "content": "8ed06fa8c777e753a74221304eb2e65dc6645a239353d8ea285ad506f859df0c"
         }
       ],
       "licenses": [
@@ -4587,6 +4621,7 @@
         "script:live_smoke",
         "script:maintenance",
         "script:mcpclient",
+        "script:onboarding_benchmark",
         "script:orchestration_patterns",
         "script:orchestrator",
         "script:packets",
@@ -4722,7 +4757,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:a44e9e9e-a47c-5d14-8682-b4b4c91932a1",
+  "serialNumber": "urn:uuid:d3505267-9ac2-56ee-a330-2ae4ac386b45",
   "specVersion": "1.5",
   "version": 1
 }

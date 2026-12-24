@@ -120,6 +120,10 @@ SCRIPT_JUSTIFICATIONS = {
     "maintenance": {"writes": "installs, upgrades and rolls back toolkit files under the "
                               "project's .claude/ and .aat/ directories it is given"},
     "mcpclient": {"processes": "starts the MCP server command a binding names, with no shell"},
+    "onboarding_benchmark": {"writes": "copies the toolkit and writes a sample project in a "
+                                       "temporary directory it removes",
+                             "processes": "runs the copied aat doctor, validate, inspect and "
+                                          "start as child Python processes"},
     "orchestrator": {"writes": "writes worktrees and its run store outside the project",
                      "processes": "runs git through an argument array"},
     "packs": {"writes": "copies a pack into ROOT/.claude/ and writes the pack state file on "
