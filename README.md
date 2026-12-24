@@ -260,6 +260,8 @@ For users of the toolkit:
   rollback and removal.
 - [docs/starter-prompts.md](docs/starter-prompts.md) - copy-paste prompts by
   task.
+- [docs/android-studio.md](docs/android-studio.md) - Android Studio terminal
+  workflows, External Tools import and keybindings (`aat studio-config`).
 - [templates/consumer-claude-guidance.md](templates/consumer-claude-guidance.md) -
   a section to merge into your app's existing `CLAUDE.md`. Do not replace your
   file with it, and do not copy this repository's `.claude/CLAUDE.md`, which
