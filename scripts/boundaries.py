@@ -28,7 +28,7 @@ ANDROID = frozenset({
     "discovery_modules", "discovery_sources", "discovery_test_sources", "discovery_workspace",
     "inspect_project", "verifier", "devicematrix", "designcheck", "background", "syncscenarios",
     "release", "maintenance", "ui_pipeline", "specialist_workflows", "reliability",
-    "eval_harness"})
+    "eval_harness", "init_project"})
 WIRING = frozenset({"aat", "live_smoke", "devicerunner", "orchestrator", "vibe"})
 TOOLKIT = frozenset({"validate_toolkit", "check_claude_code", "stdio_guard", "boundaries",
                      "inventory", "registry", "packs"})

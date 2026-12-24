@@ -8,9 +8,10 @@ released. Current capabilities and their evidence are in
 ## Post-RC Developer Experience Backlog
 
 **Planned, not implemented.** These items are candidates for after the
-release candidate. None of them exists in the toolkit today, and none should
-be described as available until it is built and recorded in
-[status.md](status.md).
+release candidate. Apart from DX-02, none of them exists in the toolkit
+today, and none should be described as available until it is built and
+recorded in [status.md](status.md). DX-02 is built as `aat init`, with
+fixture tests only; see [status.md](status.md) and [cli.md](cli.md#init).
 
 | ID | Item | Intent |
 |---|---|---|

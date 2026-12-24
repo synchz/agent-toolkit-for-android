@@ -299,6 +299,35 @@ them, and `aat packs disable pack-specialist-devices --root <app>` removes the
 unchanged copies. See
 [packs.md](packs.md).
 
+## Onboard a project with aat init
+
+After either install path, `aat init` adds a short toolkit section to the
+app's `CLAUDE.md` and creates `.aat/config.json`. Preview it first; with
+`--dry-run` nothing is written and every planned line is printed:
+
+```text
+python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app> --dry-run
+python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app>
+```
+
+- It inspects the app read-only first, as `aat inspect` does, and never runs
+  Gradle.
+- An existing `CLAUDE.md` is kept: the section is appended after your text,
+  between two marker lines, and a later run rewrites only the lines between
+  those markers. Without a root `CLAUDE.md`, an existing `.claude/CLAUDE.md`
+  is used; otherwise a root `CLAUDE.md` is created.
+- `.aat/config.json` is created only when it is missing and never changed.
+- Running it twice changes nothing the second time.
+- It refuses, with nothing written, a `CLAUDE.md`, `.claude/`, `.aat/` or
+  `.aat/config.json` that is a link or of the wrong type, repeated or
+  unbalanced markers, a `CLAUDE.md` that is not UTF-8 or larger than 1 MiB,
+  and the toolkit clone itself.
+- `--format json` prints the same plan as one JSON document.
+
+The section is a short summary. The full guidance to merge is still
+[templates/consumer-claude-guidance.md](../templates/consumer-claude-guidance.md);
+see "After you copy". See [cli.md](cli.md#init) for the output.
+
 ## Path 3: Advanced manual copy
 
 Copy one skill directory and one agent file into the app repository, so they

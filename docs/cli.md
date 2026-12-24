@@ -12,6 +12,7 @@ library. There is nothing to install. In this page `aat` means
 | `aat validate --root PATH [--format text\|json]` | Runs the structural validator on `PATH` |
 | `aat doctor --root PATH [--format text\|json]` | Reports prerequisites |
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
+| `aat init --root PATH [--dry-run] [--format text\|json]` | Adds a managed section to the project's `CLAUDE.md` and a missing `.aat/config.json`, keeping all existing text; see [init](#init) |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
 | `aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA` | Runs one allowed Gradle task and prints sealed evidence |
@@ -58,7 +59,7 @@ library. There is nothing to install. In this page `aat` means
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
 | `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
-| `--dry-run` | `packs enable` and `packs disable` only: print the changes, change nothing |
+| `--dry-run` | `init`, `packs enable` and `packs disable` only: print the changes, change nothing |
 | `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
 | `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
 | `--log FILE` | `workflow-plan W08` only: the failing build output |
@@ -79,6 +80,9 @@ commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given. `security-audit` writes nothing
 unless `--write-manifests` is given, and then only its two catalog files;
+`init` writes only the project's `CLAUDE.md` (or an existing
+`.claude/CLAUDE.md`) and a missing `.aat/config.json`, and nothing with
+`--dry-run`;
 `reliability-drills`, `eval-scorecard` and `release-readiness` write only
 temporary directories that they remove, and `release-readiness` never
 publishes anything. `vibe preview` and `vibe status` write nothing; the other
@@ -92,6 +96,36 @@ root, unchanged. The rules and the JSON document are described in
 [validator-rules.md](validator-rules.md); the schemas of both JSON documents are
 in [schemas.md](schemas.md). Claude Code is not needed. In a git
 checkout, the validator runs fixed, read-only git commands.
+
+## init
+
+`aat init --root PATH` onboards an Android project without replacing anything
+in it. It first inspects the project read-only, with the static discovery of
+`aat inspect`, then plans two actions:
+
+| Path | Action |
+|---|---|
+| `CLAUDE.md` | `create` when no `CLAUDE.md` exists, `append` the managed section after the existing text, `update` only the lines between the markers, or `unchanged`. ROOT/`CLAUDE.md` is used when it exists, then an existing ROOT/`.claude/CLAUDE.md` |
+| `.aat/config.json` | `create` when missing, otherwise `unchanged`; an existing file is never changed |
+
+The managed section starts with the line
+`<!-- agent-toolkit-for-android:begin (managed by aat init) -->` and ends
+with `<!-- agent-toolkit-for-android:end -->`. Text outside them is kept byte
+for byte, with its line endings; the file mode is kept. The section holds no
+date, so a second run reports every action `unchanged` and writes nothing.
+
+With `--dry-run` nothing is written. The text output lists each action and
+every line it would write; the JSON document has `dryRun`, `project` (`kind`
+`greenfield` or `android-gradle`, `support`, `gradleRoot`, `modules`),
+`actions` (each with `path`, `action`, `section` and the full new `content`,
+`null` when unchanged), `markers` and `written`, the paths written by this
+run.
+
+Fail closed, exit 2 with nothing written: a target or parent directory that
+is a link or of the wrong type, a path that leaves the root, repeated,
+unbalanced or reversed markers, a `CLAUDE.md` that is not UTF-8 text or is
+larger than 1 MiB, and a root that is the toolkit itself. Each target is
+checked again just before it is written.
 
 ## doctor
 

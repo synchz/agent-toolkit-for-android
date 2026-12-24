@@ -6,6 +6,7 @@ Usage:
     python scripts/aat.py validate --root PATH [--format text|json]
     python scripts/aat.py doctor --root PATH [--format text|json]
     python scripts/aat.py inspect --root PATH [--format text|json]
+    python scripts/aat.py init --root PATH [--dry-run] [--format text|json]
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
     python scripts/aat.py evaluate|device-matrix|boundaries ...
@@ -44,7 +45,9 @@ perf-compare, workflow-plan, pattern and packs list|info|status|validate
 write nothing and never run Gradle; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 security-audit writes only its two catalog files and only with
---write-manifests; reliability-drills, eval-scorecard and release-readiness
+--write-manifests; init writes only ROOT/CLAUDE.md (or an existing
+ROOT/.claude/CLAUDE.md, between its markers or appended) and a missing
+ROOT/.aat/config.json, and nothing with --dry-run; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
 vibe preview and vibe status write nothing, the other vibe commands write
 only their run directory outside the project (and vibe export its --out);
@@ -197,6 +200,7 @@ def build_parser():
                "  aat validate --root PATH [--format text|json]\n"
                "  aat doctor --root PATH [--format text|json] [--tools]\n"
                "  aat inspect --root PATH [--format text|json]\n"
+               "  aat init --root PATH [--dry-run] [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
                "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
                "  aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA\n"
@@ -306,6 +310,7 @@ def build_parser():
         for option, kwargs in extra:
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
+    _add_onboarding(commands)
     _add_orchestration(commands)
     _add_inventory(commands)
     _add_discovery(commands)
@@ -313,6 +318,20 @@ def build_parser():
     _add_assurance(commands)
     _add_vibe(commands)
     return parser
+
+
+def _add_onboarding(commands):
+    """aat init: plan and apply the non-destructive onboarding of a project."""
+    summary = ("add a managed section to CLAUDE.md and a missing .aat/config.json, "
+               "keeping every existing line")
+    command = commands.add_parser("init", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory to onboard")
+    command.add_argument("--dry-run", action="store_true", dest="dry_run",
+                         help="print the planned changes and write nothing")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_init)
 
 
 def _add_assurance(commands):
@@ -996,6 +1015,18 @@ def run_inspect(args):
     # Exit 0 whenever a profile is printed, whatever its support status.
     print(inspector.render(inspector.inspect(args.root), args.format))
     return 0
+
+
+def _init(args):
+    init = _sibling("init_project")
+    try:
+        report = init.run(args.root, dry_run=args.dry_run,
+                          toolkit_version=toolkit_version(), toolkit_root=SCRIPTS.parent)
+    except init.InitError as exc:
+        raise InputError(str(exc)) from None
+    except OSError:
+        raise InputError("the project files cannot be written") from None
+    return _emit(args, True, report, init.render_lines(report))
 
 
 def aat_dir_problem(root):
@@ -1886,6 +1917,7 @@ def _pattern(args):
     return _emit(args, ok, {"result": result}, patterns.render(result))
 
 
+run_init = _guarded(_init)
 run_start = _guarded(_start)
 run_help = _guarded(_help)
 run_find = _guarded(_find)

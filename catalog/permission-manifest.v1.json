@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50",
+      "sha256": "258efcf5558fec90ca9ff4343f2048d2214f0f4341c9694ff700e6c56f53b0e8",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -628,7 +628,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3",
+      "sha256": "04c2a1e89dae8a806a845c30caa27a3cc08b732ccdb212b619ce8a7676f65fab",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1073,6 +1073,33 @@
       "unknownTools": [],
       "writeEvidence": [],
       "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:init_project",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "adds or refreshes one marked section of the project's CLAUDE.md and creates a missing .aat/config.json; nothing with --dry-run"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/init_project.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "d8ffa85922fa5e74d6871ba419e5dd0dd60a543aea3ebad6c51ed9ca2b44c92c",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "os.chmod",
+        "os.mkdir",
+        "os.replace",
+        "os.unlink"
+      ],
+      "writes": true
     },
     {
       "declaresTools": true,
@@ -1596,7 +1623,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90",
+      "sha256": "e57e417dd2e088c2a1d4705a51a9e41f343c4396284d47f79e108b5be4927f78",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,13 +2825,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "7987a02c89a3b9007e2699f0b510c4f60005a60a423b0ab74f3c5c729a000ac0",
+  "contentSha256": "ad47b67c8f1250b848db5d2399c664e7cfd4e04bd4d9d664e2e03750783d86df",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 54,
+    "script": 55,
     "skill": 47,
-    "total": 129
+    "total": 130
   },
   "kind": "permission-manifest",
   "policy": {
