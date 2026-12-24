@@ -36,12 +36,18 @@ Usage:
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
+    python scripts/aat.py build --root PATH [--task TASK] [--dry-run | --execute]
+    python scripts/aat.py feature --root PATH --request TEXT [--dry-run]
+    python scripts/aat.py fix --root PATH --request TEXT [--log FILE] [--dry-run]
+    python scripts/aat.py check --root PATH
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
 discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
-perf-compare, workflow-plan, pattern and packs list|info|status|validate
-write nothing and never run Gradle; packs enable and disable write only
+perf-compare, workflow-plan, pattern, the intent shortcuts feature, fix and
+check, build without --execute, and packs list|info|status|validate write
+nothing and never run Gradle; build --execute runs one allowed Gradle task
+through the verifier; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 security-audit writes only its two catalog files and only with
 --write-manifests; reliability-drills, eval-scorecard and release-readiness
@@ -187,6 +193,12 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         self.exit(2, "aat: usage error: %s (see --help)\n" % _usage_message(message))
 
+    def _print_message(self, message, file=None):
+        # argparse ignores a failed write; a help text longer than the stdout
+        # buffer would then be lost with exit code 0. Let the error reach main.
+        if message:
+            (file or sys.stderr).write(message)
+
 
 def build_parser():
     parser = _Parser(
@@ -252,6 +264,10 @@ def build_parser():
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
+               "  aat build --root PATH [--task TASK] [--dry-run | --execute]\n"
+               "  aat feature --root PATH --request TEXT [--dry-run]\n"
+               "  aat fix --root PATH --request TEXT [--log FILE] [--dry-run]\n"
+               "  aat check --root PATH\n"
                "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
                "      (aat vibe ACTION --help lists the options of each action)\n"
                "every command takes --format text|json\n")
@@ -312,7 +328,52 @@ def build_parser():
     _add_specialists(commands)
     _add_assurance(commands)
     _add_vibe(commands)
+    _add_shortcuts(commands)
     return parser
+
+
+def _add_shortcuts(commands):
+    """The intent shortcuts build, feature, fix and check (DX-04)."""
+    def add(name, summary):
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+        command.add_argument("--format", choices=FORMATS, default="text",
+                             help="output format (default: text)")
+        return command
+
+    def dry_run(command, text):
+        command.add_argument("--dry-run", action="store_true", dest="dry_run", help=text)
+
+    command = add("build", "plan one build verification through the verifier, or run it with "
+                           "--execute")
+    command.add_argument("--task", metavar="TASK",
+                         help="allowed Gradle task (default: the first application module's "
+                              "assembleDebug)")
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", dest="dry_run",
+                      help="plan only and run nothing (the default)")
+    mode.add_argument("--execute", action="store_true",
+                      help="run the task through the verifier on a clean git checkout")
+    command.set_defaults(handler=run_build)
+
+    command = add("feature", "plan a scoped feature workflow from a request; writes nothing")
+    command.add_argument("--request", required=True, metavar="TEXT",
+                         help="the feature, in plain words")
+    dry_run(command, "accepted for clarity; feature always plans and writes nothing")
+    command.set_defaults(handler=run_feature)
+
+    command = add("fix", "route a defect or a failing build (W08) to its specialists; "
+                         "writes nothing")
+    command.add_argument("--request", required=True, metavar="TEXT",
+                         help="the defect or failure, in plain words")
+    command.add_argument("--log", metavar="FILE",
+                         help="the failing build output or crash log")
+    dry_run(command, "accepted for clarity; fix always plans and writes nothing")
+    command.set_defaults(handler=run_fix)
+
+    command = add("check", "static inspection, readiness and boundaries summary; "
+                           "writes nothing")
+    command.set_defaults(handler=run_check)
 
 
 def _add_assurance(commands):
@@ -1500,6 +1561,9 @@ HELP_TEXT = {
         "and write no file. doctor asks claude, and with --tools git, for their version;",
         "nothing else is started. ui, ui-test and visual-diff open no network connection",
         "and treat text from designs as data.",
+        "The intent shortcuts feature, fix and check, and build without --execute, only",
+        "plan: they read the project statically and write no file. build --execute runs",
+        "one task the verifier allows, on a clean git checkout.",
     ],
 }
 
@@ -1911,6 +1975,45 @@ run_perf_record = _guarded(_perf_record)
 run_perf_compare = _guarded(_perf_compare)
 run_workflow_plan = _guarded(_workflow_plan)
 run_pattern = _guarded(_pattern)
+
+
+# Intent shortcuts: build, feature, fix and check (DX-04)
+
+def _shortcut(action):
+    def run(args):
+        shortcuts = _sibling("cli_shortcuts")
+        try:
+            report = action(args, shortcuts)
+        except shortcuts.ShortcutError as exc:
+            raise InputError(str(exc)) from None
+        return _emit(args, report["ok"], {"shortcut": report}, shortcuts.render(report))
+    return _guarded(run)
+
+
+def _build(args, shortcuts):
+    return shortcuts.plan_build(args.root, task=args.task, execute=args.execute)
+
+
+def _feature(args, shortcuts):
+    _, registry = _registry_for_toolkit()
+    return shortcuts.plan_feature(args.root, args.request, registry=registry)
+
+
+def _fix(args, shortcuts):
+    log_text = _read_text(args.log, "log") if args.log else None
+    _, registry = _registry_for_toolkit()
+    return shortcuts.plan_fix(args.root, args.request, log_text=log_text, registry=registry)
+
+
+def _check(args, shortcuts):
+    _, registry = _registry_for_toolkit()
+    return shortcuts.run_check(args.root, registry=registry)
+
+
+run_build = _shortcut(_build)
+run_feature = _shortcut(_feature)
+run_fix = _shortcut(_fix)
+run_check = _shortcut(_check)
 
 
 # Security, reliability, evaluation and release readiness

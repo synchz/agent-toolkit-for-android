@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50"
+          "content": "9c6e28981a8082e95a4903d0ea747907e48e7553503592977225bc2e452a2b03"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3"
+          "content": "0dc57a6193dab319447268166123b22c99493c27b0133195edbb18f102a84c08"
         }
       ],
       "licenses": [
@@ -1173,6 +1173,40 @@
         }
       ],
       "name": "scripts/clarification.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:cli_shortcuts",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e9ee58bac01d640da723f8e6097b187b6d164322f3e503ff1cfb7d8322a0573c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/cli_shortcuts.py",
       "properties": [
         {
           "name": "aat:kind",
@@ -4460,6 +4494,7 @@
         "script:check_claude_code",
         "script:checkpoint",
         "script:clarification",
+        "script:cli_shortcuts",
         "script:contracts",
         "script:designcheck",
         "script:devicematrix",
@@ -4617,7 +4652,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:dbdbee13-e286-554d-8646-1a78b9e2ed84",
+  "serialNumber": "urn:uuid:ee423dbf-78c0-5fac-a5b6-27ee0927d59c",
   "specVersion": "1.5",
   "version": 1
 }

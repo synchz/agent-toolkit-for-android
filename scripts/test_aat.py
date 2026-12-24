@@ -52,6 +52,7 @@ SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", 
 VIBE_COMMANDS = ("vibe",)
 ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
                       "release-readiness")
+SHORTCUT_COMMANDS = ("build", "feature", "fix", "check")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
 
@@ -217,7 +218,8 @@ class VersionAndHelpCase(CliBase):
                          | set(WORKFLOW_COMMANDS) | set(INVENTORY_COMMANDS)
                          | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS)
                          | set(UI_COMMANDS) | set(SPECIALIST_COMMANDS)
-                         | set(ASSURANCE_COMMANDS) | set(VIBE_COMMANDS))
+                         | set(ASSURANCE_COMMANDS) | set(VIBE_COMMANDS)
+                         | set(SHORTCUT_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):
         done = self.aat("inspect", "--help")
