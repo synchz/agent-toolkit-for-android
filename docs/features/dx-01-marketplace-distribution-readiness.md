@@ -1,0 +1,183 @@
+# DX-01: Marketplace distribution readiness
+
+Feature record for pull request #119, the offline marketplace distribution
+readiness check. Evidence level: structurally valid, with fixture tests only.
+No remote marketplace install has been run, no live Claude Code session
+installed the plugin from the archive, and nothing was verified on an Android
+project; see [status.md](../status.md).
+
+## Requirement
+
+- The DX-01 row of the
+  [Post-RC Developer Experience Backlog](../roadmap.md#post-rc-developer-experience-backlog):
+  "Install the plugin from a remote marketplace without cloning the
+  repository first". This pull request delivers the offline readiness part
+  only: the checks that must pass before a remote install is offered. The
+  remote install itself stays planned.
+- The checks and the manual steps are defined in
+  [installation.md, Marketplace distribution verification](../installation.md#marketplace-distribution-verification),
+  and the gate in [cli.md, Release readiness](../cli.md#release-readiness)
+  and [release-watch.md](../release-watch.md#release-readiness).
+
+## Use cases
+
+### Check that the plugin can be distributed before offering it
+
+- Actor: a toolkit maintainer preparing a release.
+- Goal: know, without a network connection or a Claude Code session, whether
+  the plugin and marketplace manifests are complete and whether the files
+  they name install cleanly.
+- Flow: run `python3 scripts/aat.py release-readiness --root . --format json`
+  from the toolkit clone. Read the `marketplace-distribution` gate and the
+  `distribution` object, which holds one entry per check with its
+  `problems`, and the archive sha256 and file count.
+
+### Catch a broken manifest edit
+
+- Actor: a contributor who changes `.claude-plugin/plugin.json`,
+  `.claude-plugin/marketplace.json`, an agent or a skill.
+- Goal: find a missing or malformed field, an asset path that leaves the
+  plugin, an unlisted agent, a duplicate marketplace entry or a pack asset
+  that would leak into the plugin before the change is merged.
+- Flow: run `release-readiness`, or `python3 -m unittest scripts.test_release`;
+  `test_this_repository_is_ready_for_distribution` runs the check on the
+  repository itself. A failing check names the field or file.
+
+### Rehearse the install offline
+
+- Actor: a maintainer.
+- Goal: confirm that the payload a marketplace would copy is exactly the
+  files the manifests name, and that the installed copy passes the same
+  checks.
+- Flow: the `offline-install` check writes a reproducible zip in a
+  temporary directory, extracts it in a second temporary directory with
+  absolute, `..` and link members refused, compares each file byte for byte
+  and runs the manifest checks again on the installed copy. Both
+  directories are removed.
+
+## Acceptance criteria
+
+Each criterion is checked by fixture tests in `scripts/test_release.py`
+(`DistributionCase` and `ReadinessCliCase`).
+
+1. `plugin.json` is strict JSON (no duplicate keys, no `NaN`) with a
+   nonblank `name`, `version`, `description`, `license`, `author.name`,
+   `skills`, `commands` and a nonempty `agents` list; a missing field is
+   named in the problem.
+2. The plugin name is lowercase letters, digits and single hyphens and the
+   version is a strict Semantic Versioning 2.0.0 version, both matched in
+   full, so a trailing newline, a leading zero (`01.2.3`, `1.2.3-01`) or an
+   empty identifier (`1.2.3-rc..1`) is refused.
+3. The plugin version equals the version `aat --version` reports, and a
+   `version` in the marketplace entry equals it too.
+4. When `marketplace.json` is present it has a `name`, an `owner.name` and
+   exactly one `plugins` entry named like the plugin; repeated names are
+   refused. That entry's `source` is `./`, the repository root; a
+   subdirectory, absolute, `..` or non-path source is refused.
+5. Every `skills`, `commands` and `agents` value is a `./` path string inside
+   the plugin, without `..`, backslash or symbolic link; an explicit `null`
+   fails. Every skill has a `SKILL.md`, the commands directory holds a
+   command and every agent file next to a listed agent is listed.
+6. No manifest value names `packs/`, no shipped file lies under `packs/`, no
+   listed agent or shipped skill directory shares a name with a pack agent or
+   skill, and every pack keeps `default_enabled` false. Commands and skill
+   reference files are not compared with pack names.
+7. The offline install runs only when the manifest checks pass, makes no
+   network call, leaves the source tree unchanged, produces the same archive
+   sha256 on a second run and reports a corrupted or missing installed file.
+8. `aat release-readiness` reports the `marketplace-distribution` gate and
+   the `distribution` object, and still never publishes.
+
+## What was implemented
+
+Files and modules:
+
+- `scripts/release.py`: `check_distribution()`, `distribution_gate()`,
+  `build_archive()` and `extract_archive()`, with the private helpers
+  `_load_json()`, `_plugin_problems()`, `_marketplace_problems()`,
+  `_version_problems()`, `_asset_problems()`, `_pack_problems()` and
+  `_install_problems()`, and the `PLUGIN_NAME`, `VERSION`, `PLUGIN_SOURCE`
+  and `DISTRIBUTION_CHECKS` constants.
+- `scripts/test_release.py`: the `DistributionCase` fixture tests and the
+  readiness command test.
+- `scripts/aat.py`: `release-readiness` runs `check_distribution` and adds
+  the gate and the `distribution` object.
+- `scripts/security_audit.py`: a write justification for `release`, which
+  writes only in a temporary directory it removes.
+- `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json`:
+  regenerated.
+- Documentation: `docs/installation.md` (Marketplace distribution
+  verification), `docs/cli.md` (Release readiness), `docs/release-watch.md`
+  and `docs/status.md`.
+
+Review fixes in this round, in `scripts/release.py`: the name and version
+patterns are matched with `fullmatch` and the version follows Semantic
+Versioning 2.0.0; `_marketplace_problems()` requires exactly one entry per
+plugin name and accepts only the `./` source; `_asset_problems()` validates
+an explicit `null` and returns the listed agent and skill directory names;
+`_pack_problems()` compares only those names; `check_distribution()` no
+longer resolves a subdirectory plugin root.
+
+CLI: no new command or option. `aat release-readiness` gains the
+`marketplace-distribution` automated gate and a `distribution` object in its
+JSON output.
+
+API: `release.check_distribution(root, expected_version, install=True)`
+returns `ok`, `checks` (one per `DISTRIBUTION_CHECKS` entry with `id`, `ok`
+and `problems`), `archive` (`archiveSha256`, `files`, `bytes` when the
+install ran) and `network: false`. `release.distribution_gate(report)` turns
+it into a gate result.
+
+Schema: no file under `schemas/` is added or changed.
+
+## Out of scope and known limits
+
+- No remote marketplace install was run; step 3 of
+  [installation.md](../installation.md#step-3-remote-marketplace-install) is
+  Not run.
+- The check does not run Claude Code and does not prove that a session
+  discovers the installed assets.
+- Only a marketplace `source` of `./` is supported. A plugin in a
+  subdirectory of the marketplace repository, or a GitHub or URL source, is
+  refused rather than archived.
+- The archive is a rehearsal of what a marketplace copies; it is not the
+  format Claude Code uses for its plugin cache.
+- Nothing was verified on an Android project.
+
+## Tests and evidence
+
+Run with Python 3.13.5 on Linux on commit `bef80d9` (the review fixes, on
+top of merge commit `5f00119`, the merge of `origin/beta` `300358a` into this
+branch):
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_release scripts.test_security_audit scripts.test_installation_docs scripts.test_reference_docs` | 0 | Ran 210 tests, OK (skipped=1) |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2791 tests, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+Before the fixes, a script run against the code at `5f00119` reproduced
+each review finding: a trailing newline matched both patterns, `01.2.3`,
+`1.2.3-rc..1` and `1.2.3-01` were accepted as versions, a duplicate
+marketplace entry and explicit `null` `skills` and `commands` passed every
+check, a command and a skill reference file named like pack assets were
+reported as pack leakage, and a `./sub` source passed the static checks and
+failed only after install. After the fixes each case gives the expected
+result. This page was added after these runs; the documentation tests and
+validator were run again with it, see the pull request summary.
+
+CI run: see the pull request checks.
+
+Not run: a live Claude Code session, a remote marketplace install and an
+Android project build.
+
+## Follow-ups
+
+- Run step 3, the remote marketplace install, on the published revision and
+  record the Claude Code version, revision and exit codes in
+  `docs/verification/`.
+- Decide whether a subdirectory plugin source should be supported, which
+  would need the nested `.claude-plugin/plugin.json` in the archive.
