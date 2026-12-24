@@ -5,6 +5,7 @@ import copy
 import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -241,6 +242,73 @@ class ReadinessCase(unittest.TestCase):
             with self.subTest(step):
                 with self.assertRaises(ValueError):
                     rl.refuse_publication(step)
+
+
+def link_tree(files):
+    """A temporary repository holding `files`, a mapping of relative path to text."""
+    holder = tempfile.TemporaryDirectory()
+    root = Path(holder.name)
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return holder, root
+
+
+class MarkdownLinkCase(unittest.TestCase):
+    def check(self, files):
+        holder, root = link_tree(files)
+        self.addCleanup(holder.cleanup)
+        return rl.check_markdown_links(root)
+
+    def test_valid_links_pass(self):
+        got = self.check({
+            "README.md": "See [docs](docs/a.md), [b](docs/sub/b.md#part) and ![i](docs/i.png).\n"
+                         "[ref]: CONTRIBUTING.md\n",
+            "CONTRIBUTING.md": "[home](README.md) [dir](docs/) [space](docs/a%20b.md)\n",
+            "docs/a.md": "[up](../README.md) [sub](sub/b.md) [anchor](#top) [root](/README.md)\n",
+            "docs/a b.md": "x\n",
+            "docs/i.png": "",
+            "docs/sub/b.md": "[a](../a.md \"title\") [web](https://example.com/x.md) "
+                             "[mail](mailto:x@example.com) [angle](<../a b.md>)\n",
+        })
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["files"], 5)
+        self.assertEqual(got["links"], 12)
+
+    def test_broken_link_fails_with_file_line_and_target(self):
+        got = self.check({
+            "README.md": "fine\n\nSee [gone](docs/missing.md#x).\n",
+            "docs/a.md": "[ok](../README.md)\n[bad ref]: nowhere.md\n",
+        })
+        self.assertFalse(got["ok"])
+        self.assertEqual(
+            [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]],
+            [("README.md", 3, "docs/missing.md#x", "target does not exist"),
+             ("docs/a.md", 2, "nowhere.md", "target does not exist")])
+
+    def test_target_outside_the_repository_fails(self):
+        got = self.check({"docs/a.md": "[out](../../elsewhere.md)\n"})
+        self.assertEqual([p["reason"] for p in got["problems"]],
+                         ["target is outside the repository"])
+
+    def test_code_is_not_read_as_links(self):
+        got = self.check({"docs/a.md": "```\n[x](missing.md)\n```\n"
+                                       "~~~~\n[y](missing.md)\n```\n~~~~\n"
+                                       "Run `[z](missing.md)` here.\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def test_only_readme_contributing_and_docs_are_read(self):
+        got = self.check({"other/a.md": "[bad](missing.md)\n",
+                          "notes.md": "[bad](missing.md)\n",
+                          "docs/deep/er/a.md": "[bad](missing.md)\n"})
+        self.assertEqual([p["file"] for p in got["problems"]], ["docs/deep/er/a.md"])
+
+    def test_this_repository_has_no_broken_links(self):
+        got = rl.check_markdown_links(ROOT)
+        self.assertEqual(got["problems"], [])
+        self.assertGreater(got["links"], 0)
 
 
 class ReadinessCliCase(unittest.TestCase):

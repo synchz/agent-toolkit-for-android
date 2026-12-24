@@ -13,11 +13,17 @@ with the manual gates a person must complete. It never authorizes
 publication: `autoPublish` is always False and `publishBlocked` always True,
 and `refuse_publication` rejects every publication step (tag push, release
 creation, package upload).
+
+`check_markdown_links` reads README.md, CONTRIBUTING.md and docs/**/*.md and
+reports every relative link whose target file does not exist. It reads files
+only and never contacts the network.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from urllib.parse import unquote
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STAGES = ("internal", "closed", "staged", "full")
@@ -215,6 +221,7 @@ AUTOMATED_GATES = (
     ("reliability-drills", "process death, interrupted builds, corrupt checkpoints, permission "
                            "denial, install, upgrade and rollback with zero false passes"),
     ("evaluation", "13-dimension evaluation harness run locally"),
+    ("docs-links", "relative Markdown links in README.md, CONTRIBUTING.md and docs/ resolve"),
 )
 MANUAL_GATES = (
     ("physical-device-verification", "run the release candidate on real Android hardware and "
@@ -273,3 +280,99 @@ def refuse_publication(step):
     raise ValueError("publication step %s is not performed by the toolkit; a person "
                      "publishes after the manual gates" % (step if step in PUBLICATION_STEPS
                                                           else "unknown"))
+
+
+# Markdown link consistency
+
+LINK_SOURCES = ("README.md", "CONTRIBUTING.md")
+LINK_SOURCE_DIRS = ("docs",)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
+INLINE_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)")
+REFERENCE_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
+SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def markdown_link_sources(root):
+    """The Markdown files whose links are checked, sorted, relative to `root`."""
+    root = Path(root)
+    found = [root / name for name in LINK_SOURCES if (root / name).is_file()]
+    for directory in LINK_SOURCE_DIRS:
+        base = root / directory
+        if base.is_dir():
+            found += sorted(p for p in base.rglob("*.md") if p.is_file())
+    return found
+
+
+def markdown_links(text):
+    """`(line, target)` for each inline link, image and reference definition.
+
+    Fenced code blocks and code spans are skipped, so commands and examples
+    are not read as links.
+    """
+    links, fence = [], None
+    for number, line in enumerate(text.splitlines(), 1):
+        opened = FENCE.match(line)
+        if fence is not None:
+            if opened and opened.group(1)[0] == fence[0] and len(opened.group(1)) >= len(fence):
+                fence = None
+            continue
+        if opened:
+            fence = opened.group(1)
+            continue
+        line = CODE_SPAN.sub("", line)
+        targets = [m.group(1) for m in INLINE_LINK.finditer(line)]
+        definition = REFERENCE_DEF.match(line)
+        if definition:
+            targets.append(definition.group(1))
+        for target in targets:
+            if target.startswith("<") and target.endswith(">"):
+                target = target[1:-1]
+            if target:
+                links.append((number, target))
+    return links
+
+
+def _local_path(target):
+    """The file part of a relative link target, or None for an external or anchor link."""
+    if SCHEME.match(target) or target.startswith(("#", "//")):
+        return None
+    path = re.split(r"[#?]", target, maxsplit=1)[0]
+    return unquote(path) if path else None
+
+
+def check_markdown_links(root):
+    """Broken relative links in the toolkit's Markdown files.
+
+    Returns `{"ok", "files", "links", "problems"}`. Each problem names the
+    source file relative to `root`, the line, the target and the reason. A
+    target outside `root` is a problem as well, because consumers and readers
+    of the repository cannot follow it. Only files are read.
+    """
+    root = Path(root).resolve()
+    files = markdown_link_sources(root)
+    problems, checked = [], 0
+    for source in files:
+        relative = source.relative_to(root).as_posix()
+        try:
+            text = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            problems.append({"file": relative, "line": 0, "target": "",
+                             "reason": "file cannot be read as UTF-8"})
+            continue
+        for number, target in markdown_links(text):
+            path = _local_path(target)
+            if path is None:
+                continue
+            checked += 1
+            base = root if path.startswith("/") else source.parent
+            resolved = (base / path.lstrip("/")).resolve()
+            if resolved != root and root not in resolved.parents:
+                reason = "target is outside the repository"
+            elif not resolved.exists():
+                reason = "target does not exist"
+            else:
+                continue
+            problems.append({"file": relative, "line": number, "target": target,
+                             "reason": reason})
+    return {"ok": not problems, "files": len(files), "links": checked, "problems": problems}

@@ -48,7 +48,7 @@ stage and returns the log, which is how a seeded regression drill is run.
 
 `evaluate_release_readiness(results)` takes the results of the automated
 gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
-`evaluation`), each `pass`, `fail` or `not-run`, and returns:
+`evaluation`, `docs-links`), each `pass`, `fail` or `not-run`, and returns:
 
 - `automatedReady`: every automated gate passed. A missing gate or an unknown
   status counts as not run.
@@ -60,6 +60,13 @@ gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
   publication steps that are never performed: tag push, release creation,
   package, store and marketplace upload. `refuse_publication` raises for
   every one of them.
+
+`check_markdown_links(root)` supplies the `docs-links` gate. It reads
+`README.md`, `CONTRIBUTING.md` and `docs/**/*.md` and reports each relative
+link, with its file and line, whose target does not exist or is outside the
+repository. Fenced code blocks, code spans, external links and in-page
+anchors are skipped, and the fragment of a link is not checked. It reads
+files only.
 
 `aat release-readiness` runs the gates and prints this report
 ([cli.md](cli.md#release-readiness)). A person completes the manual gates and
