@@ -9,8 +9,10 @@ they use; no YAML or Groovy library, no CI system and no network. Every `aat`
 invocation is parsed with the real command-line parser. The shell commands of
 each template are extracted and run in order, as its CI system would run them,
 on a temporary git project whose `gradlew` is a stub and against a local git
-copy of the toolkit in place of the network fetch. Standard library only;
-`actionlint` is used when it is already on PATH and never downloaded.
+copy of the toolkit in place of the network fetch. Standard library only.
+Each provider's own linter is used only when it is already installed, and the
+two that send the template to a server only when AAT_CI_PROVIDER_LINT=1 is
+set; nothing is downloaded.
 """
 
 import argparse
@@ -465,10 +467,19 @@ class GitLabStructure(unittest.TestCase):
 
     def test_toolkit_lives_in_a_new_directory_per_job(self):
         before = "\n".join(self.config[".aat-toolkit"]["before_script"])
-        self.assertIn('AAT_JOB_TMP="$(mktemp -d)"', before)
+        self.assertIn('AAT_JOB_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aat-$CI_JOB_ID.XXXXXXXXXX")"',
+                      before)
         self.assertIn('AAT_TOOLKIT_DIR="$AAT_JOB_TMP/toolkit"', before)
-        self.assertNotIn("/tmp", self.body)
+        # No fixed directory: /tmp appears only as the TMPDIR fallback.
+        self.assertNotIn("/tmp", self.body.replace("${TMPDIR:-/tmp}", ""))
         self.assertNotIn("AAT_TOOLKIT_DIR", self.config[".aat-toolkit"]["variables"])
+
+    def test_after_script_removes_only_this_jobs_directory(self):
+        hidden = self.config[".aat-toolkit"]
+        self.assertEqual(hidden["after_script"], ['rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*'])
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(job["after_script"], hidden["after_script"])
 
     def test_template_has_a_time_limit(self):
         self.assertRegex(self.config[".aat-toolkit"]["timeout"], r"^\d+ minutes$")
@@ -829,8 +840,8 @@ class GitHubPipelineRun(PipelineRun):
     clones, the setup steps as no-ops and the upload step as a check of
     `if-no-files-found`."""
 
-    def run_pipeline(self, sha=None, gradlew_extra=""):
-        workflow = MiniYaml.load(text(GITHUB))
+    def run_pipeline(self, sha=None, gradlew_extra="", body=None):
+        workflow = MiniYaml.load(body if body is not None else text(GITHUB))
         steps = workflow["jobs"]["aat-checks"]["steps"]
         workspace = self.tmp / "workspace"
         workspace.mkdir()
@@ -919,12 +930,73 @@ class GitHubPipelineRun(PipelineRun):
                 gate_output = dict((l, o) for l, _, o in log)["Gate"]
                 self.assertNotIn("gate accepted", gate_output)
 
+    def test_toolkit_change_hidden_by_an_index_flag_fails_before_gate(self):
+        change = ('printf "\\n# changed\\n" >> ../aat-toolkit/scripts/verifier.py && '
+                  'git -C ../aat-toolkit update-index --%s scripts/verifier.py')
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.setUp()
+                failed, log, _ = self.run_pipeline(gradlew_extra=change % flag)
+                self.assertTrue(failed)
+                self.assertEqual(self.failed_step(log), ("Gate", 3), log)
+                gate_output = dict((l, o) for l, _, o in log)["Gate"]
+                self.assertIn("files git does not compare", gate_output)
+                self.assertIn("scripts/verifier.py", gate_output)
+                self.assertNotIn("gate accepted", gate_output)
+
+    def test_index_flag_check_is_what_catches_the_hidden_change(self):
+        # Without the ls-files check, diff and status miss the change and
+        # the gate accepts the evidence.
+        body = "\n".join(line for line in text(GITHUB).splitlines()
+                         if "AAT_INDEX" not in line and "AAT_FLAGGED" not in line)
+        self.assertNotEqual(body, text(GITHUB))
+        failed, log, _ = self.run_pipeline(
+            body=body, gradlew_extra='printf "\\n# changed\\n" >> '
+            "../aat-toolkit/scripts/verifier.py && git -C ../aat-toolkit update-index "
+            "--assume-unchanged scripts/verifier.py")
+        codes = {label: code for label, code, _ in log}
+        self.assertEqual(codes["Gate"], 0, log)
+        self.assertIn("gate accepted", dict((l, o) for l, _, o in log)["Gate"])
+
+    def test_missing_or_empty_inspect_record_fails_before_the_upload(self):
+        changes = {"missing": 'rm "$RUNNER_TEMP/aat-out/inspect.json"',
+                   "empty": ': > "$RUNNER_TEMP/aat-out/inspect.json"'}
+        for kind, change in changes.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                failed, log, uploaded = self.run_pipeline(gradlew_extra=change)
+                self.assertTrue(failed)
+                # The gate and the audit pass: only the evidence check fails.
+                codes = {label: code for label, code, _ in log}
+                self.assertEqual((codes["Gate"], codes["Security audit"]), (0, 0), log)
+                self.assertEqual(self.failed_step(log), ("Require complete evidence", 4))
+                self.assertIn("inspect.json is missing or empty",
+                              dict((l, o) for l, _, o in log)["Require complete evidence"])
+                # The upload still runs, so what there is stays available.
+                self.assertEqual(log[-1][:2], ("Upload aat evidence", 0))
+                self.assertEqual(uploaded, ["evidence.json", "inspect.json"]
+                                 if kind == "empty" else ["evidence.json"])
+
+    def test_evidence_check_runs_only_on_success_before_the_upload(self):
+        steps = MiniYaml.load(text(GITHUB))["jobs"]["aat-checks"]["steps"]
+        names = [step.get("name") or step.get("uses") for step in steps]
+        check = steps[names.index("Require complete evidence")]
+        self.assertNotIn("if", check)
+        self.assertEqual(names.index("Require complete evidence") + 1,
+                         names.index("Upload aat evidence"))
+        self.assertIn('test -s "$RUNNER_TEMP/aat-out/inspect.json"', check["run"])
+        self.assertIn('test -s "$RUNNER_TEMP/aat-out/evidence.json"', check["run"])
+        self.assertEqual(steps[-1]["if"], "always()")
+
 
 class GitLabPipelineRun(PipelineRun):
-    """The jobs of the GitLab template in the order their needs give, each in
-    a fresh shell with its before_script and script, a cleaned project
-    directory, its own TMPDIR shared by the runner and the artifacts its needs
-    unpack."""
+    """The jobs of the GitLab template in the order their needs give, as a
+    shell executor runs them: each in a fresh shell with its before_script
+    and script, then its after_script in another shell whose exit status
+    does not change the job's, with its own CI_JOB_ID, a cleaned project
+    directory, one TMPDIR shared by every job of the runner and the artifacts
+    its needs unpack. `self.toolkits[job]` maps each toolkit copy in TMPDIR,
+    just before the job's after_script ran, to the text of its aat.py."""
 
     def run_pipeline(self, sha=None, gradlew_extra="", consumer=None):
         _, jobs = gitlab_pipeline(consumer or {})
@@ -933,7 +1005,7 @@ class GitLabPipelineRun(PipelineRun):
         runner_tmp = self.tmp / "runner-tmp"
         runner_tmp.mkdir()
         artifacts, results, order = {}, {}, []
-        self.output = {}
+        self.output, self.after, self.toolkits = {}, {}, {}
         pending = dict(jobs)
         while pending:
             name = next(n for n, job in pending.items()
@@ -953,11 +1025,17 @@ class GitLabPipelineRun(PipelineRun):
                         shutil.copy2(source, project / "aat-out" / source.name)
             env = dict(self.env, **job.get("variables", {}))
             env.update(AAT_TOOLKIT_URL=self.url, AAT_TOOLKIT_SHA=sha or self.sha,
-                       CI_PROJECT_DIR=str(project), TMPDIR=str(runner_tmp))
+                       CI_PROJECT_DIR=str(project), TMPDIR=str(runner_tmp),
+                       CI_JOB_ID=str(1000 + len(order)))
             script = "\n".join(job.get("before_script", []) + job["script"])
             code, out = self.shell(script, project, env)
             results[name] = code
             self.output[name] = out
+            self.toolkits[name] = {
+                copy: (copy / "scripts" / "aat.py").read_text(encoding="utf-8")
+                for copy in sorted(runner_tmp.glob("*/toolkit"))}
+            if job.get("after_script"):
+                self.after[name] = self.shell("\n".join(job["after_script"]), project, env)
             kept = self.tmp / "artifacts" / name
             kept.mkdir(parents=True)
             artifacts[name] = []
@@ -976,8 +1054,15 @@ class GitLabPipelineRun(PipelineRun):
         self.assertEqual(artifacts["aat-verify"], ["evidence.json"])
         self.assertIn("gate accepted", self.output["aat-gate"])
         self.assertIn("security audit passed", self.output["aat-security-audit"])
-        # One new toolkit copy per job, never a shared fixed directory.
-        self.assertEqual(len(list(self.runner_tmp.glob("*/toolkit"))), 4)
+        # One new toolkit copy per job, named after the job, never a shared
+        # fixed directory, and each one is removed after its job.
+        for number, name in enumerate(order):
+            with self.subTest(job=name):
+                copies = list(self.toolkits[name])
+                self.assertEqual(len(copies), 1)
+                self.assertTrue(copies[0].parent.name.startswith("aat-%d." % (1001 + number)))
+                self.assertEqual(self.after[name][0], 0, self.after[name][1])
+        self.assertEqual(list(self.runner_tmp.iterdir()), [])
 
     def test_pipeline_included_beside_build_and_deploy_stages_passes(self):
         order, results, _ = self.run_pipeline(consumer=GitLabInclude.CONSUMER)
@@ -998,20 +1083,38 @@ class GitLabPipelineRun(PipelineRun):
         self.assertEqual(results["aat-verify"], 1)
         self.assertEqual(artifacts["aat-verify"], ["evidence.json"])
         self.assertIsNone(results["aat-gate"])
+        # The cleanup ran after the failure and did not hide it.
+        self.assertEqual(self.after["aat-verify"][0], 0)
+        self.assertEqual(list(self.runner_tmp.iterdir()), [])
 
-    def test_toolkit_changed_by_the_build_is_not_used_by_gate_or_audit(self):
-        # The stub breaks the toolkit copy of the verify job. The gate and the
-        # audit fetch copies of their own and still pass.
+    def test_gate_and_audit_fetch_their_copies_after_the_build(self):
+        # The stub breaks every toolkit copy it can reach in the shared
+        # TMPDIR: on a shell executor that includes other jobs' copies, so
+        # this is not isolation (docs/ci-templates.md). The gate and the
+        # audit still pass because they fetch their copies after the verify
+        # job has ended; a process left running could still reach them.
         change = ('for f in "$TMPDIR"/*/toolkit/scripts/aat.py; do '
                   'printf "\\nraise SystemExit(9)\\n" >> "$f"; done')
         order, results, _ = self.run_pipeline(gradlew_extra=change)
         self.assertEqual(results, dict.fromkeys(order, 0), self.output)
-        # The copies of the inspect and verify jobs were changed; the gate and
-        # the audit fetched theirs after the Gradle task had run.
-        changed = [p for p in self.runner_tmp.glob("*/toolkit/scripts/aat.py")
-                   if "SystemExit(9)" in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(changed), 2)
-        self.assertEqual(len(list(self.runner_tmp.glob("*/toolkit"))), 4)
+        # The verify job's copy was changed; the inspect job's copy had
+        # already been removed, and the gate and the audit got clean ones.
+        self.assertEqual([("SystemExit(9)" in body) for body in
+                          self.toolkits["aat-verify"].values()], [True])
+        for name in ("aat-gate", "aat-security-audit"):
+            self.assertEqual([("SystemExit(9)" in body) for body in
+                              self.toolkits[name].values()], [False])
+        self.assertEqual(list(self.runner_tmp.iterdir()), [])
+
+    def test_inspect_record_is_kept_when_the_build_deletes_copies(self):
+        # The Gradle task runs in a later job than the one that wrote
+        # inspect.json, whose artifact was kept when that job ended.
+        change = ('rm -f "$TMPDIR"/aat-*/out/inspect.json aat-out/inspect.json')
+        order, results, artifacts = self.run_pipeline(gradlew_extra=change)
+        self.assertEqual(results, dict.fromkeys(order, 0), self.output)
+        kept = self.tmp / "artifacts" / "aat-inspect" / "inspect.json"
+        self.assertEqual(artifacts["aat-inspect"], ["inspect.json"])
+        self.assertGreater(kept.stat().st_size, 0)
 
     def test_verify_records_stay_outside_the_checkout_until_copied(self):
         # A second verify command, as docs/ci-templates.md describes, still
@@ -1165,6 +1268,28 @@ class JenkinsPipelineRun(PipelineRun):
                 self.assertIn("the toolkit copy differs", log["gate"])
                 self.assertNotIn("gate accepted", log["gate"])
 
+    def test_toolkit_change_hidden_by_an_index_flag_fails_before_gate(self):
+        change = ('printf "\\n# changed\\n" >> "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" && '
+                  'git -C "$WORKSPACE_TMP/aat-toolkit" update-index --%s scripts/aat.py')
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.setUp()
+                result, ran, _, log = self.build(6, self.tmp / "workspace",
+                                                 gradlew_extra=change % flag)
+                self.assertEqual((result, ran[-1]), ("FAILURE", "gate"))
+                self.assertIn("files git does not compare", log["gate"])
+                self.assertNotIn("gate accepted", log["gate"])
+
+    def test_build_that_deletes_the_inspect_record_fails(self):
+        # Jenkinsfile.aat-checks checks both records in post success.
+        change = 'rm "$WORKSPACE_TMP/aat-out-$BUILD_NUMBER/inspect.json"'
+        result, ran, archived, log = self.build(8, self.tmp / "workspace",
+                                                gradlew_extra=change)
+        self.assertEqual(ran, ["toolkit"] + STAGES)
+        self.assertIn("gate accepted", log["gate"])
+        self.assertEqual(result, "FAILURE")
+        self.assertNotIn("aat-out/build-8/inspect.json", archived)
+
 
 class DocumentedCombination(unittest.TestCase):
     def test_combination_command_makes_one_array(self):
@@ -1181,15 +1306,85 @@ class DocumentedCombination(unittest.TestCase):
         self.assertEqual([r["criterionId"] for r in combined], ["a", "b"])
 
 
+class TrustModelWording(unittest.TestCase):
+    """The GitLab template and the documentation do not present separate jobs
+    or temporary directories as isolation, and require an isolated,
+    short-lived executor for untrusted builds."""
+
+    OVERSTATED = (
+        "no other job on a shared runner",
+        "can reach it",
+        "never run a copy",
+        "never one the Gradle task could write to",
+        "as the GitLab template does",
+        "never use the same toolkit copy",
+        "left for the runner's temporary-file cleanup",
+    )
+
+    def flat(self, path):
+        return " ".join(re.sub(r"(?m)^\s*#", " ", text(path)).split())
+
+    def test_no_unconditional_isolation_claim(self):
+        for path in (GITLAB, DOC):
+            body = self.flat(path)
+            for phrase in self.OVERSTATED:
+                with self.subTest(path=path.name, phrase=phrase):
+                    self.assertNotIn(phrase, body)
+
+    def test_untrusted_builds_need_an_isolated_short_lived_executor(self):
+        doc, gitlab = self.flat(DOC), self.flat(GITLAB)
+        self.assertIn("Separate jobs and temporary directories are not a security boundary", doc)
+        self.assertIn("isolated, short-lived executor", doc)
+        self.assertIn("suitable only for trusted builds", doc)
+        self.assertIn("Untrusted builds need an isolated, short-lived executor", gitlab)
+        self.assertIn("On a shell executor, jobs run as the same user", gitlab)
+
+    def test_index_flags_and_complete_evidence_are_documented(self):
+        doc = self.flat(DOC)
+        self.assertIn("assume-unchanged or skip-worktree", doc)
+        self.assertIn("exist and are not empty", doc)
+        self.assertIn("fails only when no file at all is found", doc)
+
+
+def provider_lint_enabled():
+    return os.environ.get("AAT_CI_PROVIDER_LINT") == "1"
+
+
 class ProviderTools(unittest.TestCase):
-    """Provider-native checks with tools that are already installed. Nothing
-    is downloaded; without the tool the test is skipped."""
+    """Each provider's own linter, only when it is already installed. Nothing
+    is downloaded. The GitLab and Jenkins linters send the template to a
+    server, so they also need AAT_CI_PROVIDER_LINT=1; without it, or without
+    the tool, the test is skipped with the reason."""
 
     @unittest.skipUnless(shutil.which("actionlint"), "actionlint is not on PATH")
     def test_actionlint_accepts_the_github_template(self):
         done = subprocess.run(["actionlint", "-no-color", str(GITHUB)],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(shutil.which("glab"), "glab (GitLab CLI) is not on PATH")
+    @unittest.skipUnless(provider_lint_enabled(),
+                         "glab ci lint sends the file to a GitLab server; "
+                         "set AAT_CI_PROVIDER_LINT=1 to run it")
+    def test_gitlab_ci_lint_accepts_the_gitlab_template(self):
+        done = subprocess.run(["glab", "ci", "lint", str(GITLAB)], cwd=str(ROOT),
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(shutil.which("java"), "java is not on PATH")
+    @unittest.skipUnless(os.environ.get("AAT_JENKINS_CLI") and os.environ.get("JENKINS_URL"),
+                         "AAT_JENKINS_CLI (path of jenkins-cli.jar) and JENKINS_URL are not set")
+    @unittest.skipUnless(provider_lint_enabled(),
+                         "declarative-linter sends the file to a Jenkins controller; "
+                         "set AAT_CI_PROVIDER_LINT=1 to run it")
+    def test_jenkins_declarative_linter_accepts_the_jenkinsfile(self):
+        with JENKINS.open("rb") as body:
+            done = subprocess.run(["java", "-jar", os.environ["AAT_JENKINS_CLI"], "-s",
+                                   os.environ["JENKINS_URL"], "declarative-linter"],
+                                  stdin=body, capture_output=True, timeout=120)
+        out = (done.stdout + done.stderr).decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, out)
+        self.assertIn("successfully validated", out)
 
 
 if __name__ == "__main__":

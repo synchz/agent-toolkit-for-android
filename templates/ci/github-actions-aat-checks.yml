@@ -9,8 +9,8 @@
 # sealed evidence), gate (accept the evidence for the revision) and
 # security-audit (policy checks of the pinned toolkit copy). The gate and the
 # audit first confirm that the toolkit copy still matches the pinned commit,
-# because the Gradle task can change files in it. The trust model is in
-# docs/ci-templates.md.
+# because the Gradle task can change files in it, and a passing run must have
+# both evidence records. The trust model is in docs/ci-templates.md.
 name: aat-checks
 
 on:
@@ -85,6 +85,9 @@ jobs:
       - name: Gate
         run: |
           test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          AAT_INDEX="$(git -C aat-toolkit -c core.fsmonitor=false ls-files -v)"
+          AAT_FLAGGED="$(printf '%s\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+          test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\n' "$AAT_FLAGGED" >&2; exit 3; }
           git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
           AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
           test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
@@ -94,10 +97,20 @@ jobs:
       - name: Security audit
         run: |
           test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          AAT_INDEX="$(git -C aat-toolkit -c core.fsmonitor=false ls-files -v)"
+          AAT_FLAGGED="$(printf '%s\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+          test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\n' "$AAT_FLAGGED" >&2; exit 3; }
           git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
           AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
           test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
           python aat-toolkit/scripts/aat.py security-audit --root aat-toolkit --format text
+
+      # Runs only when every step before it passed: a passing run must have
+      # both records, not just one of them.
+      - name: Require complete evidence
+        run: |
+          test -s "$RUNNER_TEMP/aat-out/inspect.json" || { echo "inspect.json is missing or empty" >&2; exit 4; }
+          test -s "$RUNNER_TEMP/aat-out/evidence.json" || { echo "evidence.json is missing or empty" >&2; exit 4; }
 
       - name: Upload aat evidence
         if: always()

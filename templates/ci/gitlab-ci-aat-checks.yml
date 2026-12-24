@@ -9,8 +9,13 @@
 # Jobs: aat-inspect (static project profile), aat-verify (one allowed Gradle
 # task, sealed evidence), aat-gate (accept the evidence for the revision) and
 # aat-security-audit (policy checks of the pinned toolkit copy). Each job
-# fetches its own toolkit copy into a new temporary directory, so the copy the
-# gate and the audit run is never one the Gradle task could write to.
+# fetches its own toolkit copy into a new temporary directory and removes it in
+# after_script. A separate job is a security boundary only on an executor that
+# starts each job in a new, isolated environment, such as a Docker or virtual
+# machine executor. On a shell executor, jobs run as the same user and a
+# leftover process from the Gradle task can still write to a later job's
+# copy. Untrusted builds need an isolated, short-lived executor; the trust
+# model is in docs/ci-templates.md.
 #
 # The file sets no global keyword: no image, no stages and no variables. The
 # four jobs run in the test stage, which GitLab defines by default, in the
@@ -40,10 +45,10 @@
         echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
         exit 2
       }
-    # A new directory for this job only, outside the project directory, so the
-    # checkout verify tests stays clean and no other job on a shared runner
-    # can reach it.
-    - AAT_JOB_TMP="$(mktemp -d)"
+    # A new directory for this job, outside the project directory, so the
+    # checkout verify tests stays clean. Its name holds the job id so that
+    # after_script, which runs in a new shell, can remove it.
+    - AAT_JOB_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aat-$CI_JOB_ID.XXXXXXXXXX")"
     - AAT_TOOLKIT_DIR="$AAT_JOB_TMP/toolkit"
     - AAT_OUT="$AAT_JOB_TMP/out"
     - mkdir "$AAT_OUT"
@@ -51,6 +56,11 @@
     - git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
     - git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
     - test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+  # Removes this job's temporary directory on a persistent runner. GitLab
+  # ignores the exit status of after_script, so the job keeps the status of
+  # its script, and the artifacts in aat-out are in the project directory.
+  after_script:
+    - rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*
 
 aat-inspect:
   extends: .aat-toolkit

@@ -32,8 +32,13 @@ The checks run in this order. A failing check fails the pipeline.
 Android project. The evidence directory, with `inspect.json` and
 `evidence.json`, is kept as a build artifact for 14 days on GitHub and
 GitLab and archived on Jenkins. A run that passes without both files fails:
-GitHub uploads with `if-no-files-found: error`, and Jenkins checks both
-files before it archives them.
+GitHub checks that both files exist and are not empty in a step that runs
+only when every check before it passed, before the upload, and Jenkins
+checks both files before it archives them. The GitHub upload runs also after
+a failure, with `if-no-files-found: error`, which fails only when no file at
+all is found. On GitLab each record comes from the job that writes it: the
+inspect job fails if it cannot produce `inspect.json`, and the gate fails
+without `evidence.json`.
 
 ## What the checks prove, and the trust model
 
@@ -44,13 +49,19 @@ Three different things are checked, and none of them stands in for another.
   commit. On GitHub and Jenkins the Gradle task runs in the same job as the
   toolkit copy, with write access to it, so the gate and the audit each start
   by confirming that the copy still matches the pinned commit:
-  `git rev-parse HEAD`, `git diff --quiet <sha> --` for changed or removed
-  tracked files, and `git status --porcelain --untracked-files=all --ignored`
-  for any added file, including an ignored one such as a planted
-  `__pycache__` file. `PYTHONDONTWRITEBYTECODE=1` keeps the toolkit's own
-  runs from writing one. On GitLab each job fetches a new copy into a
-  temporary directory of its own, so the gate and the audit never run a copy
-  the Gradle task could reach.
+  `git rev-parse HEAD`, `git ls-files -v` for an index entry marked
+  assume-unchanged or skip-worktree, which would hide a change from the next
+  two commands, `git diff --quiet <sha> --` for changed or removed tracked
+  files, and `git status --porcelain --untracked-files=all --ignored` for any
+  added file, including an ignored one such as a planted `__pycache__` file.
+  `PYTHONDONTWRITEBYTECODE=1` keeps the toolkit's own runs from writing one.
+  On GitLab each job fetches a new copy into a temporary directory of its
+  own, after the jobs before it have finished, and removes it in
+  `after_script`. That keeps the Gradle task from changing the copy the gate
+  and the audit run only when each job starts in a new, isolated
+  environment. On a shell executor every job runs as the same user, so a
+  process the Gradle task left running can still write to a later job's
+  copy.
 - **Policy audit.** `aat security-audit` checks the toolkit's rules: its
   permission manifest and SBOM match its files, no secret-like text, no
   network egress, read-only defaults and the security documents. It is not a
@@ -70,10 +81,17 @@ changes, adds or deletes toolkit files by accident or carelessly. They do not
 stop a build written to defeat them, for example one that leaves a Gradle
 daemon or another process running to change files later, rewrites the
 toolkit's `.git` directory or edits the evidence and recomputes its seal on
-GitHub or Jenkins, where it shares the job with the toolkit. A team that must
-treat the build as untrusted runs the gate and the audit in a separate job
-on a fresh runner or agent, as the GitLab template does, and keeps the
-verify job's results to what that job can show.
+GitHub or Jenkins, where it shares the job with the toolkit.
+
+Separate jobs and temporary directories are not a security boundary by
+themselves. A team that must treat the build as untrusted runs every job on
+an isolated, short-lived executor that starts each job clean and discards it
+afterwards, for example a GitLab Docker or virtual machine executor, a
+GitHub-hosted runner or a Jenkins agent created for one build, runs the gate
+and the audit in a job of their own, and keeps the verify job's results to
+what that job can show. A shell executor, a persistent self-hosted runner or
+a reused Jenkins agent where jobs run as the same user is suitable only for
+trusted builds.
 
 ## Before the first run
 
@@ -185,9 +203,12 @@ deploy-app:
 ```
 
 The jobs of the project keep their own image and variables, and the `aat`
-jobs keep theirs. Each `aat` job makes a new directory with `mktemp -d`, so
-two jobs on one shared runner never use the same toolkit copy; on a shell
-executor these directories are left for the runner's temporary-file cleanup.
+jobs keep theirs. Each `aat` job makes a new directory with `mktemp -d`,
+named after `CI_JOB_ID`, so two jobs never start from the same toolkit copy,
+and its `after_script` removes that directory so a persistent shell runner
+does not collect them. GitLab ignores the exit status of `after_script`, so
+the cleanup never changes the result of the job. A new directory is not
+isolation: see [the trust model](#what-the-checks-prove-and-the-trust-model).
 
 Keep these properties when editing a template:
 
@@ -227,7 +248,17 @@ SHA is not a full commit or the Gradle task fails. On GitHub and Jenkins it
 fails at the gate when the stub `gradlew` changes, deletes or adds a toolkit
 file; on GitLab the gate and the audit still pass on copies of their own. On
 Jenkins a reused workspace never archives an earlier build's evidence, and a
-passing build without evidence fails. A separate test runs the gate with
-another revision and sees it rejected. When `actionlint` is on `PATH` the GitHub
-template is also checked with it; no tool is downloaded. The templates have
-not been run on GitHub Actions, GitLab CI/CD or Jenkins.
+passing build without evidence fails. On GitHub and Jenkins it also fails at
+the gate when the stub marks a changed toolkit file assume-unchanged or
+skip-worktree, and it fails when the stub deletes `inspect.json` while
+`evidence.json` stays valid. On GitLab each job's temporary directory is
+removed after the job, also after a failure, and the job keeps its status. A
+separate test runs the gate with another revision and sees it rejected.
+
+Each provider's own linter is run when it is already installed: `actionlint`
+on `PATH` for the GitHub template; and, only when `AAT_CI_PROVIDER_LINT=1`
+is set, because they send the template to a server, `glab ci lint` for the
+GitLab template and the Jenkins `declarative-linter` command
+(`java -jar "$AAT_JENKINS_CLI" -s "$JENKINS_URL"`) for the Jenkinsfile.
+Otherwise each test is skipped with the reason. No tool is downloaded. The
+templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.

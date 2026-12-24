@@ -97,6 +97,9 @@ pipeline {
                     set -eu
                     AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
                     test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    AAT_INDEX="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false ls-files -v)"
+                    AAT_FLAGGED="$(printf '%s\\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+                    test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\\n' "$AAT_FLAGGED" >&2; exit 3; }
                     git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
                     AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
                     test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
@@ -112,6 +115,9 @@ pipeline {
                     set -eu
                     AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
                     test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    AAT_INDEX="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false ls-files -v)"
+                    AAT_FLAGGED="$(printf '%s\\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+                    test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\\n' "$AAT_FLAGGED" >&2; exit 3; }
                     git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
                     AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
                     test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
