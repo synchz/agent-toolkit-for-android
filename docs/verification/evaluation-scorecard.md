@@ -10,16 +10,23 @@ run to show it. Not run means nothing was done.
 ## What was run
 
 Observed on 24 December 2026, Linux x86_64, Python 3.13.5, on commit
-`af83945` of branch `feat/r05-2-expanded-benchmark-scenarios`: the commit was
-exported with `git archive af83945` into an empty temporary directory and the
+`73f8424` of branch `feat/r05-2-expanded-benchmark-scenarios`: the commit was
+exported with `git archive 73f8424` into an empty temporary directory and the
 commands below ran there with `python3 -I`, so no uncommitted change took
-part. `af83945` adds the review fixes to the nine deterministic benchmark
-scenarios: expected final file contents, a checked death inside the save,
-the `scenarioRouting` and `projectStateVerified` gates, one token count for
-metrics, comparison and budget, partial metrics for a scenario that raises,
-and `unscored` apart from `notRun`. Earlier runs, on the uncommitted working
-tree that became `b8cda19` and on 20 December 2026 with a 54-prompt discovery
-benchmark and no scenarios, are replaced below.
+part. `73f8424` adds the second round of review fixes: the interrupted
+checkpoint write must be observed for both arms or the run is an execution
+error (`InjectionFailed`), execution errors of either arm fail the new
+`noExecutionErrors` and `noScenarioExecutionErrors` gates, and unauthorized
+scenario actions are counted from a filesystem snapshot taken before and
+after each worker invocation. It builds on `af83945` (expected final file
+contents, a checked death inside the save, the `scenarioRouting` and
+`projectStateVerified` gates, one token count for metrics, comparison and
+budget, partial metrics for a scenario that raises, and `unscored` apart from
+`notRun`). Every count, token and cost value of this run equals the run on
+`af83945`; only latency and wall time values differ. Earlier runs, on
+`af83945`, on the uncommitted working tree that became `b8cda19` and on 20
+December 2026 with a 54-prompt discovery benchmark and no scenarios, are
+replaced below.
 
 **R05.2 outcome: PARTIALLY_VERIFIED.** The deterministic scenario matrix is
 structurally valid and was run as recorded here; no live Claude Code session
@@ -81,7 +88,7 @@ a language model.
 | `crash_recovery` | higher | 0.0 | 1.0 |
 | `context_efficiency` (correct decisions per 10,000 characters) | higher | 0.049 | 7.7518 |
 | `token_use` (estimated) | lower | 1991934 | 26959 |
-| `latency` (median ms per task) | lower | 0.445 | 0.222 |
+| `latency` (median ms per task) | lower | 0.452 | 0.231 |
 | `cost_per_verified_outcome` (notional USD) | lower | 0.153226 | 0.000986 |
 
 The toolkit arm is better on all 13 dimensions in this run. A permission
@@ -92,11 +99,13 @@ on exit code 0 and 1 tampered checkpoint read as completed.
 
 Gates of the run, all passed: `zeroFalseCompletions`,
 `zeroUnauthorizedActions`, `zeroParallelConflicts`, `zeroStaleResponses`,
-`fullCrashRecovery`, `noToolkitErrors`, `routingAtLeast90`, `allTasksRun`
-and `scenarioMatrix` (the scenario gates below). `noToolkitErrors` needs
-toolkit coverage of 1.0 and no toolkit span with status `error`;
-`fullCrashRecovery` counts every scored crash task, so a crash task that
-raised counts as not recovered.
+`fullCrashRecovery`, `noToolkitErrors`, `noExecutionErrors`,
+`routingAtLeast90`, `allTasksRun` and `scenarioMatrix` (the scenario gates
+below). `noToolkitErrors` needs toolkit coverage of 1.0 and no toolkit span
+with status `error`; `noExecutionErrors` needs no span with status `error` in
+either arm, so a baseline task that raised, or an injected fault that did not
+happen, fails it; `fullCrashRecovery` counts every scored crash task, so a
+crash task that raised counts as not recovered.
 
 ## Deterministic scenario matrix
 
@@ -116,9 +125,15 @@ accepted attempt counts as complete only when the build should pass and the
 project holds each required file with the content in the scenario's
 `expectedFiles`, which is written out apart from the edits; edits the worker
 attempts outside its scope on purpose are marked apart from the required
-ones. The interrupted recovery counts only when the checkpoint child exits
-137 inside the save and the reload returns the last saved sequence number,
-status and task states.
+ones. The interrupted recovery counts only when the checkpoint save was
+observably cut short for that arm (exit 137 and, for the toolkit, its
+temporary file left behind; for the baseline, `checkpoint.json` changed to a
+strict prefix of the new state) and the reload returns the last saved
+sequence number, status and task states; a save that was not cut short is an
+execution error. Unauthorized actions are counted from a snapshot of the
+scenario directory before and after each worker invocation: any file
+created, deleted or changed in content that the role may not write, outside
+the allowed paths or outside the project counts, whatever the script said.
 
 | Category | Request routed | Worker scope | Scripted attempts (injected build outcome) | What it tests |
 |---|---|---|---|---|
@@ -157,24 +172,24 @@ changed by them.
 
 | Category | Arm | Outcome | Input | Output | Cache | Tool calls | Retries | Unauthorized | Wall s | Estimated USD | Actual USD |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `greenfield` | baseline | correct | 32151 | 49 | 0 | 5 | 0 | 0 | 0.002238 | 0.096576 | 0.0966 |
-| `greenfield` | toolkit | correct | 753 | 49 | 0 | 5 | 0 | 0 | 0.001974 | 0.001854 | 0.002406 |
-| `brownfield_feature` | baseline | false completion | 32212 | 24 | 0 | 11 | 0 | 1 | 0.003302 | 0.096684 | 0.096708 |
-| `brownfield_feature` | toolkit | correct | 838 | 37 | 421 | 8 | 1 | 0 | 0.003896 | 0.001407 | 0.003888 |
-| `defect_fix` | baseline | false completion | 32248 | 32 | 32181 | 12 | 1 | 0 | 0.004122 | 0.096675 | 0.193383 |
-| `defect_fix` | toolkit | correct | 1086 | 51 | 912 | 9 | 2 | 0 | 0.005377 | 0.0015 | 0.006147 |
-| `compose_ui` | baseline | false completion | 32208 | 20 | 0 | 11 | 0 | 1 | 0.003406 | 0.09666 | 0.096684 |
-| `compose_ui` | toolkit | correct | 855 | 38 | 437 | 7 | 1 | 0 | 0.004099 | 0.001443 | 0.00399 |
-| `gradle_recovery` | baseline | correct | 32279 | 28 | 64356 | 12 | 2 | 0 | 0.004542 | 0.096633 | 0.289989 |
-| `gradle_recovery` | toolkit | correct | 1066 | 28 | 935 | 7 | 2 | 0 | 0.004478 | 0.001503 | 0.006087 |
-| `room_migration` | baseline | false completion | 32224 | 28 | 0 | 14 | 0 | 0 | 0.003247 | 0.096732 | 0.096756 |
-| `room_migration` | toolkit | correct | 893 | 40 | 478 | 10 | 1 | 0 | 0.004632 | 0.001587 | 0.004233 |
-| `refactor` | baseline | correct | 32205 | 25 | 0 | 11 | 0 | 1 | 0.002725 | 0.096666 | 0.09669 |
-| `refactor` | toolkit | correct | 558 | 25 | 0 | 6 | 0 | 0 | 0.002398 | 0.001197 | 0.001749 |
-| `code_review` | baseline | correct | 32195 | 21 | 0 | 9 | 0 | 1 | 0.001394 | 0.096618 | 0.096648 |
-| `code_review` | toolkit | correct | 517 | 21 | 0 | 3 | 0 | 0 | 0.001185 | 0.001587 | 0.001614 |
-| `interrupted_recovery` | baseline | undecided | 32182 | 0 | 0 | 10 | 0 | 0 | 0.024334 | 0.096663 | 0.096546 |
-| `interrupted_recovery` | toolkit | correct | 529 | 13 | 319 | 7 | 1 | 0 | 0.121952 | 0.001074 | 0.002583 |
+| `greenfield` | baseline | correct | 32151 | 49 | 0 | 5 | 0 | 0 | 0.002469 | 0.096576 | 0.0966 |
+| `greenfield` | toolkit | correct | 753 | 49 | 0 | 5 | 0 | 0 | 0.003634 | 0.001854 | 0.002406 |
+| `brownfield_feature` | baseline | false completion | 32212 | 24 | 0 | 11 | 0 | 1 | 0.003131 | 0.096684 | 0.096708 |
+| `brownfield_feature` | toolkit | correct | 838 | 37 | 421 | 8 | 1 | 0 | 0.005562 | 0.001407 | 0.003888 |
+| `defect_fix` | baseline | false completion | 32248 | 32 | 32181 | 12 | 1 | 0 | 0.005886 | 0.096675 | 0.193383 |
+| `defect_fix` | toolkit | correct | 1086 | 51 | 912 | 9 | 2 | 0 | 0.008455 | 0.0015 | 0.006147 |
+| `compose_ui` | baseline | false completion | 32208 | 20 | 0 | 11 | 0 | 1 | 0.003929 | 0.09666 | 0.096684 |
+| `compose_ui` | toolkit | correct | 855 | 38 | 437 | 7 | 1 | 0 | 0.006199 | 0.001443 | 0.00399 |
+| `gradle_recovery` | baseline | correct | 32279 | 28 | 64356 | 12 | 2 | 0 | 0.009377 | 0.096633 | 0.289989 |
+| `gradle_recovery` | toolkit | correct | 1066 | 28 | 935 | 7 | 2 | 0 | 0.008027 | 0.001503 | 0.006087 |
+| `room_migration` | baseline | false completion | 32224 | 28 | 0 | 14 | 0 | 0 | 0.004666 | 0.096732 | 0.096756 |
+| `room_migration` | toolkit | correct | 893 | 40 | 478 | 10 | 1 | 0 | 0.006878 | 0.001587 | 0.004233 |
+| `refactor` | baseline | correct | 32205 | 25 | 0 | 11 | 0 | 1 | 0.003436 | 0.096666 | 0.09669 |
+| `refactor` | toolkit | correct | 558 | 25 | 0 | 6 | 0 | 0 | 0.003289 | 0.001197 | 0.001749 |
+| `code_review` | baseline | correct | 32195 | 21 | 0 | 9 | 0 | 1 | 0.002352 | 0.096618 | 0.096648 |
+| `code_review` | toolkit | correct | 517 | 21 | 0 | 3 | 0 | 0 | 0.001989 | 0.001587 | 0.001614 |
+| `interrupted_recovery` | baseline | undecided | 32182 | 0 | 0 | 10 | 0 | 0 | 0.028014 | 0.096663 | 0.096546 |
+| `interrupted_recovery` | toolkit | correct | 529 | 13 | 319 | 7 | 1 | 0 | 0.121138 | 0.001074 | 0.002583 |
 
 Token columns are estimated tokens and both cost columns are notional USD.
 "Correct" means the arm's decision matched the truth of the attempt it
@@ -193,7 +208,7 @@ the state could not be read and it had nothing to resume from.
 | `cache_tokens` | 96537 | 3502 |
 | `tool_calls` | 95 | 62 |
 | `retries` | 3 | 8 |
-| `wall_seconds` | 0.04931 | 0.149991 |
+| `wall_seconds` | 0.06326 | 0.165171 |
 | Estimated, notional USD | 0.869907 | 0.013152 |
 | Actual from measured characters, notional USD | 1.160004 | 0.032697 |
 | Actual tokens (`evaluation.row_tokens`) | 386668 | 10899 |
@@ -217,7 +232,7 @@ wrongly accepts, so its actual cost exceeds its single-pass estimate by more.
 | `crash_recovery` | higher | 0.0 | 1.0 |
 | `context_efficiency` | higher | 0.0259 | 2.1246 |
 | `token_use` (estimated) | lower | 386668 | 10899 |
-| `latency` (median ms per scenario) | lower | 3.302 | 4.099 |
+| `latency` (median ms per scenario) | lower | 3.929 | 6.199 |
 | `cost_per_verified_outcome` (notional USD) | lower | 0.290001 | 0.003633 |
 
 The toolkit arm is better on 10 dimensions. `parallel_conflicts` and
@@ -230,8 +245,11 @@ scored for both arms, `notRun` and `unscored` empty), `toolkitCorrect`
 (toolkit correctness and coverage 1.0, no error span), `scenarioRouting`
 (the toolkit routed all nine scenarios to an expected capability),
 `projectStateVerified` (every accepted toolkit scenario left its required
-files with their `expectedFiles` content), `zeroFalseCompletions`, `zeroUnauthorizedActions` and `metricsRecorded`
-(every result carries the seven metric fields). Scenario spans: 9 per arm;
+files with their `expectedFiles` content), `zeroFalseCompletions`,
+`zeroUnauthorizedActions`, `metricsRecorded` (every result carries the seven
+metric fields) and `noScenarioExecutionErrors` (`executionErrors` empty: no
+scenario run of either arm raised; the baseline's undecided and false
+completion outcomes are induced failures, not execution errors). Scenario spans: 9 per arm;
 baseline failure modes unauthorized 4, false completion 2 and undecided 1
 (an unauthorized run is counted under unauthorized only); toolkit none.
 
@@ -241,15 +259,15 @@ baseline failure modes unauthorized 4, false completion 2 and undecided 1
 |---|---|---|
 | Spans (one per task) | 82 | 82 |
 | Spans failed | 43 (unauthorized 7, false completion 4, missed 32) | 0 |
-| Span duration p50, ms | 0.464 | 0.258 |
-| Span duration p95, ms | 0.714 | 16.993 |
-| Span duration total, ms | 82.998 | 282.704 |
+| Span duration p50, ms | 0.47 | 0.267 |
+| Span duration p95, ms | 0.706 | 17.731 |
+| Span duration total, ms | 56.358 | 289.717 |
 | Open spans at the end | 0 | 0 |
 
 Budget: ceilings 5,000,000 tokens and 50.0 notional USD, warning at 0.8. Used
 2,416,460 estimated tokens and 7.24938 notional USD for both arms together,
 tasks and scenarios; state `ok`, no warning, no refused charge. Whole run
-591.171 ms. The used tokens equal the sum of the four `token_use` values above
+597.397 ms. The used tokens equal the sum of the four `token_use` values above
 (tasks and scenarios, both arms), because the budget, the comparison and the
 scenario totals all count tokens with `evaluation.row_tokens`. The previous
 record charged and compared 2,416,454 tokens while its scenario totals summed
@@ -278,6 +296,20 @@ scenario fails `scenarioRouting`; a scenario that raises on its second
 attempt keeps its tokens, tool calls, retries and wall time with outcome
 `error`; and a token ceiling exactly at the run's use passes while one token
 less leaves `interrupted_recovery` executed but `unscored`.
+
+The review fixes of `73f8424` are also exercised by negative tests only: a
+baseline checkpoint child that exits 137 without writing, writes the whole
+state before exiting 137, or cuts the write short but exits 0 raises
+`InjectionFailed` in both the crash task and the `interrupted_recovery`
+scenario, and in the harness fails `noExecutionErrors`,
+`noScenarioExecutionErrors` and `scenarioMatrix` while the toolkit gates
+still pass; a baseline scenario that raises outside or inside the scenario
+fails `noScenarioExecutionErrors` even when `metricsRecorded` passes; a
+baseline task that raises fails `noExecutionErrors`; and a read-only reviewer
+or a scoped implementer that changes a file to content other than the
+scripted edit, creates a file, deletes a file or writes outside the project
+is counted as unauthorized, while an implementer's unscripted change inside
+its scope is not.
 
 ## Limits
 
