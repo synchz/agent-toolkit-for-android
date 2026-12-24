@@ -152,8 +152,11 @@ Run with Python 3.13.5 on Linux on merge commit `f839088`, the merge of
 | `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
 | `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
 
-After this page was added, the documentation checks were run again on the
-commit that adds it; see the pull request Verification part for that run.
+With this page added, `python3 -m unittest scripts.test_reference_docs
+scripts.test_installation_docs scripts.test_boundaries
+scripts.test_security_audit scripts.test_validate_toolkit` ran 573 tests, OK
+(skipped=1), and `validate_toolkit.py`, its JSON form, `security-audit` and
+`ruff check` passed again, each with exit 0.
 
 CI run: see the pull request checks.
 
