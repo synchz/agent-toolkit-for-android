@@ -130,31 +130,42 @@ Feature record for pull request #122, branch
 
 ## Tests and evidence
 
-Run on the merge commit `0be7f31` (this branch merged with `beta` at
-`300358a`), Linux, Python 3.13.5:
+Run on commit `6bba7d7` (the review fixes: symbolic-link refusal, `--runs`
+with median and p95, and the clean-runner workflow), Linux development
+machine, Python 3.13.5:
 
 | Command | Exit | Result |
 |---|---|---|
-| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2790 tests, OK (1 skipped), 1211.5 s |
+| `python3 -m unittest scripts.test_onboarding_benchmark scripts.test_aat scripts.test_security_audit scripts.test_installation_docs scripts.test_reference_docs scripts.test_boundaries` | 0 | 288 tests, OK (1 skipped), on the staged tree of `6f1f7e6` and `3867642` |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2804 tests, OK (1 skipped), 1249.6 s |
 | `python3 scripts/validate_toolkit.py` | 0 | 0 error(s), 0 warning(s), file set git |
 | `python3 scripts/validate_toolkit.py --format json` | 0 | `ok` true, 0 errors, 0 warnings |
 | `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
 | `ruff check --no-cache .` (Ruff 0.17.6) | 0 | All checks passed |
-| `python3 scripts/aat.py onboarding-benchmark --root . --format text` | 0 | Verdict pass: `install_seconds` 0.054, `first_result_seconds` 1.466; temporary directory removed |
+| `python3 scripts/aat.py onboarding-benchmark --root . --format json` | 0 | Verdict pass, 5 of 5 runs; install median 0.062 s, p95 0.070 s; first result median 1.535 s, p95 1.571 s; temporary directories removed |
 
-That merge brought in `aat init` (DX-02) from `beta`. Conflicts were only
-list additions on both sides: the suite lists in `.claude/CLAUDE.md`,
+That benchmark run was on the development machine, not a clean one; it is
+not the clean-runner evidence. The steps of
+`.github/workflows/onboarding-benchmark.yml` were also run locally with a
+small script that executes each `run:` block of the workflow in order,
+against a clone at `3867642` with the workflow of `6bba7d7`: every step
+exited 0, the network check failed to connect as intended, and the temporary
+directory was empty before and after. That local run is not a GitHub Actions
+run. `actionlint` was not available and was not run.
+
+The workflow has not run on GitHub yet. The clean-runner evidence (runner,
+Python, install time, time to first result with median and p95, full output
+and temporary-directory listings) is recorded in the pull request checks and
+the workflow artifact once it has run.
+
+Earlier, on the merge commit `0be7f31` (this branch merged with `beta` at
+`300358a`), the full suite passed with 2790 tests (1 skipped). That merge
+brought in `aat init` (DX-02) from `beta`; conflicts were only list
+additions on both sides (the suite lists in `.claude/CLAUDE.md`,
 `.github/workflows/ci.yml`, [ci.md](../ci.md) and
-[development.md](../development.md) now name both `scripts.test_init` and
-`scripts.test_onboarding_benchmark`; `scripts/boundaries.py` classifies both
-`init_project` and `onboarding_benchmark`; [cli.md](../cli.md) keeps both
-write-behaviour sentences; the two catalog files were regenerated.
-
-In that benchmark run `doctor` exited 0 with no required prerequisite
-missing, unlike the run recorded in
-[verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md),
-where `claude` was missing. The checks were repeated after this page was
-added; see the pull request for their results on the final head.
+[development.md](../development.md), the module classification in
+`scripts/boundaries.py` and the write-behaviour sentences in
+[cli.md](../cli.md)), and the two catalog files were regenerated.
 
 CI run: see the pull request checks.
 
