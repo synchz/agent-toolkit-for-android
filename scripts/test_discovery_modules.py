@@ -579,6 +579,23 @@ class SettingsRuntimeCase(TempRootCase):
         self.assertTrue(ctx.limit_reached)
         self.assertIn(("limit-reached", "warning", KTS, 0), findings)
 
+    def test_excluded_parent_folders_do_not_use_the_module_limit(self):
+        # 499 included modules below :a, a parent folder with no build file,
+        # sorts before them; with the root that is exactly the limit.
+        text = "".join('include(":a:m%03d")\n' % index for index in range(499))
+        found, modules, findings, ctx = self.run_settings(text, dirs=("a",))
+        self.assertNotIn(":a", modules)
+        self.assertEqual(len(modules), core.MAX_ITEMS)
+        self.assertIn(":a:m498", modules)
+        self.assertEqual(found["moduleInventory"]["status"], "detected")
+        self.assertFalse(ctx.limit_reached)
+        text += 'include(":a:m499")\n'
+        found, modules, findings, ctx = self.run_settings(text, dirs=("a",))
+        self.assertEqual(len(modules), core.MAX_ITEMS)
+        self.assertNotIn(":a:m499", modules)
+        self.assertEqual(found["moduleInventory"], unk("limit-reached"))
+        self.assertTrue(ctx.limit_reached)
+
     def test_exactly_the_limit_is_not_cut(self):
         text = "".join('include(":m%03d")\n' % index for index in range(499))
         found, modules, findings, ctx = self.run_settings(text)

@@ -584,6 +584,89 @@ class DoctorCase(CliBase):
             with self.subTest(text=text):
                 self.assertEqual(aat._properties_value(text, "sdk.dir"), value)
 
+    def test_properties_lines_end_only_at_cr_lf_and_crlf(self):
+        # Form feed, vertical tab and Unicode separators are not line ends.
+        for sep in ("\f", "\v", "\x1c", "\x85", "\u2028", "\u2029"):
+            with self.subTest(sep=ascii(sep)):
+                self.assertEqual(aat._properties_value("sdk.dir=/a%sb\n" % sep, "sdk.dir"),
+                                 "/a%sb" % sep)
+        for end in ("\r", "\n", "\r\n"):
+            with self.subTest(end=ascii(end)):
+                self.assertEqual(aat._properties_value(
+                    "sdk.dir=/a%sother=/b%s" % (end, end), "sdk.dir"), "/a")
+
+    def test_properties_keys_are_unescaped_before_comparing(self):
+        for text in ("\\u0073dk.dir=/opt/sdk\n", "sdk\\.dir=/opt/sdk\n",
+                     "sdk.\\u0064ir : /opt/sdk\n"):
+            with self.subTest(text=text):
+                self.assertEqual(aat._properties_value(text, "sdk.dir"), "/opt/sdk")
+        self.assertEqual(aat._properties_value("sdk\\ dir=/x\n", "sdk dir"), "/x")
+        self.assertIsNone(aat._properties_value("\\u0073dk.dirx=/opt\n", "sdk.dir"))
+
+    def test_malformed_unicode_escapes_are_rejected(self):
+        for text in ("sdk.dir=C:\\u12/sdk\n", "sdk.dir=/a\\u\n", "sdk.dir=/a\\uXYZW\n",
+                     "\\u00zzkey=1\nsdk.dir=/opt\n"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    aat._properties_value(text, "sdk.dir")
+        root = self.project("sdk.dir=C:\\u12/sdk\n")
+        code, checks, _ = self.doctor_json(self.doctor_env(self.stub()), root=root)
+        self.assertEqual(code, 0)
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        self.assertIn("sdk.dir in local.properties cannot be read: malformed \\uxxxx escape",
+                      checks["android-sdk"]["detail"])
+
+    def test_escaped_surrogate_pairs_are_combined(self):
+        self.assertEqual(aat._properties_value("sdk.dir=/a\\uD83D\\uDE00b\n", "sdk.dir"),
+                         "/a\U0001F600b")
+        sdk = self.sdk("sdk-\U0001F600")
+        escaped = str(sdk).replace("\U0001F600", "\\uD83D\\uDE00")
+        checks = self.doctor_json(self.doctor_env(self.stub()),
+                                  root=self.project("sdk.dir=%s\n" % escaped))[1]
+        self.assertEqual(checks["android-sdk"]["status"], "OK", checks["android-sdk"])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs POSIX permissions and a non-root user")
+    def test_inaccessible_directories_fail_the_check_without_aborting(self):
+        locked = self.tmp / "locked"
+        (locked / "inner").mkdir(parents=True)
+        target = locked / "inner"
+        root = self.project("sdk.dir=%s\n" % target)
+        env = self.doctor_env(self.stub(), JAVA_HOME=str(target))
+        locked.chmod(0)
+        try:
+            code, checks, _ = self.doctor_json(env, root=root)
+        finally:
+            locked.chmod(0o700)
+        self.assertEqual(code, 0)
+        for name in ("java", "jdk"):
+            self.assertEqual(checks[name]["status"], "MISSING")
+            self.assertIn("the configured JAVA_HOME names a directory that cannot be accessed",
+                          checks[name]["detail"])
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        self.assertIn("sdk.dir in local.properties names a directory that cannot be accessed",
+                      checks["android-sdk"]["detail"])
+
+    def test_an_invalid_sdk_variable_does_not_hide_a_valid_one(self):
+        env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.tmp / "deleted"),
+                              ANDROID_SDK_ROOT=str(self.sdk("from-root")))
+        checks = self.doctor_json(env)[1]
+        self.assertEqual(checks["android-sdk"]["detail"],
+                         "directory named by ANDROID_SDK_ROOT exists")
+        for name in ("adb", "emulator"):
+            self.assertIn("named by ANDROID_SDK_ROOT", checks[name]["detail"])
+        env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.tmp / "deleted"),
+                              ANDROID_SDK_ROOT=str(self.tmp / "gone"))
+        root = self.project("sdk.dir=%s\n" % self.sdk("from-file"))
+        checks = self.doctor_json(env, root=root)[1]
+        self.assertEqual(checks["android-sdk"]["detail"],
+                         "directory named by sdk.dir in local.properties exists")
+        checks = self.doctor_json(env)[1]
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+            self.assertIn("%s names a directory that does not exist" % name,
+                          checks["android-sdk"]["detail"])
+
     def test_git_is_informational(self):
         path = self.stub()
         code, checks, _ = self.doctor(path)

@@ -379,11 +379,7 @@ def discover_settings(ctx, workspace):
     parser.parse()
 
     paths = sorted({ROOT_PATH} | set(parser.declared))
-    limited = len(paths) > core.MAX_ITEMS
-    if limited:
-        paths = paths[:core.MAX_ITEMS]
-        ctx.note_limit(path, "More than %d modules are declared; only the first %d by path "
-                       "are listed." % (core.MAX_ITEMS, core.MAX_ITEMS))
+    limited = False
     modules = []
     memo = {}
     for module in paths:
@@ -394,6 +390,11 @@ def discover_settings(ctx, workspace):
             module, []), module in parser.explicit, missing_at)
         if _implied_folder(entry, module in parser.explicit or module in parser.directories):
             continue
+        if len(modules) == core.MAX_ITEMS:
+            limited = True
+            ctx.note_limit(path, "More than %d modules are declared; only the first %d by "
+                           "path are listed." % (core.MAX_ITEMS, core.MAX_ITEMS))
+            break
         modules.append(entry)
 
     if parser.dynamic:

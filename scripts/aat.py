@@ -830,9 +830,10 @@ def _claude_check():
 
 def _properties_value(text, key):
     """The value of key in Java properties text, unescaped as
-    java.util.Properties does, or None when the key is absent."""
+    java.util.Properties does, or None when the key is absent. Raises
+    ValueError for a malformed \\uxxxx escape, as Properties.load fails."""
     logical, pending = [], ""
-    for raw in text.splitlines():
+    for raw in re.split(r"\r\n|\r|\n", text):
         line = raw.lstrip(" \t\f")
         if not pending and (not line or line[0] in "#!"):
             continue
@@ -846,21 +847,22 @@ def _properties_value(text, key):
         logical.append(pending)
     found = None
     for line in logical:
-        index, name = 0, []
+        index = 0
         while index < len(line) and line[index] not in "=: \t\f":
-            if line[index] == "\\" and index + 1 < len(line):
-                index += 1
-            name.append(line[index])
-            index += 1
+            index += 2 if line[index] == "\\" and index + 1 < len(line) else 1
+        name = _unescape_properties(line[:index])
         rest = line[index:].lstrip(" \t\f")
         if rest[:1] in ("=", ":"):
             rest = rest[1:].lstrip(" \t\f")
-        if "".join(name) == key:
-            found = _unescape_properties(rest)
+        value = _unescape_properties(rest)
+        if name == key:
+            found = value
     return found
 
 
 def _unescape_properties(value):
+    """value with properties escapes decoded. Escaped UTF-16 surrogate pairs
+    become one character. Raises ValueError for a malformed \\uxxxx escape."""
     out, index = [], 0
     while index < len(value):
         char = value[index]
@@ -869,30 +871,40 @@ def _unescape_properties(value):
             index += 1
             continue
         code = value[index + 1]
-        if code == "u" and re.fullmatch(r"[0-9A-Fa-f]{4}", value[index + 2:index + 6]):
-            out.append(chr(int(value[index + 2:index + 6], 16)))
+        if code == "u":
+            digits = value[index + 2:index + 6]
+            if not re.fullmatch(r"[0-9A-Fa-f]{4}", digits):
+                raise ValueError("malformed \\uxxxx escape")
+            out.append(chr(int(digits, 16)))
             index += 6
             continue
         out.append({"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(code, code))
         index += 2
-    return "".join(out)
+    return "".join(out).encode("utf-16-le", "surrogatepass").decode(
+        "utf-16-le", "surrogatepass")
 
 
 def _local_sdk_dir(root):
     """(path, problem) of sdk.dir in <root>/local.properties. path is None when
-    the file or the key is absent or the directory does not exist; problem then
+    the file or the key is absent or the directory cannot be used; problem then
     says which, or is "" when there is no file or no key."""
     if root is None:
         return None, ""
     text = _read_small(Path(root) / "local.properties")
-    value = _properties_value(text, "sdk.dir") if text is not None else None
+    try:
+        value = _properties_value(text, "sdk.dir") if text is not None else None
+    except ValueError:
+        return None, "sdk.dir in local.properties cannot be read: malformed \\uxxxx escape"
     if not value:
         return None, ""
     path = Path(value)
     if not path.is_absolute():
         path = Path(root) / path
-    if path.is_dir():
-        return path, ""
+    try:
+        if path.is_dir():
+            return path, ""
+    except (OSError, ValueError):
+        return None, "sdk.dir in local.properties names a directory that cannot be accessed"
     return None, "sdk.dir in local.properties names a directory that does not exist"
 
 
@@ -908,7 +920,6 @@ def _sdk_location(root=None):
             return Path(value), name, ""
         if value:
             problems.append("%s names a directory that does not exist" % name)
-            break
     path, problem = _local_sdk_dir(root)
     if path is not None:
         return path, "sdk.dir in local.properties", ""
@@ -933,7 +944,11 @@ def _java_home_problem():
     value = os.environ.get("JAVA_HOME")
     if not value:
         return ""
-    if not Path(value).is_dir():
+    try:
+        exists = Path(value).is_dir()
+    except (OSError, ValueError):
+        return "the configured JAVA_HOME names a directory that cannot be accessed"
+    if not exists:
         return "the configured JAVA_HOME names a directory that does not exist"
     return ""
 

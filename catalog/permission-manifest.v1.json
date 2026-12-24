@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "9687a992d65000bd707174c1c8e766a46d638988a930b3c0bf0212549d48e1b9",
+      "sha256": "ffcfa77701c26f6206d6af0adba2db98f3517a3a2bbcad1f244e4b9af6965796",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -888,7 +888,7 @@
       "path": "scripts/discovery_modules.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "c76b37b3947ca723e25540740690a2e27747aee54d99e0ce400b6d5ecbc78cf1",
+      "sha256": "b6eec8574cdd583f4e465eb1f4d9010f526b2a088c1397f27008c112bed66d96",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "97b1d9e49531df6a2102fb52828a783dd25577b8c4640a89b68a3f4931a666e5",
+  "contentSha256": "4e40749f81fe9b0cbf79fa1aafe8cbb91cff0e062c9feb192c5d02e34801e570",
   "counts": {
     "agent": 17,
     "command": 11,
