@@ -305,7 +305,7 @@
       "pack": "core",
       "path": ".claude/agents/ui-test-writer.md",
       "readOnly": true,
-      "sha256": "e1dc863be6581cb7b3b5285f6810cadba58906ebfe42b4ff56a505b06c85274e",
+      "sha256": "d3beebaa47f6f3ebd73e095abf38adb4ec60b92674a9d31736accb03eccb85b7",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -1683,7 +1683,7 @@
       "path": "scripts/ui_pipeline.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "261025cbed88165490dfc778848bb9076e113370d906580bb0f7af1a995bf06d",
+      "sha256": "b9692538fb38a3c405ba50a558484f5e4a91066f08923b115d92c703e2c2b00e",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1846,7 +1846,7 @@
       "pack": "core",
       "path": ".claude/skills/android-accessibility/",
       "readOnly": true,
-      "sha256": "f54b369b77a12aee97742a5325815e08fb776138153cac7ba2a908077ca57185",
+      "sha256": "a017e03bde1b5c40433a4e2b0cb4f5a4e13359f593bcb5660937a70a4354f78c",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2010,7 +2010,7 @@
       "pack": "core",
       "path": ".claude/skills/compose-ui-testing-patterns/",
       "readOnly": true,
-      "sha256": "f152c0adb07e5d1249291fd1e0a8e2709ed2e1d2beb0c188a0bc5c23d7c31dbd",
+      "sha256": "b0f66c695bf89f618f1dd6aee9694b116fd62fc08b6c58a0dc56646c5ae5a9b2",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "7987a02c89a3b9007e2699f0b510c4f60005a60a423b0ab74f3c5c729a000ac0",
+  "contentSha256": "46504633c106dad6bbc9a2c08193ab1f56d0bb4c7f82e991c340aed59a23e539",
   "counts": {
     "agent": 17,
     "command": 11,
