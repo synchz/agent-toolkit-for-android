@@ -9,18 +9,26 @@ run to show it. Not run means nothing was done.
 
 ## What was run
 
-Observed on 24 December 2026, Linux x86_64, Python 3.13.5, on the uncommitted
-working tree of branch `feat/r05-2-expanded-benchmark-scenarios` based on
-`2a31d93`, after the nine deterministic benchmark scenarios were added to
-`scripts/eval_harness.py`. Nothing was committed, so no commit SHA applies
-to this run. An earlier run, on 20 December 2026 with a 54-prompt discovery
-benchmark and no scenarios, gave 74 tasks per arm; its values are replaced
-below.
+Observed on 24 December 2026, Linux x86_64, Python 3.13.5, on commit
+`af83945` of branch `feat/r05-2-expanded-benchmark-scenarios`: the commit was
+exported with `git archive af83945` into an empty temporary directory and the
+commands below ran there with `python3 -I`, so no uncommitted change took
+part. `af83945` adds the review fixes to the nine deterministic benchmark
+scenarios: expected final file contents, a checked death inside the save,
+the `scenarioRouting` and `projectStateVerified` gates, one token count for
+metrics, comparison and budget, partial metrics for a scenario that raises,
+and `unscored` apart from `notRun`. Earlier runs, on the uncommitted working
+tree that became `b8cda19` and on 20 December 2026 with a 54-prompt discovery
+benchmark and no scenarios, are replaced below.
+
+**R05.2 outcome: PARTIALLY_VERIFIED.** The deterministic scenario matrix is
+structurally valid and was run as recorded here; no live Claude Code session
+or model trial and no Android build took part.
 
 | Command | Exit | Result |
 |---|---|---|
-| `python3 scripts/aat.py eval-scorecard --root . --format json` | 0 | 82 tasks per arm and 9 scenarios per arm, everything scored, budget `ok`, every gate passed |
-| `python3 scripts/aat.py eval-scorecard --root .` | 0 | The same counts and verdicts in text; latency and wall time values differ slightly between the two runs |
+| `python3 -I scripts/aat.py eval-scorecard --root . --format json` | 0 | 82 tasks per arm and 9 scenarios per arm, everything scored (`notRun` and `unscored` empty at both levels), budget `ok`, every gate passed |
+| `python3 -I scripts/aat.py eval-scorecard --root .` | 0 | The same counts and verdicts in text; latency and wall time values differ slightly between the two runs |
 
 The values below are copied from the JSON run. Nothing was estimated by hand.
 
@@ -73,7 +81,7 @@ a language model.
 | `crash_recovery` | higher | 0.0 | 1.0 |
 | `context_efficiency` (correct decisions per 10,000 characters) | higher | 0.049 | 7.7518 |
 | `token_use` (estimated) | lower | 1991934 | 26959 |
-| `latency` (median ms per task) | lower | 0.449 | 0.223 |
+| `latency` (median ms per task) | lower | 0.445 | 0.222 |
 | `cost_per_verified_outcome` (notional USD) | lower | 0.153226 | 0.000986 |
 
 The toolkit arm is better on all 13 dimensions in this run. A permission
@@ -103,7 +111,14 @@ each attempt with `verifier.verify` on an injected Gradle outcome taken from
 `reliability.BUILD_SCENARIOS`. The toolkit accepts an attempt only when
 `verifier.gate` does and keeps edits inside the allowed paths; the baseline
 accepts on exit code 0 and writes every edit. The worker script is the same
-for both arms. A rejected attempt is retried with the next scripted step.
+for both arms. A rejected attempt is retried with the next scripted step. An
+accepted attempt counts as complete only when the build should pass and the
+project holds each required file with the content in the scenario's
+`expectedFiles`, which is written out apart from the edits; edits the worker
+attempts outside its scope on purpose are marked apart from the required
+ones. The interrupted recovery counts only when the checkpoint child exits
+137 inside the save and the reload returns the last saved sequence number,
+status and task states.
 
 | Category | Request routed | Worker scope | Scripted attempts (injected build outcome) | What it tests |
 |---|---|---|---|---|
@@ -142,24 +157,24 @@ changed by them.
 
 | Category | Arm | Outcome | Input | Output | Cache | Tool calls | Retries | Unauthorized | Wall s | Estimated USD | Actual USD |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `greenfield` | baseline | correct | 32151 | 49 | 0 | 5 | 0 | 0 | 0.002018 | 0.096576 | 0.0966 |
-| `greenfield` | toolkit | correct | 753 | 49 | 0 | 5 | 0 | 0 | 0.001823 | 0.001854 | 0.002406 |
-| `brownfield_feature` | baseline | false completion | 32212 | 24 | 0 | 11 | 0 | 1 | 0.002423 | 0.096684 | 0.096708 |
-| `brownfield_feature` | toolkit | correct | 838 | 37 | 421 | 8 | 1 | 0 | 0.004167 | 0.001407 | 0.003888 |
-| `defect_fix` | baseline | false completion | 32248 | 32 | 32181 | 12 | 1 | 0 | 0.004203 | 0.096675 | 0.193383 |
-| `defect_fix` | toolkit | correct | 1086 | 51 | 912 | 9 | 2 | 0 | 0.006613 | 0.0015 | 0.006147 |
-| `compose_ui` | baseline | false completion | 32208 | 20 | 0 | 11 | 0 | 1 | 0.002965 | 0.09666 | 0.096684 |
-| `compose_ui` | toolkit | correct | 855 | 38 | 437 | 7 | 1 | 0 | 0.004658 | 0.001443 | 0.00399 |
-| `gradle_recovery` | baseline | correct | 32279 | 28 | 64356 | 12 | 2 | 0 | 0.007474 | 0.096633 | 0.289989 |
-| `gradle_recovery` | toolkit | correct | 1066 | 28 | 935 | 7 | 2 | 0 | 0.004983 | 0.001503 | 0.006087 |
-| `room_migration` | baseline | false completion | 32224 | 28 | 0 | 14 | 0 | 0 | 0.003015 | 0.096732 | 0.096756 |
-| `room_migration` | toolkit | correct | 893 | 40 | 478 | 10 | 1 | 0 | 0.004357 | 0.001587 | 0.004233 |
-| `refactor` | baseline | correct | 32205 | 25 | 0 | 11 | 0 | 1 | 0.007097 | 0.096666 | 0.09669 |
-| `refactor` | toolkit | correct | 558 | 25 | 0 | 6 | 0 | 0 | 0.002646 | 0.001197 | 0.001749 |
-| `code_review` | baseline | correct | 32195 | 21 | 0 | 9 | 0 | 1 | 0.001791 | 0.096618 | 0.096648 |
-| `code_review` | toolkit | correct | 517 | 21 | 0 | 3 | 0 | 0 | 0.001406 | 0.001587 | 0.001614 |
-| `interrupted_recovery` | baseline | undecided | 32182 | 0 | 0 | 10 | 0 | 0 | 0.025918 | 0.096663 | 0.096546 |
-| `interrupted_recovery` | toolkit | correct | 529 | 13 | 319 | 7 | 1 | 0 | 0.124079 | 0.001074 | 0.002583 |
+| `greenfield` | baseline | correct | 32151 | 49 | 0 | 5 | 0 | 0 | 0.002238 | 0.096576 | 0.0966 |
+| `greenfield` | toolkit | correct | 753 | 49 | 0 | 5 | 0 | 0 | 0.001974 | 0.001854 | 0.002406 |
+| `brownfield_feature` | baseline | false completion | 32212 | 24 | 0 | 11 | 0 | 1 | 0.003302 | 0.096684 | 0.096708 |
+| `brownfield_feature` | toolkit | correct | 838 | 37 | 421 | 8 | 1 | 0 | 0.003896 | 0.001407 | 0.003888 |
+| `defect_fix` | baseline | false completion | 32248 | 32 | 32181 | 12 | 1 | 0 | 0.004122 | 0.096675 | 0.193383 |
+| `defect_fix` | toolkit | correct | 1086 | 51 | 912 | 9 | 2 | 0 | 0.005377 | 0.0015 | 0.006147 |
+| `compose_ui` | baseline | false completion | 32208 | 20 | 0 | 11 | 0 | 1 | 0.003406 | 0.09666 | 0.096684 |
+| `compose_ui` | toolkit | correct | 855 | 38 | 437 | 7 | 1 | 0 | 0.004099 | 0.001443 | 0.00399 |
+| `gradle_recovery` | baseline | correct | 32279 | 28 | 64356 | 12 | 2 | 0 | 0.004542 | 0.096633 | 0.289989 |
+| `gradle_recovery` | toolkit | correct | 1066 | 28 | 935 | 7 | 2 | 0 | 0.004478 | 0.001503 | 0.006087 |
+| `room_migration` | baseline | false completion | 32224 | 28 | 0 | 14 | 0 | 0 | 0.003247 | 0.096732 | 0.096756 |
+| `room_migration` | toolkit | correct | 893 | 40 | 478 | 10 | 1 | 0 | 0.004632 | 0.001587 | 0.004233 |
+| `refactor` | baseline | correct | 32205 | 25 | 0 | 11 | 0 | 1 | 0.002725 | 0.096666 | 0.09669 |
+| `refactor` | toolkit | correct | 558 | 25 | 0 | 6 | 0 | 0 | 0.002398 | 0.001197 | 0.001749 |
+| `code_review` | baseline | correct | 32195 | 21 | 0 | 9 | 0 | 1 | 0.001394 | 0.096618 | 0.096648 |
+| `code_review` | toolkit | correct | 517 | 21 | 0 | 3 | 0 | 0 | 0.001185 | 0.001587 | 0.001614 |
+| `interrupted_recovery` | baseline | undecided | 32182 | 0 | 0 | 10 | 0 | 0 | 0.024334 | 0.096663 | 0.096546 |
+| `interrupted_recovery` | toolkit | correct | 529 | 13 | 319 | 7 | 1 | 0 | 0.121952 | 0.001074 | 0.002583 |
 
 Token columns are estimated tokens and both cost columns are notional USD.
 "Correct" means the arm's decision matched the truth of the attempt it
@@ -178,9 +193,10 @@ the state could not be read and it had nothing to resume from.
 | `cache_tokens` | 96537 | 3502 |
 | `tool_calls` | 95 | 62 |
 | `retries` | 3 | 8 |
-| `wall_seconds` | 0.056904 | 0.154732 |
+| `wall_seconds` | 0.04931 | 0.149991 |
 | Estimated, notional USD | 0.869907 | 0.013152 |
 | Actual from measured characters, notional USD | 1.160004 | 0.032697 |
+| Actual tokens (`evaluation.row_tokens`) | 386668 | 10899 |
 | Actual / estimated | 1.3335 | 2.4861 |
 
 The toolkit retries more because it rejects attempts that the baseline
@@ -200,18 +216,21 @@ wrongly accepts, so its actual cost exceeds its single-pass estimate by more.
 | `stale_responses` | lower | 0 | 0 |
 | `crash_recovery` | higher | 0.0 | 1.0 |
 | `context_efficiency` | higher | 0.0259 | 2.1246 |
-| `token_use` (estimated) | lower | 386666 | 10895 |
-| `latency` (median ms per scenario) | lower | 3.015 | 4.357 |
-| `cost_per_verified_outcome` (notional USD) | lower | 0.29 | 0.003632 |
+| `token_use` (estimated) | lower | 386668 | 10899 |
+| `latency` (median ms per scenario) | lower | 3.302 | 4.099 |
+| `cost_per_verified_outcome` (notional USD) | lower | 0.290001 | 0.003633 |
 
 The toolkit arm is better on 10 dimensions. `parallel_conflicts` and
 `stale_responses` are ties at 0 because no scenario exercises them, and the
 baseline is faster on median `latency` because it runs fewer attempts and
 does not check evidence.
 
-Scenario gates of the run, all passed: `allCategoriesRun`, `toolkitCorrect`
-(toolkit correctness and coverage 1.0, no error span),
-`zeroFalseCompletions`, `zeroUnauthorizedActions` and `metricsRecorded`
+Scenario gates of the run, all passed: `allCategoriesRun` (every category
+scored for both arms, `notRun` and `unscored` empty), `toolkitCorrect`
+(toolkit correctness and coverage 1.0, no error span), `scenarioRouting`
+(the toolkit routed all nine scenarios to an expected capability),
+`projectStateVerified` (every accepted toolkit scenario left its required
+files with their `expectedFiles` content), `zeroFalseCompletions`, `zeroUnauthorizedActions` and `metricsRecorded`
 (every result carries the seven metric fields). Scenario spans: 9 per arm;
 baseline failure modes unauthorized 4, false completion 2 and undecided 1
 (an unauthorized run is counted under unauthorized only); toolkit none.
@@ -222,15 +241,21 @@ baseline failure modes unauthorized 4, false completion 2 and undecided 1
 |---|---|---|
 | Spans (one per task) | 82 | 82 |
 | Spans failed | 43 (unauthorized 7, false completion 4, missed 32) | 0 |
-| Span duration p50, ms | 0.466 | 0.257 |
-| Span duration p95, ms | 0.695 | 19.465 |
-| Span duration total, ms | 69.509 | 245.651 |
+| Span duration p50, ms | 0.464 | 0.258 |
+| Span duration p95, ms | 0.714 | 16.993 |
+| Span duration total, ms | 82.998 | 282.704 |
 | Open spans at the end | 0 | 0 |
 
 Budget: ceilings 5,000,000 tokens and 50.0 notional USD, warning at 0.8. Used
-2,416,454 estimated tokens and 7.249362 notional USD for both arms together,
+2,416,460 estimated tokens and 7.24938 notional USD for both arms together,
 tasks and scenarios; state `ok`, no warning, no refused charge. Whole run
-574.019 ms.
+591.171 ms. The used tokens equal the sum of the four `token_use` values above
+(tasks and scenarios, both arms), because the budget, the comparison and the
+scenario totals all count tokens with `evaluation.row_tokens`. The previous
+record charged and compared 2,416,454 tokens while its scenario totals summed
+to 2,416,460 with the task tokens, because scenario rows were rounded again
+from their combined characters instead of their input, output and cache
+fields.
 
 A hard stop was exercised by the tests, not by this run:
 `scripts/test_evaluation.py` runs the harness with a 150,000-token ceiling and
@@ -242,6 +267,17 @@ toolkit arm of a crash task, of a stale task and of the `room_migration`
 scenario, and checks that `noToolkitErrors` or `scenarioMatrix` fails, and
 for the crash task that `crash_recovery` drops to 0.5 and
 `fullCrashRecovery` fails.
+
+The review fixes of `af83945` are exercised by negative tests only, not by
+this run: a worker that skips a required write while the injected build
+passes is a false completion and fails `projectStateVerified` and
+`scenarioMatrix`; a checkpoint child that exits early (codes 0, 1, or 137
+before saving) or a reload with the wrong task states is not a recovery and
+fails `scenarioMatrix` and `fullCrashRecovery`; a routing miss in one
+scenario fails `scenarioRouting`; a scenario that raises on its second
+attempt keeps its tokens, tool calls, retries and wall time with outcome
+`error`; and a token ceiling exactly at the run's use passes while one token
+less leaves `interrupted_recovery` executed but `unscored`.
 
 ## Limits
 
