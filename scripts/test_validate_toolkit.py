@@ -5211,6 +5211,126 @@ class InternalErrorCase(FixtureBase):
 
 
 
+class ShellCommandPermissionCase(FixtureBase):
+    """AAT-STRUCT-114 (a skill that names shell commands pre-approves Bash or
+    says the caller runs them) and AAT-STRUCT-115 (no bare aat invocation in
+    skill, agent or command text)."""
+
+    SKILL = ".claude/skills/shipping-and-launch/SKILL.md"
+    NOTE = "Bash is not pre-approved by this skill"
+
+    def rules(self):
+        with scrubbed_git_environ():
+            found, _ = validate_toolkit.validate_diagnostics(self.fixture)
+        errors = [d for d in found if d["severity"] == "error"]
+        return ([d["ruleId"] for d in errors],
+                ["%s %s %s" % (d["ruleId"], d["path"], d["message"]) for d in errors])
+
+    def assert_rule(self, rule, text=None):
+        rules, errors = self.rules()
+        self.assertIn(rule, rules, errors)
+        if text is not None:
+            self.assertTrue(any(text in e for e in errors if e.startswith(rule)), errors)
+        return errors
+
+    def drop_note(self, relative):
+        path = self.fixture / relative
+        text = path.read_text(encoding="utf-8")
+        start = text.index(self.NOTE)
+        end = text.index("\n\n", start)
+        path.write_text(text[:start] + "Skill text." + text[end:], encoding="utf-8")
+
+    def test_fixture_is_clean(self):
+        self.assertEqual(self.rules()[0], [])
+
+    def test_skill_naming_gradle_without_bash_or_note_is_rejected(self):
+        self.drop_note(self.SKILL)
+        self.assert_rule("AAT-STRUCT-114", self.SKILL)
+
+    def test_pack_skill_naming_shell_commands_without_note_is_rejected(self):
+        skill = "packs/pack-specialist-devices/skills/wear-compose-m3/SKILL.md"
+        self.drop_note(skill)
+        self.assert_rule("AAT-STRUCT-114", skill)
+
+    def test_skill_with_scoped_bash_and_a_written_reason_passes_without_note(self):
+        self.drop_note(self.SKILL)
+        self.edit(self.SKILL, "allowed-tools: Read Glob Grep",
+                  "allowed-tools: Read Glob Grep Bash(./gradlew:*)")
+        exceptions = {"shipping-and-launch": {"Bash(./gradlew:*)": "builds the bundle"}}
+        with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", exceptions):
+            self.assertEqual(self.rules()[0], [])
+
+    def test_skill_without_shell_commands_needs_no_note(self):
+        self.write(".claude/skills/plain-notes/SKILL.md",
+                   "---\nname: plain-notes\ndescription: Plain notes. Use when "
+                   "reading notes.\nallowed-tools: Read Glob Grep\n---\n\n"
+                   "Read `build.gradle.kts` and `android {` blocks.\n\n"
+                   "```kotlin\nandroid {\n    namespace = \"x\"\n}\n```\n")
+        rules, errors = self.rules()
+        self.assertNotIn("AAT-STRUCT-114", rules, errors)
+
+    def test_shell_command_lines_reads_spans_and_shell_fences(self):
+        text = ("Run `./gradlew lint` now.\n"
+                "```\nadb shell am start\n```\n"
+                "```kotlin\ngit status\n```\n"
+                "`android:exported` and `gradle` are names.\n")
+        self.assertEqual(validate_toolkit.shell_command_lines(text), [1, 3])
+
+    def test_bare_aat_invocation_in_a_skill_is_rejected(self):
+        self.append(self.SKILL, "\nThen run `aat verify --root .`.\n")
+        self.assert_rule("AAT-STRUCT-115", "<toolkit>/scripts/aat.py <subcommand>")
+
+    def test_bare_aat_invocation_in_a_skill_reference_is_rejected(self):
+        reference = ".claude/skills/mobile-verification/references/visual-diff-spec.md"
+        self.append(reference, "\n```\naat visual-diff --root .\n```\n")
+        self.assert_rule("AAT-STRUCT-115", reference)
+
+    def test_bare_aat_invocation_in_an_agent_is_rejected(self):
+        agent = ".claude/agents/android-developer.md"
+        self.append(agent, "\n- `aat inspect --root .` gives the profile.\n")
+        self.assert_rule("AAT-STRUCT-115", agent)
+
+    def test_bare_aat_invocation_in_a_command_names_the_plugin_root_form(self):
+        self.append("commands/find.md", "\nOr run `aat show <name>`.\n")
+        self.assert_rule("AAT-STRUCT-115", '${CLAUDE_PLUGIN_ROOT}/scripts/aat.py')
+
+    def test_aat_outside_plugin_text_and_data_values_are_accepted(self):
+        self.append("docs/cli.md", "\nRun `aat find`.\n")
+        self.append(".claude/agents/android-developer.md",
+                    '\nThe `tool` field is `"aat inspect"`; `aat` is the program.\n')
+        self.assertEqual(self.rules()[0], [])
+
+    def test_bare_aat_lines_finds_spans_and_fenced_lines(self):
+        text = ("Use `aat find ui`.\n"
+                "Use `python3 -I -B <toolkit>/scripts/aat.py find ui`.\n"
+                "```\n$ aat inspect --root .\n```\n"
+                "Prose names aat find without code.\n")
+        self.assertEqual(validate_toolkit.bare_aat_lines(text), [1, 4])
+
+    def test_repository_skills_agents_and_commands_write_runnable_aat(self):
+        roots = [ROOT / ".claude" / "skills", ROOT / ".claude" / "agents",
+                 ROOT / "commands", ROOT / "packs"]
+        for base in roots:
+            for path in sorted(base.rglob("*.md")):
+                with self.subTest(path=str(path.relative_to(ROOT))):
+                    text = path.read_text(encoding="utf-8")
+                    self.assertEqual(validate_toolkit.bare_aat_lines(text), [])
+
+    def test_repository_skills_match_their_shell_instructions(self):
+        skills = sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md")) + sorted(
+            (ROOT / "packs").glob("*/skills/*/SKILL.md"))
+        self.assertGreater(len(skills), 40)
+        for path in skills:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                text = path.read_text(encoding="utf-8")
+                fm, _ = validate_toolkit.split_frontmatter(text)
+                data = validate_toolkit.parse_simple_yaml(fm)
+                if validate_toolkit.shell_command_lines(text) and not \
+                        validate_toolkit.allows_bash(data.get("allowed-tools", "")):
+                    self.assertIn(validate_toolkit.SKILL_CALLER_RUNS_MARKER,
+                                  " ".join(text.split()))
+
+
 class UiPipelineAssetsCase(unittest.TestCase):
     """The increment 4 assets follow the toolkit's permission conventions."""
 

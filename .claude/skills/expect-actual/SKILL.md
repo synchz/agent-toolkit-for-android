@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Connect common code to platform code and keep shared models portable. This
 skill covers the Android side and the common contract. Project setup for
 other targets, their platform integration and publishing are outside this
@@ -77,7 +83,7 @@ Record the exit code of each command:
 - `./gradlew :<module>:allTests` or `:<module>:testDebugUnitTest` (task
   names depend on targets and plugin) proves common and Android tests.
 - `./gradlew :app:assembleDebug` proves the Android app links the module.
-- `aat workflow-plan W14 --root .` checks isolation of enabled packs.
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W14 --root .` checks isolation of enabled packs.
 
 Building other targets such as iOS needs their toolchain; report those as
 not run when it is missing.

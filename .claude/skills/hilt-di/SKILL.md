@@ -9,16 +9,22 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Set up and review dependency injection in the framework the project already
 uses. Do not migrate between Hilt and Koin unless the user asks; a migration
-goes through `aat workflow-plan W09`. This skill does not decide module
+goes through `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09`. This skill does not decide module
 boundaries (see `modularization` and `android-select-architecture`).
 
 Covers: hilt-di, koin-patterns.
 
 ## Procedure
 
-1. Run `aat inspect --root .` and grep `gradle/libs.versions.toml` and the
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and grep `gradle/libs.versions.toml` and the
    module `build.gradle.kts` files for `hilt`, `dagger`, `koin`, `ksp` and
    `kapt`. Use the framework found. If both appear, report it and ask.
 2. Hilt setup:
@@ -106,7 +112,7 @@ Run in the invoking session and record each exit code:
   Robolectric Hilt tests pass.
 - `./gradlew :app:connectedDebugAndroidTest` proves `@HiltAndroidTest`
   instrumented tests pass on an emulator or device; say which.
-- On failure, run `aat workflow-plan W08 --root . --log <build-log.txt>`.
+- On failure, run `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W08 --root . --log <build-log.txt>`.
 
 A compiled graph is not runtime proof for Koin; only a test or app run
 shows it resolves.
@@ -114,7 +120,7 @@ shows it resolves.
 ## Stop conditions
 
 - Stop and ask before switching frameworks or moving kapt to KSP across many
-  modules at once; plan it with `aat workflow-plan W09`.
+  modules at once; plan it with `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09`.
 - Never bump Hilt, Dagger or Koin by several major versions in one step.
 - Never inject secrets as literals in a module; read them from build
   configuration supplied by the environment.

@@ -1,12 +1,12 @@
 # ProjectProfile fields
 
 The fields, statuses and codes of a ProjectProfile (`schemaVersion` 1), as
-printed by `aat inspect`. Use this file to read a profile. It also holds the
+printed by `python3 -I -B <toolkit>/scripts/aat.py inspect`. Use this file to read a profile. It also holds the
 limited rule set for a manual inspection when the command cannot run; see
 [Manual inspection](#manual-inspection).
 
 The names below follow `schemas/project-profile.v1.schema.json` in the toolkit.
-A successful `aat inspect` run prints a profile built by the inspector, which
+A successful `python3 -I -B <toolkit>/scripts/aat.py inspect` run prints a profile built by the inspector, which
 the toolkit's tests check against that schema. A single run is not validated
 against the schema when it prints.
 
@@ -45,7 +45,7 @@ exactly when its status is `detected`.
 | Field | Contents |
 |---|---|
 | `schemaVersion` | `1` |
-| `tool` | `aat inspect` |
+| `tool` | `"aat inspect"` |
 | `discovery` | `mode` (always `static`), `buildScriptsExecuted` (always `false`), `filesRead` (a count), `limitReached` (boolean). Produced by the inspector run; not read from a project file |
 | `support` | `status` (`supported`, `partial`, `unsupported`) and sorted `reasons`. A classification derived by the inspector; not read from a project file |
 | `workspace` | Observations `gradleRoot`, `settingsFile`, `rootBuildFile`, `dsl`, `wrapper`, `buildSrc` |
@@ -248,7 +248,7 @@ plugin or uses the library; only a module's `buildScript.plugins` entry with
 ## Manual inspection
 
 A manual inspection is a best-effort list of observations. It is not
-equivalent to `aat inspect`, it is not deterministic, and it does not
+equivalent to `python3 -I -B <toolkit>/scripts/aat.py inspect`, it is not deterministic, and it does not
 reproduce every rule. Where a rule below is not applied, report the
 observation as `unknown` and say it was not assessed. Read the safety rules in
 the skill first; they take priority over everything here.

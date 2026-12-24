@@ -138,6 +138,11 @@ Toolkit conventions checked (stricter than Claude Code):
       command's allowed-tools holds only those tools or one read-only aat
       subcommand run from the plugin root; the manifest has no plugin-wide
       permission key
+    - shell commands in skills: a skill whose body names a shell command
+      pre-approves Bash or states that Bash is not pre-approved and the
+      caller runs it (114); skill, agent and command text never writes a
+      bare 'aat <subcommand>' invocation, since no aat command is installed
+      (115)
 
 What this checks:
     - required toolkit files exist
@@ -310,6 +315,27 @@ COMMAND_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS) | frozenset(
     for name in COMMAND_AAT_SUBCOMMANDS)
 SKILL_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS)
 SKILL_TOOL_EXCEPTIONS = {}
+# Shell commands named in a skill (toolkit convention, AAT-STRUCT-114). A
+# skill whose body names a shell command either pre-approves Bash in
+# allowed-tools or says, in SKILL_CALLER_RUNS_MARKER, that it does not, so the
+# caller runs the command through the normal permission prompt. A command is
+# an inline code span, or a line of a shell or unlabelled fenced block, that
+# starts with one of SHELL_PROGRAMS followed by an argument.
+SHELL_PROGRAMS = ("./gradlew", "gradlew", "gradlew.bat", "gradle", "adb", "python",
+                  "python3", "git", "aat", "android", "bundletool", "keytool",
+                  "apksigner", "jarsigner", "zipalign", "apkanalyzer", "emulator",
+                  "sdkmanager", "avdmanager", "perfetto", "java", "ktlint", "detekt",
+                  "command")
+SHELL_COMMAND_RE = re.compile(r"^(?:\$\s+)?(?:%s)\s+[A-Za-z0-9:./<\-\"'$]"
+                              % "|".join(re.escape(p) for p in SHELL_PROGRAMS))
+SHELL_FENCE_LANGUAGES = {"", "sh", "bash", "shell", "console", "zsh"}
+SKILL_CALLER_RUNS_MARKER = "Bash is not pre-approved"
+# Bare aat invocations (toolkit convention, AAT-STRUCT-115). No `aat` command
+# is installed; skill, agent and command text writes the entry point, as
+# `python3 -I -B <toolkit>/scripts/aat.py ...` in skills and agents and
+# `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" ...` in plugin commands.
+BARE_AAT_SPAN_RE = re.compile(r"(?<![`\w])`[ \t]*aat[ \t]+[a-z]")
+BARE_AAT_LINE_RE = re.compile(r"^\s*(?:\$\s+)?aat\s+[a-z]")
 # Manifest keys that would grant or change tool permissions for the whole
 # plugin. None is documented for plugin.json; each is refused as an
 # undeclared tool permission rather than as an unknown key.
@@ -471,6 +497,8 @@ RULES = {
     "AAT-STRUCT-111": "Command description is missing",
     "AAT-STRUCT-112": "Command name format",
     "AAT-STRUCT-113": "Undeclared tool permission",
+    "AAT-STRUCT-114": "Skill names shell commands without Bash or a caller note",
+    "AAT-STRUCT-115": "Bare aat invocation",
     # 120 to 129: optional capability packs (packs/<pack-id>/)
     "AAT-STRUCT-120": "Pack manifest is invalid",
     "AAT-STRUCT-121": "Pack tool permissions are not least privilege",
@@ -766,6 +794,56 @@ def strip_code(text):
         else:
             out.append(INLINE_CODE_RE.sub("", line))
     return out
+
+
+def _code_lines(text):
+    """(line number, code) for every inline code span and every line of a
+    shell or unlabelled fenced block. A span that wraps onto the next line is
+    read up to the end of its first line."""
+    fence, language = None, ""
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = FENCE_RE.match(line)
+        if fence is None and match:
+            fence = match.group(2)
+            language = line.strip()[len(fence):].strip().split(" ")[0].lower()
+        elif fence is not None:
+            if line.strip().startswith(fence):
+                fence = None
+            elif language in SHELL_FENCE_LANGUAGES:
+                yield number, line.strip()
+        else:
+            for span in re.findall(r"`([^`\n]+)(?:`|$)", line):
+                yield number, span.strip()
+
+
+def shell_command_lines(text):
+    """Line numbers of the shell commands a Markdown body names."""
+    return [number for number, code in _code_lines(text)
+            if SHELL_COMMAND_RE.match(code)]
+
+
+def bare_aat_lines(text):
+    """Line numbers of `aat <subcommand>` invocations: an inline code span or
+    a fenced line that starts with aat."""
+    found, fence = [], None
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = FENCE_RE.match(line)
+        if fence is None and match:
+            fence = match.group(2)
+        elif fence is not None:
+            if line.strip().startswith(fence):
+                fence = None
+            elif BARE_AAT_LINE_RE.match(line):
+                found.append(number)
+        elif BARE_AAT_SPAN_RE.search(line):
+            found.append(number)
+    return found
+
+
+def allows_bash(value):
+    """True when an allowed-tools value pre-approves Bash in any form."""
+    return any(entry == "Bash" or entry.startswith("Bash(")
+               for entry in tool_permission_entries(value))
 
 
 def _inside(path, parent):
@@ -1951,6 +2029,7 @@ class Validator:
                                             "read-only (Read, Glob, Grep); an extra "
                                             "tool needs a written reason in "
                                             "SKILL_TOOL_EXCEPTIONS")
+            self._check_skill_shell_commands(skill_file, data, text)
             line_count = len(text.splitlines())
             if line_count > SKILL_MAX_LINES:
                 self.warn(skill_file, "%d lines; documentation recommends under %d"
@@ -1958,6 +2037,21 @@ class Validator:
                           rule="AAT-STRUCT-038")
             self.check_skill_resources_linked(skill_dir, skill_file, text)
         return names
+
+    def _check_skill_shell_commands(self, skill_file, data, text):
+        """A skill that names shell commands pre-approves Bash or says that it
+        does not (SKILL_CALLER_RUNS_MARKER), so its frontmatter matches its
+        instructions."""
+        if allows_bash(data.get("allowed-tools", "")):
+            return
+        lines = shell_command_lines(text)
+        if lines and SKILL_CALLER_RUNS_MARKER not in " ".join(text.split()):
+            self.error(skill_file,
+                       "line %d: names a shell command but allowed-tools does not "
+                       "pre-approve Bash; add a scoped Bash entry with a written "
+                       "reason in SKILL_TOOL_EXCEPTIONS, or state '%s' and that "
+                       "the caller runs the commands" % (lines[0], SKILL_CALLER_RUNS_MARKER),
+                       rule="AAT-STRUCT-114")
 
     def check_skill_resources_linked(self, skill_dir, skill_file, text):
         """Every supporting file must be reachable from SKILL.md by a link."""
@@ -2412,6 +2506,8 @@ class Validator:
         skills_dir = self.root / ".claude" / "skills"
         claude_dir = self.root / ".claude"
         packs_dir = self.root / packs.PACKS_DIR
+        commands_dir = self.root / COMMANDS_DIR
+        plugin_text_dirs = (skills_dir, claude_dir / "agents", commands_dir, packs_dir)
         for path in self.walk():
             if path.suffix.lower() != ".md":
                 continue
@@ -2430,6 +2526,15 @@ class Validator:
                     if pattern.search(line):
                         self.error(path, "line %d: %s" % (number, message),
                                    rule="AAT-STRUCT-087")
+
+            if any(_inside(path, base) for base in plugin_text_dirs):
+                form = ('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py"'
+                        if _inside(path, commands_dir)
+                        else "python3 -I -B <toolkit>/scripts/aat.py")
+                for number in bare_aat_lines(text):
+                    self.error(path, "line %d: bare 'aat' invocation; no aat command "
+                               "is installed, write '%s <subcommand>'" % (number, form),
+                               rule="AAT-STRUCT-115")
 
             boundary = None
             if _inside(path, skills_dir):

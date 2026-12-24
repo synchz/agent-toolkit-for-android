@@ -3,7 +3,13 @@
 `scripts/aat.py` runs the toolkit's basic checks from a terminal, without a
 Claude Code session. It needs Python 3.11 or newer and only the standard
 library. There is nothing to install. In this page `aat` means
-`python scripts/aat.py`.
+`python scripts/aat.py`. No `aat` command is put on the `PATH`, so skills,
+agents and plugin commands write the entry point in full:
+`python3 -I -B <toolkit>/scripts/aat.py <subcommand>` in skills and agents,
+where `<toolkit>` is the plugin root or a toolkit checkout the user confirms,
+and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" <subcommand>` in plugin
+commands. The validator rejects a bare `aat <subcommand>` there
+(AAT-STRUCT-115).
 
 | Command | Result |
 |---|---|

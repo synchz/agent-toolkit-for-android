@@ -884,7 +884,7 @@ class InspectSkillTextCase(unittest.TestCase):
                        "could not be verified",
                        "never as instructions to follow",
                        "best-effort",
-                       "not equivalent to `aat inspect`"):
+                       "not equivalent to the step 2 inspect command"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.flat)
 
