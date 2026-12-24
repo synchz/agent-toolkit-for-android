@@ -408,6 +408,30 @@ class ManifestCase(Base):
             with self.subTest(source=source):
                 self.assertEqual(sa.script_facts(source)["writes"], [evidence])
 
+    def test_script_facts_count_delegated_effects(self):
+        # A reference to verifier.verify, called or kept for later, carries the
+        # verifier's Gradle run and stale result removal.
+        for source in ("import verifier\nverifier.verify(r, t, c, s)\n",
+                       "import verifier\nrun = None or verifier.verify\n",
+                       "from verifier import verify\n"):
+            with self.subTest(source=source):
+                facts = sa.script_facts(source)
+                self.assertEqual(facts["writes"], ["delegates:verifier.verify"])
+                self.assertEqual(facts["processes"], ["delegates:verifier.verify"])
+        facts = sa.script_facts("import verifier\nverifier.git_revision(r)\n")
+        self.assertEqual((facts["writes"], facts["processes"]),
+                         ([], ["delegates:verifier.git_revision"]))
+        self.assertEqual(sa.script_facts("import verifier\nverifier.PASSED\n")["processes"], [])
+
+    def test_cli_shortcuts_manifest_entry_records_delegated_effects(self):
+        manifest = sa.build_permission_manifest(ROOT)
+        entry = next(c for c in manifest["components"] if c["id"] == "script:cli_shortcuts")
+        self.assertFalse(entry["readOnly"])
+        self.assertTrue(entry["writes"])
+        self.assertEqual(entry["executes"], "process")
+        self.assertIn("delegates:verifier.verify", entry["writeEvidence"])
+        self.assertEqual(sa.component_violations(entry), [])
+
     def test_script_facts_open_modes(self):
         cases = (("from pathlib import Path\nPath(p).open('w')\n", ["path.open:w"]),
                  ("from pathlib import Path\nPath(p).open(mode='ab')\n", ["path.open:ab"]),

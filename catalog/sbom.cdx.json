@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9b7bbde8b25e2bb45ca28f67f87c415e07fbf65cd01b5f23b182e0952514805e"
+          "content": "56b0ea68c114246dba58f1c378e24f37221c515ecee65344d8152c3665c31492"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "db881549621ad3d56a6b7febc9f8fb091003738e0c328ef173aec9786e2fbfb0"
+          "content": "9868e8b8bf67fc266ae6d43561f013bb180e56d755b9a8169ec90288ffd83463"
         }
       ],
       "licenses": [
@@ -1185,6 +1185,40 @@
         {
           "name": "aat:readOnly",
           "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:cli_shortcuts",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2a0ba1436deef807b9c407052a53c34e58c21b7de64d9c73fbf7111adb40cf99"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/cli_shortcuts.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
         }
       ],
       "scope": "required",
@@ -2522,7 +2556,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90"
+          "content": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576"
         }
       ],
       "licenses": [
@@ -2726,7 +2760,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "83d2847375fc9887c28ffe143b3e8b279f62a1b7f0c13ec8c9a1b96a431b9071"
+          "content": "01b414f53501c7bfd96c2dd6a73b02b014ded59009e7fb7120773cb444610bc9"
         }
       ],
       "licenses": [
@@ -4494,6 +4528,7 @@
         "script:check_claude_code",
         "script:checkpoint",
         "script:clarification",
+        "script:cli_shortcuts",
         "script:contracts",
         "script:designcheck",
         "script:devicematrix",
@@ -4652,7 +4687,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:9af5351b-8ddb-50e1-9337-c4b9e6c50c31",
+  "serialNumber": "urn:uuid:773eadce-8a3d-5b78-bd78-7908e2f99420",
   "specVersion": "1.5",
   "version": 1
 }

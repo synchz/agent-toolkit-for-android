@@ -60,20 +60,27 @@ it from text read from the project.
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
+| `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
+| `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
+| `aat fix --root PATH --request TEXT [--log FILE] [--dry-run]` | Routes a failing build to the W08 recovery plan, or a defect to the defect specialists; writes nothing |
+| `aat check --root PATH` | Static inspection, readiness checks and, on a toolkit root, the script import boundaries; writes nothing and runs no Gradle task, test or validator |
 | `aat vibe start\|preview\|answer\|resume\|amend\|status\|export ...` | Vibe Mode: a product prompt or brief to clarified requirements, a traced multi-epic plan and an orchestrated run; see [Vibe Mode](#vibe-mode) |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect` and `fast-path` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `fast-path`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
 | `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
-| `--dry-run` | `packs enable` and `packs disable` only: print the changes, change nothing |
+| `--dry-run` | `packs enable` and `packs disable`: print the changes, change nothing. `build`: plan only (the default). `feature` and `fix`: accepted; they always plan |
+| `--task TASK` | `build` only: the Gradle task, which the verifier must allow (default: `assembleDebug` of the first application module, else of the first library module) |
+| `--execute` | `build` only: run the task through the verifier on a clean git checkout |
+| `--request TEXT` | `feature` and `fix`: the feature or the failure, in plain words, at most 2000 characters |
 | `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
 | `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
-| `--log FILE` | `workflow-plan W08` only: the failing build output |
+| `--log FILE` | `workflow-plan W08` and `fix`: the failing build output (for `fix`, a crash log too) |
 | `--request TEXT`, `--max-files N` | `fast-path` only: the request, and the most files a fast-path change may touch (default 3, from 1 to 50); see [Fast-path routing](#fast-path-routing) |
 | `--write-manifests` | `security-audit` only: regenerate `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` before checking |
 | `--tools` | `doctor` only: add the tool version and operating system checks |
@@ -87,7 +94,10 @@ not repeat the arguments. Output has no colour. No network connection is opened
 by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
 `discovery-benchmark`), `fast-path` and the UI commands (`ui`, `ui-test`,
-`visual-diff`) write no file and never run Gradle; the run
+`visual-diff`) write no file and never run Gradle; the intent shortcuts
+`feature`, `fix`, `check` and `build` without `--execute` write no file and
+never run Gradle either, and `build --execute` runs one allowed Gradle task
+through the verifier; the run
 commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given. `security-audit` writes nothing
@@ -652,6 +662,38 @@ the command that proves it.
 | `W10` performance | `--input FILE`: `{"baseline": <set>, "candidate": <set>, "thresholds": {...}}` | Without a candidate, the measurement steps; with one, the T09 comparison and a remediation for each metric that regressed or failed, and for an environment mismatch. Exit 1 when the verdict is `fail` |
 | `W14` isolation | The packs enabled in the project (`ROOT/.aat/packs.json` or `--state-dir`) and the names of the current environment variables | Manifest isolation problems, per enabled pack the variables passed and withheld, credentials set for a pack that is not enabled, and pack build directories that go through a link. Values are never read into the report |
 
+## Intent shortcuts
+
+`build`, `feature`, `fix` and `check` are short intent commands over the
+existing commands, implemented in `scripts/cli_shortcuts.py`. Each reads the
+project with the static inspector, which never runs Gradle or a project
+script, and prints a plan: numbered steps, each with the command or
+capability that does it, the routes (agents and skills from the capability
+registry) and the existing commands it stands for. Every shortcut is a plan
+by default. Only `build --execute` runs anything.
+
+| Command | Plan | Exit 1 when |
+|---|---|---|
+| `build` | The task (by default `assembleDebug` of the first application module, else of the first library module), the git revision, the blockers and the `aat verify` call it stands for. A task the verifier does not allow exits 2. With `--execute` and no blocker, it calls the verifier once from the detected Gradle root (the checkout itself, or a nested root such as `android/`), with criterion `build` and the current `HEAD`, and prints the verdict; a failure is routed to W08. Blockers are no Gradle project, no wrapper (both `gradlew` and `gradle/wrapper/gradle-wrapper.properties` at the Gradle root), no Android module without `--task` (an Android plugin applied in the root build script counts as module `:`, whose tasks are `:assembleDebug` and `:testDebugUnitTest`) and, for `--execute`, no git commit or uncommitted changes | A blocker is found, or the executed task's verdict is not `passed` |
+| `feature` | The modules the request names (its scope), the unit test task that checks each slice (`testDebugUnitTest` for an Android application, library or dynamic feature module, `test` for a Kotlin JVM or `java-library` module; for any other or unknown module type the task is left unresolved as `<test task>`, `checkTask` is null and a note asks for it), and the workflow: inspect, `feature-planner`, `feature-vertical-slice`, `aat build --execute` and `android-reviewer`, followed by the best registry matches of the request. Without a Gradle project the plan starts with `android-select-architecture` | Never |
+| `fix` | `kind` `build` when the request names a build failure, `--log` holds a failure W08 classifies, or `--log` holds a line only a failed Gradle build prints (`FAILURE: Build failed`, `BUILD FAILED`, `Execution failed for task`, `> Task :... FAILED`), else `defect`. A failed Gradle build that W08 cannot classify keeps W08's `unclassified` recovery steps. A log that shows an app crash or ANR (`FATAL EXCEPTION`, `AndroidRuntime`, `ANR in`) and no failed Gradle build is a `defect`, even when W08 matches a shared name such as `OutOfMemoryError`, and even when the request uses build words such as `build`, `R8` or `dependency` ("the release build crashes on launch"); a log that also shows a failed Gradle build stays `build`. In a defect plan `w08` is null and the W08 classes the log matched are listed only under `ignoredW08Classes`, as not applied. A build plan holds the W08 classes and recovery steps, least invasive first, routed to `android-build-resolver` and `gradle-troubleshooting`; without `--log` its first step asks for the failing output. A defect plan routes to `debugging-and-error-recovery`, `android-code-fixer` and `unit-test-writer`, and quotes the first exception line of `--log` | Never |
+| `check` | Readiness only: it never runs Gradle, the project's tests or the toolkit validator, and its report says so (`readinessOnly`, `notRun` and `verifyWith`, the command that does verify: `aat build --execute` on a project, `python scripts/validate_toolkit.py` on a toolkit root). Checks `gradle-project`, `gradle-wrapper`, `support`, `modules`, `git`, `project-guidance` and `boundaries`, each `OK`, `MISSING`, `UNSUPPORTED`, `FAILED`, `UNVERIFIED` or `SKIPPED`, and whether it is required. On a toolkit root (`.claude-plugin/plugin.json` and `scripts/boundaries.py`) the Gradle checks are not required and `boundaries` runs `boundaries.check_tree` on `ROOT/scripts`; elsewhere it is `SKIPPED` | A required check is `MISSING`, `UNSUPPORTED` or `FAILED` |
+
+The JSON document holds the report under `shortcut`, with `intent`, `mode`
+(`plan`, `execute` or `read-only`), `dryRun`, `ran`, `writes` (what the run may
+have changed: the Gradle task's writes when the task ran, plus any stale test
+result files the verifier removed; empty for a plan or a refusal), `project`, `steps` (not in `check`), `routes`, `equivalent`
+and `ok`. `ran` is true only when the verifier reports that Gradle ran
+(`executed`); a refusal before the run, such as `stale-revision`,
+`dirty-tree` or `no-wrapper`, leaves it false. When the verifier removed stale
+test result files before a launch that then failed, `ran` stays false but
+`dryRun` is false, `writes` names each removed file and `result` lists them
+under `removedStaleResults`. An executed `result` holds the verifier's whole
+sealed record under `evidence`. The `aat find -- REQUEST` equivalent puts
+`--` before the request, so a request that starts with a dash is not read as
+an option. A
+`--request` that is empty or longer than 2000 characters exits 2.
+
 ## Orchestration patterns
 
 `aat pattern` exposes `scripts/orchestration_patterns.py` through
@@ -835,8 +877,8 @@ when `CI` is set.
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `build` with a blocker or a failed verdict, `check` with a failed required check, `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
@@ -873,6 +915,11 @@ python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stu
 python scripts/aat.py orchestrate --root PATH --plan plan.json --mode quick --runtime claude --live --store DIR
 python scripts/aat.py orchestrate-status --root PATH --store DIR ORC-0123456789ab
 python scripts/aat.py baseline-compare --root PATH --store DIR --baseline ORC-... --candidate ORC-...
+python scripts/aat.py check --root PATH
+python scripts/aat.py build --root PATH --task :app:testDebugUnitTest
+python scripts/aat.py build --root PATH --task :app:testDebugUnitTest --execute
+python scripts/aat.py feature --root PATH --request "add a settings screen" --format json
+python scripts/aat.py fix --root PATH --request "build fails after the AGP upgrade" --log build.log
 python scripts/aat.py security-audit --root .
 python scripts/aat.py security-audit --root . --write-manifests
 python scripts/aat.py reliability-drills --root . --format json

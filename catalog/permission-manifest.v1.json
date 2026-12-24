@@ -582,14 +582,16 @@
       "pack": "core",
       "path": "scripts/aat.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "9b7bbde8b25e2bb45ca28f67f87c415e07fbf65cd01b5f23b182e0952514805e",
+      "sha256": "56b0ea68c114246dba58f1c378e24f37221c515ecee65344d8152c3665c31492",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_text"
       ],
@@ -628,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "db881549621ad3d56a6b7febc9f8fb091003738e0c328ef173aec9786e2fbfb0",
+      "sha256": "9868e8b8bf67fc266ae6d43561f013bb180e56d755b9a8169ec90288ffd83463",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -712,6 +714,34 @@
     },
     {
       "declaresTools": true,
+      "executes": "process",
+      "id": "script:cli_shortcuts",
+      "inheritsAllTools": false,
+      "justification": {
+        "processes": "reads the git revision with read-only git commands and, only for `aat build --execute`, runs one allowed Gradle task through verifier.verify",
+        "writes": "only `aat build --execute`, through verifier.verify: the Gradle task writes its outputs and the verifier removes stale test result files; the shortcuts write no file themselves"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/cli_shortcuts.py",
+      "processEvidence": [
+        "delegates:verifier.git_revision",
+        "delegates:verifier.verify"
+      ],
+      "readOnly": false,
+      "sha256": "2a0ba1436deef807b9c407052a53c34e58c21b7de64d9c73fbf7111adb40cf99",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "delegates:verifier.verify"
+      ],
+      "writes": true
+    },
+    {
+      "declaresTools": true,
       "executes": "none",
       "id": "script:contracts",
       "inheritsAllTools": false,
@@ -772,10 +802,11 @@
     },
     {
       "declaresTools": true,
-      "executes": "none",
+      "executes": "process",
       "id": "script:devicerunner",
       "inheritsAllTools": false,
       "justification": {
+        "processes": "runs each device check's Gradle task through verifier.verify",
         "writes": "writes device evidence under the output directory it is given"
       },
       "kind": "script",
@@ -783,13 +814,16 @@
       "networkEvidence": [],
       "pack": "core",
       "path": "scripts/devicerunner.py",
-      "processEvidence": [],
+      "processEvidence": [
+        "delegates:verifier.verify"
+      ],
       "readOnly": false,
       "sha256": "be0af01ad64ef4bea478e09160ef661969e88a6dff1de13cc97e633d4b28ad3d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_text"
       ],
@@ -1280,6 +1314,7 @@
       "pack": "core",
       "path": "scripts/orchestrator.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
@@ -1288,6 +1323,7 @@
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "shutil.rmtree"
       ],
@@ -1486,6 +1522,7 @@
       "pack": "core",
       "path": "scripts/reliability.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
@@ -1494,6 +1531,7 @@
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_bytes",
         "path.write_text",
@@ -1617,7 +1655,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90",
+      "sha256": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1753,7 +1791,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "83d2847375fc9887c28ffe143b3e8b279f62a1b7f0c13ec8c9a1b96a431b9071",
+      "sha256": "01b414f53501c7bfd96c2dd6a73b02b014ded59009e7fb7120773cb444610bc9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2819,13 +2857,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "b6e5dfda3422f599b5feda0f8ccf08a0a7cdaa843e6d1d85075438cd7e402b44",
+  "contentSha256": "4b20366bca16c426c35b3af3801af4ad4442d56871935c45bdda1abc31a73f83",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 55,
+    "script": 56,
     "skill": 47,
-    "total": 130
+    "total": 131
   },
   "kind": "permission-manifest",
   "policy": {
