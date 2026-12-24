@@ -60,11 +60,9 @@ workflow. It:
 
 The install and the benchmark run with `sudo unshare --net` and then
 `setpriv` back to the runner user, with a cleared environment, so they have
-no network access. The clean-runner evidence (runner specification, Python
-version, install time, time to first result with median and p95, full output
-and the temporary-directory listings) is recorded in the pull request checks
-and the artifact of that workflow run. No result of this job is written on
-this page yet.
+no network access. The full output of each workflow run and its
+temporary-directory listings are in the pull request checks and the artifact
+of that run; one run is recorded below.
 
 What the job does not cover: it does not install or start Claude Code. The
 Claude Code CLI is not on the runner, installing it needs the network, and a
@@ -75,6 +73,79 @@ The install measured is the export of the committed files plus
 `maintenance.install` inside the benchmark, not the Claude Code plugin install
 of [installation.md](../installation.md). Setting up the runner itself
 (checkout and Python) is outside the timings.
+
+## Clean-runner run
+
+Observed on GitHub Actions, workflow run
+[51667704159](https://github.com/synchz/agent-toolkit-for-android/actions/runs/51667704159),
+conclusion success, date (UTC) `2026-12-24T21:11:22Z`. The run was triggered
+by pull request #122 for its head `ffedddb` and checked out the pull request
+merge commit `96667ba6937f842f37e7ff3a058fd37ec6f0cf54` (`ffedddb` merged with
+`beta` at `300358a`). The figures below are quoted from the files of the
+artifact `onboarding-benchmark-96667ba6937f842f37e7ff3a058fd37ec6f0cf54`.
+
+Runner (`environment.txt`):
+
+| Item | Value |
+|---|---|
+| Runner | Linux X64, image ubuntu26 20261214.36.1 |
+| Operating system | Ubuntu 26.04.1 LTS (Resolute Raccoon) |
+| Kernel | Linux 7.0.0-1024-azure x86_64 |
+| CPU | 4 (`nproc: 4`), AMD EPYC 9V45 96-Core Processor, 2 cores per socket, 2 threads per core, 1 socket |
+| Memory | MemTotal 16366600 kB (15983 MiB in `free -m`), MemAvailable 14999228 kB |
+| Disk | `/dev/root` 145G, 59G used, 86G available |
+| Python | 3.13.18 (`/opt/hostedtoolcache/Python/3.13.18/x64/bin/python3`) |
+
+Offline install step (`install.txt`): `git archive` of HEAD into a new
+directory, run without network access; install wall seconds 0.048; installed
+files 444; symbolic links in the install 0.
+
+Network check (`network-check.txt`): `network check: connection refused as
+expected: [Errno 101] Network is unreachable`.
+
+Benchmark exit codes (`exit-codes.txt`): text run exit 0, text run wall
+seconds 6.336; JSON run exit 0.
+
+The text run (`benchmark.txt`) printed `onboarding benchmark passed: 5 of 5
+run(s)`. Per run (each step passed in every run; `doctor` printed `exit 3, 7
+check(s), required prerequisite(s) not met: claude` each time):
+
+| Run | Kind | Install s | First result s |
+|---|---|---|---|
+| 1 | cold | 0.066 | 1.235 |
+| 2 | warm | 0.063 | 1.202 |
+| 3 | warm | 0.063 | 1.224 |
+| 4 | warm | 0.064 | 1.218 |
+| 5 | warm | 0.062 | 1.199 |
+
+Statistics from the same text run (nearest-rank percentiles):
+
+| Timing | Group | Runs | Median s | p95 s | Min s | Max s | Budget s |
+|---|---|---|---|---|---|---|---|
+| install | all | 5 | 0.063 | 0.066 | 0.062 | 0.066 | 120 |
+| install | cold (run 1) | 1 | 0.066 | 0.066 | 0.066 | 0.066 | 120 |
+| install | warm (runs 2-5) | 4 | 0.063 | 0.064 | 0.062 | 0.064 | 120 |
+| first result | all | 5 | 1.218 | 1.235 | 1.199 | 1.235 | 300 |
+| first result | cold (run 1) | 1 | 1.235 | 1.235 | 1.235 | 1.235 | 300 |
+| first result | warm (runs 2-5) | 4 | 1.210 | 1.224 | 1.199 | 1.224 | 300 |
+
+The text run ended with `python 3.13.18 on linux; temporary directories
+removed; nothing was fetched and no build was run`.
+
+The JSON run (`benchmark.json`) is a separate invocation of the benchmark in
+the same job, so its timings differ slightly; the job summary (`summary.md`)
+table is built from it. It reported `verdict` `pass`, `runsCompleted` 5,
+`cleanedUp` true, install median 0.063 s and p95 0.065 s, first result median
+1.209 s and p95 1.216 s, with every timing within budget.
+
+Cleanup (`tmp-before.txt`, `tmp-after.txt`): the benchmark's temporary
+directory (`benchmark-tmp` in the runner's `_temp` work directory) had `entries: 0` before the
+two benchmark runs and `entries: 0` after them.
+
+What this run does not show: no Claude Code plugin install and no Claude Code
+session took part, and `doctor` exited 3 in every run because the plugin host
+command `claude` is missing on the runner. It is one GitHub-hosted Linux
+machine; no other operating system or machine type was run.
 
 ## Development-machine run
 
@@ -131,12 +202,13 @@ one broken link, `validate` exited 1, `inspect` and `start` were not run and
   interpreter, the operating system file cache and the repository checkout
   were already present, so its install time does not include cloning or
   downloading anything. It was one run of each format, before `--runs`
-  existed. Clean-machine evidence comes from the clean-runner job above and
-  is recorded in the pull request checks.
+  existed. Clean-machine evidence comes from the clean-runner job; one run
+  of it is recorded in the Clean-runner run section above.
 - No real Claude Code plugin install or session runs anywhere in this
   benchmark, including CI: the Claude Code CLI is not installed there and no
   signed-in account is available. `doctor` counts as a result because it
-  printed its report, even with `claude` missing.
+  printed its report, even with `claude` missing; on the clean runner it
+  exited 3 with `required prerequisite(s) not met: claude`.
 - The sample project is a skeleton. It is inspected statically and not
   built; no Gradle, JDK, Android SDK or device is used.
 - The clean runner is one GitHub-hosted `ubuntu-latest` machine per workflow

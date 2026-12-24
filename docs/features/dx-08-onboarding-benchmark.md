@@ -114,8 +114,8 @@ Feature record for pull request #122, branch
 - The run recorded on the verification page was on a Linux development
   machine, not a clean machine. Clean-machine evidence comes from the
   clean-runner job `.github/workflows/onboarding-benchmark.yml` on a fresh
-  `ubuntu-latest` runner; it is recorded in the pull request checks and the
-  workflow artifact. No result of that job is written in the repository yet.
+  `ubuntu-latest` runner; one run of it (workflow run
+  [51667704159](https://github.com/synchz/agent-toolkit-for-android/actions/runs/51667704159)) is recorded on the verification page.
 - No real Claude Code plugin install or session takes part, also not in CI:
   the runner has no Claude Code CLI, installing it needs the network and a
   session needs a signed-in account. The install measured is an export of the
@@ -153,10 +153,22 @@ exited 0, the network check failed to connect as intended, and the temporary
 directory was empty before and after. That local run is not a GitHub Actions
 run. `actionlint` was not available and was not run.
 
-The workflow has not run on GitHub yet. The clean-runner evidence (runner,
-Python, install time, time to first result with median and p95, full output
-and temporary-directory listings) is recorded in the pull request checks and
-the workflow artifact once it has run.
+Clean-runner run: GitHub Actions workflow run
+[51667704159](https://github.com/synchz/agent-toolkit-for-android/actions/runs/51667704159), conclusion success, on the pull request merge commit
+`96667ba` (`ffedddb` merged with `beta` at `300358a`). Runner: Linux X64,
+image ubuntu26 20261214.36.1, Ubuntu 26.04.1 LTS, 4 CPUs (AMD EPYC 9V45
+96-Core Processor), MemTotal 16366600 kB; Python 3.13.18. The offline
+`git archive` install step took 0.048 wall seconds for 444 files and 0
+symbolic links. The text run (`benchmark.txt`, exit 0) passed 5 of 5 runs:
+cold run 1 install 0.066 s and first result 1.235 s; warm runs 2-5 install
+median 0.063 s, p95 0.064 s, first result median 1.210 s, p95 1.224 s; all
+runs install median 0.063 s, p95 0.066 s, first result median 1.218 s, p95
+1.235 s. The JSON run (exit 0) is a separate invocation and its figures,
+used in the job summary, differ slightly. The network check reported
+`[Errno 101] Network is unreachable`, and the temporary directory had 0
+entries before and after. `doctor` exited 3 in every run because `claude` is
+missing on the runner; no Claude Code plugin install or session took part.
+Full record: [verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md#clean-runner-run).
 
 Earlier, on the merge commit `0be7f31` (this branch merged with `beta` at
 `300358a`), the full suite passed with 2790 tests (1 skipped). That merge
@@ -171,8 +183,5 @@ CI run: see the pull request checks.
 
 ## Follow-ups
 
-- After the clean-runner job has run, write its runner specification and
-  measured median and p95 into
-  [verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md).
 - A run with a real Claude Code plugin install and session, which needs a
   machine with the Claude Code CLI and a signed-in account.
