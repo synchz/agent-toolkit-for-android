@@ -19,7 +19,6 @@ be described as available until it is built and recorded in
 | DX-03 | Automatic project detection | Detect greenfield versus brownfield, multi-module and failing-build projects, and suggest the matching golden path |
 | DX-04 | Simplified CLI entry points | Short intent commands such as `aat build`, `aat feature`, `aat fix` and `aat review` over the existing commands |
 | DX-05 | Fast-path routing for simple tasks | Route a small, well-scoped change to a single skill or agent without the full Vibe Mode ceremony |
-| DX-06 | Android Studio terminal workflows | Documented workflows for the Android Studio terminal, and a thin tool-window integration |
 | DX-07 | Deterministic CI drop-in templates | Copyable GitHub Actions, GitLab CI and Jenkins templates that run the deterministic checks in a consumer project |
 | DX-08 | Clean external onboarding benchmark | A recorded benchmark on a clean machine: install in under 2 minutes and a first useful result in under 5 minutes |
 

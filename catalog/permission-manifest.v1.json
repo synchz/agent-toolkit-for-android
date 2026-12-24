@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50",
+      "sha256": "3cac645e00e39003e02fcef6d13dd3f0535755a5c15cdd14c6ea6e5b0e9c20f3",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -628,7 +628,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3",
+      "sha256": "0be2011e15c8e5c35d69177beebd28c4ce43d8bd3740bf0daf2484a5ddd213b0",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1649,6 +1649,26 @@
         "os.open"
       ],
       "writes": true
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:studio_config",
+      "inheritsAllTools": false,
+      "justification": null,
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/studio_config.py",
+      "processEvidence": [],
+      "readOnly": true,
+      "sha256": "c094a6a88a1231923dbde0d061eeb34d0fd2b209dc2286b0c9369ddec783d749",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
     },
     {
       "declaresTools": true,
@@ -2798,13 +2818,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "46504633c106dad6bbc9a2c08193ab1f56d0bb4c7f82e991c340aed59a23e539",
+  "contentSha256": "fa2d45f8984ca59367a5482fbbf8d8f858d7161320f31efa114bb5cfb8cf2010",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 54,
+    "script": 55,
     "skill": 47,
-    "total": 129
+    "total": 130
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2818,7 +2838,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 105,
+  "readOnlyComponents": 106,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",
