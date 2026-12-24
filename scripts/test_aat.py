@@ -54,7 +54,7 @@ VIBE_COMMANDS = ("vibe",)
 ONBOARDING_COMMANDS = ("init",)
 STUDIO_COMMANDS = ("studio-config",)
 ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
-                      "release-readiness")
+                      "release-readiness", "onboarding-benchmark")
 SHORTCUT_COMMANDS = ("build", "feature", "fix", "check")
 FORMATS = ("text", "json")
 CLI_DOC = ROOT / "docs" / "cli.md"
@@ -1103,7 +1103,8 @@ class DocsCase(unittest.TestCase):
         text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
         for line in ("`aat security-audit [--root PATH] [--write-manifests]",
                      "`aat reliability-drills [--root PATH]", "`aat eval-scorecard [--root PATH]",
-                     "`aat release-readiness [--root PATH]"):
+                     "`aat release-readiness [--root PATH]",
+                     "`aat onboarding-benchmark [--root PATH]"):
             self.assertIn(line, text)
         self.assertIn("never publishes", text)
 
