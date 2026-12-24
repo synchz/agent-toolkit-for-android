@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bd1b2e9d4230fafa2da2b7c994064aa9d178eba3a9b989074aaad19c69f08def"
+          "content": "182f07c73f659e59f08bd1d187ab0139cc9537b1975b83fe79337260e2ca30f0"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "05fba7e292d166f523716b527db39aef840a655e95ac4b8d32ea81bf2cd61634"
+          "content": "2c8a3cb3684bf274d382473d5c577ca34ea648d1064bc803bd8e7d61ac9d559a"
         }
       ],
       "licenses": [
@@ -1838,6 +1838,40 @@
       "version": "0.2.0-rc.1"
     },
     {
+      "bom-ref": "script:init_project",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "491a04af3766484e684d79b54ae1f5ba6320a3b532af89dff49dc5664a8cb972"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/init_project.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
       "bom-ref": "script:inspect_project",
       "hashes": [
         {
@@ -2556,7 +2590,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576"
+          "content": "cb85ecfc998fbbec7535403bacaf61a5c2f3488bd83cfd78998d3404fa4c98a4"
         }
       ],
       "licenses": [
@@ -4581,6 +4615,7 @@
         "script:evidencecheck",
         "script:exporter",
         "script:gitenv",
+        "script:init_project",
         "script:inspect_project",
         "script:intake",
         "script:inventory",
@@ -4722,7 +4757,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:89713b59-b60a-5496-887f-30a20d1ebf68",
+  "serialNumber": "urn:uuid:543b7252-5b72-54fe-b34c-caa3170594bf",
   "specVersion": "1.5",
   "version": 1
 }

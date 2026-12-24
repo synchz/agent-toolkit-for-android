@@ -112,6 +112,9 @@ SCRIPT_JUSTIFICATIONS = {
     "exporter": {"writes": "writes a redacted export bundle only to the new or empty local "
                            "output directory it is given; nothing is uploaded"},
     "gitenv": {"processes": "runs git with an isolated environment"},
+    "init_project": {"writes": "adds or refreshes one marked section of the project's "
+                               "CLAUDE.md and creates a missing .aat/config.json; nothing "
+                               "with --dry-run"},
     "live_smoke": {"writes": "writes redacted evidence of a live run to a private directory",
                    "processes": "starts `claude` only with --live and never in CI"},
     "maintenance": {"writes": "installs, upgrades and rolls back toolkit files under the "
