@@ -1,0 +1,92 @@
+# Agent Toolkit for Android: deterministic checks for an Android project.
+#
+# Copy this file to .gitlab-ci.yml in the Android project, or include it from
+# there, and replace every value in angle brackets. How to customize it is
+# described in docs/ci-templates.md of the toolkit. No model, no interactive
+# session and no CI/CD variable marked as a secret is used.
+#
+# Stages: inspect (static project profile), verify (one allowed Gradle task,
+# sealed evidence), gate (accept the evidence for the revision) and
+# security-audit (the pinned toolkit copy is intact).
+
+# An image pinned by digest that holds JDK 17, the Android SDK, git and
+# Python 3.11 or newer. Never use a moving tag such as latest.
+image: "<android-ci-image>@sha256:<image-digest>"
+
+stages:
+  - inspect
+  - verify
+  - gate
+  - security-audit
+
+variables:
+  # The toolkit is fetched at one full commit id, never a branch or a tag.
+  AAT_TOOLKIT_URL: "https://github.com/synchz/agent-toolkit-for-android.git"
+  AAT_TOOLKIT_SHA: "<toolkit-commit-sha>"
+  # Outside the project directory, so the checkout verify tests stays clean.
+  AAT_TOOLKIT_DIR: "/tmp/aat-toolkit"
+  # One task the verifier allows: :<module>:test<Variant>UnitTest, :<module>:test,
+  # :<module>:lint<Variant>, :<module>:assemble<Variant> or
+  # :<module>:connected<Variant>AndroidTest.
+  AAT_GRADLE_TASK: ":app:testDebugUnitTest"
+  AAT_CRITERION: "unit-tests"
+
+.aat-toolkit:
+  timeout: 45 minutes
+  before_script:
+    - |
+      printf '%s\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
+        echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
+        exit 2
+      }
+    - rm -rf "$AAT_TOOLKIT_DIR"
+    - git init --quiet "$AAT_TOOLKIT_DIR"
+    - git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
+    - git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
+    - test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+
+aat-inspect:
+  extends: .aat-toolkit
+  stage: inspect
+  script:
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format text
+    - mkdir -p aat-out
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format json > aat-out/inspect.json
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - aat-out/
+
+aat-verify:
+  extends: .aat-toolkit
+  stage: verify
+  # No earlier artifact is unpacked into the checkout, so it stays clean.
+  # The empty aat-out directory is not a change git reports; the evidence
+  # record is written there only after the Gradle task has run.
+  dependencies: []
+  script:
+    - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
+    - mkdir -p aat-out
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" verify --root "$CI_PROJECT_DIR" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out aat-out/evidence.json
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - aat-out/
+
+aat-gate:
+  extends: .aat-toolkit
+  stage: gate
+  dependencies:
+    - aat-verify
+  script:
+    - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence aat-out/evidence.json --revision "$REVISION"
+
+aat-security-audit:
+  extends: .aat-toolkit
+  stage: security-audit
+  dependencies: []
+  script:
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" security-audit --root "$AAT_TOOLKIT_DIR" --format text

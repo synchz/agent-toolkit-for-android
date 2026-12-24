@@ -1,0 +1,111 @@
+// Agent Toolkit for Android: deterministic checks for an Android project.
+//
+// Copy this file to the Android project, for example as Jenkinsfile or
+// ci/Jenkinsfile.aat-checks, and replace every value in angle brackets. How to
+// customize it is described in docs/ci-templates.md of the toolkit. No model,
+// no interactive session and no Jenkins credential is used.
+//
+// Stages: inspect (static project profile), verify (one allowed Gradle task,
+// sealed evidence), gate (accept the evidence for the revision) and
+// security-audit (the pinned toolkit copy is intact).
+//
+// The shell blocks use single-quoted Groovy strings, so every $ is expanded by
+// the shell and never by Groovy.
+pipeline {
+    agent {
+        docker {
+            // An image pinned by digest that holds JDK 17, the Android SDK, git
+            // and Python 3.11 or newer. Never use a moving tag such as latest.
+            image '<android-ci-image>@sha256:<image-digest>'
+        }
+    }
+
+    options {
+        timeout(time: 45, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        // The toolkit is fetched at one full commit id, never a branch or a tag.
+        AAT_TOOLKIT_URL = 'https://github.com/synchz/agent-toolkit-for-android.git'
+        AAT_TOOLKIT_SHA = '<toolkit-commit-sha>'
+        // One task the verifier allows: :<module>:test<Variant>UnitTest,
+        // :<module>:test, :<module>:lint<Variant>, :<module>:assemble<Variant>
+        // or :<module>:connected<Variant>AndroidTest.
+        AAT_GRADLE_TASK = ':app:testDebugUnitTest'
+        AAT_CRITERION = 'unit-tests'
+    }
+
+    stages {
+        stage('toolkit') {
+            steps {
+                // Outside the workspace, so the checkout verify tests stays clean.
+                sh '''
+                    set -eu
+                    printf '%s\\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
+                        echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
+                        exit 2
+                    }
+                    AAT_TOOLKIT_DIR="$WORKSPACE_TMP/aat-toolkit"
+                    # A copy left by an earlier build would make the checkout dirty.
+                    rm -rf "$AAT_TOOLKIT_DIR" "$WORKSPACE_TMP/aat-out" "$WORKSPACE/aat-out"
+                    mkdir -p "$WORKSPACE_TMP/aat-out"
+                    git init --quiet "$AAT_TOOLKIT_DIR"
+                    git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
+                    git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                '''
+            }
+        }
+
+        stage('inspect') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format text
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format json > "$WORKSPACE_TMP/aat-out/inspect.json"
+                '''
+            }
+        }
+
+        stage('verify') {
+            steps {
+                sh '''
+                    set -eu
+                    REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" verify --root "$WORKSPACE" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$WORKSPACE_TMP/aat-out/evidence.json"
+                '''
+            }
+        }
+
+        stage('gate') {
+            steps {
+                sh '''
+                    set -eu
+                    REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" gate --root "$WORKSPACE" --evidence "$WORKSPACE_TMP/aat-out/evidence.json" --revision "$REVISION"
+                '''
+            }
+        }
+
+        stage('security-audit') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 "$WORKSPACE_TMP/aat-toolkit/scripts/aat.py" security-audit --root "$WORKSPACE_TMP/aat-toolkit" --format text
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            // Copied into the workspace only now, after every check has run.
+            sh '''
+                mkdir -p "$WORKSPACE/aat-out"
+                cp "$WORKSPACE_TMP"/aat-out/*.json "$WORKSPACE/aat-out/" 2>/dev/null || true
+            '''
+            archiveArtifacts artifacts: 'aat-out/*.json', allowEmptyArchive: true
+        }
+    }
+}
