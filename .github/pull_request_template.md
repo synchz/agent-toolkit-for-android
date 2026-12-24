@@ -1,6 +1,8 @@
 <!--
-A pull request from a feat/ or fix/ branch adds or updates its feature doc,
-docs/features/<story-id>-<slug>.md, with the sections below, and lists it in
+A pull request from a feat/, feature/ or fix/ branch (the prefix in any
+case, for example Feat/ or FIX/) adds or updates its feature doc,
+docs/features/<story-id>-<slug>.md, directly under docs/features/ and not in
+a subdirectory, with the sections below, and lists it in
 docs/features/README.md. CI checks this with scripts/check_feature_docs.py.
 -->
 

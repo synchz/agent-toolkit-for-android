@@ -89,6 +89,75 @@ class FeatureDocsGateTests(unittest.TestCase):
         self.assertEqual(code, cfd.FAIL, text)
         self.assertIn("FAIL: branch 'fix/y'", text)
 
+    def test_feat_branch_adding_only_a_non_markdown_file_fails(self):
+        # B01: a file under docs/features/ that is not a feature doc does not
+        # satisfy the gate.
+        self.branch("feat/x", {"docs/features/assets/pic.txt": "not a doc\n"})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertIn("FAIL: branch 'feat/x'", text)
+        self.assertNotIn("OK: feature doc changed", text)
+
+    def test_feat_branch_adding_only_a_nested_markdown_file_fails(self):
+        # B01: a sectionless Markdown file in a subdirectory is not a feature
+        # doc, so it neither satisfies the gate nor passes unchecked.
+        self.branch("feat/x", {"docs/features/sub/x.md": "# No sections\n"})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertIn("FAIL: branch 'feat/x'", text)
+        self.assertNotIn("OK: feature doc changed", text)
+
+    def test_non_markdown_file_directly_under_features_does_not_count(self):
+        self.branch("fix/y", {"docs/features/notes.txt": "text\n"})
+        code, text = self.run_check("fix/y")
+        self.assertEqual(code, cfd.FAIL, text)
+
+    def test_every_changed_feature_doc_is_checked(self):
+        self.branch("feat/x", {"docs/features/a.md": full_doc(),
+                               "docs/features/b.md": full_doc(skip=("Requirement",)),
+                               "docs/features/assets/pic.txt": "x\n"})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertIn("OK: docs/features/a.md has all 7 sections.", text)
+        self.assertIn("docs/features/b.md is missing section heading(s): Requirement", text)
+        self.assertNotIn("pic.txt", text.split("changed path(s).", 1)[1])
+
+    def test_feature_doc_path_rule(self):
+        for path in ("docs/features/dx-08-x.md", "docs/features/x.md"):
+            self.assertTrue(cfd.is_feature_doc_path(path), path)
+        for path in ("docs/features/README.md", "docs/features/assets/pic.txt",
+                     "docs/features/sub/x.md", "docs/features/x.txt",
+                     "docs/features/.md", "docs/features/", "docs/x.md",
+                     "docs/featuresx.md"):
+            self.assertFalse(cfd.is_feature_doc_path(path), path)
+
+    def test_feature_and_case_variant_branches_are_gated(self):
+        for name in ("feature/x", "Feat/x", "FIX/y", "Feature/z", "FEAT/x", "Fix/y"):
+            with self.subTest(branch=name):
+                self.assertTrue(cfd.is_gated(name))
+        for name in ("chore/z", "docs/x", "feat-x", "features/x", "fixup/x", "featx/y"):
+            with self.subTest(branch=name):
+                self.assertFalse(cfd.is_gated(name))
+
+    def test_feature_branch_without_a_feature_doc_fails(self):
+        self.branch("feature/12-x", {"scripts/x.py": "x = 1\n"})
+        code, text = self.run_check("feature/12-x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertIn("FAIL: branch 'feature/12-x' starts with feat/, feature/ or fix/", text)
+
+    def test_case_variant_branch_without_a_feature_doc_fails(self):
+        self.branch("Feat/x", {"scripts/x.py": "x = 1\n"})
+        for name in ("Feat/x", "FIX/x", "Feature/x"):
+            with self.subTest(branch=name):
+                code, text = self.run_check(name)
+                self.assertEqual(code, cfd.FAIL, text)
+
+    def test_case_variant_branch_with_a_complete_feature_doc_passes(self):
+        self.branch("FIX/y", {"docs/features/y.md": full_doc()})
+        code, text = self.run_check("FIX/y")
+        self.assertEqual(code, cfd.PASS, text)
+        self.assertIn("OK: feature doc changed: docs/features/y.md", text)
+
     def test_chore_branch_without_docs_passes(self):
         self.branch("chore/z", {"scripts/z.py": "z = 1\n"})
         code, text = self.run_check("chore/z")

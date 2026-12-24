@@ -75,13 +75,18 @@ The branch names come from `github.base_ref` and `github.head_ref` through
 step environment variables. The script compares `<base>...<head>` with
 `git diff --name-only` and reads files from the head revision:
 
-- A branch whose name starts with `feat/` or `fix/` fails unless it adds or
-  changes a file under `docs/features/` other than `docs/features/README.md`
-  that still exists at the head revision.
-- On every branch, each changed file directly under `docs/features/` other
-  than `README.md` must contain the headings Requirement, Use cases,
-  Acceptance criteria, What was implemented, Out of scope and known limits,
-  Tests and evidence, and Follow-ups, at any level and in any case.
+- A feature doc is a Markdown file directly under `docs/features/`, named
+  `<story-id>-<slug>.md`, other than the index `docs/features/README.md`.
+  Files in subdirectories of `docs/features/`, such as images, and files
+  that do not end in `.md` are not feature docs.
+- A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
+  case (for example `Feat/`, `FIX/` or `Feature/`), fails unless it adds or
+  changes a feature doc that still exists at the head revision. Other
+  branches do not need one.
+- On every branch, each changed feature doc must contain the headings
+  Requirement, Use cases, Acceptance criteria, What was implemented, Out of
+  scope and known limits, Tests and evidence, and Follow-ups, at any level
+  and in any case.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve.
 
