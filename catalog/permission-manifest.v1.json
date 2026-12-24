@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "46474a9b4a6255e2d9c4b1102d1f149a75cb8cb9e32752c9baee83eb4060b84a",
+      "sha256": "4316b12659f410928d167af822bf2b557fdff73501ba1930af2df4d045785536",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -630,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "61bc2cf3179f313d887ef3b93c8830018c4653a5d93015dbe179161724f23466",
+      "sha256": "edd92e13193748f91eaa31742d01f87c541224102eb92769af27726604526862",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1108,6 +1108,35 @@
       "unknownTools": [],
       "writeEvidence": [],
       "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:init_project",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "adds or refreshes one marked section of the project's CLAUDE.md and creates a missing .aat/config.json; nothing with --dry-run"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/init_project.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "491a04af3766484e684d79b54ae1f5ba6320a3b532af89dff49dc5664a8cb972",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "os.link",
+        "os.mkdir",
+        "os.rename",
+        "os.rmdir",
+        "os.unlink",
+        "os.write"
+      ],
+      "writes": true
     },
     {
       "declaresTools": true,
@@ -1635,7 +1664,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576",
+      "sha256": "cb85ecfc998fbbec7535403bacaf61a5c2f3488bd83cfd78998d3404fa4c98a4",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2857,13 +2886,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "d92174b8cdd6d82cd5cb4b5dfc1f7b20750a3b6c6b2a6a649cc468c92823fba8",
+  "contentSha256": "1d3455d3e75caa59e8664c4b31ef6abbbdfb18d3c75ba36f70ed0cfdf3e4acea",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 56,
+    "script": 57,
     "skill": 47,
-    "total": 131
+    "total": 132
   },
   "kind": "permission-manifest",
   "policy": {

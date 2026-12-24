@@ -8,10 +8,12 @@ released. Current capabilities and their evidence are in
 ## Post-RC Developer Experience Backlog
 
 **Planned, not implemented**, except where a row says otherwise. These items
-are candidates for after the release candidate. Only the part of DX-04 its
-row names and DX-07 exist in the toolkit today; no other item should be
-described as available until it is built and recorded in [status.md](status.md).
-DX-07 is implemented, see [ci-templates.md](ci-templates.md).
+are candidates for after the release candidate. Only DX-02, the part of
+DX-04 its row names and DX-07 exist in the toolkit today; no other item should
+be described as available until it is built and recorded in
+[status.md](status.md). DX-02 is built as `aat init`, with fixture tests only;
+see [status.md](status.md) and [cli.md](cli.md#init). DX-07 is implemented,
+see [ci-templates.md](ci-templates.md).
 
 | ID | Item | Intent |
 |---|---|---|
