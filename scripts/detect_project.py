@@ -187,9 +187,12 @@ def detect_ui_stack(profile):
 # Build and setup health
 
 def _wrapper_file(ctx, rel, missing_code, severity, missing_message):
-    """(indicators, stat result or None) of one wrapper file. A link at rel
-    or above it is reported, never followed, and is not taken as present; a
-    path that cannot be examined is reported apart from a missing one."""
+    """(indicators, stat result or None) of one wrapper file. Only a regular
+    file is taken as present: a link at rel or above it is reported, never
+    followed; a directory, FIFO, socket or device is reported as not regular;
+    a path that cannot be examined is reported apart from a missing one. Each
+    keeps the severity of the missing-file indicator, except an unexaminable
+    path, which is a warning."""
     outcome, info = _examine(ctx, rel)
     if outcome == "missing":
         return [_indicator(missing_code, severity, rel, missing_message)], None
@@ -202,6 +205,11 @@ def _wrapper_file(ctx, rel, missing_code, severity, missing_message):
         return [_indicator(
             "wrapper-file-unreadable", "warning", rel,
             "This wrapper file could not be examined; check its permissions.")], None
+    if not stat.S_ISREG(info.st_mode):
+        return [_indicator(
+            "wrapper-file-not-regular", severity, rel,
+            "This wrapper path is a directory or another non-regular file, such as a "
+            "FIFO or socket; replace it with a regular file.")], None
     return [], info
 
 
@@ -212,8 +220,7 @@ def _wrapper_indicators(ctx, gradle_root, profile):
         ctx, gradlew, "missing-gradlew", "error",
         "No gradlew script at the Gradle root; restore the Gradle wrapper before building.")
     found += items
-    if (info is not None and stat.S_ISREG(info.st_mode) and os.name == "posix"
-            and not info.st_mode & 0o111):
+    if info is not None and os.name == "posix" and not info.st_mode & 0o111:
         found.append(_indicator(
             "gradlew-not-executable", "warning", gradlew,
             "gradlew is not executable; run it through sh or restore its executable bit."))
@@ -221,12 +228,12 @@ def _wrapper_indicators(ctx, gradle_root, profile):
         ctx, _join(gradle_root, "gradlew.bat"), "missing-gradlew-bat", "info",
         "No gradlew.bat; the wrapper cannot be run on Windows.")[0]
     properties = _join(gradle_root, WRAPPER_PROPERTIES)
-    if profile["workspace"]["wrapper"]["status"] != "detected":
-        found.append(_indicator(
-            "missing-wrapper-properties", "error", properties,
-            "No gradle-wrapper.properties; the wrapper does not know which Gradle "
-            "distribution to use."))
-    elif profile["environment"]["gradle"]["status"] != "detected":
+    items, info = _wrapper_file(
+        ctx, properties, "missing-wrapper-properties", "error",
+        "No gradle-wrapper.properties; the wrapper does not know which Gradle "
+        "distribution to use.")
+    found += items
+    if info is not None and profile["environment"]["gradle"]["status"] != "detected":
         found.append(_indicator(
             "wrapper-distribution-unknown", "warning", properties,
             "No literal Gradle distribution version was found in gradle-wrapper.properties."))

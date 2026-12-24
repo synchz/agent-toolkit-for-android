@@ -405,12 +405,16 @@ network connection and writes no file.
   `local-properties-unreadable` and `sdk-dir-not-set` (only the presence of
   `sdk.dir` in `local.properties` is checked; its value is never printed),
   and the other discovery notes. `wrapper-file-link` reports a `gradlew`,
-  `gradlew.bat` or `gradle-wrapper.jar` that is a symbolic link or lies
-  under one, such as a linked `gradle/` or `gradle/wrapper/`, with the
-  severity of the matching missing-file indicator. These files are examined
-  with the same descriptor-relative, no-follow access as `aat inspect`: a
-  link is never followed or counted as present, and a file that cannot be
-  examined is not reported as missing. The status is `broken` with any error, `degraded` with a
+  `gradlew.bat`, `gradle-wrapper.jar` or `gradle-wrapper.properties` that is
+  a symbolic link or lies under one, such as a linked `gradle/` or
+  `gradle/wrapper/`, and `wrapper-file-not-regular` reports one that is a
+  directory, FIFO, socket or device rather than a regular file. Both keep
+  the severity of the matching missing-file indicator: an error for
+  `gradlew`, the JAR and the properties file, information for `gradlew.bat`.
+  These files are examined with the same descriptor-relative, no-follow
+  access as `aat inspect`: only a regular file counts as present, a link is
+  never followed, and a file that cannot be examined is reported as
+  `wrapper-file-unreadable`, not as missing. The status is `broken` with any error, `degraded` with a
   warning, `healthy` otherwise, and `not-applicable` for `greenfield` and
   `unsupported`.
 - **Recommendation.** `greenfield-vibe` for `greenfield`; `build-recovery`

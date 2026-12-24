@@ -36,6 +36,7 @@ from test_discovery_workspace import (  # noqa: E402
     FIXTURE_NAMES, materialize, static_only_violations)
 
 MARKER = "EXECUTED_MARKER"
+PROPERTIES_PATH = "gradle/wrapper/gradle-wrapper.properties"
 GRADLEW = ("#!/bin/sh\n# Test tree. Detection must never run this file.\n"
            'echo executed > "$(dirname "$0")/%s"\n' % MARKER)
 WRAPPER_PROPERTIES = ("distributionUrl=https\\://services.gradle.org/distributions/"
@@ -661,6 +662,128 @@ class LinkCase(TreeCase):
         found = {(i["code"], i["path"]) for i in health["indicators"]}
         self.assertIn(("wrapper-file-link", "gradle/wrapper/gradle-wrapper.jar"), found)
         self.assertNotIn(("missing-wrapper-jar", "gradle/wrapper/gradle-wrapper.jar"), found)
+
+
+
+    def test_missing_wrapper_properties_has_its_own_indicator(self):
+        files = compose_single()
+        del files[PROPERTIES_PATH]
+        found = self.indicators(self.detect(files))
+        self.assertEqual(found.get(("missing-wrapper-properties", PROPERTIES_PATH)), "error")
+        self.assertNotIn(("wrapper-file-link", PROPERTIES_PATH), found)
+
+    def test_linked_properties_is_a_link_not_a_missing_file(self):
+        root = self.linked_file(PROPERTIES_PATH, WRAPPER_PROPERTIES)
+        result = detect_project.detect(str(root))
+        found = self.indicators(result)
+        self.assertEqual(found.get(("wrapper-file-link", PROPERTIES_PATH)), "error")
+        self.assertNotIn(("missing-wrapper-properties", PROPERTIES_PATH), found)
+        self.assertNotIn("wrapper-distribution-unknown", self.codes(result))
+        self.assertEqual(result["health"]["status"], "broken")
+        self.assertEqual(result["recommendation"]["goldenPath"], "build-recovery")
+
+    def test_linked_wrapper_directory_reports_the_properties_as_linked(self):
+        result = detect_project.detect(str(self.linked_directory("gradle/wrapper")))
+        found = self.indicators(result)
+        self.assertEqual(found.get(("wrapper-file-link", PROPERTIES_PATH)), "error")
+        self.assertNotIn(("missing-wrapper-properties", PROPERTIES_PATH), found)
+
+    def test_unexaminable_properties_is_not_missing(self):
+        real = discovery_core.Context.lstat
+
+        def failing(ctx, rel):
+            if rel == PROPERTIES_PATH:
+                return "error", None
+            return real(ctx, rel)
+
+        root = self.tree(compose_single())
+        profile = inspect_project.inspect(str(root))
+        archetype = detect_project.classify_archetype(profile)
+        with discovery_core.Context(str(root)) as ctx, \
+                mock.patch.object(discovery_core.Context, "lstat", failing):
+            health = detect_project.assess_health(ctx, profile, archetype)
+        found = {(i["code"], i["path"]): i["severity"] for i in health["indicators"]}
+        self.assertEqual(found.get(("wrapper-file-unreadable", PROPERTIES_PATH)), "warning")
+        self.assertNotIn(("missing-wrapper-properties", PROPERTIES_PATH), found)
+        self.assertNotIn(("wrapper-distribution-unknown", PROPERTIES_PATH), found)
+        self.assertEqual(health["status"], "degraded")
+
+
+class NonRegularWrapperCase(TreeCase):
+    """Only a regular file counts as a present wrapper file: a directory or a
+    FIFO standing in for gradlew, gradlew.bat, gradle-wrapper.jar or
+    gradle-wrapper.properties is reported as wrapper-file-not-regular with
+    the severity of the matching missing-file indicator, never as present."""
+
+    MISSING = {"gradlew": ("missing-gradlew", "error"),
+               "gradlew.bat": ("missing-gradlew-bat", "info"),
+               "gradle/wrapper/gradle-wrapper.jar": ("missing-wrapper-jar", "error"),
+               "gradle/wrapper/gradle-wrapper.properties":
+                   ("missing-wrapper-properties", "error")}
+
+    def stand_in(self, rel, kind):
+        files = compose_single()
+        del files[rel]
+        root = self.tree(files)
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if kind == "directory":
+            path.mkdir()
+            (path / "inside").write_text("not a wrapper\n", encoding="utf-8")
+        else:
+            if not hasattr(os, "mkfifo"):
+                self.skipTest("FIFOs are not available")
+            try:
+                os.mkfifo(path)
+            except OSError:
+                self.skipTest("FIFOs are not available here")
+        return detect_project.detect(str(root))
+
+    def assert_not_regular(self, rel, kind):
+        result = self.stand_in(rel, kind)
+        found = {(i["code"], i["path"]): i["severity"] for i in result["health"]["indicators"]}
+        missing, severity = self.MISSING[rel]
+        self.assertEqual(found.get(("wrapper-file-not-regular", rel)), severity)
+        self.assertNotIn((missing, rel), found)
+        self.assertNotIn(("wrapper-file-link", rel), found)
+        self.assertNotIn("gradlew-not-executable", self.codes(result))
+        advice = result["recommendation"]
+        if severity == "error":
+            self.assertEqual(result["health"]["status"], "broken")
+            self.assertEqual(advice["goldenPath"], "build-recovery")
+            self.assertEqual(advice["followUp"], "brownfield-feature")
+            self.assertIn("aat workflow-plan W08 --root . --log <failing-build-log>",
+                          advice["commands"])
+        else:
+            self.assertEqual(result["health"]["status"], "healthy")
+            self.assertEqual(advice["goldenPath"], "brownfield-feature")
+        return result
+
+    def test_directory_for_gradlew_is_broken(self):
+        self.assert_not_regular("gradlew", "directory")
+
+    def test_fifo_for_gradlew_is_broken(self):
+        self.assert_not_regular("gradlew", "fifo")
+
+    def test_directory_for_gradlew_bat_keeps_its_severity(self):
+        self.assert_not_regular("gradlew.bat", "directory")
+
+    def test_fifo_for_gradlew_bat_keeps_its_severity(self):
+        self.assert_not_regular("gradlew.bat", "fifo")
+
+    def test_directory_for_wrapper_jar_is_broken(self):
+        self.assert_not_regular("gradle/wrapper/gradle-wrapper.jar", "directory")
+
+    def test_fifo_for_wrapper_jar_is_broken(self):
+        self.assert_not_regular("gradle/wrapper/gradle-wrapper.jar", "fifo")
+
+    def test_directory_for_wrapper_properties_is_broken(self):
+        result = self.assert_not_regular("gradle/wrapper/gradle-wrapper.properties",
+                                         "directory")
+        self.assertNotIn("wrapper-distribution-unknown", self.codes(result))
+
+    def test_fifo_for_wrapper_properties_is_broken(self):
+        self.assert_not_regular("gradle/wrapper/gradle-wrapper.properties", "fifo")
 
 
 class SafetyCase(TreeCase):
