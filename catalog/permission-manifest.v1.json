@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "8606a93a9b72910f3d604edc342d1377470f3f4de369d0c79ab835c7ac271e1c",
+      "sha256": "5b899eb240e2563ea059775a104c6a62bf949703b44c328823f7a9e6337dab74",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -630,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "0dc57a6193dab319447268166123b22c99493c27b0133195edbb18f102a84c08",
+      "sha256": "edd92e13193748f91eaa31742d01f87c541224102eb92769af27726604526862",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1108,6 +1108,35 @@
       "unknownTools": [],
       "writeEvidence": [],
       "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:init_project",
+      "inheritsAllTools": false,
+      "justification": {
+        "writes": "adds or refreshes one marked section of the project's CLAUDE.md and creates a missing .aat/config.json; nothing with --dry-run"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/init_project.py",
+      "processEvidence": [],
+      "readOnly": false,
+      "sha256": "491a04af3766484e684d79b54ae1f5ba6320a3b532af89dff49dc5664a8cb972",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [
+        "os.link",
+        "os.mkdir",
+        "os.rename",
+        "os.rmdir",
+        "os.unlink",
+        "os.write"
+      ],
+      "writes": true
     },
     {
       "declaresTools": true,
@@ -1641,7 +1670,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "5dfefcf6134bc492f85f2cd0a19c558764d1f1287c6b8d6f429a877ee48162a3",
+      "sha256": "a45b46707e38ed7c1bb38ec8fa64980144551cfd2a51c83a6d2ff367eba579e5",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1694,6 +1723,26 @@
         "os.open"
       ],
       "writes": true
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:studio_config",
+      "inheritsAllTools": false,
+      "justification": null,
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/studio_config.py",
+      "processEvidence": [],
+      "readOnly": true,
+      "sha256": "c094a6a88a1231923dbde0d061eeb34d0fd2b209dc2286b0c9369ddec783d749",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
     },
     {
       "declaresTools": true,
@@ -2843,13 +2892,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "129cdd4d59a6dee1dd1e3478491ea1258c6d51644012f9c7946a1bbcd188688f",
+  "contentSha256": "4e5c512649c7052a261c0a75f516c724c3974cac27db569e9e38da1e2d525d57",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 55,
+    "script": 57,
     "skill": 47,
-    "total": 130
+    "total": 132
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2863,7 +2912,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 104,
+  "readOnlyComponents": 105,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",
