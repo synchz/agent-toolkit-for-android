@@ -1,0 +1,153 @@
+# DX-07: Deterministic CI drop-in templates
+
+Pull request #118, branch `feat/dx07-ci-dropin-templates`, into `beta`.
+
+## Requirement
+
+The DX-07 row of the
+[Post-RC Developer Experience Backlog](../roadmap.md#post-rc-developer-experience-backlog):
+"Copyable GitHub Actions, GitLab CI and Jenkins templates that run the
+deterministic checks in a consumer project". There is no separate spec file.
+The behaviour the templates must have is set out in
+[ci-templates.md](../ci-templates.md), and how the toolkit's own CI runs the
+template tests is in [ci.md](../ci.md#workflow).
+
+## Use cases
+
+1. **Add the checks to a GitHub project.**
+   - Actor: an Android team that uses GitHub Actions.
+   - Goal: run `aat inspect`, `verify`, `gate` and `security-audit` on every
+     pull request without a secret or a model.
+   - Flow: copy `templates/ci/github-actions-aat-checks.yml` to
+     `.github/workflows/aat-checks.yml`, replace `<toolkit-commit-sha>` with a
+     reviewed full commit id, set `AAT_GRADLE_TASK` and `AAT_CRITERION`, and
+     commit. Each run uploads the artifact `aat-toolkit-evidence` with
+     `inspect.json` and `evidence.json`.
+2. **Include the checks in an existing GitLab pipeline.**
+   - Actor: an Android team with its own `.gitlab-ci.yml` and stages.
+   - Goal: add the checks without losing the project's `stages`, image or
+     variables.
+   - Flow: copy `templates/ci/gitlab-ci-aat-checks.yml` to a file such as
+     `ci/aat-checks.yml`, name it in `include:`, and override the hidden
+     `.aat-toolkit` job for the stage, `AAT_TOOLKIT_SHA` and the image pinned
+     by digest ([Including the GitLab template](../ci-templates.md#including-the-gitlab-template)).
+3. **Run the checks on Jenkins.**
+   - Actor: an Android team with a Jenkins declarative pipeline.
+   - Goal: archive per-build evidence without touching the project's own
+     files.
+   - Flow: copy `templates/ci/Jenkinsfile.aat-checks` to `Jenkinsfile` or the
+     job's script path, replace the toolkit commit and the image digest, and
+     run the job. Evidence is archived from
+     `aat-toolkit-evidence/build-<BUILD_NUMBER>/`.
+4. **Upgrade the toolkit.**
+   - Actor: the team that owns a copied template.
+   - Goal: move to a newer toolkit revision on purpose.
+   - Flow: review the toolkit changes, then replace `AAT_TOOLKIT_SHA` with the
+     new full commit id in a change of its own.
+
+## Acceptance criteria
+
+Taken from the roadmap row and from [ci-templates.md](../ci-templates.md);
+each is checked by `scripts/test_ci_templates.py`.
+
+- Three templates exist under `templates/ci/`, one each for GitHub Actions,
+  GitLab CI/CD and Jenkins, and nothing else is in that directory.
+- Each runs the four checks in order: `inspect`, `verify`, `gate`,
+  `security-audit`. A failing check fails the pipeline.
+- No template reads a secret or credential, uses a `latest` tag or an
+  unpinned action; actions are pinned to the same full commit SHAs as the
+  toolkit's own workflows, and images are pinned by digest.
+- The toolkit is fetched at a full 40-character commit id; a placeholder,
+  branch or tag fails the first step.
+- Every `aat` invocation parses with the real command-line parser.
+- On GitHub and Jenkins, a build that changes, deletes or adds a toolkit file,
+  or hides a change with an assume-unchanged or skip-worktree index flag,
+  fails before the gate.
+- Evidence is published only from `aat-toolkit-evidence`; a consumer's own
+  `aat-out/` and other paths are left unchanged and not published. A passing
+  run without both records fails.
+- The GitLab template sets no global keyword and merges into a pipeline with
+  its own build and deploy stages; each job removes its temporary directory
+  in `after_script`.
+- On Jenkins, a symbolic link or unmarked content in `aat-toolkit-evidence`
+  fails the build with consumer files unchanged, and a reused workspace never
+  archives an earlier build's evidence.
+- The toolkit's CI installs a checksum-verified actionlint and requires the
+  actionlint test to run there (`AAT_REQUIRE_ACTIONLINT=1`).
+
+## What was implemented
+
+- `templates/ci/github-actions-aat-checks.yml`,
+  `templates/ci/gitlab-ci-aat-checks.yml` and
+  `templates/ci/Jenkinsfile.aat-checks`: the templates.
+- `scripts/test_ci_templates.py`: structure, pinning, secret, parser and
+  include tests, and runs of each template's shell commands, in order, on a
+  temporary git project with a stub `gradlew` against a local git copy of the
+  toolkit. Provider linters run only when installed (`actionlint`) or when
+  `AAT_CI_PROVIDER_LINT=1` is set (`glab ci lint`, the Jenkins
+  `declarative-linter`).
+- `.github/workflows/ci.yml`: an "Install actionlint" step (version 1.7.7,
+  SHA-256 checked before extraction) and `AAT_REQUIRE_ACTIONLINT=1` on the
+  test suite step, which also runs `scripts.test_ci_templates`.
+- Documentation: [ci-templates.md](../ci-templates.md) (new), and updates to
+  [ci.md](../ci.md), [development.md](../development.md),
+  [architecture.md](../architecture.md),
+  [repository-boundaries.md](../repository-boundaries.md),
+  [roadmap.md](../roadmap.md), [status.md](../status.md), the README and
+  `.claude/CLAUDE.md` (the test list).
+- CLI, API and schema changes: none. The templates call the existing
+  `aat inspect`, `verify`, `gate` and `security-audit` commands. No skill,
+  agent or plugin command refers to the templates, and they are not part of
+  the distributable set.
+
+Merging `beta` at 2215f28 (pull request #117, DX-06) into this branch
+conflicted in the test lists of `.claude/CLAUDE.md`,
+`.github/workflows/ci.yml`, `docs/ci.md` and `docs/development.md`, which now
+list both `scripts.test_studio_config` and `scripts.test_ci_templates`, and in
+`docs/roadmap.md`, which keeps beta's removal of the DX-06 row and this
+branch's DX-07 row. The README sentence on which DX items are implemented now
+names DX-06 as well.
+
+## Out of scope and known limits
+
+- The templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.
+  The tests run their shell commands locally with a stub `gradlew`.
+- The GitLab and Jenkins linters are not run in the toolkit's CI, and
+  actionlint is skipped locally when it is not on `PATH`.
+- No record is signed: the evidence seal is a digest, not authenticated
+  provenance. The supported trust model is a project build that is not
+  hostile to its CI job; see
+  [the trust model](../ci-templates.md#what-the-checks-prove-and-the-trust-model).
+- On a GitLab shell executor, separate jobs and temporary directories are not
+  isolation.
+- No emulator or device is provided, so a connected test task needs the team's
+  own agent setup. A passing run is not evidence of a skill or agent exercised
+  in Claude, nor of an emulator or physical-device run.
+- `docs/development.md` has no row for `scripts.test_ci_templates` in its
+  table of test modules.
+
+## Tests and evidence
+
+Run on the merge commit 96caaf7 with Python 3.13.5, Linux:
+
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2767
+  tests, OK, 4 skipped (actionlint was not on `PATH`, and the provider linter
+  tests were not enabled).
+- `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
+- `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
+  passed.
+- `ruff check --no-cache .` (ruff 0.17.6): exit 0, all checks passed.
+
+The commit that adds this page, the README sentence and the architecture
+entry was checked again after it was made; those results, against that
+commit, go in the pull request's Verification section.
+
+CI run: see the pull request checks.
+
+## Follow-ups
+
+- Run each template once on its real CI system and record the commands and
+  results in a record under `docs/verification/`.
+- Add a `scripts.test_ci_templates` row to the test module table in
+  [development.md](../development.md).

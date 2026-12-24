@@ -90,6 +90,7 @@ docs/
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read
+  features/                        one page per implemented feature
   decisions/                       decision records
   verification/                    dated records of what was run, with results;
                                    smoke-test-architecture.md is a procedure
