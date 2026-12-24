@@ -4,8 +4,13 @@ import contextlib
 import copy
 import io
 import json
+import os
+import socket
 import sys
+import tempfile
 import unittest
+import unittest.mock
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -262,6 +267,311 @@ class ReadinessCliCase(unittest.TestCase):
         self.assertFalse(body["autoPublish"])
         self.assertTrue(body["publishBlocked"])
         self.assertEqual([g["id"] for g in body["manualGates"]], MANUAL)
+        self.assertTrue(body["distribution"]["ok"], body["distribution"])
+        self.assertFalse(body["distribution"]["network"])
+
+
+VERSION = "1.2.3-rc.1"
+
+
+def write_toolkit(top, version=VERSION, marketplace=True, pack=True):
+    """A minimal distributable toolkit tree below `top`."""
+    files = {
+        ".claude-plugin/plugin.json": json.dumps({
+            "name": "sample-toolkit", "version": version, "description": "Sample",
+            "author": {"name": "maintainer"}, "license": "Apache-2.0",
+            "homepage": "https://example.invalid/sample",
+            "skills": "./.claude/skills/", "commands": "./commands/",
+            "agents": ["./.claude/agents/reviewer.md"]}),
+        ".claude/skills/sample-skill/SKILL.md": "---\nname: sample-skill\n---\nBody\n",
+        ".claude/skills/sample-skill/references/notes.md": "Notes\n",
+        ".claude/agents/reviewer.md": "---\nname: reviewer\n---\nBody\n",
+        "commands/doctor.md": "---\ndescription: Doctor\n---\nBody\n",
+        "scripts/unrelated.py": "print('not shipped')\n",
+    }
+    if marketplace:
+        files[".claude-plugin/marketplace.json"] = json.dumps({
+            "name": "sample-toolkit", "owner": {"name": "maintainer"},
+            "plugins": [{"name": "sample-toolkit", "source": "./", "description": "Sample"}]})
+    if pack:
+        files["packs/pack-extra/pack.json"] = json.dumps(
+            {"id": "pack-extra", "version": version, "default_enabled": False})
+        files["packs/pack-extra/agents/extra-reviewer.md"] = "---\nname: extra-reviewer\n---\n"
+        files["packs/pack-extra/skills/extra-skill/SKILL.md"] = "---\nname: extra-skill\n---\n"
+    for relative, text in files.items():
+        path = Path(top) / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return Path(top)
+
+
+def edit_json(path, mutate):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    mutate(data)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+class DistributionCase(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.root = write_toolkit(self.work.name)
+        self.plugin = self.root / ".claude-plugin" / "plugin.json"
+        self.marketplace = self.root / ".claude-plugin" / "marketplace.json"
+
+    def check(self, version=VERSION, **kwargs):
+        return rl.check_distribution(self.root, version, **kwargs)
+
+    def failing(self, report):
+        return {c["id"]: c["problems"] for c in report["checks"] if not c["ok"]}
+
+    def snapshot(self):
+        return sorted((p.relative_to(self.root).as_posix(), p.read_bytes())
+                      for p in self.root.rglob("*") if p.is_file())
+
+    def test_valid_distribution_manifests_pass(self):
+        got = self.check()
+        self.assertTrue(got["ok"], self.failing(got))
+        self.assertEqual([c["id"] for c in got["checks"]], list(rl.DISTRIBUTION_CHECKS))
+        self.assertFalse(got["network"])
+        self.assertEqual(got["archive"]["files"], 6)
+        self.assertRegex(got["archive"]["archiveSha256"], r"^[0-9a-f]{64}$")
+        gate = rl.distribution_gate(got)
+        self.assertEqual(gate["status"], "pass")
+        self.assertIn("offline install of 6 file(s)", gate["detail"])
+
+    def test_marketplace_is_optional(self):
+        self.marketplace.unlink()
+        got = self.check()
+        self.assertTrue(got["ok"], self.failing(got))
+        self.assertEqual(got["archive"]["files"], 5)
+
+    def test_incomplete_plugin_manifest_is_rejected(self):
+        for key in ("name", "version", "description", "license", "author", "skills", "agents"):
+            with self.subTest(key):
+                original = self.plugin.read_text(encoding="utf-8")
+                self.addCleanup(self.plugin.write_text, original, encoding="utf-8")
+                edit_json(self.plugin, lambda d: d.pop(key))
+                got = self.failing(self.check())
+                self.assertIn("plugin-manifest", got)
+                self.assertIn(key, " | ".join(got["plugin-manifest"]))
+                self.assertIn("not run", " | ".join(got["offline-install"]))
+                self.plugin.write_text(original, encoding="utf-8")
+
+    def test_strict_json_is_required(self):
+        self.plugin.write_text('{"name": "a", "name": "b"}', encoding="utf-8")
+        self.assertIn("duplicate key", " | ".join(self.failing(self.check())["plugin-manifest"]))
+        self.plugin.write_text("[1]", encoding="utf-8")
+        self.assertIn("JSON object", " | ".join(self.failing(self.check())["plugin-manifest"]))
+        self.plugin.write_text('{"version": NaN}', encoding="utf-8")
+        self.assertIn("strict JSON", " | ".join(self.failing(self.check())["plugin-manifest"]))
+        self.plugin.unlink()
+        got = self.failing(self.check())
+        self.assertIn("missing", got["plugin-manifest"][0])
+        self.assertEqual(set(got), set(rl.DISTRIBUTION_CHECKS))
+
+    def test_incomplete_marketplace_is_rejected(self):
+        cases = (
+            (lambda d: d.pop("owner"), "owner"),
+            (lambda d: d.update(plugins=[]), "nonempty list"),
+            (lambda d: d["plugins"][0].update(name="other"), "no plugin named"),
+            (lambda d: d["plugins"][0].update(source="./../elsewhere"), "'..'"),
+            (lambda d: d["plugins"][0].update(source="/abs/path"), "'./'"),
+            (lambda d: d["plugins"][0].update(source={"source": "github"}), "relative path"),
+            (lambda d: d["plugins"][0].update(source="./missing"), "holds no"),
+        )
+        original = self.marketplace.read_text(encoding="utf-8")
+        for mutate, expected in cases:
+            with self.subTest(expected):
+                self.marketplace.write_text(original, encoding="utf-8")
+                edit_json(self.marketplace, mutate)
+                got = self.failing(self.check())
+                self.assertIn(expected, " | ".join(got["marketplace-manifest"]))
+
+    def test_version_mismatch_is_rejected(self):
+        got = self.failing(self.check(version="1.2.4"))
+        self.assertEqual(list(got), ["version-parity", "offline-install"])
+        self.assertIn("differs from the command line version", got["version-parity"][0])
+        self.assertIn("not run", got["offline-install"][0])
+        for unknown in ("unknown", "", None):
+            with self.subTest(unknown):
+                self.assertIn("no toolkit version",
+                              " | ".join(self.failing(self.check(version=unknown))
+                                         ["version-parity"]))
+        edit_json(self.marketplace, lambda d: d["plugins"][0].update(version="0.0.1"))
+        self.assertIn("marketplace.json version",
+                      " | ".join(self.failing(self.check())["version-parity"]))
+        edit_json(self.marketplace, lambda d: d["plugins"][0].pop("version"))
+        edit_json(self.plugin, lambda d: d.update(version="one"))
+        self.assertIn("semantic version",
+                      " | ".join(self.failing(self.check(version="one"))["version-parity"]))
+        gate = rl.distribution_gate(self.check(version="9.9.9"))
+        self.assertEqual(gate["status"], "fail")
+        self.assertIn("version-parity", gate["detail"])
+
+    def test_missing_asset_is_rejected(self):
+        cases = (
+            (lambda: (self.root / ".claude/agents/reviewer.md").unlink(), "agent", "missing"),
+            (lambda: (self.root / ".claude/skills/sample-skill/SKILL.md").unlink(), "skill",
+             "no SKILL.md"),
+            (lambda: (self.root / "commands/doctor.md").unlink(), "commands", "no command"),
+            (lambda: edit_json(self.plugin, lambda d: d.update(skills="./nowhere/")), "skills",
+             "not a directory"),
+            (lambda: edit_json(self.plugin, lambda d: d.update(commands="commands/")),
+             "commands", "'./'"),
+            (lambda: edit_json(self.plugin, lambda d: d["agents"].append("./../x.md")),
+             "agents", "'..'"),
+            (lambda: edit_json(self.plugin, lambda d: d["agents"].append("C:\\x.md")),
+             "agents", "backslash"),
+            (lambda: edit_json(self.plugin, lambda d: d["agents"].append(d["agents"][0])),
+             "agent", "twice"),
+            (lambda: (self.root / ".claude/agents/unlisted.md").write_text("x"), "unlisted",
+             "not listed"),
+        )
+        for mutate, *expected in cases:
+            with self.subTest(expected):
+                work = tempfile.TemporaryDirectory()
+                self.addCleanup(work.cleanup)
+                self.root = write_toolkit(work.name)
+                self.plugin = self.root / ".claude-plugin" / "plugin.json"
+                mutate()
+                got = self.failing(self.check())
+                self.assertIn("asset-paths", got)
+                joined = " | ".join(got["asset-paths"])
+                for part in expected:
+                    self.assertIn(part, joined)
+                self.assertIn("not run", got["offline-install"][0])
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_linked_asset_is_rejected(self):
+        try:
+            os.symlink(str(self.root / "commands/doctor.md"),
+                       str(self.root / ".claude/skills/sample-skill/link.md"))
+        except OSError:
+            self.skipTest("symbolic links cannot be created here")
+        self.assertIn("symbolic link", " | ".join(self.failing(self.check())["asset-paths"]))
+
+    def test_pack_leakage_is_rejected(self):
+        cases = (
+            (lambda: edit_json(self.plugin, lambda d: d["agents"].append(
+                "./packs/pack-extra/agents/extra-reviewer.md")), "packs directory"),
+            (lambda: edit_json(self.plugin, lambda d: d.update(skills="./packs/pack-extra/skills/")),
+             "packs directory"),
+            (lambda: edit_json(self.marketplace, lambda d: d["plugins"].append(
+                {"name": "extra", "source": "./packs/pack-extra"})), "packs directory"),
+            (lambda: edit_json(self.root / "packs/pack-extra/pack.json",
+                               lambda d: d.update(default_enabled=True)), "enabled by default"),
+            (lambda: write_skill(self.root, "extra-skill"), "also shipped"),
+        )
+        for mutate, expected in cases:
+            with self.subTest(expected):
+                work = tempfile.TemporaryDirectory()
+                self.addCleanup(work.cleanup)
+                self.root = write_toolkit(work.name)
+                self.plugin = self.root / ".claude-plugin" / "plugin.json"
+                self.marketplace = self.root / ".claude-plugin" / "marketplace.json"
+                mutate()
+                got = self.failing(self.check())
+                self.assertIn("pack-leakage", got)
+                self.assertIn(expected, " | ".join(got["pack-leakage"]))
+
+    def test_tree_without_packs_has_no_leakage(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = write_toolkit(work.name, pack=False)
+        self.assertTrue(self.check()["ok"])
+
+    def test_offline_archive_install_is_verified_without_network(self):
+        before = self.snapshot()
+        calls = []
+
+        def refuse(*args, **kwargs):
+            calls.append(args)
+            raise AssertionError("a network call was attempted")
+
+        with unittest.mock.patch.object(socket, "socket", refuse), \
+                unittest.mock.patch.object(socket, "create_connection", refuse), \
+                unittest.mock.patch.object(socket, "getaddrinfo", refuse):
+            first = self.check()
+            second = self.check()
+        self.assertEqual(calls, [])
+        self.assertTrue(first["ok"], self.failing(first))
+        install = {c["id"]: c for c in first["checks"]}["offline-install"]
+        self.assertEqual(install["problems"], [])
+        self.assertEqual(first["archive"], second["archive"])
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(list(self.root.rglob("*.zip")))
+
+    def test_archive_is_reproducible_and_holds_only_the_payload(self):
+        out = Path(self.work.name) / "out"
+        out.mkdir()
+        files = [self.root / ".claude-plugin/plugin.json", self.root / "commands/doctor.md"]
+        first = rl.build_archive(self.root, files, out / "a.zip")
+        second = rl.build_archive(self.root, list(reversed(files)), out / "b.zip")
+        self.assertEqual(first, second)
+        with zipfile.ZipFile(out / "a.zip") as archive:
+            self.assertEqual(archive.namelist(), [".claude-plugin/plugin.json", "commands/doctor.md"])
+        self.assertNotIn("scripts/unrelated.py", zipfile.ZipFile(out / "a.zip").namelist())
+        target = out / "install"
+        target.mkdir()
+        problems, names = rl.extract_archive(out / "a.zip", target)
+        self.assertEqual(problems, [])
+        self.assertEqual((target / "commands/doctor.md").read_bytes(),
+                         (self.root / "commands/doctor.md").read_bytes())
+        self.assertEqual(len(names), 2)
+
+    def test_unsafe_archive_members_are_refused(self):
+        out = Path(self.work.name) / "out"
+        out.mkdir()
+        for name, mode in (("../escape.md", 0o100644), ("/abs.md", 0o100644),
+                           ("link.md", 0o120777)):
+            with self.subTest(name):
+                archive_path = out / "bad.zip"
+                with zipfile.ZipFile(archive_path, "w") as archive:
+                    info = zipfile.ZipInfo(name)
+                    info.external_attr = mode << 16
+                    archive.writestr(info, "x")
+                target = out / ("install-%d" % len(list(out.iterdir())))
+                target.mkdir()
+                problems, names = rl.extract_archive(archive_path, target)
+                self.assertTrue(problems)
+                self.assertEqual((names, list(target.iterdir())), ([], []))
+
+    def test_installed_copy_that_differs_is_reported(self):
+        real = rl.extract_archive
+
+        def corrupt(archive_path, destination):
+            problems, names = real(archive_path, destination)
+            (destination / "commands/doctor.md").write_text("changed", encoding="utf-8")
+            return problems, names
+
+        with unittest.mock.patch.object(rl, "extract_archive", corrupt):
+            got = self.failing(self.check())
+        self.assertIn("commands/doctor.md differs", " | ".join(got["offline-install"]))
+
+    def test_installed_tree_is_rechecked(self):
+        real = rl.extract_archive
+
+        def drop(archive_path, destination):
+            problems, names = real(archive_path, destination)
+            (destination / ".claude/agents/reviewer.md").unlink()
+            return problems, names
+
+        with unittest.mock.patch.object(rl, "extract_archive", drop):
+            got = self.failing(self.check())
+        self.assertIn("after install: plugin.json agent ./.claude/agents/reviewer.md is missing",
+                      got["offline-install"])
+
+    def test_this_repository_is_ready_for_distribution(self):
+        got = rl.check_distribution(ROOT, aat.toolkit_version())
+        self.assertTrue(got["ok"], self.failing(got))
+        self.assertGreater(got["archive"]["files"], 0)
+
+
+def write_skill(root, name):
+    path = root / ".claude/skills" / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("---\nname: %s\n---\n" % name, encoding="utf-8")
 
 
 if __name__ == "__main__":

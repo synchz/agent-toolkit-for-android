@@ -1990,8 +1990,11 @@ def _release_readiness(args):
             scorecard["tasks"] - len(scorecard["notRun"]),
             ", ".join("%s=%s" % (k, "pass" if v else "fail")
                       for k, v in sorted(scorecard["gates"].items())))}
+    distribution = release.check_distribution(root, toolkit_version())
+    results["marketplace-distribution"] = release.distribution_gate(distribution)
     report = release.evaluate_release_readiness(results)
     report["toolkitVersion"] = toolkit_version()
+    report["distribution"] = distribution
     lines = ["release readiness: automated gates %s; release NOT authorized"
              % ("passed" if report["automatedReady"] else "failed"),
              "toolkit version %s" % report["toolkitVersion"]]

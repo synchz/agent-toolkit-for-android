@@ -198,7 +198,9 @@ called verified.
 Installer; hooks. The UI-testing and device-verification capabilities exist
 as skills, agents and the UI pipeline engine, and were exercised in Claude
 Code sessions, but have not run on an emulator or device for a single
-capability. A remote marketplace install is not started either. The local-clone plugin install is written up in
+capability. A remote marketplace install has not been run; an offline
+readiness check of the manifests and a local archive install exists, with
+fixture tests in `scripts/test_release.py`. The local-clone plugin install is written up in
 [installation.md](installation.md). Observed in a clean workspace on Claude
 Code 2.1.332: both namespaced names were discovered, with no invocation
 (see

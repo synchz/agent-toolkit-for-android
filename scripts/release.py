@@ -13,11 +13,24 @@ with the manual gates a person must complete. It never authorizes
 publication: `autoPublish` is always False and `publishBlocked` always True,
 and `refuse_publication` rejects every publication step (tag push, release
 creation, package upload).
+
+`check_distribution` is the marketplace distribution readiness check. It
+reads `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`,
+checks that they are complete, that the version matches the one the command
+line reports, that every asset path is relative and present and that no
+optional pack leaks into the plugin, and then rehearses an offline install
+from a local archive in a temporary directory. It makes no network call and
+changes nothing in the toolkit tree.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STAGES = ("internal", "closed", "staged", "full")
@@ -215,6 +228,9 @@ AUTOMATED_GATES = (
     ("reliability-drills", "process death, interrupted builds, corrupt checkpoints, permission "
                            "denial, install, upgrade and rollback with zero false passes"),
     ("evaluation", "13-dimension evaluation harness run locally"),
+    ("marketplace-distribution", "plugin and marketplace manifests complete, version parity, "
+                                 "relative assets present, no pack leakage, offline archive "
+                                 "install"),
 )
 MANUAL_GATES = (
     ("physical-device-verification", "run the release candidate on real Android hardware and "
@@ -273,3 +289,406 @@ def refuse_publication(step):
     raise ValueError("publication step %s is not performed by the toolkit; a person "
                      "publishes after the manual gates" % (step if step in PUBLICATION_STEPS
                                                           else "unknown"))
+
+
+# Marketplace distribution readiness
+
+PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+MARKETPLACE_MANIFEST = ".claude-plugin/marketplace.json"
+PACKS_DIR = "packs"
+PLUGIN_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+PLUGIN_REQUIRED = ("name", "version", "description", "license")
+PLUGIN_PATH_KEYS = ("skills", "commands", "agents")
+SKIPPED_PARTS = frozenset({"__pycache__", ".git"})
+SKIPPED_SUFFIXES = (".pyc", ".pyo")
+MAX_MANIFEST_BYTES = 1 << 20
+# A fixed timestamp and mode make the rehearsal archive reproducible.
+ARCHIVE_TIME = (1980, 1, 1, 0, 0, 0)
+ARCHIVE_MODE = 0o100644 << 16
+DISTRIBUTION_CHECKS = ("plugin-manifest", "marketplace-manifest", "version-parity",
+                       "asset-paths", "pack-leakage", "offline-install")
+
+
+class _Duplicate(ValueError):
+    pass
+
+
+def _strict_object(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise _Duplicate("duplicate key %r" % key)
+        out[key] = value
+    return out
+
+
+def _refuse_constant(name):
+    raise ValueError("non-standard JSON constant %s" % name)
+
+
+def _load_json(path, where, found):
+    """Strict JSON object at `path`, or None with a problem in `found`."""
+    if path.is_symlink() or not path.is_file():
+        found.append("%s is missing or not a regular file" % where)
+        return None
+    try:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
+            found.append("%s is too large" % where)
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"),
+                          object_pairs_hook=_strict_object, parse_constant=_refuse_constant)
+    except _Duplicate as exc:
+        found.append("%s has a %s" % (where, exc))
+        return None
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        found.append("%s is not strict JSON" % where)
+        return None
+    if not isinstance(data, dict):
+        found.append("%s must be a JSON object" % where)
+        return None
+    return data
+
+
+def _nonblank(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _relative_problem(value):
+    """Why `value` is not a './' path that stays inside the plugin, or None."""
+    if not isinstance(value, str) or not value:
+        return "is not a path string"
+    if "\\" in value or "\x00" in value:
+        return "contains a backslash or NUL"
+    if not value.startswith("./"):
+        return "must start with './'"
+    if ".." in PurePosixPath(value).parts:
+        return "must not contain a '..' segment"
+    return None
+
+
+def _inside(path, root):
+    try:
+        path.resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _plugin_problems(plugin):
+    found = []
+    for key in PLUGIN_REQUIRED:
+        if not _nonblank(plugin.get(key)):
+            found.append("plugin.json '%s' is required" % key)
+    name = plugin.get("name")
+    if _nonblank(name) and not PLUGIN_NAME.match(name):
+        found.append("plugin.json 'name' must be lowercase letters, digits and single hyphens")
+    author = plugin.get("author")
+    if not isinstance(author, dict) or not _nonblank(author.get("name")):
+        found.append("plugin.json 'author' must be an object with a nonblank 'name'")
+    for key in ("homepage", "repository"):
+        if key in plugin and not (isinstance(plugin[key], str)
+                                  and plugin[key].startswith("https://")):
+            found.append("plugin.json '%s' must start with 'https://'" % key)
+    for key in PLUGIN_PATH_KEYS:
+        if key not in plugin:
+            found.append("plugin.json '%s' is required for distribution" % key)
+    agents = plugin.get("agents")
+    if "agents" in plugin and not (isinstance(agents, list) and agents):
+        found.append("plugin.json 'agents' must be a nonempty list")
+    return found
+
+
+def _marketplace_problems(marketplace, plugin):
+    """Completeness of the marketplace and its entry for this plugin."""
+    found = []
+    if not _nonblank(marketplace.get("name")):
+        found.append("marketplace.json 'name' is required")
+    owner = marketplace.get("owner")
+    if not isinstance(owner, dict) or not _nonblank(owner.get("name")):
+        found.append("marketplace.json 'owner' must be an object with a nonblank 'name'")
+    entries = marketplace.get("plugins")
+    if not isinstance(entries, list) or not entries:
+        found.append("marketplace.json 'plugins' must be a nonempty list")
+        return found, None
+    entry = None
+    for index, item in enumerate(entries):
+        if not isinstance(item, dict):
+            found.append("marketplace.json plugins/%d must be an object" % index)
+            continue
+        for key in ("name", "source"):
+            if key not in item:
+                found.append("marketplace.json plugins/%d '%s' is required" % (index, key))
+        if item.get("name") == plugin.get("name"):
+            entry = item
+    if entry is None:
+        found.append("marketplace.json lists no plugin named %r" % plugin.get("name"))
+        return found, None
+    source = entry.get("source")
+    if isinstance(source, str):
+        problem = _relative_problem(source)
+        if problem:
+            found.append("marketplace.json source %s" % problem)
+    else:
+        found.append("marketplace.json source must be a relative path for a local archive")
+    return found, entry
+
+
+def _version_problems(plugin, entry, expected_version):
+    found = []
+    version = plugin.get("version")
+    if not (isinstance(version, str) and VERSION.match(version)):
+        found.append("plugin.json 'version' is not a semantic version")
+    if not _nonblank(expected_version) or expected_version == "unknown":
+        found.append("the command line reports no toolkit version")
+    elif version != expected_version:
+        found.append("plugin.json version %r differs from the command line version %r"
+                     % (version, expected_version))
+    if entry is not None and "version" in entry and entry["version"] != version:
+        found.append("marketplace.json version %r differs from plugin.json version %r"
+                     % (entry.get("version"), version))
+    return found
+
+
+def _payload_files(directory):
+    """Regular files below `directory`, sorted; links are reported, not followed."""
+    files, links = [], []
+    for path in sorted(directory.rglob("*")):
+        relative = path.relative_to(directory).parts
+        if SKIPPED_PARTS.intersection(relative) or path.name.endswith(SKIPPED_SUFFIXES):
+            continue
+        if path.is_symlink():
+            links.append(path)
+        elif path.is_file():
+            files.append(path)
+    return files, links
+
+
+def _asset_problems(root, plugin_root, plugin):
+    """Problems of the manifest asset paths, and the files they ship."""
+    found, shipped = [], []
+    agent_paths = plugin.get("agents") if isinstance(plugin.get("agents"), list) else []
+    for key in ("skills", "commands"):
+        value = plugin.get(key)
+        if value is None:
+            continue
+        problem = _relative_problem(value)
+        if problem:
+            found.append("plugin.json '%s' %s" % (key, problem))
+            continue
+        directory = plugin_root / value
+        if directory.is_symlink() or not directory.is_dir() or not _inside(directory, plugin_root):
+            found.append("plugin.json '%s' %s is not a directory inside the plugin" % (key, value))
+            continue
+        files, links = _payload_files(directory)
+        found += ["%s is a symbolic link" % link.relative_to(root).as_posix() for link in links]
+        if key == "skills":
+            skills = [d for d in sorted(directory.iterdir()) if d.is_dir() and not d.is_symlink()]
+            if not skills:
+                found.append("plugin.json 'skills' %s holds no skill" % value)
+            for skill in skills:
+                if not (skill / "SKILL.md").is_file():
+                    found.append("skill %s has no SKILL.md" % skill.relative_to(root).as_posix())
+        elif not any(f.suffix == ".md" for f in files):
+            found.append("plugin.json 'commands' %s holds no command" % value)
+        shipped += files
+    listed = set()
+    for index, value in enumerate(agent_paths):
+        problem = _relative_problem(value)
+        if problem:
+            found.append("plugin.json agents/%d %s" % (index, problem))
+            continue
+        if value in listed:
+            found.append("plugin.json lists agent %s twice" % value)
+            continue
+        listed.add(value)
+        path = plugin_root / value
+        if not value.endswith(".md"):
+            found.append("plugin.json agent %s is not a .md file" % value)
+        elif path.is_symlink() or not path.is_file() or not _inside(path, plugin_root):
+            found.append("plugin.json agent %s is missing" % value)
+        else:
+            shipped.append(path)
+    agent_dirs = {(plugin_root / v).parent for v in listed}
+    for directory in sorted(agent_dirs):
+        if directory.is_dir():
+            for path in sorted(directory.glob("*.md")):
+                relative = "./" + path.relative_to(plugin_root).as_posix()
+                if relative not in listed:
+                    found.append("agent %s is not listed in plugin.json" % relative)
+    return found, shipped
+
+
+def _pack_problems(root, plugin_root, plugin, marketplace, shipped):
+    """Pack paths or pack asset names that would reach the plugin."""
+    found = []
+    for where, document in (("plugin.json", plugin), ("marketplace.json", marketplace)):
+        for path, value in _walk(document or {}):
+            if isinstance(value, str) and re.search(r"(^|[./])%s(/|$)" % PACKS_DIR,
+                                                    value.replace("\\", "/")):
+                found.append("%s %s names the optional packs directory" % (where, path or "/"))
+    packs = root / PACKS_DIR
+    for path in shipped:
+        if _inside(path, packs):
+            found.append("%s is a pack file in the plugin" % path.relative_to(root).as_posix())
+    if not packs.is_dir() or packs.is_symlink():
+        return found
+    shipped_names = {p.stem for p in shipped if p.suffix == ".md" and p.name != "SKILL.md"}
+    shipped_names |= {p.parent.name for p in shipped if p.name == "SKILL.md"}
+    for pack in sorted(d for d in packs.iterdir() if d.is_dir() and not d.is_symlink()):
+        manifest = pack / "pack.json"
+        if manifest.is_file():
+            data = _load_json(manifest, "%s/%s/pack.json" % (PACKS_DIR, pack.name), found)
+            if data is not None and data.get("default_enabled", False) is not False:
+                found.append("pack %s is enabled by default" % pack.name)
+        names = {p.stem for p in (pack / "agents").glob("*.md")}
+        names |= {d.name for d in (pack / "skills").glob("*") if d.is_dir()}
+        for name in sorted(names & shipped_names):
+            found.append("pack %s asset %s is also shipped by the plugin" % (pack.name, name))
+    return found
+
+
+def _digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _safe_member(name):
+    parts = PurePosixPath(name).parts
+    return bool(parts) and not name.startswith("/") and ".." not in parts and "\\" not in name
+
+
+def build_archive(plugin_root, files, destination):
+    """Write a reproducible zip of `files` (paths below `plugin_root`).
+
+    Members are sorted, stored uncompressed with a fixed timestamp and mode,
+    so the same tree always gives the same archive. Returns its sha256.
+    """
+    members = sorted({p.relative_to(plugin_root).as_posix(): p for p in files}.items())
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_STORED) as archive:
+        for name, path in members:
+            info = zipfile.ZipInfo(name, ARCHIVE_TIME)
+            info.external_attr = ARCHIVE_MODE
+            archive.writestr(info, path.read_bytes())
+    return _digest(destination)
+
+
+def extract_archive(archive_path, destination):
+    """Extract a local archive, refusing absolute, parent and link members."""
+    found, names = [], []
+    with zipfile.ZipFile(archive_path) as archive:
+        for info in archive.infolist():
+            mode = info.external_attr >> 16
+            if not _safe_member(info.filename):
+                found.append("archive member %r escapes the install directory" % info.filename)
+            elif mode and (mode & 0o170000) == 0o120000:
+                found.append("archive member %r is a symbolic link" % info.filename)
+            elif not info.is_dir():
+                names.append(info.filename)
+        if found:
+            return found, []
+        for name in names:
+            target = destination / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(name))
+    return found, names
+
+
+def _install_problems(root, plugin_root, shipped, expected_version, rerun):
+    """Archive the payload, install it in a temporary directory and recheck it."""
+    found = []
+    manifests = [root / PLUGIN_MANIFEST]
+    if (root / MARKETPLACE_MANIFEST).is_file():
+        manifests.append(root / MARKETPLACE_MANIFEST)
+    payload = sorted(set(shipped) | set(manifests))
+    outside = [p for p in payload if not _inside(p, root)]
+    if outside:
+        return ["the payload has files outside the toolkit"], {}
+    with tempfile.TemporaryDirectory(prefix="aat-distribution-") as work:
+        work = Path(work)
+        archive = work / "plugin.zip"
+        digest = build_archive(root, payload, archive)
+        cache = work / "install"
+        cache.mkdir()
+        refused, names = extract_archive(archive, cache)
+        if refused:
+            return refused, {}
+        for path in payload:
+            relative = path.relative_to(root).as_posix()
+            copy = cache / relative
+            if not copy.is_file() or _digest(copy) != _digest(path):
+                found.append("installed %s differs from the source" % relative)
+        installed = rerun(cache, expected_version, install=False)
+        for check in installed["checks"]:
+            for problem in check["problems"]:
+                found.append("after install: %s" % problem)
+        info = {"archiveSha256": digest, "files": len(names),
+                "bytes": sum(p.stat().st_size for p in payload)}
+    return found, info
+
+
+def check_distribution(root, expected_version, install=True):
+    """Marketplace distribution readiness of the plugin at `root`.
+
+    `expected_version` is the version the command line reports. Returns
+    `ok`, one entry per check in DISTRIBUTION_CHECKS with its `problems`,
+    and the archive facts when the offline install ran. No network call is
+    made; the rehearsal works in a temporary directory that is removed.
+    """
+    root = Path(root)
+    results = {name: [] for name in DISTRIBUTION_CHECKS}
+    archive = {}
+    plugin = _load_json(root / PLUGIN_MANIFEST, PLUGIN_MANIFEST, results["plugin-manifest"])
+    marketplace, entry = None, None
+    plugin_root = root
+    if plugin is not None:
+        results["plugin-manifest"] += _plugin_problems(plugin)
+        if (root / MARKETPLACE_MANIFEST).exists() or (root / MARKETPLACE_MANIFEST).is_symlink():
+            marketplace = _load_json(root / MARKETPLACE_MANIFEST, MARKETPLACE_MANIFEST,
+                                     results["marketplace-manifest"])
+        if marketplace is not None:
+            problems, entry = _marketplace_problems(marketplace, plugin)
+            results["marketplace-manifest"] += problems
+            source = entry.get("source") if entry else None
+            if isinstance(source, str) and not _relative_problem(source):
+                plugin_root = root / source
+                if not (plugin_root / PLUGIN_MANIFEST).is_file() or not _inside(plugin_root, root):
+                    results["marketplace-manifest"].append(
+                        "marketplace.json source %s holds no %s" % (source, PLUGIN_MANIFEST))
+                    plugin_root = root
+        results["version-parity"] += _version_problems(plugin, entry, expected_version)
+        problems, shipped = _asset_problems(root, plugin_root, plugin)
+        results["asset-paths"] += problems
+        results["pack-leakage"] += _pack_problems(root, plugin_root, plugin, marketplace, shipped)
+        static_ok = not any(results[name] for name in DISTRIBUTION_CHECKS[:-1])
+        if not install:
+            results.pop("offline-install")
+        elif static_ok:
+            problems, archive = _install_problems(root, plugin_root, shipped, expected_version,
+                                                  check_distribution)
+            results["offline-install"] += problems
+        else:
+            results["offline-install"].append("not run: the manifest checks failed")
+    else:
+        for name in DISTRIBUTION_CHECKS[1:]:
+            if name != "offline-install" or install:
+                results[name].append("not run: plugin.json could not be read")
+        if not install:
+            results.pop("offline-install")
+    checks = [{"id": name, "ok": not problems, "problems": problems}
+              for name, problems in results.items()]
+    return {"ok": all(c["ok"] for c in checks), "checks": checks, "archive": archive,
+            "network": False}
+
+
+def distribution_gate(report):
+    """The release readiness gate result for a `check_distribution` report."""
+    failed = [c for c in report["checks"] if not c["ok"]]
+    if not failed:
+        return {"status": "pass",
+                "detail": "%d check(s) passed; offline install of %d file(s), archive sha256 %s"
+                          % (len(report["checks"]), report["archive"].get("files", 0),
+                             report["archive"].get("archiveSha256", "none"))}
+    first = failed[0]
+    return {"status": "fail",
+            "detail": "%d check(s) failed, first %s: %s"
+                      % (len(failed), first["id"], first["problems"][0])}
