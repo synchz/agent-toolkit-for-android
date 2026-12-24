@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Build a CI pipeline that runs the same Gradle tasks a developer runs
 locally, fails fast and never exposes secrets. This skill writes workflow
 files and conventions; it does not push, merge, tag or publish. Release
@@ -18,7 +24,7 @@ Covers: ci-cd-and-automation, ci-cd-patterns, git-workflow-and-versioning.
 
 ## Procedure
 
-1. Run `aat inspect --root .` and read `.github/workflows/*.yml`,
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and read `.github/workflows/*.yml`,
    `gradle/wrapper/gradle-wrapper.properties`, `gradle.properties` and the
    JVM toolchain. Extend existing workflows instead of adding parallel ones.
 2. Base job in `.github/workflows/android.yml`:
@@ -92,7 +98,7 @@ Run in the invoking session and record each exit code:
 - `./gradlew pixel6Api34DebugAndroidTest` (or the managed device task
   defined) proves instrumented tests on a managed emulator.
 - `actionlint` on `.github/workflows/` (if installed) proves workflow syntax.
-- `aat verify --root . --gradle-task testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task testDebugUnitTest --criterion <id> --revision <sha>`
   seals local evidence.
 
 A workflow file that parses is structurally valid only. CI is proven only

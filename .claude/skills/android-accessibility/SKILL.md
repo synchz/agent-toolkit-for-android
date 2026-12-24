@@ -9,8 +9,14 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Review one screen's accessibility and motion. The automatic part is the T07
-gate of `aat ui-test` (see the `compose-ui-testing-patterns` skill); this
+gate of `python3 -I -B <toolkit>/scripts/aat.py ui-test` (see the `compose-ui-testing-patterns` skill); this
 skill finds the facts that gate needs and the issues it cannot see.
 
 ## Checks
@@ -43,10 +49,11 @@ skill finds the facts that gate needs and the issues it cannot see.
 1. Screen and toolkit inspected, and the files read.
 2. Findings, failed rules first, each with `path:line`, rule, measured value
    and a concrete fix.
-3. The control facts for the `aat ui-test` request: id, role, description,
-   size in dp, foreground and background colors, text size, bold. Give the
-   colors whenever they are known: without them, or a passed T07 test, the
-   T07 gate reports `not_run` rather than `passed`.
+3. The control facts for the `python3 -I -B <toolkit>/scripts/aat.py ui-test`
+   request: id, role, description, size in dp, foreground and background
+   colors, text size, bold. Give the colors whenever they are known: without
+   them, or a passed T07 test, the T07 gate reports `not_run` rather than
+   `passed`.
 4. Motion: each animation, its catalog duration and whether reduced motion
    was handled.
 5. Manual checks still required: screen reader walkthrough, largest font

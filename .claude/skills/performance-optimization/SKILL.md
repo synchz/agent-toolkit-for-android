@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Measure first, change one thing, measure again under the same conditions and
 accept the change only when the comparison says so. This skill does not tune
 memory caches in depth (`mobile-memory`) or move work to the background
@@ -29,7 +35,7 @@ seven categories; `android-cli` gives the `android profiler`,
    journey, or recomposition count of a composable.
 2. Plan: write `perf.json` naming the metric, the journey, the device, the
    build variant and the thresholds, then run
-   `aat workflow-plan W10 --root . --input perf.json`. The plan runs the T09
+   `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W10 --root . --input perf.json`. The plan runs the T09
    comparison at its end.
 3. Measure the baseline on a release-like variant (`benchmark` or
    `nonMinifiedRelease` build type, `debuggable false`) on a physical device
@@ -41,7 +47,7 @@ seven categories; `android-cli` gives the `android profiler`,
    - Run `./gradlew :<benchmark-module>:connectedBenchmarkAndroidTest`; the
      results land in `build/outputs/connected_android_test_additional_output`
      as `<name>-benchmarkData.json`.
-   - Record: `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json`,
+   - Record: `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json`,
      or `--input samples.json` for manual samples.
 4. Find the cause before changing code:
    - **Traces**: capture a Perfetto system trace (Macrobenchmark writes one
@@ -103,7 +109,7 @@ seven categories; `android-cli` gives the `android profiler`,
    - Lists in Views: `DiffUtil` and stable ids in `RecyclerView`.
 6. Measure the candidate with the same device, ABI, variant, iteration count
    and journey, then record it with `--label candidate --out after.json`.
-7. Compare: `aat perf-compare --root . --baseline baseline.json --candidate after.json`.
+7. Compare: `python3 -I -B <toolkit>/scripts/aat.py perf-compare --root . --baseline baseline.json --candidate after.json`.
    Accept only a `pass` verdict with no environment mismatch flag. A `warn`
    needs a stated reason; a `fail` means revert the change.
 
@@ -117,15 +123,15 @@ seven categories; `android-cli` gives the `android profiler`,
 - [ ] Baseline Profile generated and packaged when startup is in scope.
 - [ ] No I/O, network or lock waits on the main thread in the journey.
 - [ ] Lazy list items have stable, unique, saveable keys (not the index).
-- [ ] `aat perf-compare` verdict and environment flags recorded.
+- [ ] `python3 -I -B <toolkit>/scripts/aat.py perf-compare` verdict and environment flags recorded.
 
 ## Verification
 
-- `aat workflow-plan W10 --root . --input perf.json` proves the plan is
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W10 --root . --input perf.json` proves the plan is
   complete; it measures nothing.
 - `./gradlew :<benchmark-module>:connectedBenchmarkAndroidTest` produces the
   measurements on a device; record its exit code.
-- `aat perf-compare --root . --baseline baseline.json --candidate after.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-compare --root . --baseline baseline.json --candidate after.json`
   proves the delta only when both files carry matching environment metadata.
 - `./gradlew :app:assembleRelease` proves the release build still packages
   with R8 and the Baseline Profile.
@@ -138,7 +144,7 @@ not a measurement. State the evidence level of every claim.
 
 - Stop when there is no baseline; do not optimize blind.
 - Stop when the environments differ; re-measure rather than compare.
-- Never report a percentage improvement without `aat perf-compare` output.
+- Never report a percentage improvement without `python3 -I -B <toolkit>/scripts/aat.py perf-compare` output.
 - Never remove features, disable R8 or weaken correctness to gain speed.
 
 ## Report
@@ -146,5 +152,5 @@ not a measurement. State the evidence level of every claim.
 1. Symptom, metric, journey, device, ABI and variant.
 2. Evidence of the cause: trace, profile, heap dump or compiler report.
 3. Change made and why it addresses the cause.
-4. `aat perf-compare` table: median, p95, delta, verdict, mismatch flags.
+4. `python3 -I -B <toolkit>/scripts/aat.py perf-compare` table: median, p95, delta, verdict, mismatch flags.
 5. Verification commands with exit codes, and what was not run.

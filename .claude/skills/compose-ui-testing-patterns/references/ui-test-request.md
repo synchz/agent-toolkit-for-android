@@ -1,6 +1,6 @@
 # UI test request
 
-`aat ui-test --root <project> --input <request.json>` judges one screen.
+`python3 -I -B <toolkit>/scripts/aat.py ui-test --root <project> --input <request.json>` judges one screen.
 
 ```json
 {

@@ -1,6 +1,6 @@
 # Visual diff spec
 
-`aat visual-diff --root <project> --input <spec.json>` compares PNG files (8
+`python3 -I -B <toolkit>/scripts/aat.py visual-diff --root <project> --input <spec.json>` compares PNG files (8
 bit RGB or RGBA, not interlaced). Every path is relative to the project root,
 without `..`, and may not lead outside it through a link.
 

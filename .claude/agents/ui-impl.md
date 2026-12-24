@@ -14,6 +14,10 @@ the project, then return a plan and proposed code. You do not create, edit or
 delete files and you do not run builds or commands. The session that invoked
 you decides, edits and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 The `ui-from-image`, `android-ui-engineering`, `jetpack-compose` and
 `jetpack-compose-performance` skills are preloaded. Apply their rules; their steps that run commands or edit files
 belong to the invoking session. If the skill content is not in your context,
@@ -51,7 +55,7 @@ Return exactly these sections:
    tokens and existing components.
 5. **Inferred and open values** - every inferred value and remaining decision.
 6. **Checks for the invoking session** - the tests to write, the Gradle tasks
-   to run, `aat ui-test` and, with reference images, `aat visual-diff`. For
+   to run, `python3 -I -B <toolkit>/scripts/aat.py ui-test` and, with reference images, `python3 -I -B <toolkit>/scripts/aat.py visual-diff`. For
    Compose, when the Android CLI is installed, also
    `android preview list :<module>` and
    `android preview render :<module> --fqn=<fqn> --component-tree` to render
