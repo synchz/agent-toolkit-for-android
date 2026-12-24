@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Pick the right store and write data access that survives app updates. This
 skill does not design sync with a server (`offline-first`) or encrypt data at
 rest in depth (`security-and-hardening`).
@@ -93,7 +99,7 @@ Do not use `SharedPreferences` for new code; migrate it with
   `MigrationTestHelper` migrations on a real SQLite, on an emulator or device.
 - `./gradlew :shared:verifySqlDelightMigration` (task name per project)
   proves SQLDelight migrations.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   seals evidence.
 
 Report success only with recorded exit codes. A migration that was only read

@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Set up or change the Material 3 theme and choose components for a screen.
 This skill does not build the screen itself (see `jetpack-compose` and
 `android-ui-engineering`) and does not check contrast in depth (see
@@ -78,7 +84,7 @@ Record the exit code of each command:
   version check.
 - `./gradlew :<module>:testDebugUnitTest` runs screenshot or theme tests
   where the project has them.
-- `aat visual-diff ...` compares screens against approved references (see
+- `python3 -I -B <toolkit>/scripts/aat.py visual-diff ...` compares screens against approved references (see
   `mobile-verification`).
 
 A compiled theme is not a verified look. Light, dark and dynamic color on a

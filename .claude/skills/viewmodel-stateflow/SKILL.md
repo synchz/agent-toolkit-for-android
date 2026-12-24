@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Give each screen one state holder that turns user intents and data streams
 into one immutable state. This skill does not design the composables
 (`jetpack-compose`) or the repositories (`room`, `offline-first`).

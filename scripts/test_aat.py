@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -91,8 +92,10 @@ class CliBase(FixtureBase):
         self.tmp = Path(self._tmp.name)
 
     def env(self, path=None):
-        """Environment without git redirection or bytecode settings."""
-        env = {k: v for k, v in git_env().items() if not k.startswith("PYTHON")}
+        """Environment without git redirection, bytecode settings or plugin
+        session markers, so doctor behaves as it does outside a session."""
+        env = {k: v for k, v in git_env().items()
+               if not k.startswith("PYTHON") and k not in aat.SESSION_MARKERS}
         if path is not None:
             env["PATH"] = str(path)
         return env
@@ -130,6 +133,8 @@ class CliBase(FixtureBase):
         out, err = io.StringIO(), io.StringIO()
         with scrubbed_git_environ(), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
+            for name in aat.SESSION_MARKERS:
+                os.environ.pop(name, None)
             if path is not None:
                 os.environ["PATH"] = str(path)
             try:
@@ -452,6 +457,264 @@ class DoctorCase(CliBase):
                 code, checks, document = self.doctor(path)
             self.assertEqual((code, checks["android-sdk"]["status"]), (0, status))
             self.assertNotIn(str(self.tmp), json.dumps(document))
+
+    def doctor_env(self, path, **extra):
+        """A subprocess environment for doctor with PATH, no Android SDK or
+        JAVA_HOME variable and no session marker, plus extra."""
+        env = {k: v for k, v in self.env(path).items()
+               if k not in ("ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME")}
+        env.update(extra)
+        return env
+
+    def doctor_json(self, env, root=None):
+        done = self.aat("doctor", "--root", root or self.fixture, "--tools",
+                        "--format", "json", env=env)
+        self.assertEqual(done.stderr, b"")
+        document = json.loads(done.stdout)
+        self.assertNotIn(str(self.tmp), done.stdout.decode("ascii"))
+        return done.returncode, {c["id"]: c for c in document["checks"]}, document
+
+    def test_host_cli_missing_inside_a_plugin_session_is_unverified(self):
+        # Issue #103: inside a plugin session the host CLI binary may be off
+        # the tool shell PATH; doctor must not fail the gate for it.
+        for marker in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+            with self.subTest(marker=marker):
+                env = self.doctor_env(self.empty_path(), **{marker: "1"})
+                code, checks, document = self.doctor_json(env)
+                self.assertEqual((code, document["ok"]), (0, True))
+                self.assertEqual((checks["claude"]["status"], checks["claude"]["required"]),
+                                 ("UNVERIFIED", True))
+                self.assertIn("plugin session", checks["claude"]["detail"])
+                done = self.aat("doctor", "--root", self.fixture, "--tools",
+                                "--format", "text", env=env)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                self.assertIn(b"\nclaude UNVERIFIED not found on the tool shell PATH",
+                              done.stdout)
+
+    def test_host_cli_missing_outside_a_plugin_session_still_fails(self):
+        for env in (self.doctor_env(self.empty_path()),
+                    self.doctor_env(self.empty_path(), CLAUDECODE="")):
+            code, checks, document = self.doctor_json(env)
+            self.assertEqual((code, document["ok"], checks["claude"]["status"]),
+                             (3, False, "MISSING"))
+            done = self.aat("doctor", "--root", self.fixture, "--tools", env=env)
+            self.assertEqual(done.returncode, 3)
+            self.assertIn(b"\nclaude MISSING not found on PATH", done.stdout)
+
+    def test_java_home_that_does_not_exist_is_missing(self):
+        # Issue #103: java was OK and jdk UNKNOWN for a JAVA_HOME that does
+        # not exist, with its bin directory on PATH.
+        home = self.tmp / "no-such-jdk"
+        path = os.pathsep.join([str(self.stub()), str(home / "bin")])
+        code, checks, _ = self.doctor_json(self.doctor_env(path, JAVA_HOME=str(home)))
+        self.assertEqual(code, 0)
+        for name in ("java", "jdk"):
+            self.assertEqual(checks[name]["status"], "MISSING", checks[name])
+            self.assertIn("the configured JAVA_HOME names a directory that does not exist",
+                          checks[name]["detail"])
+        done = self.aat("doctor", "--root", self.fixture, "--tools",
+                        env=self.doctor_env(path, JAVA_HOME=str(home)))
+        self.assertNotIn(b"java OK", done.stdout)
+        self.assertIn(b"\njava MISSING the configured JAVA_HOME", done.stdout)
+
+    def test_existing_java_home_is_ok(self):
+        home = self.tmp / "jdk"
+        (home / "bin").mkdir(parents=True)
+        (home / "bin" / "java").write_text("", encoding="utf-8")
+        (home / "release").write_text('JAVA_VERSION="17.0.2"\n', encoding="utf-8")
+        checks = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(home)))[1]
+        self.assertEqual((checks["java"]["status"], checks["jdk"]["status"]), ("OK", "OK"))
+        self.assertEqual(checks["java"]["detail"], "java found in JAVA_HOME")
+        (home / "bin" / "java").rename(home / "bin" / "java.exe")
+        checks = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(home)))[1]
+        self.assertEqual(checks["java"]["status"], "OK")
+
+    def test_java_home_without_a_java_executable_is_missing(self):
+        empty = self.tmp / "empty-jdk"
+        empty.mkdir()
+        code, checks, _ = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(empty)))
+        self.assertEqual(code, 0)
+        self.assertEqual(checks["java"]["status"], "MISSING")
+        self.assertIn("the configured JAVA_HOME has no bin/java or bin/java.exe",
+                      checks["java"]["detail"])
+
+    def sdk(self, name):
+        """An Android SDK directory with adb and emulator."""
+        sdk = self.tmp / name
+        for folder, tool in (("platform-tools", "adb"), ("emulator", "emulator")):
+            (sdk / folder).mkdir(parents=True)
+            (sdk / folder / tool).write_text("", encoding="utf-8")
+        return sdk
+
+    def project(self, properties):
+        root = self.tmp / "app"
+        root.mkdir(exist_ok=True)
+        (root / "local.properties").write_text(properties, encoding="utf-8")
+        return root
+
+    def test_sdk_dir_in_local_properties_is_used_without_variables(self):
+        # Issue #103: android-sdk, adb and emulator were MISSING although
+        # local.properties named a valid sdk.dir.
+        sdk = self.sdk("sdk: dir")
+        # As Android Studio writes it: ":" escaped, and here a space as \u0020
+        # and a continued line too.
+        escaped = str(sdk).replace(":", "\\:").replace(" ", "\\u0020")
+        middle = len(escaped) // 2
+        root = self.project("# Location of the SDK\nsdk.dir=%s\\\n    %s\n"
+                            % (escaped[:middle], escaped[middle:]))
+        code, checks, _ = self.doctor_json(self.doctor_env(self.stub()), root=root)
+        self.assertEqual(code, 0)
+        self.assertEqual(checks["android-sdk"],
+                         {"id": "android-sdk", "required": False, "status": "OK",
+                          "detail": "directory named by sdk.dir in local.properties exists"})
+        for name in ("adb", "emulator"):
+            self.assertEqual(checks[name]["status"], "OK")
+            self.assertIn("in the Android SDK named by sdk.dir in local.properties",
+                          checks[name]["detail"])
+
+    def test_variables_win_over_sdk_dir_and_a_bad_sdk_dir_is_reported(self):
+        root = self.project("sdk.dir=%s\n" % self.sdk("from-file"))
+        env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.sdk("from-variable")))
+        checks = self.doctor_json(env, root=root)[1]
+        self.assertEqual(checks["android-sdk"]["detail"],
+                         "directory named by ANDROID_HOME exists")
+        root = self.project("sdk.dir=%s\n" % (self.tmp / "absent"))
+        checks = self.doctor_json(self.doctor_env(self.stub()), root=root)[1]
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        self.assertIn("sdk.dir in local.properties names a directory that does not exist",
+                      checks["android-sdk"]["detail"])
+        for name in ("adb", "emulator"):
+            self.assertEqual(checks[name]["status"], "MISSING")
+
+    def test_properties_values_are_unescaped_as_java_does(self):
+        for text, value in (
+                ("sdk.dir=C\\:\\\\Users\\\\me\\\\Sdk\n", "C:\\Users\\me\\Sdk"),
+                ("  sdk.dir : /opt/sdk\n", "/opt/sdk"),
+                ("sdk.dir /opt/a\\\n   b\n", "/opt/ab"),
+                ("sdk.dir=/x\\u0041\n", "/xA"),
+                ("# sdk.dir=/no\n! sdk.dir=/no\n", None),
+                ("sdk.dirx=/no\n", None),
+                ("sdk.dir=/first\nsdk.dir=/last\n", "/last")):
+            with self.subTest(text=text):
+                self.assertEqual(aat._properties_value(text, "sdk.dir"), value)
+
+    def test_properties_lines_end_only_at_cr_lf_and_crlf(self):
+        # Form feed, vertical tab and Unicode separators are not line ends.
+        for sep in ("\f", "\v", "\x1c", "\x85", "\u2028", "\u2029"):
+            with self.subTest(sep=ascii(sep)):
+                self.assertEqual(aat._properties_value("sdk.dir=/a%sb\n" % sep, "sdk.dir"),
+                                 "/a%sb" % sep)
+        for end in ("\r", "\n", "\r\n"):
+            with self.subTest(end=ascii(end)):
+                self.assertEqual(aat._properties_value(
+                    "sdk.dir=/a%sother=/b%s" % (end, end), "sdk.dir"), "/a")
+
+    def test_properties_keys_are_unescaped_before_comparing(self):
+        for text in ("\\u0073dk.dir=/opt/sdk\n", "sdk\\.dir=/opt/sdk\n",
+                     "sdk.\\u0064ir : /opt/sdk\n"):
+            with self.subTest(text=text):
+                self.assertEqual(aat._properties_value(text, "sdk.dir"), "/opt/sdk")
+        self.assertEqual(aat._properties_value("sdk\\ dir=/x\n", "sdk dir"), "/x")
+        self.assertIsNone(aat._properties_value("\\u0073dk.dirx=/opt\n", "sdk.dir"))
+
+    def test_malformed_unicode_escapes_are_rejected(self):
+        for text in ("sdk.dir=C:\\u12/sdk\n", "sdk.dir=/a\\u\n", "sdk.dir=/a\\uXYZW\n",
+                     "\\u00zzkey=1\nsdk.dir=/opt\n"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    aat._properties_value(text, "sdk.dir")
+        root = self.project("sdk.dir=C:\\u12/sdk\n")
+        code, checks, _ = self.doctor_json(self.doctor_env(self.stub()), root=root)
+        self.assertEqual(code, 0)
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        self.assertIn("sdk.dir in local.properties cannot be read: malformed \\uxxxx escape",
+                      checks["android-sdk"]["detail"])
+
+    def test_escaped_surrogate_pairs_are_combined(self):
+        self.assertEqual(aat._properties_value("sdk.dir=/a\\uD83D\\uDE00b\n", "sdk.dir"),
+                         "/a\U0001F600b")
+        sdk = self.sdk("sdk-\U0001F600")
+        escaped = str(sdk).replace("\U0001F600", "\\uD83D\\uDE00")
+        checks = self.doctor_json(self.doctor_env(self.stub()),
+                                  root=self.project("sdk.dir=%s\n" % escaped))[1]
+        self.assertEqual(checks["android-sdk"]["status"], "OK", checks["android-sdk"])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs POSIX permissions and a non-root user")
+    def test_inaccessible_directories_fail_the_check_without_aborting(self):
+        locked = self.tmp / "locked"
+        (locked / "inner").mkdir(parents=True)
+        target = locked / "inner"
+        root = self.project("sdk.dir=%s\n" % target)
+        env = self.doctor_env(self.stub(), JAVA_HOME=str(target))
+        locked.chmod(0)
+        try:
+            code, checks, _ = self.doctor_json(env, root=root)
+        finally:
+            locked.chmod(0o700)
+        self.assertEqual(code, 0)
+        for name in ("java", "jdk"):
+            self.assertEqual(checks[name]["status"], "MISSING")
+            self.assertIn("the configured JAVA_HOME names a directory that cannot be accessed",
+                          checks[name]["detail"])
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        self.assertIn("sdk.dir in local.properties names a directory that cannot be accessed",
+                      checks["android-sdk"]["detail"])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs POSIX permissions and a non-root user")
+    def test_inaccessible_sdk_tool_directories_do_not_abort_doctor(self):
+        sdk = self.sdk("locked-tools")
+        root = self.project("sdk.dir=%s\n" % sdk)
+        folders = [sdk / "platform-tools", sdk / "emulator"]
+        for folder in folders:
+            folder.chmod(0)
+        try:
+            code, checks, document = self.doctor_json(self.doctor_env(self.stub()), root=root)
+            # With the tools on PATH, the PATH fallback still finds them.
+            path = os.pathsep.join([str(self.stub()), str(self.tmp / "path-tools")])
+            (self.tmp / "path-tools").mkdir()
+            for name in ("adb", "emulator"):
+                tool = self.tmp / "path-tools" / name
+                tool.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+                tool.chmod(0o755)
+            fallback = self.doctor_json(self.doctor_env(path), root=root)[1]
+        finally:
+            for folder in folders:
+                folder.chmod(0o700)
+        self.assertEqual(code, 0)
+        self.assertEqual(list(checks), ["python", "platform", "root", "git", "android-sdk",
+                                        "java", "claude", "os", "git-version", "jdk",
+                                        "adb", "emulator"])
+        self.assertIs(document["ok"], True)
+        self.assertEqual(checks["android-sdk"]["status"], "OK")
+        for name, folder in (("adb", "platform-tools"), ("emulator", "emulator")):
+            self.assertEqual(checks[name]["status"], "MISSING", checks[name])
+            self.assertIn("the %s directory of the Android SDK named by sdk.dir in "
+                          "local.properties cannot be accessed" % folder,
+                          checks[name]["detail"])
+            self.assertEqual(fallback[name]["status"], "OK", fallback[name])
+            self.assertIn("on PATH", fallback[name]["detail"])
+
+    def test_an_invalid_sdk_variable_does_not_hide_a_valid_one(self):
+        env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.tmp / "deleted"),
+                              ANDROID_SDK_ROOT=str(self.sdk("from-root")))
+        checks = self.doctor_json(env)[1]
+        self.assertEqual(checks["android-sdk"]["detail"],
+                         "directory named by ANDROID_SDK_ROOT exists")
+        for name in ("adb", "emulator"):
+            self.assertIn("named by ANDROID_SDK_ROOT", checks[name]["detail"])
+        env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.tmp / "deleted"),
+                              ANDROID_SDK_ROOT=str(self.tmp / "gone"))
+        root = self.project("sdk.dir=%s\n" % self.sdk("from-file"))
+        checks = self.doctor_json(env, root=root)[1]
+        self.assertEqual(checks["android-sdk"]["detail"],
+                         "directory named by sdk.dir in local.properties exists")
+        checks = self.doctor_json(env)[1]
+        self.assertEqual(checks["android-sdk"]["status"], "MISSING")
+        for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+            self.assertIn("%s names a directory that does not exist" % name,
+                          checks["android-sdk"]["detail"])
 
     def test_git_is_informational(self):
         path = self.stub()
@@ -838,6 +1101,20 @@ class DocsCase(unittest.TestCase):
                      "`aat release-readiness [--root PATH]"):
             self.assertIn(line, text)
         self.assertIn("never publishes", text)
+
+    def test_entry_point_paths_and_arguments_are_quoted_one_by_one(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        self.assertIn("Each path and each argument is its own shell word", text)
+        self.assertIn("never join the command and its arguments into one quoted string",
+                      text)
+        example = re.search(r"`(python3 -I -B '[^`]*)`", text)
+        self.assertIsNotNone(example)
+        words = shlex.split(example.group(1))
+        self.assertEqual(words[:3], ["python3", "-I", "-B"])
+        self.assertTrue(words[3].endswith("/scripts/aat.py"))
+        self.assertIn(" ", words[3])
+        self.assertEqual(words[4], "inspect")
+        self.assertTrue(words[5].startswith("--root=") and " " in words[5])
 
     def test_readme_links_the_page(self):
         self.assertIn("(docs/cli.md)", (ROOT / "README.md").read_text(encoding="utf-8"))

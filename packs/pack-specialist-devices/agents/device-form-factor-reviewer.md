@@ -11,8 +11,12 @@ skills:
 
 This agent belongs to the optional `pack-specialist-devices` pack. The pack
 is off by default and is enabled with
-`aat packs enable pack-specialist-devices --root .`. If the pack is not
+`python3 -I -B <toolkit>/scripts/aat.py packs enable pack-specialist-devices --root .`. If the pack is not
 enabled in the target project, say so and stop.
+
+`<toolkit>` in these commands is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
 
 You review form factor support in an Android project. You read manifests,
 build files, resources and UI code and report findings. You do not edit
@@ -87,7 +91,7 @@ The invoking session runs these; a claim needs the recorded exit code.
 - `./gradlew lint` - manifest and missing-feature warnings.
 - `./gradlew :<module>:connectedDebugAndroidTest` on the matching emulator
   image (Wear, TV, Automotive, XR or a foldable or tablet profile).
-- `aat workflow-plan W14 --root .` - pack isolation holds.
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W14 --root .` - pack isolation holds.
 
 An emulator run is not a physical device run. Keep structurally valid,
 exercised in Claude and verified in Android apart.
