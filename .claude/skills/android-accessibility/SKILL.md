@@ -49,8 +49,11 @@ skill finds the facts that gate needs and the issues it cannot see.
 1. Screen and toolkit inspected, and the files read.
 2. Findings, failed rules first, each with `path:line`, rule, measured value
    and a concrete fix.
-3. The control facts for the `python3 -I -B <toolkit>/scripts/aat.py ui-test` request: id, role, description,
-   size in dp, foreground and background colors, text size, bold.
+3. The control facts for the `python3 -I -B <toolkit>/scripts/aat.py ui-test`
+   request: id, role, description, size in dp, foreground and background
+   colors, text size, bold. Give the colors whenever they are known: without
+   them, or a passed T07 test, the T07 gate reports `not_run` rather than
+   `passed`.
 4. Motion: each animation, its catalog duration and whether reduced motion
    was handled.
 5. Manual checks still required: screen reader walkthrough, largest font

@@ -71,8 +71,11 @@ step 4.
 
    `<toolkit>` is the plugin root or a toolkit checkout the user confirms. The
    command reads the request only, writes nothing and runs no build. Exit 0
-   means every required layer passed, 1 means a gate failed, 2 means the
-   request is unusable.
+   means every required layer passed, 1 means a gate failed or a required
+   layer is `not_run`, 2 means the request is unusable. T07 passes only on
+   evidence, a passed T07 test or a control with both `foreground` and
+   `background`; without either it is `not_run`, and an animation without
+   `reducedMotionSamples` fails it.
 5. Report each layer's verdict, every interaction, accessibility and motion
    problem, the Compose migration statement, and the device level with its
    gap report. Say plainly when only structural or emulator checks ran.

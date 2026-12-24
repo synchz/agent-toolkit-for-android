@@ -333,7 +333,12 @@ input, with one line on stderr that names no path.
   screen's toolkit (Espresso for XML, Compose UI tests for Compose), even when
   `staticRender.match` is true (A09). T07 checks content descriptions, 48 dp
   touch targets, WCAG contrast (4.5:1, or 3:1 for large text and non-text
-  components) and reduced motion. T08 passes on API 34 emulator evidence, or
+  components) and reduced motion. It passes only on evidence, a passed T07
+  test or a control with both `foreground` and `background` so contrast was
+  computed; otherwise it is `not_run`, and an animation without a
+  reduced-motion check fails it. A test `framework` is one of
+  `compose-ui-test`, `espresso`, `robolectric`, `uiautomator`, `maestro` or
+  `junit`. T08 passes on API 34 emulator evidence, or
   on real-device evidence with `requirePhysicalDevice`; the device report
   keeps the two apart and prints a physical-device verification gap until a
   real device passed (A14). `requiredLayers` defaults to T05 and T07.

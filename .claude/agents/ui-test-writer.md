@@ -53,8 +53,14 @@ Return exactly these sections:
 3. **Defects found** - broken or unbound controls, dead targets and
    accessibility failures, each with `path:line`.
 4. **Proposed tests** - code for each test file, by layer (T03 to T08).
-5. **ui-test request** - the JSON request for `python3 -I -B <toolkit>/scripts/aat.py ui-test`, with results left
-   as `not_run`.
+5. **ui-test request** - the JSON request for
+   `python3 -I -B <toolkit>/scripts/aat.py ui-test`, with results left
+   as `not_run`. Every `screen`, control `id` and interaction `control` is a
+   concrete identifier made of letters, digits, `.`, `_`, `:` and `-`, for
+   example `garden_plant_1`; never emit a placeholder with angle brackets such
+   as `garden_plant_<id>`, which the gate rejects. Give `foreground` and
+   `background` where the colors are known, because T07 stays `not_run`
+   without a passed T07 test or a computed contrast.
 6. **Checks for the invoking session** - the Gradle tasks to run, the
    `python3 -I -B <toolkit>/scripts/aat.py ui-test` command and, when proposed, the `android preview render`
    command for the screen's previews.
