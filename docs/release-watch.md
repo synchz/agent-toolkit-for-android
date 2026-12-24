@@ -65,8 +65,9 @@ gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
 `README.md`, `CONTRIBUTING.md` and `docs/**/*.md` and reports each relative
 link, with its file and line, whose target does not exist or is outside the
 repository. Fenced code blocks, code spans, external links and in-page
-anchors are skipped, and the fragment of a link is not checked. It reads
-files only.
+anchors are skipped, and the fragment of a link is not checked. A source
+file whose real path is outside the repository, through a symbolic link, is
+reported and not read. It reads files only.
 
 `aat release-readiness` runs the gates and prints this report
 ([cli.md](cli.md#release-readiness)). A person completes the manual gates and

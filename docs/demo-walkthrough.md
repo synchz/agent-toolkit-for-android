@@ -18,7 +18,9 @@ What this walkthrough shows and does not show:
 
 ## Before you start
 
-- Python 3.11 or newer and `git` on PATH. Only the standard library is used.
+- Python 3.11 or newer and Git 2.29 or newer on PATH. Only the standard
+  library is used. Git 2.29 is the first release with `--object-format`,
+  which the sample project uses.
 - A shell with `mktemp` (Linux or macOS). The commands were recorded on Linux
   with Python 3.13.5 at toolkit version `0.2.0-rc.1`.
 - Run every command from the root of the toolkit clone. `aat` means
@@ -97,12 +99,18 @@ EOF
 chmod +x "$DEMO/gradlew"
 printf 'build/\n.gradle/\n' > "$DEMO/.gitignore"
 
-git -C "$DEMO" init -q
+git -C "$DEMO" init -q --object-format=sha1
 git -C "$DEMO" add .
-git -C "$DEMO" -c user.name=demo -c user.email=demo@example.com commit -qm "Demo project"
+git -C "$DEMO" -c user.name=demo -c user.email=demo@example.com \
+  -c commit.gpgsign=false commit -qm "Demo project"
 ```
 
 The wrapper URL is only text that `inspect` reads; nothing is downloaded.
+`--object-format=sha1` keeps the sample commit id at 40 hexadecimal
+characters, which `aat verify --revision` requires, even where Git defaults
+new repositories to SHA-256. `-c commit.gpgsign=false` lets the sample commit
+succeed when your Git configuration signs commits and no signing program is
+available; it changes only this one command.
 
 ## 2. Check prerequisites: `doctor`
 
@@ -121,7 +129,11 @@ java MISSING no java on PATH and JAVA_HOME is not set; needed to build an app (n
 summary: 0 required prerequisite(s) not met, 0 unverified
 ```
 
-Exit 0: every required check is OK. The omitted line reports the plugin
+Exit 0: no required check failed. It does not mean every check is OK: a
+prerequisite `doctor` cannot confirm, such as a plugin host command present
+in a version the toolkit has not been tested with, is reported as
+`UNVERIFIED` and counted in the summary as unverified, and `doctor` still
+exits 0. Read the unverified count as well as the exit code. The omitted line reports the plugin
 host command, which is a required check; on a machine without it on PATH the
 summary reads `1 required prerequisite(s) not met` and `doctor` exits 3. See
 "`aat doctor` reports a problem" in [troubleshooting.md](troubleshooting.md).

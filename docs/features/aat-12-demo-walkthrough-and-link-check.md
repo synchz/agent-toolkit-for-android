@@ -48,16 +48,42 @@ Android.
   validator, `boundaries`, `security-audit`, `reliability-drills` and
   `evaluation` gates, and `release.AUTOMATED_GATES` names it.
 - The gate reads `README.md`, `CONTRIBUTING.md` and every `docs/**/*.md`
-  file, and no other file.
+  file, and no other file. Each source is resolved to its real path first; a
+  source whose real path is outside the repository, for example through a
+  symbolic link, is reported as `source is outside the repository` and is
+  never read.
 - A relative link whose target does not exist fails with its file, line and
   target. A relative link that resolves outside the repository fails.
 - Links inside fenced code blocks and code spans, external links (any URL
   scheme or `//`) and in-page anchors are not checked; the fragment of a
   link is not checked.
+- A fence opens with up to three spaces of indentation, or up to three spaces
+  beyond the content indentation of an enclosing list item, so a fence
+  indented four or more spaces inside a list item is code. A fence closes
+  only on a run of the same character, at least as long, followed by
+  nothing but whitespace; a line such as three backticks followed by
+  `kotlin` inside a block does not close it.
+- An inline link needs its closing parenthesis, after an optional title in
+  double quotes, single quotes or parentheses; `See [x](missing.md for
+  details.` is not a link.
+- A destination that starts on the line after the link text, or after a
+  reference definition's label, is checked. The problem names the line where
+  the link or definition starts.
+- A link is skipped only when it is itself inside a code span; backticks
+  inside a destination are kept as part of the file name.
+- Markdown backslash escapes in a destination are decoded, then
+  percent-encoding, so `foo\(bar\).md` names `foo(bar).md`.
 - The check reads files only and never contacts the network.
 - This repository has no broken relative link.
 - The walkthrough states its limits: command line only, the `verify` sample
   uses a stand-in `gradlew`, and it is not Android verification.
+- The walkthrough's sample repository is created with
+  `git init --object-format=sha1`, so its commit id has the 40 hexadecimal
+  characters `aat verify --revision` accepts, and its commit passes
+  `-c commit.gpgsign=false`, so it works when signing is configured but not
+  available. The prerequisites name Git 2.29 or newer.
+- The walkthrough says that `doctor` exit 0 means no required check failed,
+  not that every check is OK, and tells readers to read the unverified count.
 - Release readiness still never publishes: `autoPublish` false,
   `publishBlocked` true and manual gates pending.
 
@@ -70,7 +96,15 @@ Android.
   a `docs-links` result with the file, link and broken-link counts.
 - `scripts/test_release.py`: tests for valid links, broken links with file,
   line and target, targets outside the repository, links inside code, the
-  set of files read, and this repository having no broken links.
+  set of files read, and this repository having no broken links; for fences
+  indented inside list items, the required closing parenthesis, destinations
+  on the next line, closing fences with trailing text, backticks inside
+  destinations, backslash escapes, and sources linked from outside the
+  repository never being read (`README.md`, `CONTRIBUTING.md` and a `docs/`
+  file). `DemoWalkthroughCase` checks the walkthrough's prerequisites, its
+  sample `git` commands, which it runs under a Git configuration that
+  defaults to SHA-256 and requires signing with no signing program, and its
+  `doctor` exit-code wording.
 - `docs/demo-walkthrough.md`: new walkthrough page.
 - `docs/cli.md`, `docs/release-watch.md`, `docs/status.md`, `README.md`:
   describe the gate and link the walkthrough.
@@ -90,6 +124,11 @@ Android.
 - Link fragments and in-page anchors are not checked against headings.
 - Markdown outside `README.md`, `CONTRIBUTING.md` and `docs/` (for example
   skill, agent, command, pack and template files) is not checked.
+- The link reader is not a full CommonMark parser. Indented code blocks
+  (four spaces outside a list) and HTML blocks are read as ordinary text, and
+  a lazy continuation line can end a list item early for fence detection;
+  each of these can report a link that is not one, never skip a real one.
+  Raw HTML links such as `<a href="...">` are not checked.
 - The walkthrough was recorded on Linux; it needs a shell with `mktemp` and
   was not run on Windows. Its counts grow as the repository grows.
 - The `verify` and `gate` steps of the walkthrough use a stand-in `gradlew`,
@@ -116,6 +155,14 @@ With this page added, `release.check_markdown_links(".")` returned
 `ok` true with 68 files, 619 relative links and 0 problems. The checks rerun
 on the commit that adds this page are recorded in the pull request
 Verification section.
+
+After the review of `451d5d1`, `origin/beta` (300358a) was merged into the
+branch and the link reader and the walkthrough were fixed as described in
+the acceptance criteria above. Each fix has a regression test in
+`scripts/test_release.py`; all of them fail on the code before the fix.
+`python3 -m unittest scripts.test_release` ran 49 tests, OK, on the fixed
+tree. The full checks on the resulting commit are recorded in the pull
+request Verification section.
 
 Not run: no Claude Code session, no Gradle build, no Android device or
 emulator.
