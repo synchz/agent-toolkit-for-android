@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "92d7fee0faa6280ac4503a9051e3cb72ed7312ce54d7d05169109ee4bcae2a91",
+      "sha256": "d0ddeb99fd1d60b924804957d1f5c60f41926611819561068133b25bc068dcb6",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -973,13 +973,14 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "545971cbe25f15a3b1781080b912d27973fdf3f32344fa2d84b710ee2c61ce17",
+      "sha256": "4231554146778c91cb38b572ac0d5f2163a528f456efb16ea8c3e5233a6210f9",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
         "path.mkdir",
         "path.write_text",
+        "shutil.rmtree",
         "tempfile.TemporaryDirectory"
       ],
       "writes": true
@@ -997,7 +998,7 @@
       "path": "scripts/evaluation.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "672de6044a5b3d05b3e7518c8171a4adc135630637ae78304c16db4cf18648f4",
+      "sha256": "ce1da1db29101344e851e5d4d58c2a48f0fac35de376af1e2be14d20abefac12",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1468,7 +1469,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "4c50c10fdcba402ae4fe708098b2ce48d091bed4cc85cd26409cd07aed8891ad",
+      "sha256": "d1ada3d78128a7b3d8f51b0b614a64d2394ce6df596fd14cd1741d2064ebb93a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,7 +2799,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "0114f28659e842d4b3034bce0d46dc02537d4a2709615d99a5cd9d6ce745bc22",
+  "contentSha256": "bbb120f25b1daf3c92f0843f42a0f2bb887d5b678b2e06f9e5212d25c5b7450a",
   "counts": {
     "agent": 17,
     "command": 11,
