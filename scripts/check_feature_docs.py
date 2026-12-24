@@ -24,23 +24,18 @@ Pass and fail:
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
 (a revision that does not resolve, no merge base, git missing or failing).
 
-Only the standard library is used. git runs through `gitenv`, isolated from
-the caller's git configuration, with read-only commands only.
+Only the standard library is used. git runs without a shell, with read-only
+commands only, isolated from the system and global git configuration, from
+hooks and from inherited `GIT_*` variables.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
-from pathlib import Path
-
-SCRIPTS = Path(__file__).resolve().parent
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-
-import gitenv  # noqa: E402
 
 FEATURE_DIR = "docs/features/"
 INDEX = FEATURE_DIR + "README.md"
@@ -61,13 +56,26 @@ _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(```|~~~)")
 
 
+GIT_CONFIG = ("-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
+              "-c", "core.pager=cat", "-c", "gc.auto=0", "-c", "maintenance.auto=false")
+
+
 class GitError(Exception):
     """A git command could not run or failed."""
 
 
+def _git_env():
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
+    return env
+
+
 def _git(root, *args):
+    argv = ["git", *GIT_CONFIG, "-C", str(root), *args]
     try:
-        done = gitenv.run(root, *args, capture_output=True)
+        done = subprocess.run(argv, shell=False, check=False, capture_output=True,
+                              stdin=subprocess.DEVNULL, env=_git_env(), timeout=120)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError("git %s could not run: %s" % (args[0], exc)) from exc
     if done.returncode != 0:

@@ -630,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "edd92e13193748f91eaa31742d01f87c541224102eb92769af27726604526862",
+      "sha256": "39fa5c07e8b2280e5f29b0a2390f20c777becd9fd5b9f76c531af99064af221b",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -667,7 +667,7 @@
       "id": "script:check_feature_docs",
       "inheritsAllTools": false,
       "justification": {
-        "processes": "runs read-only git commands (rev-parse, diff, cat-file) through gitenv to compare two revisions"
+        "processes": "runs read-only git commands (rev-parse, diff, cat-file) with no shell to compare two revisions"
       },
       "kind": "script",
       "network": "none",
@@ -678,7 +678,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "f0a3fc64c2df6b52e7397b4de42fcfc956e99a54ada910de3eb36bfd66b19f50",
+      "sha256": "205401f0b69aaad541c83255a30f3ef5cf2565a1309036d2a8794e63ae39419c",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1688,7 +1688,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2773007d39299b44ad2d1fd8a8477330d51a29ef32b5b074be64471352509bb2",
+      "sha256": "d3d4fee2907918ad6252ecfad4be84d7d944a57253ddd4b22f4aedd39216baef",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2910,7 +2910,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "dc46f2b35e2f0e615fd3cc045993e46b78dce0eea6188aa6e5063b8ac84671a6",
+  "contentSha256": "f13c985cdc58bf309bf7775a07a5aeb084acbda4df535de4694f06250cd36fae",
   "counts": {
     "agent": 17,
     "command": 11,
