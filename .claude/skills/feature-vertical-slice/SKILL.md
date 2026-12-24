@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Deliver one feature through every layer it touches, one small verified step
 at a time. This skill sequences the work and names the specialist skill for
 each layer; it does not plan the story (see `planning-and-task-breakdown`)
@@ -19,7 +25,7 @@ Covers: feature-vertical-slice, feature-builder, incremental-implementation.
 ## Procedure
 
 1. Start from a ready story: acceptance criteria C1 to Cn, constraints and the
-   module layout from `aat inspect --root .`. Pick the thinnest slice that
+   module layout from `python3 -I -B <toolkit>/scripts/aat.py inspect --root .`. Pick the thinnest slice that
    satisfies one criterion end to end; leave the rest for later slices.
 2. Map the slice to files, following the existing structure, for example:
    - data: `<module>/data/<Feature>RemoteDataSource.kt`, DAO and entity,
@@ -72,9 +78,9 @@ Record the exit code after each step and at the end:
   interactions on an emulator or device.
 - `./gradlew :app:assembleDebug` proves the wiring compiles.
 - `./gradlew lint` reports new issues.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion C1 --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion C1 --revision <sha>`
   seals the evidence for a criterion.
-- `aat ui-test --root . --input <request.json>` runs the interaction gate.
+- `python3 -I -B <toolkit>/scripts/aat.py ui-test --root . --input <request.json>` runs the interaction gate.
 
 A green unit suite does not show the feature works in the app; report the
 in-app run separately, and as not run when it was not.

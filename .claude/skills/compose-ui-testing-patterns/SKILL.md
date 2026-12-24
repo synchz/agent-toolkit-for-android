@@ -9,8 +9,13 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Write the tests that prove a screen's controls work, then judge the screen
-with `aat ui-test`. The request format is described in
+with `python3 -I -B <toolkit>/scripts/aat.py ui-test`. The request format is described in
 [references/ui-test-request.md](references/ui-test-request.md); read it before
 step 4.
 
@@ -41,7 +46,7 @@ step 4.
   tests; it never replaces them. See the `android-cli` skill, including its
   fallback when the CLI is not installed.
 - Keep the layers apart: T03 unit and coroutine tests, T04 data and
-  integration, T05 UI interaction, T06 visual regression (`aat visual-diff`),
+  integration, T05 UI interaction, T06 visual regression (`python3 -I -B <toolkit>/scripts/aat.py visual-diff`),
   T07 accessibility and motion (`android-accessibility` skill), T08 device and
   end to end.
 

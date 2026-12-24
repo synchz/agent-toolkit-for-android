@@ -37,12 +37,18 @@ Usage:
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
     python scripts/aat.py onboarding-benchmark [--root PATH]
+    python scripts/aat.py build --root PATH [--task TASK] [--dry-run | --execute]
+    python scripts/aat.py feature --root PATH --request TEXT [--dry-run]
+    python scripts/aat.py fix --root PATH --request TEXT [--log FILE] [--dry-run]
+    python scripts/aat.py check --root PATH
 
 Nothing is installed or fetched. validate, doctor, inspect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
 discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
-perf-compare, workflow-plan, pattern and packs list|info|status|validate
-write nothing and never run Gradle; packs enable and disable write only
+perf-compare, workflow-plan, pattern, the intent shortcuts feature, fix and
+check, build without --execute, and packs list|info|status|validate write
+nothing and never run Gradle; build --execute runs one allowed Gradle task
+through the verifier; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 security-audit writes only its two catalog files and only with
 --write-manifests; reliability-drills, eval-scorecard and release-readiness
@@ -189,6 +195,12 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         self.exit(2, "aat: usage error: %s (see --help)\n" % _usage_message(message))
 
+    def _print_message(self, message, file=None):
+        # argparse ignores a failed write; a help text longer than the stdout
+        # buffer would then be lost with exit code 0. Let the error reach main.
+        if message:
+            (file or sys.stderr).write(message)
+
 
 def build_parser():
     parser = _Parser(
@@ -255,6 +267,10 @@ def build_parser():
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
                "  aat onboarding-benchmark [--root PATH]\n"
+               "  aat build --root PATH [--task TASK] [--dry-run | --execute]\n"
+               "  aat feature --root PATH --request TEXT [--dry-run]\n"
+               "  aat fix --root PATH --request TEXT [--log FILE] [--dry-run]\n"
+               "  aat check --root PATH\n"
                "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
                "      (aat vibe ACTION --help lists the options of each action)\n"
                "every command takes --format text|json\n")
@@ -315,7 +331,52 @@ def build_parser():
     _add_specialists(commands)
     _add_assurance(commands)
     _add_vibe(commands)
+    _add_shortcuts(commands)
     return parser
+
+
+def _add_shortcuts(commands):
+    """The intent shortcuts build, feature, fix and check (DX-04)."""
+    def add(name, summary):
+        command = commands.add_parser(name, help=summary, description=summary)
+        command.add_argument("--root", required=True, metavar="PATH", help="project directory")
+        command.add_argument("--format", choices=FORMATS, default="text",
+                             help="output format (default: text)")
+        return command
+
+    def dry_run(command, text):
+        command.add_argument("--dry-run", action="store_true", dest="dry_run", help=text)
+
+    command = add("build", "plan one build verification through the verifier, or run it with "
+                           "--execute")
+    command.add_argument("--task", metavar="TASK",
+                         help="allowed Gradle task (default: the first application module's "
+                              "assembleDebug)")
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", dest="dry_run",
+                      help="plan only and run nothing (the default)")
+    mode.add_argument("--execute", action="store_true",
+                      help="run the task through the verifier on a clean git checkout")
+    command.set_defaults(handler=run_build)
+
+    command = add("feature", "plan a scoped feature workflow from a request; writes nothing")
+    command.add_argument("--request", required=True, metavar="TEXT",
+                         help="the feature, in plain words")
+    dry_run(command, "accepted for clarity; feature always plans and writes nothing")
+    command.set_defaults(handler=run_feature)
+
+    command = add("fix", "route a defect or a failing build (W08) to its specialists; "
+                         "writes nothing")
+    command.add_argument("--request", required=True, metavar="TEXT",
+                         help="the defect or failure, in plain words")
+    command.add_argument("--log", metavar="FILE",
+                         help="the failing build output or crash log")
+    dry_run(command, "accepted for clarity; fix always plans and writes nothing")
+    command.set_defaults(handler=run_fix)
+
+    command = add("check", "static inspection, readiness and boundaries summary; "
+                           "writes nothing")
+    command.set_defaults(handler=run_check)
 
 
 def _add_assurance(commands):
@@ -794,10 +855,39 @@ def _git_check():
     return OK, "found on PATH"
 
 
+# Variables the host CLI sets in the environment of the commands it runs. When
+# one is present, doctor is running inside a plugin session: the host CLI is
+# running even if its binary is not on the PATH of the tool shell.
+SESSION_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID",
+                   "CLAUDE_CODE_EXECPATH", "CLAUDE_PLUGIN_ROOT")
+
+
+def _in_plugin_session():
+    """True when a session marker variable is set to a non-empty value."""
+    return any(os.environ.get(name) for name in SESSION_MARKERS)
+
+
+def _claude_absent():
+    """The result when claude is not on PATH: UNVERIFIED inside a plugin
+    session, MISSING outside one."""
+    if _in_plugin_session():
+        return UNVERIFIED, ("not found on the tool shell PATH, but this command runs "
+                            "inside a plugin session of the host CLI; its version "
+                            "was not checked")
+    return MISSING, "not found on PATH; needed for plugin use"
+
+
+def _claude_presence():
+    """Whether claude is available, without running it."""
+    if shutil.which("claude") is None:
+        return _claude_absent()
+    return OK, "found on PATH (not run)"
+
+
 def _claude_check():
     path = shutil.which("claude")
     if path is None:
-        return MISSING, "not found on PATH; needed for plugin use"
+        return _claude_absent()
     unknown = UNKNOWN, "found on PATH, version could not be determined"
     checker = _sibling("check_claude_code")
     try:
@@ -817,32 +907,161 @@ def _claude_check():
     return UNVERIFIED, "found on PATH, version %s is untested" % version
 
 
-def _android_sdk_check():
-    """Report whether an Android SDK directory is configured. Paths are not echoed."""
+def _properties_value(text, key):
+    """The value of key in Java properties text, unescaped as
+    java.util.Properties does, or None when the key is absent. Raises
+    ValueError for a malformed \\uxxxx escape, as Properties.load fails."""
+    logical, pending = [], ""
+    for raw in re.split(r"\r\n|\r|\n", text):
+        line = raw.lstrip(" \t\f")
+        if not pending and (not line or line[0] in "#!"):
+            continue
+        backslashes = len(line) - len(line.rstrip("\\"))
+        if backslashes % 2:
+            pending += line[:-1]
+            continue
+        logical.append(pending + line)
+        pending = ""
+    if pending:
+        logical.append(pending)
+    found = None
+    for line in logical:
+        index = 0
+        while index < len(line) and line[index] not in "=: \t\f":
+            index += 2 if line[index] == "\\" and index + 1 < len(line) else 1
+        name = _unescape_properties(line[:index])
+        rest = line[index:].lstrip(" \t\f")
+        if rest[:1] in ("=", ":"):
+            rest = rest[1:].lstrip(" \t\f")
+        value = _unescape_properties(rest)
+        if name == key:
+            found = value
+    return found
+
+
+def _unescape_properties(value):
+    """value with properties escapes decoded. Escaped UTF-16 surrogate pairs
+    become one character. Raises ValueError for a malformed \\uxxxx escape."""
+    out, index = [], 0
+    while index < len(value):
+        char = value[index]
+        if char != "\\" or index + 1 == len(value):
+            out.append(char)
+            index += 1
+            continue
+        code = value[index + 1]
+        if code == "u":
+            digits = value[index + 2:index + 6]
+            if not re.fullmatch(r"[0-9A-Fa-f]{4}", digits):
+                raise ValueError("malformed \\uxxxx escape")
+            out.append(chr(int(digits, 16)))
+            index += 6
+            continue
+        out.append({"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(code, code))
+        index += 2
+    return "".join(out).encode("utf-16-le", "surrogatepass").decode(
+        "utf-16-le", "surrogatepass")
+
+
+def _local_sdk_dir(root):
+    """(path, problem) of sdk.dir in <root>/local.properties. path is None when
+    the file or the key is absent or the directory cannot be used; problem then
+    says which, or is "" when there is no file or no key."""
+    if root is None:
+        return None, ""
+    text = _read_small(Path(root) / "local.properties")
+    try:
+        value = _properties_value(text, "sdk.dir") if text is not None else None
+    except ValueError:
+        return None, "sdk.dir in local.properties cannot be read: malformed \\uxxxx escape"
+    if not value:
+        return None, ""
+    path = Path(value)
+    if not path.is_absolute():
+        path = Path(root) / path
+    try:
+        if path.is_dir():
+            return path, ""
+    except (OSError, ValueError):
+        return None, "sdk.dir in local.properties names a directory that cannot be accessed"
+    return None, "sdk.dir in local.properties names a directory that does not exist"
+
+
+def _sdk_location(root=None):
+    """(path, source, problem): the Android SDK directory and where it was
+    found, from ANDROID_HOME, ANDROID_SDK_ROOT, then sdk.dir in
+    <root>/local.properties. path is None when none names an existing
+    directory; problem then says why."""
+    problems = []
     for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
         value = os.environ.get(name)
         if value and os.path.isdir(value):
-            return OK, "directory named by %s exists" % name
+            return Path(value), name, ""
         if value:
-            return MISSING, "%s names a directory that does not exist" % name
-    return MISSING, "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; needed to build an app"
+            problems.append("%s names a directory that does not exist" % name)
+    path, problem = _local_sdk_dir(root)
+    if path is not None:
+        return path, "sdk.dir in local.properties", ""
+    if problem:
+        problems.append(problem)
+    if not problems:
+        problems.append("neither ANDROID_HOME nor ANDROID_SDK_ROOT is set and "
+                        "local.properties has no sdk.dir")
+    return None, "", "; ".join(problems)
+
+
+def _android_sdk_check(root=None):
+    """Report whether an Android SDK directory is configured. Paths are not echoed."""
+    path, source, problem = _sdk_location(root)
+    if path is not None:
+        return OK, "directory named by %s exists" % source
+    return MISSING, problem + "; needed to build an app"
+
+
+def _java_home_problem():
+    """Why JAVA_HOME cannot be used, or "" when it is unset or usable."""
+    value = os.environ.get("JAVA_HOME")
+    if not value:
+        return ""
+    try:
+        exists = Path(value).is_dir()
+    except (OSError, ValueError):
+        return "the configured JAVA_HOME names a directory that cannot be accessed"
+    if not exists:
+        return "the configured JAVA_HOME names a directory that does not exist"
+    return ""
 
 
 def _java_check():
-    if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
+    problem = _java_home_problem()
+    if problem:
+        return MISSING, problem + "; needed to build an app"
+    home = os.environ.get("JAVA_HOME")
+    if home:
+        try:
+            present = any((Path(home) / "bin" / name).is_file()
+                          for name in ("java", "java.exe"))
+        except (OSError, ValueError):
+            present = False
+        if present:
+            return OK, "java found in JAVA_HOME"
+        return MISSING, ("the configured JAVA_HOME has no bin/java or bin/java.exe; "
+                         "needed to build an app")
+    if shutil.which("java") is None:
         return MISSING, "no java on PATH and JAVA_HOME is not set; needed to build an app"
-    return OK, "java found"
+    return OK, "java found on PATH"
 
 
-def doctor_checks(tools=False):
+def doctor_checks(tools=False, root=None):
     """The ordered checks. A bad root has already exited 2. With tools, the
-    tool version and operating system checks follow; none is required."""
+    tool version and operating system checks follow; none is required. root
+    is the project whose local.properties may name the Android SDK."""
     results = [
         ("python", True, _python_check()),
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
         ("git", False, _git_check()),
-        ("android-sdk", False, _android_sdk_check()),
+        ("android-sdk", False, _android_sdk_check(root)),
         ("java", False, _java_check()),
         ("claude", True, _claude_check()),
     ]
@@ -851,8 +1070,8 @@ def doctor_checks(tools=False):
             ("os", False, _os_check()),
             ("git-version", False, _git_version_check()),
             ("jdk", False, _jdk_check()),
-            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb")),
-            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator")),
+            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb", root)),
+            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator", root)),
         ]
     return [{"id": name, "required": required, "status": status, "detail": detail}
             for name, required, (status, detail) in results]
@@ -922,6 +1141,9 @@ def _read_small(path, limit=65536):
 def _jdk_check():
     """The JDK version from the release file of JAVA_HOME, or of the JDK that
     holds the java on PATH. java itself is not run."""
+    problem = _java_home_problem()
+    if problem:
+        return MISSING, "%s; %s" % (problem, FALLBACKS["jdk"])
     homes = []
     if os.environ.get("JAVA_HOME"):
         homes.append(Path(os.environ["JAVA_HOME"]))
@@ -947,39 +1169,40 @@ def _jdk_check():
     return UNKNOWN, "a JDK is configured but its release file gives no version"
 
 
-def _sdk_dir():
-    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
-        value = os.environ.get(name)
-        if value and os.path.isdir(value):
-            return Path(value)
-    return None
-
-
-def _sdk_tool_check(tool, folder, executable):
+def _sdk_tool_check(tool, folder, executable, root=None):
     """Whether an SDK tool is installed, with the version its package records."""
-    sdk = _sdk_dir()
-    found = None
+    sdk, source, _ = _sdk_location(root)
+    found, inaccessible = None, False
     if sdk is not None:
         for name in (executable, executable + ".exe"):
-            if (sdk / folder / name).is_file():
+            try:
+                present = (sdk / folder / name).is_file()
+            except (OSError, ValueError):
+                inaccessible = True
+                continue
+            if present:
                 found = sdk / folder
                 break
     on_path = shutil.which(executable)
     if found is None and on_path is None:
+        if inaccessible:
+            return MISSING, ("the %s directory of the Android SDK named by %s cannot be "
+                             "accessed and it is not on PATH; %s"
+                             % (folder, source, FALLBACKS[tool]))
         return MISSING, "not found in the Android SDK or on PATH; " + FALLBACKS[tool]
     version = None
     if found is not None:
         text = _read_small(found / "source.properties")
         match = re.search(r"^Pkg\.Revision\s*=\s*([0-9][0-9.]*)", text or "", re.MULTILINE)
         version = match.group(1) if match else None
-    where = "in the Android SDK" if found is not None else "on PATH"
+    where = ("in the Android SDK named by %s" % source) if found is not None else "on PATH"
     if version:
         return OK, "found %s, version %s" % (where, version)
     return OK, "found %s, version not recorded" % where
 
 
 def run_doctor(args):
-    checks = doctor_checks(getattr(args, "tools", False))
+    checks = doctor_checks(getattr(args, "tools", False), args.root)
     failed = [c for c in checks if c["required"] and c["status"] in FAILING]
     if args.format == "json":
         print(json.dumps({"schemaVersion": 1, "tool": "aat doctor",
@@ -1505,6 +1728,9 @@ HELP_TEXT = {
         "and write no file. doctor asks claude, and with --tools git, for their version;",
         "nothing else is started. ui, ui-test and visual-diff open no network connection",
         "and treat text from designs as data.",
+        "The intent shortcuts feature, fix and check, and build without --execute, only",
+        "plan: they read the project statically and write no file. build --execute runs",
+        "one task the verifier allows, on a clean git checkout.",
     ],
 }
 
@@ -1633,9 +1859,8 @@ def _start(args):
              for name, (status, detail) in (
                  ("python", _python_check()), ("platform", _platform_check()),
                  ("git", _git_check()), ("java", _java_check()),
-                 ("android-sdk", _android_sdk_check()),
-                 ("claude", (OK, "found on PATH (not run)") if shutil.which("claude")
-                  else (MISSING, "not found on PATH; needed for plugin use")))]
+                 ("android-sdk", _android_sdk_check(args.root)),
+                 ("claude", _claude_presence()))]
     profile = inspector.inspect(args.root)
     gradle = profile["workspace"]["gradleRoot"]
     android = gradle.get("status") == "detected"
@@ -1918,6 +2143,45 @@ run_workflow_plan = _guarded(_workflow_plan)
 run_pattern = _guarded(_pattern)
 
 
+# Intent shortcuts: build, feature, fix and check (DX-04)
+
+def _shortcut(action):
+    def run(args):
+        shortcuts = _sibling("cli_shortcuts")
+        try:
+            report = action(args, shortcuts)
+        except shortcuts.ShortcutError as exc:
+            raise InputError(str(exc)) from None
+        return _emit(args, report["ok"], {"shortcut": report}, shortcuts.render(report))
+    return _guarded(run)
+
+
+def _build(args, shortcuts):
+    return shortcuts.plan_build(args.root, task=args.task, execute=args.execute)
+
+
+def _feature(args, shortcuts):
+    _, registry = _registry_for_toolkit()
+    return shortcuts.plan_feature(args.root, args.request, registry=registry)
+
+
+def _fix(args, shortcuts):
+    log_text = _read_text(args.log, "log") if args.log else None
+    _, registry = _registry_for_toolkit()
+    return shortcuts.plan_fix(args.root, args.request, log_text=log_text, registry=registry)
+
+
+def _check(args, shortcuts):
+    _, registry = _registry_for_toolkit()
+    return shortcuts.run_check(args.root, registry=registry)
+
+
+run_build = _shortcut(_build)
+run_feature = _shortcut(_feature)
+run_fix = _shortcut(_fix)
+run_check = _shortcut(_check)
+
+
 # Security, reliability, evaluation and release readiness
 
 def _toolkit_root(args):
@@ -1992,7 +2256,7 @@ def _release_readiness(args):
     results["evaluation"] = {
         "status": "pass" if scorecard["ok"] else "fail",
         "detail": "%d task(s) per arm, gates %s" % (
-            scorecard["tasks"] - len(scorecard["notRun"]),
+            scorecard["tasks"] - len(scorecard["notRun"]) - len(scorecard["unscored"]),
             ", ".join("%s=%s" % (k, "pass" if v else "fail")
                       for k, v in sorted(scorecard["gates"].items())))}
     report = release.evaluate_release_readiness(results)

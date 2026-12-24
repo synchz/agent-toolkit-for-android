@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Keep asynchronous Kotlin work scoped, cancellable, main-safe and testable.
 This skill does not choose a background mechanism that outlives the process
 (`android-background-work`) or design an HTTP client (`networking`); it sets
