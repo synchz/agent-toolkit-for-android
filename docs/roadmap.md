@@ -21,7 +21,6 @@ DX-03, automatic project detection, has left the backlog: it is
 | DX-02 | Non-destructive `aat init` onboarding | A guided first setup with `--dry-run` that shows every change, and that preserves an existing `CLAUDE.md` instead of replacing it |
 | DX-04 | Simplified CLI entry points | Short intent commands such as `aat build`, `aat feature`, `aat fix` and `aat review` over the existing commands. `aat build`, `feature`, `fix` and `check` now exist and are structurally tested only; see [cli.md](cli.md#intent-shortcuts) and [status.md](status.md) |
 | DX-05 | Fast-path routing for simple tasks | Route a small, well-scoped change to a single skill or agent without the full Vibe Mode ceremony |
-| DX-06 | Android Studio terminal workflows | Documented workflows for the Android Studio terminal, and a thin tool-window integration |
 | DX-07 | Deterministic CI drop-in templates | Copyable GitHub Actions, GitLab CI and Jenkins templates that run the deterministic checks in a consumer project |
 | DX-08 | Clean external onboarding benchmark | A recorded benchmark on a clean machine: install in under 2 minutes and a first useful result in under 5 minutes |
 
