@@ -17,34 +17,51 @@ plan(root, ...) inspects the project read-only (the same static discovery as
 apply(root, report) carries out a plan. Running twice gives the same files:
 the second plan reports every action as `unchanged`.
 
-The plan is bound to what it saw: the identity (device and inode) of the root
-and of every parent directory, the identity, size, times, mode and SHA-256
-digest of an existing CLAUDE.md, and the identity, size, times and mode of an
-existing .aat/config.json. apply() checks every action, unchanged ones
-included, before it writes anything and refuses a plan whose root,
-directories or files changed in between. Every file operation is relative to
-a directory descriptor opened with O_NOFOLLOW from the root descriptor, so a
-directory swapped for a link after the check is not followed.
+The plan is bound to what it saw and to what it will write. Its private,
+frozen binding holds the identity (device and inode) of the root and of every
+parent directory, the identity, size, times, mode and SHA-256 digest of an
+existing CLAUDE.md, the identity, size, times and mode of an existing
+.aat/config.json, and an immutable execution plan: the path, action and exact
+bytes of every step, with a digest over the path, action and content digest
+of each, in order. apply() refuses a report whose actions no longer match
+that plan before it opens the root, writes only the bound bytes, and checks
+every step, unchanged ones included, before it writes anything, refusing a
+plan whose root, directories or files changed in between. Every file
+operation is relative to a directory descriptor opened with O_NOFOLLOW from
+the root descriptor, so a directory swapped for a link after the check is not
+followed.
 
 Each file is written to a temporary file with a random name, created with
 O_CREAT|O_EXCL|O_NOFOLLOW beside the target and fsynced. A new file is
 published with link(), which never replaces an existing name, so a failed
-write leaves no partial file; a replacement is created with mode 0600, given
-the original mode with fchmod and renamed over the target. Right before
-publishing, the temporary name must still be the file written (same device
-and inode, a regular file) and the parent path, walked again from the root
-with O_NOFOLLOW, must still end at the checked directory, and the root path
-must still name the planned root. Right after publishing, and again after the
-last write, the target must be that file in that place. A temporary name is
-removed only while it is still the file this run wrote, and directories this
-run created are removed when their file could not be created.
+write leaves no partial file. A replacement is created with mode 0600, given
+the original mode with fchmod, and the target is checked against the plan
+right before it is replaced. On Linux, where the C library and file system
+support renameat2(RENAME_EXCHANGE), the temporary file and the target are
+then exchanged atomically: no file is unlinked by the exchange, the file
+taken from the target is compared with what plan() read (identity, size,
+mtime, mode, link count and digest), and if it is another file it is
+exchanged back and the run fails. Elsewhere the temporary file is renamed
+over the target. Right before publishing, the temporary name must still be
+the file written (same device and inode, a regular file) and the parent path,
+walked again from the root with O_NOFOLLOW, must still end at the checked
+directory, and the root path must still name the planned root. Right after
+publishing, and again after the last write, the target must be that file in
+that place. A temporary name is removed only while it is still the file this
+run wrote, and directories this run created are removed when their file
+could not be created.
 
-These checks narrow the window for a concurrent change but cannot close it:
-a process that can write to the project can still swap a directory or a name
-between the last check and the rename or link. Such a change is reported as
-an error, never as success, but it is not undone. aat init protects against
-mistakes and links or files put in place before or during the run, not
-against a concurrent writer it cannot lock out.
+These checks narrow the window for a concurrent change but cannot close it.
+POSIX has no compare-and-replace: rename() replaces whatever the name holds
+when it runs. Without the exchange, a file put at the target between the last
+check and the rename is overwritten and not detected. With it, the exchange
+back can itself race with another writer, and a process that swaps a
+directory or a name between the last check and the link, exchange or rename
+can still misdirect the write; such a change is reported as an error, never
+as success, but it is not undone. Removing a temporary name or a created
+directory is also a check followed by unlink() or rmdir(), not one atomic
+step. aat init protects against mistakes and links or files put in place
+before or during the run, not against a concurrent writer it cannot lock out.
 
 Fail closed: a target that is a link, a hard-linked CLAUDE.md, a parent
 directory that is a link or not a directory, a CLAUDE.md that is not a regular
@@ -59,7 +76,9 @@ process and opens no network connection. Standard library only.
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
+import errno
 import hashlib
 import json
 import os
@@ -67,6 +86,7 @@ import re
 import stat
 import sys
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 
 sys.dont_write_bytecode = True  # the project tree gets no bytecode cache
 
@@ -97,13 +117,82 @@ class InitError(Exception):
 class Plan(dict):
     """A report, a plain dict for output, bound to the files plan() saw.
 
-    `binding` holds the identities apply() checks and `previews` the unified
-    diff of each change for the text output. Neither is part of the JSON
-    document. A copy made with dict() has no binding, and apply() refuses it.
+    `binding` is a frozen _Binding: the identities apply() checks and the
+    immutable steps apply() carries out. `previews` holds the unified diff of
+    each change for the text output. Neither is part of the JSON document. A
+    copy made with dict() has no binding, and apply() refuses it. The dict
+    itself is only the presentation: apply() writes the content of the
+    binding's steps, never of report["actions"], and refuses a report whose
+    actions no longer match the steps.
     """
 
     binding = None
     previews = None
+
+
+@dataclasses.dataclass(frozen=True)
+class _Expected:
+    """What plan() saw of one target: parent identities, parents still
+    missing, whether the file exists, its state and its SHA-256 digest (only
+    for a file plan() read)."""
+
+    parents: tuple
+    missing: tuple
+    exists: bool
+    state: tuple | None
+    sha256: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class _Step:
+    """One planned action as apply() carries it out. content is the exact
+    UTF-8 bytes to write, None for an unchanged target."""
+
+    path: str
+    action: str
+    content: bytes | None
+
+    def fingerprint(self):
+        digest = None if self.content is None else hashlib.sha256(self.content).hexdigest()
+        return [self.path, self.action, digest]
+
+
+@dataclasses.dataclass(frozen=True)
+class _Binding:
+    """The private, immutable half of a Plan. digest covers the path, action
+    and content digest of every step, in order."""
+
+    root: tuple
+    targets: MappingProxyType
+    steps: tuple
+    digest: str
+
+
+def _digest(fingerprints):
+    encoded = json.dumps(fingerprints, ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
+def _report_fingerprints(report):
+    """The fingerprints of report["actions"] as the caller now holds them, or
+    None when they are not a list of well-formed actions."""
+    try:
+        actions = report["actions"]
+        if not isinstance(actions, list):
+            return None
+        found = []
+        for action in actions:
+            path, kind, content = action["path"], action["action"], action["content"]
+            if not isinstance(path, str) or not isinstance(kind, str):
+                return None
+            if content is not None and not isinstance(content, str):
+                return None
+            digest = (None if content is None
+                      else hashlib.sha256(content.encode("utf-8")).hexdigest())
+            found.append([path, kind, digest])
+        return found
+    except (KeyError, TypeError, UnicodeEncodeError):
+        return None
 
 
 # Path safety
@@ -136,13 +225,18 @@ def _require_dir_fd():
 
 
 def _identity(info):
-    return [info.st_dev, info.st_ino]
+    return (info.st_dev, info.st_ino)
 
 
 def _state(info):
     """What must not change between plan and apply for an existing file."""
-    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
-            stat.S_IMODE(info.st_mode), info.st_nlink]
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            stat.S_IMODE(info.st_mode), info.st_nlink)
+
+
+def _moved_state(state):
+    """_state without the change time, which a rename of the file updates."""
+    return None if state is None else state[:4] + state[5:]
 
 
 def _lstat_at(directory, name):
@@ -181,7 +275,7 @@ def _walk(root_fd, relative):
             shown = "/".join(done)
             info = _lstat_at(current, part)
             if info is None:
-                return current, parts[index:-1], parts[-1], identities
+                return current, tuple(parts[index:-1]), parts[-1], tuple(identities)
             if stat.S_ISLNK(info.st_mode):
                 raise InitError("%s is a link; nothing was changed" % shown)
             if not stat.S_ISDIR(info.st_mode):
@@ -199,7 +293,7 @@ def _walk(root_fd, relative):
             os.close(current)
             current = child
             identities.append(_identity(info))
-        return current, [], parts[-1], identities
+        return current, (), parts[-1], tuple(identities)
     except BaseException:
         os.close(current)
         raise
@@ -471,9 +565,14 @@ def plan(root, toolkit_version="unknown", toolkit_root=None):
                 "section": None, "content": config_content}]
     report = Plan(dryRun=True, project=project, actions=actions,
                   markers={"begin": BEGIN, "end": END}, written=[])
-    report.binding = {"root": root_identity, "targets": {
-        relative: {k: seen[k] for k in ("parents", "missing", "exists", "state", "sha256")},
-        CONFIG: {k: config[k] for k in ("parents", "missing", "exists", "state", "sha256")}}}
+    steps = tuple(_Step(a["path"], a["action"],
+                        None if a["content"] is None else a["content"].encode("utf-8"))
+                  for a in actions)
+    targets = {path: _Expected(*(observed[k] for k in
+                                 ("parents", "missing", "exists", "state", "sha256")))
+               for path, observed in ((relative, seen), (CONFIG, config))}
+    report.binding = _Binding(root_identity, MappingProxyType(targets), steps,
+                              _digest([step.fingerprint() for step in steps]))
     report.previews = {relative: diff_lines(relative, existing, text)}
     if config_content is not None:
         report.previews[CONFIG] = diff_lines(CONFIG, "", config_content)
@@ -485,34 +584,34 @@ def _changed(relative):
                      % relative)
 
 
-def _prepare(root_fd, action, expected):
-    """Check one action, unchanged ones included, against its binding. Returns
+def _prepare(root_fd, step, expected):
+    """Check one step, unchanged ones included, against its binding. Returns
     (directory descriptor, parents to create, name); the caller closes the
     descriptor."""
-    relative = action["path"]
+    relative = step.path
     directory, missing, name, parents = _walk(root_fd, relative)
     try:
-        if parents != expected["parents"] or missing != expected["missing"]:
+        if parents != expected.parents or missing != expected.missing:
             raise InitError("a parent directory of %s changed after the plan; nothing was "
                             "changed" % relative)
         info = None if missing else _lstat_at(directory, name)
         _check_kind(info, relative)
-        if action["action"] == CREATE:
+        if step.action == CREATE:
             if info is not None:
                 raise InitError("%s appeared after the plan; nothing was changed" % relative)
         elif info is None:
             raise InitError("%s disappeared after the plan; nothing was changed" % relative)
-        elif expected["sha256"] is None:
+        elif expected.sha256 is None:
             # A file plan() did not read (an existing .aat/config.json) is bound
             # to its identity, size, times, mode and link count.
-            if _state(info) != expected["state"]:
+            if _state(info) != expected.state:
                 raise _changed(relative)
         else:
             current, data = _read_at(directory, name, relative)
-            if (_state(current) != expected["state"]
-                    or hashlib.sha256(data).hexdigest() != expected["sha256"]):
+            if (_state(current) != expected.state
+                    or hashlib.sha256(data).hexdigest() != expected.sha256):
                 raise _changed(relative)
-            if action["action"] != UNCHANGED:
+            if step.action != UNCHANGED:
                 _leftover(directory, name, relative)
         return directory, missing, name
     except BaseException:
@@ -562,23 +661,38 @@ def _attached(root_fd, relative, directory):
 def _make_parents(directory, missing, opened, created):
     """Create the missing parent directories below directory. Each descriptor
     is added to opened (the caller closes them) and each new directory to
-    created as (parent descriptor, name, identity). Returns the deepest."""
+    created as (parent descriptor, name, identity) right after mkdir(), before
+    it is opened, so the caller's _remove_parents also removes a directory
+    whose open failed. Returns the deepest."""
     for part in missing:
         try:
             os.mkdir(part, 0o755, dir_fd=directory)
         except FileExistsError:
             raise InitError("%s appeared after the plan; nothing more was changed"
                             % part) from None
+        made = _lstat_at(directory, part)
+        if made is None or not stat.S_ISDIR(made.st_mode):
+            raise InitError("%s was replaced right after it was created; nothing more was "
+                            "changed" % part)
+        created.append((directory, part, _identity(made)))
         child = os.open(part, _DIR_FLAGS, dir_fd=directory)
         opened.append(child)
-        created.append((directory, part, _identity(os.fstat(child))))
+        if _identity(os.fstat(child)) != _identity(made):
+            raise InitError("%s was replaced right after it was created; nothing more was "
+                            "changed" % part)
         directory = child
     return directory
 
 
 def _remove_parents(created):
     """Remove the directories _make_parents created, deepest first, while each is
-    still the directory this run made. A directory that is not empty stays."""
+    still the directory this run made. A directory that is not empty stays.
+
+    The identity check and rmdir() are two steps, not one atomic conditional
+    removal: a process that swaps the name for another empty directory between
+    them has that directory removed instead. rmdir() never removes a directory
+    that has entries, so no file is lost.
+    """
     for parent, part, identity in reversed(created):
         current = _lstat_at(parent, part)
         if current is None or not stat.S_ISDIR(current.st_mode) or _identity(current) != identity:
@@ -601,13 +715,113 @@ def _new_temporary(directory, name, mode):
 
 
 def _discard(directory, temporary, info):
-    """Remove the temporary name only while it is still the file this run
-    created, so a file someone put in its place is never removed."""
+    """Remove the temporary name only while it is still the file info
+    describes, so a file someone put in its place is normally left alone.
+
+    The identity check and unlink() are two steps: POSIX has no unlink that
+    is conditional on the inode, so a process that swaps the random temporary
+    name between them has its file unlinked instead. Only that name is
+    affected; the target is never removed here.
+    """
     try:
         if _same_file(directory, temporary, info):
             os.unlink(temporary, dir_fd=directory)
     except OSError:
         pass
+
+
+_RENAME_EXCHANGE = 2  # linux/fs.h
+_UNSUPPORTED = frozenset({errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP,
+                          getattr(errno, "ENOTSUP", errno.EOPNOTSUPP)})
+_renameat2 = []  # [function or None], filled on first use
+
+
+def _load_renameat2():
+    if not _renameat2:
+        function = None
+        if sys.platform.startswith("linux"):
+            try:
+                import ctypes
+                function = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+                if function is not None:
+                    function.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                                         ctypes.c_char_p, ctypes.c_uint)
+                    function.restype = ctypes.c_int
+                    function = (function, ctypes.get_errno)
+            except (ImportError, OSError, AttributeError):
+                function = None
+        _renameat2.append(function)
+    return _renameat2[0]
+
+
+def _exchange(directory, first, second):
+    """Atomically swap the names first and second in directory with Linux
+    renameat2(RENAME_EXCHANGE). Neither file is unlinked. Returns False, having
+    changed nothing, when the platform, C library or file system does not
+    support the exchange."""
+    loaded = _load_renameat2()
+    if loaded is None:
+        return False
+    function, get_errno = loaded
+    if function(directory, os.fsencode(first), directory, os.fsencode(second),
+                _RENAME_EXCHANGE) == 0:
+        return True
+    code = get_errno()
+    if code in _UNSUPPORTED:
+        return False
+    raise OSError(code, os.strerror(code))
+
+
+def _displaced_is_expected(directory, temporary, expected):
+    """True when the file now at the temporary name (the one an exchange took
+    from the target) is the file plan() read: same identity, size, mtime, mode
+    and link count, and the same SHA-256 digest. The change time is not
+    compared because the exchange itself updates it."""
+    try:
+        info = _lstat_at(directory, temporary)
+        if info is None or not stat.S_ISREG(info.st_mode):
+            return False, info
+        if _moved_state(_state(info)) != _moved_state(expected.state):
+            return False, info
+        current, data = _read_at(directory, temporary, temporary)
+    except (InitError, OSError):
+        return False, None
+    return (_identity(current) == _identity(info)
+            and hashlib.sha256(data).hexdigest() == expected.sha256), info
+
+
+def _replace(directory, temporary, name, relative, expected, info):
+    """Put the written temporary file at name in place of the planned file.
+
+    The target is checked against expected right before the replacement. On
+    Linux with a file system that supports it, the two names are exchanged
+    atomically, so a file put at name after that check is never destroyed: it
+    ends up at the temporary name, is compared with what plan() read and, when
+    it is not that file, is exchanged back to name and the run fails. Elsewhere
+    the temporary file is renamed over name, and a file put at name between the
+    check and the rename is overwritten without being detected.
+    """
+    current = _lstat_at(directory, name)
+    if current is None or _state(current) != expected.state:
+        raise _changed(relative)
+    if not _exchange(directory, temporary, name):
+        os.rename(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+        return
+    same, displaced = _displaced_is_expected(directory, temporary, expected)
+    if same:
+        _discard(directory, temporary, displaced)  # the planned file, now replaced
+        return
+    try:
+        restored = (_same_file(directory, name, info)
+                    and _exchange(directory, temporary, name))
+    except OSError:
+        restored = False
+    if restored:
+        raise InitError("%s was replaced by another process while it was written; that file "
+                        "was put back and kept, nothing more was changed" % relative)
+    raise InitError("%s was replaced by another process while it was written and could not "
+                    "be put back; check %s and its .aat-init temporary files, the run did "
+                    "not complete" % (relative, relative))
 
 
 def _publish(directory, name, relative, data, check, expected=None):
@@ -617,12 +831,12 @@ def _publish(directory, name, relative, data, check, expected=None):
     O_NOFOLLOW. A new file (expected is None) is created with mode 0644 (less
     the umask) and published with link(), which fails when name exists, so a
     failure at any step leaves no partial name. A replacement is created with
-    mode 0600, given the original mode with fchmod and renamed over name after
-    name is checked against expected. Right before publishing, the temporary
-    name must still be the file written (same device and inode, a regular
-    file) and check() must pass; right after, name must be that file. The
-    temporary name is removed on failure only while it is still that file.
-    Returns the fstat of the published file.
+    mode 0600, given the original mode with fchmod and put in place by
+    _replace(). Right before publishing, the temporary name must still be the
+    file written (same device and inode, a regular file) and check() must
+    pass; right after, name must be that file. The temporary name is removed
+    on failure only while it is still that file. Returns the fstat of the
+    published file.
     """
     temporary, descriptor = _new_temporary(directory, name,
                                            0o644 if expected is None else 0o600)
@@ -632,7 +846,7 @@ def _publish(directory, name, relative, data, check, expected=None):
             _write_all(descriptor, data)
             os.fsync(descriptor)
             if expected is not None:
-                os.fchmod(descriptor, expected["state"][5])
+                os.fchmod(descriptor, expected.state[5])
             if not _same_file(directory, temporary, info):
                 raise InitError("the temporary file of %s was replaced during the write; "
                                 "%s was not written" % (relative, relative))
@@ -645,10 +859,7 @@ def _publish(directory, name, relative, data, check, expected=None):
                     raise InitError("%s appeared after the plan; nothing more was changed"
                                     % relative) from None
             else:
-                current = _lstat_at(directory, name)
-                if current is None or _state(current) != expected["state"]:
-                    raise _changed(relative)
-                os.rename(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                _replace(directory, temporary, name, relative, expected, info)
         except BaseException:
             _discard(directory, temporary, info)
             raise
@@ -663,18 +874,26 @@ def _publish(directory, name, relative, data, check, expected=None):
 
 
 def apply(root, report):
-    """Carry out the actions of a plan. Returns the paths written.
+    """Carry out the steps of a plan. Returns the paths written.
 
-    Every action, unchanged ones included, is checked against the plan before
-    the first write; a root, parent directory or file that changed is refused
-    with nothing written. Each file is published only while its directory is
-    still where the plan found it under the root, and the run reports success
-    only when, after the last write, every written path still names the
-    validated directory and the file this run wrote.
+    The report's actions must still match the immutable steps bound by plan()
+    (path, action and content digest of each, in order); a report edited
+    after plan() is refused before the root is opened. What is written is the
+    content of those bound steps. Every step, unchanged ones included, is
+    checked against the plan before the first write; a root, parent
+    directory or file that changed is refused with nothing written. Each file
+    is published only while its directory is still where the plan found it
+    under the root, and the run reports success only when, after the last
+    write, every written path still names the validated directory and the
+    file this run wrote.
     """
     binding = getattr(report, "binding", None)
-    if binding is None:
+    if not isinstance(binding, _Binding):
         raise InitError("the plan was not made by plan(); nothing was changed")
+    if (_digest([step.fingerprint() for step in binding.steps]) != binding.digest
+            or _report_fingerprints(report) != [s.fingerprint() for s in binding.steps]):
+        raise InitError("the plan's actions were changed after plan(); nothing was changed, "
+                        "run aat init again")
     _require_dir_fd()
     root_fd = _open_root(root, follow=True)
     opened, published = [], []
@@ -687,7 +906,7 @@ def apply(root, report):
         except InitError:
             raise moved from None
         try:
-            if _identity(os.fstat(again)) != binding["root"]:
+            if _identity(os.fstat(again)) != binding.root:
                 raise moved
         finally:
             os.close(again)
@@ -699,30 +918,29 @@ def apply(root, report):
         return check
 
     try:
-        if _identity(os.fstat(root_fd)) != binding["root"]:
+        if _identity(os.fstat(root_fd)) != binding.root:
             raise InitError("the root is not the directory that was planned; nothing was "
                             "changed")
         prepared = []
-        for action in report["actions"]:
-            prepared.append(_prepare(root_fd, action, binding["targets"][action["path"]]))
+        for step in binding.steps:
+            prepared.append(_prepare(root_fd, step, binding.targets[step.path]))
             opened.append(prepared[-1][0])
-        for action, (directory, missing, name) in zip(report["actions"], prepared):
-            if action["action"] == UNCHANGED:
+        for step, (directory, missing, name) in zip(binding.steps, prepared):
+            if step.action == UNCHANGED:
                 continue
-            relative = action["path"]
-            data = action["content"].encode("utf-8")
-            if action["action"] == CREATE:
+            relative = step.path
+            if step.action == CREATE:
                 created = []
                 try:
                     directory = _make_parents(directory, missing, opened, created)
-                    info = _publish(directory, name, relative, data,
+                    info = _publish(directory, name, relative, step.content,
                                     in_place(relative, directory))
                 except BaseException:
                     _remove_parents(created)
                     raise
             else:
-                info = _publish(directory, name, relative, data,
-                                in_place(relative, directory), binding["targets"][relative])
+                info = _publish(directory, name, relative, step.content,
+                                in_place(relative, directory), binding.targets[relative])
             published.append((relative, directory, name, info))
         for relative, directory, name, info in published:
             _attached(root_fd, relative, directory)

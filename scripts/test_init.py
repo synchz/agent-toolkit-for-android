@@ -14,8 +14,11 @@ root, broken markers, leftover temporary files, files over the size limit
 before or after the change and the toolkit root are refused with nothing
 written. A plan is bound to what it read: a CLAUDE.md edited, a root link
 retargeted or a parent directory substituted between plan() and apply() is
-refused, and a replacement is written through a 0600 temporary file that is
-removed when the write fails. No network. Standard library only.
+refused. A report whose actions were edited after plan() is refused with
+nothing written. A CLAUDE.md replaced right before the replacement syscall is
+put back where the Linux exchange is available. A replacement is written
+through a 0600 temporary file that is removed when the write fails. No
+network. Standard library only.
 """
 
 import hashlib
@@ -742,19 +745,63 @@ class TemporaryFileCase(InitBase):
         self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
 
     def test_failed_rename_removes_the_temporary_file(self):
-        root = self.project(USER_TEXT)
-        report = init_project.plan(root, "9.9.9", ROOT)
-        real = init_project.os.rename
-
-        def fail(*args, **kwargs):
+        def fail(*args, real, **kwargs):
             raise OSError("rename failed")
-        init_project.os.rename = fail
-        self.addCleanup(setattr, init_project.os, "rename", real)
-        with self.assertRaises(OSError):
-            init_project.apply(root, report)
-        init_project.os.rename = real
-        self.assertEqual(sorted(p.name for p in root.iterdir()), ["CLAUDE.md"])
-        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+        for mode in ("exchange", "rename"):
+            with self.subTest(mode=mode):
+                root = self.project(USER_TEXT)
+                report = init_project.plan(root, "9.9.9", ROOT)
+                with replacement_mode(mode, fail):
+                    with self.assertRaises(OSError):
+                        init_project.apply(root, report)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["CLAUDE.md"])
+                self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
+                                 USER_TEXT)
+
+
+class replacement_mode:
+    """Run apply() with the replacement of CLAUDE.md done by the Linux
+    exchange ("exchange") or by the rename fallback ("rename"), with wrapper,
+    when given, called in place of that operation with the real one as its
+    `real` keyword argument."""
+
+    def __init__(self, mode, wrapper=None):
+        self.mode, self.wrapper = mode, wrapper
+
+    def __enter__(self):
+        self.saved_exchange = init_project._exchange
+        self.saved_rename = init_project.os.rename
+        wrapper, real_exchange, real_rename = (self.wrapper, self.saved_exchange,
+                                               self.saved_rename)
+        if self.mode == "exchange":
+            if wrapper is not None:
+                init_project._exchange = lambda *a: wrapper(*a, real=real_exchange)
+        else:
+            init_project._exchange = lambda *a: False
+            if wrapper is not None:
+                init_project.os.rename = lambda *a, **k: wrapper(*a, real=real_rename, **k)
+        return self
+
+    def __exit__(self, *exc):
+        init_project._exchange = self.saved_exchange
+        init_project.os.rename = self.saved_rename
+        return False
+
+
+def exchange_supported(directory):
+    """True when renameat2(RENAME_EXCHANGE) works in directory."""
+    first, second = Path(directory, "exchange-a"), Path(directory, "exchange-b")
+    first.write_text("a")
+    second.write_text("b")
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        return init_project._exchange(descriptor, first.name, second.name)
+    except OSError:
+        return False
+    finally:
+        os.close(descriptor)
+        first.unlink()
+        second.unlink()
 
 
 def temporaries(top):
@@ -793,22 +840,25 @@ class MovedOutOfRootCase(InitBase):
         self.assertEqual(sorted(p.name for p in root.iterdir()), [])
 
     def test_dot_claude_moved_out_after_the_rename_is_not_reported_as_written(self):
-        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
-        moved = root.parent / "moved"
-        report = init_project.plan(root, "9.9.9", ROOT)
-        real = init_project.os.rename
+        for mode in ("exchange", "rename"):
+            with self.subTest(mode=mode):
+                root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+                moved = root.parent / "moved"
+                report = init_project.plan(root, "9.9.9", ROOT)
+                done = []
 
-        def rename_then_move(*args, **kwargs):
-            real(*args, **kwargs)
-            real(str(root / ".claude"), str(moved))
-        init_project.os.rename = rename_then_move
-        self.addCleanup(setattr, init_project.os, "rename", real)
-        with self.assertRaises(init_project.InitError) as caught:
-            init_project.apply(root, report)
-        init_project.os.rename = real
-        self.assertIn("moved during the run", str(caught.exception))
-        self.assertFalse((root / ".aat").exists())
-        self.assertEqual(temporaries(root.parent), [])
+                def replace_then_move(*args, real, **kwargs):
+                    result = real(*args, **kwargs)
+                    if not done:
+                        done.append(1)
+                        os.rename(root / ".claude", moved)
+                    return result
+                with replacement_mode(mode, replace_then_move):
+                    with self.assertRaises(init_project.InitError) as caught:
+                        init_project.apply(root, report)
+                self.assertIn("moved during the run", str(caught.exception))
+                self.assertFalse((root / ".aat").exists())
+                self.assertEqual(temporaries(root.parent), [])
 
     def test_aat_moved_out_while_the_config_is_created_is_not_written(self):
         root = self.project(USER_TEXT)
@@ -1066,6 +1116,265 @@ class SizeLimitCase(InitBase):
             init_project.run(root, toolkit_version="9.9.9-longer", toolkit_root=ROOT)
         self.assertIn("would be larger than 1 MiB", str(caught.exception))
         self.assertEqual(snapshot(root.parent), before)
+
+
+class PlanIntegrityCase(InitBase):
+    """apply() writes only what plan() produced: a report whose actions were
+    edited after plan() is refused before anything is written, and the bound
+    execution plan cannot be changed in place (B01)."""
+
+    def plan(self, root):
+        return init_project.plan(root, "9.9.9", ROOT)
+
+    def assert_tampered_refused(self, root, report):
+        before = snapshot(root.parent)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("actions were changed after plan()", str(caught.exception))
+        self.assertNotIn(str(root), str(caught.exception))
+        self.assertEqual(snapshot(root.parent), before)
+
+    def edits(self):
+        def content(actions):
+            actions[0]["content"] = "# Unexpected content\n"
+
+        def config_content(actions):
+            actions[1]["content"] = '{"unexpected": true}\n'
+
+        def unchanged_content(actions):
+            actions[1]["action"] = "create"
+            actions[1]["content"] = "{}\n"
+
+        def path(actions):
+            actions[0]["path"] = ".claude/CLAUDE.md"
+
+        def path_to_other_file(actions):
+            actions[1]["path"] = "settings.gradle.kts"
+
+        def kind(actions):
+            actions[0]["action"] = "unchanged"
+            actions[0]["content"] = None
+
+        def kind_only(actions):
+            actions[0]["action"] = "update"
+
+        def order(actions):
+            actions.reverse()
+
+        def dropped(actions):
+            del actions[1]
+
+        def added(actions):
+            actions.append(dict(actions[1], path="extra.md"))
+
+        def wrong_type(actions):
+            actions[0]["content"] = b"bytes"
+
+        def missing_key(actions):
+            del actions[0]["content"]
+        return [content, config_content, unchanged_content, path, path_to_other_file, kind,
+                kind_only, order, dropped, added, wrong_type, missing_key]
+
+    def test_every_edit_of_the_actions_after_plan_is_refused_without_writes(self):
+        for existing in (None, USER_TEXT):
+            for edit in self.edits():
+                with self.subTest(existing=existing is not None, edit=edit.__name__):
+                    root = self.project(existing)
+                    if existing is None:
+                        (root / ".aat").mkdir()
+                        (root / ".aat" / "config.json").write_text("{}\n", encoding="utf-8")
+                    report = self.plan(root)
+                    edit(report["actions"])
+                    self.assert_tampered_refused(root, report)
+
+    def test_replaced_actions_list_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        report["actions"] = [dict(a) for a in report["actions"]]
+        report["actions"][0]["content"] = "# Unexpected content\n"
+        self.assert_tampered_refused(root, report)
+        report["actions"] = "not a list"
+        self.assert_tampered_refused(root, report)
+
+    def test_untouched_report_still_applies_and_writes_the_planned_content(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        planned = report["actions"][0]["content"]
+        report["dryRun"] = False  # presentation fields are not part of the binding
+        self.assertEqual(init_project.apply(root, report), ["CLAUDE.md", ".aat/config.json"])
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), planned)
+
+    def test_bound_execution_plan_is_immutable(self):
+        root = self.project(USER_TEXT)
+        binding = self.plan(root).binding
+        with self.assertRaises(Exception):
+            binding.steps[0].content = b"# Unexpected content\n"
+        with self.assertRaises(Exception):
+            binding.digest = "0" * 64
+        with self.assertRaises(TypeError):
+            binding.steps[0] = binding.steps[1]
+        with self.assertRaises(TypeError):
+            binding.targets["CLAUDE.md"] = binding.targets[".aat/config.json"]
+        with self.assertRaises(Exception):
+            binding.targets["CLAUDE.md"].sha256 = None
+
+    def test_binding_that_is_not_a_plan_binding_is_refused(self):
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        report.binding = dict(vars(report.binding))
+        before = snapshot(root.parent)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("not made by plan()", str(caught.exception))
+        self.assertEqual(snapshot(root.parent), before)
+
+
+class ConcurrentReplacementCase(InitBase):
+    """A CLAUDE.md replaced by another process right before the replacement
+    syscall runs is never overwritten silently where the Linux exchange is
+    available, and the fallback's remaining window is the documented one (B02)."""
+
+    CONCURRENT = "# Written by another process\n"
+
+    def replace_target(self, root):
+        other = root / "other.md"
+        other.write_text(self.CONCURRENT, encoding="utf-8")
+        os.rename(other, root / "CLAUDE.md")
+
+    def setUp(self):
+        probe = self.scratch()
+        if not exchange_supported(probe):
+            self.skipTest("renameat2(RENAME_EXCHANGE) is not available here")
+
+    def run_with_syscall_hook(self, root, report, hook):
+        """apply() with hook(root) called right before the real
+        renameat2(RENAME_EXCHANGE) syscall that publishes CLAUDE.md."""
+        loaded = init_project._load_renameat2()
+        real, get_errno = loaded
+        calls = []
+
+        def syscall(*args):
+            calls.append(args)
+            if len(calls) == 1:
+                hook(root)
+            return real(*args)
+        init_project._renameat2[:] = [(syscall, get_errno)]
+        self.addCleanup(init_project._renameat2.__setitem__, slice(None), [loaded])
+        try:
+            return init_project.apply(root, report)
+        finally:
+            init_project._renameat2[:] = [loaded]
+
+    def test_target_replaced_right_before_the_exchange_is_put_back(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        with self.assertRaises(init_project.InitError) as caught:
+            self.run_with_syscall_hook(root, report, self.replace_target)
+        self.assertIn("was replaced by another process", str(caught.exception))
+        self.assertIn("put back", str(caught.exception))
+        self.assertNotIn(str(root), str(caught.exception))
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), self.CONCURRENT)
+        self.assertEqual(temporaries(root), [])
+        self.assertFalse((root / ".aat").exists())
+
+    def test_target_edited_in_place_right_before_the_exchange_is_put_back(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        edited = USER_TEXT + "A line written by someone else.\n"
+
+        def edit(top):
+            with open(top / "CLAUDE.md", "a", encoding="utf-8") as handle:
+                handle.write("A line written by someone else.\n")
+        with self.assertRaises(init_project.InitError):
+            self.run_with_syscall_hook(root, report, edit)
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), edited)
+        self.assertEqual(temporaries(root), [])
+
+    def test_unchanged_target_is_exchanged_and_the_old_file_removed(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        old = (root / "CLAUDE.md").stat()
+        written = self.run_with_syscall_hook(root, report, lambda top: None)
+        self.assertEqual(written, ["CLAUDE.md", ".aat/config.json"])
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
+                         report["actions"][0]["content"])
+        self.assertNotEqual((root / "CLAUDE.md").stat().st_ino, old.st_ino)
+        self.assertEqual(temporaries(root), [])
+
+    def test_replacement_during_the_write_is_caught_by_the_check_before_publishing(self):
+        for mode in ("exchange", "rename"):
+            with self.subTest(mode=mode):
+                root = self.project(USER_TEXT)
+                report = init_project.plan(root, "9.9.9", ROOT)
+                real = init_project._write_all
+
+                def replace_then_write(descriptor, data):
+                    self.replace_target(root)
+                    real(descriptor, data)
+                init_project._write_all = replace_then_write
+                try:
+                    with replacement_mode(mode):
+                        with self.assertRaises(init_project.InitError) as caught:
+                            init_project.apply(root, report)
+                finally:
+                    init_project._write_all = real
+                self.assertIn("changed after the plan", str(caught.exception))
+                self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
+                                 self.CONCURRENT)
+                self.assertEqual(temporaries(root), [])
+
+    def test_unsupported_exchange_falls_back_to_rename(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        loaded = init_project._load_renameat2()
+
+        def unsupported(*args):
+            return -1
+        init_project._renameat2[:] = [(unsupported, lambda: init_project.errno.EINVAL)]
+        try:
+            written = init_project.apply(root, report)
+        finally:
+            init_project._renameat2[:] = [loaded]
+        self.assertEqual(written, ["CLAUDE.md", ".aat/config.json"])
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
+                         report["actions"][0]["content"])
+
+    def test_rename_fallback_cannot_see_a_replacement_in_its_last_window(self):
+        """The documented limitation: without the exchange, a file put at the
+        target between the last check and os.rename() is overwritten."""
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+
+        def replace_then_rename(*args, real, **kwargs):
+            # os.rename is patched here, so the replacement uses the real one.
+            other = root / "other.md"
+            other.write_text(self.CONCURRENT, encoding="utf-8")
+            real(other, root / "CLAUDE.md")
+            return real(*args, **kwargs)
+        with replacement_mode("rename", replace_then_rename):
+            init_project.apply(root, report)
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
+                         report["actions"][0]["content"])
+
+
+class ParentCleanupCase(InitBase):
+    def test_directory_whose_open_fails_after_mkdir_is_removed(self):
+        root = self.project(USER_TEXT)
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project.os.open
+
+        def fail_on_new_directory(path, flags, *args, **kwargs):
+            if path == ".aat" and flags & os.O_DIRECTORY:
+                raise PermissionError("open failed")
+            return real(path, flags, *args, **kwargs)
+        init_project.os.open = fail_on_new_directory
+        try:
+            with self.assertRaises(OSError):
+                init_project.apply(root, report)
+        finally:
+            init_project.os.open = real
+        self.assertFalse((root / ".aat").exists())
+        self.assertEqual(temporaries(root), [])
 
 
 class SourceCase(unittest.TestCase):

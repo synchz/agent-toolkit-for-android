@@ -1124,7 +1124,7 @@
       "path": "scripts/init_project.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "aa46d6d75194e93aeadc0213c0bf9422e931a114ce28f2d1e5e9fb8da9293ceb",
+      "sha256": "43a6b11f7ba3e22be4a3a8df29c84809f3a57d12062c9c3884c4e3f1dbf7bfec",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2866,7 +2866,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "fb2fcf22d511dd587657adbddb9d2b4a0e2a6a89ce54e96986f5af480b1801f9",
+  "contentSha256": "3d4fbb716f322dc2a775b445001cd3d4a472a688698742661b92b663f2f8d722",
   "counts": {
     "agent": 17,
     "command": 11,
