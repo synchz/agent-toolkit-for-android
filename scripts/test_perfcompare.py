@@ -538,6 +538,64 @@ class ConsumerAppEndToEndCase(unittest.TestCase):
         code, result = self.compare(base, fast, "--fail-on-warn")
         self.assertEqual((code, result["verdict"]), (0, perf.PASS))
 
+    def test_noisy_samples_are_insufficient_and_fail_on_warn_exits_1(self):
+        base = self.record_macrobenchmark("baseline", BASE_STARTUP, BASE_FRAMES, "a" * 40)
+        # A median 14% faster than the baseline, with a coefficient of
+        # variation far above the 20% default.
+        noisy = [352.4, 210.0, 600.0, 250.0, 520.0]
+        after = self.record_macrobenchmark("noisy", noisy, FAST_FRAMES, "b" * 40)
+        code, result = self.compare(base, after)
+        rows = {r["name"]: r for r in result["metrics"]}
+        startup = rows["startupCold." + STARTUP]
+        self.assertGreater(startup["candidate"]["cvPct"], 20.0)
+        self.assertLess(startup["deltaPct"], -10)
+        self.assertEqual(startup["status"], perf.INSUFFICIENT)
+        self.assertIn("coefficient of variation above 20.0% in candidate", startup["reasons"])
+        self.assertEqual(rows["scrollFeed." + FRAMES]["status"], perf.IMPROVED)
+        self.assertEqual((code, result["verdict"]), (0, perf.WARN))
+        self.assertEqual(result["counts"][perf.INSUFFICIENT], 1)
+        code, result = self.compare(base, after, "--fail-on-warn")
+        self.assertEqual((code, result["verdict"]), (1, perf.WARN))
+        code, text, err = self.run_aat("perf-compare", "--root", self.project, "--baseline",
+                                       base, "--candidate", after, "--fail-on-warn")
+        self.assertEqual((code, err), (1, ""))
+        self.assertTrue(text.startswith("verdict warn"), text)
+        self.assertIn("insufficient startupCold.%s" % STARTUP, text)
+        # Noise never hides a failure: a noisy regression past the failure
+        # threshold still fails.
+        slow = [480.0, 700.0, 450.0, 470.0, 690.0]
+        worse = self.record_macrobenchmark("noisy-slow", slow, BASE_FRAMES, "c" * 40)
+        code, result = self.compare(base, worse)
+        startup = {r["name"]: r for r in result["metrics"]}["startupCold." + STARTUP]
+        self.assertGreater(startup["candidate"]["cvPct"], 20.0)
+        self.assertEqual(startup["status"], perf.FAILED)
+        self.assertEqual((code, result["verdict"]), (1, perf.FAIL))
+
+    def test_too_few_samples_are_insufficient_and_fail_on_warn_exits_1(self):
+        base = self.record_macrobenchmark("baseline", BASE_STARTUP, BASE_FRAMES, "a" * 40)
+        # Two cold starts against the default minimum of 3, even though the
+        # two that ran are much slower.
+        after = self.record_macrobenchmark("short", SLOW_STARTUP[:2], BASE_FRAMES, "b" * 40)
+        code, result = self.compare(base, after)
+        startup = {r["name"]: r for r in result["metrics"]}["startupCold." + STARTUP]
+        self.assertEqual((startup["candidate"]["n"], startup["status"]),
+                         (2, perf.INSUFFICIENT))
+        self.assertIn("2 sample(s), at least 3 required", startup["reasons"])
+        self.assertEqual((code, result["verdict"]), (0, perf.WARN))
+        code, result = self.compare(base, after, "--fail-on-warn")
+        self.assertEqual((code, result["verdict"]), (1, perf.WARN))
+        code, text, err = self.run_aat("perf-compare", "--root", self.project, "--baseline",
+                                       base, "--candidate", after, "--fail-on-warn")
+        self.assertEqual((code, err), (1, ""))
+        self.assertTrue(text.startswith("verdict warn"), text)
+        self.assertIn("insufficient startupCold.%s" % STARTUP, text)
+        # A thresholds file that accepts two samples turns it into a failure.
+        two = self.write("two-samples.json", {"default": {"minSamples": 2}})
+        code, result = self.compare(base, after, "--thresholds", two)
+        startup = {r["name"]: r for r in result["metrics"]}["startupCold." + STARTUP]
+        self.assertEqual(startup["status"], perf.FAILED)
+        self.assertEqual((code, result["verdict"]), (1, perf.FAIL))
+
     def test_environment_mismatch_warns_and_strict_environment_fails(self):
         base = self.record_macrobenchmark("baseline", BASE_STARTUP, BASE_FRAMES, "a" * 40)
         emulator = self.record_macrobenchmark("emulator", FAST_STARTUP, FAST_FRAMES, "b" * 40,

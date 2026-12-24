@@ -112,9 +112,14 @@ fixtures; nothing is measured. It covers:
   turns it into exit 1; a device and ABI mismatch warns, and
   `--strict-environment` or `strictEnvironment` in a thresholds file fails;
   `compareFields` limits which fields count; a missing metric and a shared
-  revision are reported; repeated runs give the same result.
+  revision are reported; noisy samples (coefficient of variation above
+  `maxCvPct`) and too few samples (below `minSamples`) make the metric
+  `insufficient`, which warns (exit 0) and exits 1 with `--fail-on-warn`
+  from the JSON and the text output, while a noisy regression past the
+  failure threshold still fails; repeated runs give the same result.
 
-`scripts/test_packs.py` adds four cases for `pack-specialist-devices`:
+`scripts/test_packs.py` adds four cases for `pack-specialist-devices`, and
+`TreeDigestCase` for the fingerprint they use to detect changes:
 
 - `SpecialistDevicesAssetsCase`: the manifest lists the 4 skills
   (`wear-compose-m3`, `glance-canonical-layouts`,
@@ -124,17 +129,23 @@ fixtures; nothing is measured. It covers:
   enable command and the W14 check; catalog entries point into the pack.
 - `SpecialistDevicesLifecycleCase`: in a temporary consumer project, enable
   with `--dry-run` writes nothing; enable copies all 5 assets byte for byte
-  and leaves the project's own files alone; status reports missing and
-  edited files and enable repairs them; disable with `--dry-run` keeps every
-  file; disable removes only the pack's files; enable, disable and enable
-  again works; `--state-dir` keeps the state outside the project; a project
-  asset with the same name blocks enable and nothing is written. After every
-  test, the toolkit's `.claude/`, `packs/` and `.claude-plugin/` are checked
-  unchanged, and no pack asset appears in the core directories or the plugin
-  manifest.
+  and leaves the project's own files alone; status reports a missing and an
+  edited file; enable, with or without `--dry-run`, refuses (exit 2) while
+  an edited pack file exists, keeps the edit, does not restore the missing
+  file and leaves the recorded pack state unchanged; once the edited file is
+  removed, enable restores both files; disable with `--dry-run` keeps every
+  file; disable removes only the pack's files and the skill directories it
+  empties, leaving an empty `.claude/skills` behind; enable, disable and
+  enable again works; `--state-dir` keeps the state outside the project; a
+  project asset with the same name blocks enable and nothing is written.
+  After every test, the toolkit's `.claude/`, `packs/` and `.claude-plugin/`
+  are checked unchanged (file contents, symbolic link targets and empty
+  directories), and no pack asset appears in the core directories or the
+  plugin manifest.
 - `SpecialistDevicesDiscoveryCase`: each asset resolves by canonical name,
-  ID, plugin prefix and leading slash; `wear-widgets` and
-  `glance-appwidget-updates-and-memory` route to the asset that took them
+  every capability ID, plugin prefix and leading slash, with SK-186 and
+  SK-071 resolving by consolidation into SK-185 and SK-072; `wear-widgets`
+  and `glance-appwidget-updates-and-memory` route to the asset that took them
   over; one problem statement per asset ranks it first; the invocation names
   `aat packs enable` first; `aat find --pack` and `aat show` load the pack
   asset.
@@ -164,3 +175,31 @@ Still requiring target devices, and not run:
 - A Macrobenchmark run on a device or emulator feeding `aat perf-record`;
   the T09 tests use fixture samples only.
 - Invocation of the 4 pack skills in a live session.
+
+### Revision after review, 24 December 2026
+
+The earlier text said a second `aat packs enable` repairs edited files. It
+does not: enable refuses (exit 2) while a pack file differs from both the
+pack and the recorded copy, and changes nothing. The lifecycle tests now
+cover the refusal and, separately, the restoration once the edited file is
+gone. The change-detection fingerprint now records symbolic link targets and
+empty directories, which showed that disable leaves an empty
+`.claude/skills` in a project that had none; the tests record that
+behaviour, which is unchanged. Every capability ID of the pack, SK-186 and
+SK-071 included, is resolved. `aat perf-compare` is covered for noisy and
+too few samples with `--fail-on-warn`. Issue #50 (R06.6) stays partially
+verified: these are fixture tests and nothing ran on a device.
+
+Run with Python 3.13.5 on the staged tree
+`027c7f5cd580f7de9dfbbcebf98242dc06787b25` (`git write-tree`, base commit
+`2e2e965`). That tree differs from the committed change only by this
+section of this record.
+
+| Command | Exit | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_perfcompare` | 0 | 39 tests, OK |
+| `python3 -m unittest scripts.test_packs` | 0 | 90 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | 2455 tests, OK |
+| `python3 scripts/validate_toolkit.py` and `--format json` | 0 each | 0 errors, 0 warnings, file set: git |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed; permission manifest and SBOM unchanged |
+| `ruff check --no-cache .` (Ruff 0.17.6) | 0 | All checks passed |

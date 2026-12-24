@@ -725,6 +725,12 @@ DEVICE_ASSETS = (
 # Capabilities folded into another asset of the pack: (alias, canonical).
 DEVICE_CONSOLIDATIONS = (("wear-widgets", "wear-compose-m3"),
                          ("glance-appwidget-updates-and-memory", "glance-canonical-layouts"))
+# Capability IDs folded into another ID of the same asset (the routing
+# catalog's consolidations): they resolve to the asset by "consolidation".
+DEVICE_CONSOLIDATED_IDS = {"SK-186": "SK-185", "SK-071": "SK-072"}
+# disable prunes each skill directory it empties but keeps .claude/skills
+# itself, which enable created in a project that had no skills.
+LEFTOVER_SKILLS_DIRECTORY = ".claude/skills"
 CONSUMER_FILES = {
     "settings.gradle.kts": 'rootProject.name = "consumer"\n'
                            'include(":app", ":wear", ":tv")\n',
@@ -736,19 +742,70 @@ CONSUMER_FILES = {
 
 
 def tree_digest(root):
-    """{relative path: sha256} of every file below root, links included by
-    name only."""
+    """{relative path: fingerprint} of everything below root: the sha256 of
+    each file, "link -> <target>" for each symbolic link (never followed) and
+    "empty directory" for each directory with no entries."""
     root = Path(root)
     if not root.exists():
         return {}
     out = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root).as_posix()
-        if path.is_symlink():
-            out[relative] = "link"
-        elif path.is_file():
-            out[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return out
+    for current, directories, files in os.walk(root, followlinks=False):
+        base = Path(current)
+        if base != root and not directories and not files:
+            out[base.relative_to(root).as_posix()] = "empty directory"
+        for name in directories + files:
+            path = base / name
+            relative = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                out[relative] = "link -> %s" % os.readlink(path)
+            elif name in files:
+                out[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return dict(sorted(out.items()))
+
+
+class TreeDigestCase(unittest.TestCase):
+    """The fingerprint the lifecycle cases use to detect leaks."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "a.txt").write_text("a", encoding="utf-8")
+        (self.root / "kept").mkdir()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_an_empty_directory_is_recorded(self):
+        before = tree_digest(self.root)
+        self.assertEqual(before["kept"], "empty directory")
+        (self.root / "new" / "deeper").mkdir(parents=True)
+        after = tree_digest(self.root)
+        self.assertNotEqual(after, before)
+        self.assertEqual(after["new/deeper"], "empty directory")
+        self.assertNotIn("new", after)
+        (self.root / "kept" / "file").write_text("x", encoding="utf-8")
+        self.assertNotIn("kept", tree_digest(self.root))
+
+    def test_file_contents_are_compared(self):
+        before = tree_digest(self.root)
+        (self.root / "a.txt").write_text("b", encoding="utf-8")
+        self.assertNotEqual(tree_digest(self.root), before)
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_a_link_target_is_recorded_and_not_followed(self):
+        try:
+            os.symlink("a.txt", self.root / "link")
+        except OSError as error:  # Windows without the privilege
+            self.skipTest("cannot create a symbolic link: %s" % error)
+        os.symlink("kept", self.root / "dirlink")
+        (self.root / "kept" / "inner").write_text("x", encoding="utf-8")
+        before = tree_digest(self.root)
+        self.assertEqual(before["link"], "link -> a.txt")
+        self.assertEqual(before["dirlink"], "link -> kept")
+        self.assertNotIn("dirlink/inner", before)
+        (self.root / "link").unlink()
+        os.symlink("kept/inner", self.root / "link")
+        self.assertEqual(tree_digest(self.root)["link"], "link -> kept/inner")
 
 
 class SpecialistDevicesAssetsCase(unittest.TestCase):
@@ -872,25 +929,70 @@ class SpecialistDevicesLifecycleCase(unittest.TestCase):
         self.assertEqual([(p["id"], p["enabled"], p["defaultEnabled"]) for p in body["packs"]],
                          [(DEVICES, True, False)])
 
-    def test_status_reports_a_missing_or_edited_asset_and_enable_repairs_it(self):
+    def damage_two_assets(self):
+        """Enable the pack, delete the agent and edit the TV skill."""
         self.packs_json("enable", DEVICES)
-        (self.project / ".claude/agents/device-form-factor-reviewer.md").unlink()
+        agent = self.project / ".claude/agents/device-form-factor-reviewer.md"
+        agent.unlink()
         tv = self.project / ".claude/skills/leanback-to-compose-tv-migration/SKILL.md"
         tv.write_text(tv.read_text(encoding="utf-8") + "\nlocal note\n", encoding="utf-8")
+        return agent, tv
+
+    def test_status_reports_a_missing_and_an_edited_asset(self):
+        agent, tv = self.damage_two_assets()
         code, body = self.packs_json("status")
         states = {f["path"]: f["state"] for f in body["packs"][0]["files"]}
         self.assertEqual(code, 1)
-        self.assertEqual(states[".claude/agents/device-form-factor-reviewer.md"], "missing")
-        self.assertEqual(states[".claude/skills/leanback-to-compose-tv-migration/SKILL.md"],
-                         "modified")
+        expected = {path: "ok" for path in self.installed()}
+        expected[".claude/agents/device-form-factor-reviewer.md"] = "missing"
+        expected[".claude/skills/leanback-to-compose-tv-migration/SKILL.md"] = "modified"
+        self.assertEqual(states, expected)
+
+    def test_enable_refuses_while_an_edited_asset_exists(self):
+        agent, tv = self.damage_two_assets()
+        edited = tv.read_bytes()
+        state_file = packs.state_path(self.project)
+        state_before = state_file.read_bytes()
+        project_before = tree_digest(self.project)
+        for options in (("--dry-run",), ()):
+            with self.subTest(options=options):
+                code, out, err = self.run_aat("packs", "enable", DEVICES, "--root",
+                                              self.project, *options)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(".claude/skills/leanback-to-compose-tv-migration/SKILL.md "
+                              "exists and was not installed by %s; nothing was changed"
+                              % DEVICES, err)
+                # The edit is kept, the missing agent is not restored and the
+                # recorded pack state is byte for byte the same.
+                self.assertEqual(tv.read_bytes(), edited)
+                self.assertFalse(agent.exists())
+                self.assertEqual(state_file.read_bytes(), state_before)
+                self.assertEqual(tree_digest(self.project), project_before)
+        code, body = self.packs_json("status")
+        self.assertEqual(code, 1)
+        self.assertTrue(body["packs"][0]["enabled"])
+
+    def test_enable_restores_missing_assets_once_the_edit_is_removed(self):
+        agent, tv = self.damage_two_assets()
         tv.unlink()
         code, body = self.packs_json("enable", DEVICES)
         actions = {c["path"]: c["action"] for c in body["changes"]}
         self.assertEqual(code, 0)
         self.assertEqual(actions[".claude/agents/device-form-factor-reviewer.md"], "create")
-        self.assertEqual(actions[".claude/skills/wear-compose-m3/SKILL.md"], "unchanged")
-        code, _ = self.packs_json("status")
+        self.assertEqual(actions[".claude/skills/leanback-to-compose-tv-migration/SKILL.md"],
+                         "create")
+        for path in self.installed():
+            if path not in (".claude/agents/device-form-factor-reviewer.md",
+                            ".claude/skills/leanback-to-compose-tv-migration/SKILL.md"):
+                self.assertEqual(actions[path], "unchanged", path)
+        entries = {e["name"]: e for _, e in packs._assets(manifests()[DEVICES])}
+        base = ROOT / "packs" / DEVICES
+        for name, path in (("device-form-factor-reviewer", agent),
+                           ("leanback-to-compose-tv-migration", tv)):
+            self.assertEqual(path.read_bytes(), (base / entries[name]["path"]).read_bytes())
+        code, body = self.packs_json("status")
         self.assertEqual(code, 0)
+        self.assertEqual({f["state"] for f in body["packs"][0]["files"]}, {"ok"})
 
     def test_dry_run_disable_keeps_files_then_disable_removes_only_pack_files(self):
         self.packs_json("enable", DEVICES)
@@ -904,7 +1006,9 @@ class SpecialistDevicesLifecycleCase(unittest.TestCase):
         code, body = self.packs_json("disable", DEVICES)
         self.assertEqual((code, body["enabled"]), (0, False))
         self.assertEqual(sorted(c["path"] for c in body["changes"]), self.installed())
-        self.assertEqual(self.pack_files(), [".aat/packs.json"])
+        self.assertEqual(self.pack_files(), [".aat/packs.json", LEFTOVER_SKILLS_DIRECTORY])
+        self.assertEqual(tree_digest(self.project)[LEFTOVER_SKILLS_DIRECTORY],
+                         "empty directory")
         for relative, digest in self.consumer_before.items():
             self.assertEqual(tree_digest(self.project)[relative], digest)
         for name in ("wear-compose-m3", "glance-canonical-layouts",
@@ -924,7 +1028,7 @@ class SpecialistDevicesLifecycleCase(unittest.TestCase):
             self.assertEqual({c["action"] for c in body["changes"]}, {"create"})
             code, _ = self.packs_json("disable", DEVICES)
             self.assertEqual(code, 0)
-        self.assertEqual(self.pack_files(), [".aat/packs.json"])
+        self.assertEqual(self.pack_files(), [".aat/packs.json", LEFTOVER_SKILLS_DIRECTORY])
 
     def test_state_dir_outside_the_project(self):
         state_dir = Path(self._tmp.name) / "state"
@@ -936,7 +1040,7 @@ class SpecialistDevicesLifecycleCase(unittest.TestCase):
         self.assertFalse(body["packs"][0]["enabled"])  # the default state knows nothing
         code, body = self.packs_json("disable", DEVICES, "--state-dir", state_dir)
         self.assertEqual(code, 0)
-        self.assertEqual(self.pack_files(), [])
+        self.assertEqual(self.pack_files(), [LEFTOVER_SKILLS_DIRECTORY])
 
     def test_enable_never_writes_the_toolkit_claude_directory(self):
         core_agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
@@ -981,16 +1085,29 @@ class SpecialistDevicesDiscoveryCase(unittest.TestCase):
 
     def test_names_ids_and_plugin_prefix_resolve(self):
         plugin = self.registry.plugin
+        seen = set()
         for name, kind, capabilities, _, _ in DEVICE_ASSETS:
-            for query, matched_by in ((name, "canonical_name"), (capabilities[0], "id"),
-                                      (capabilities[0].lower(), "id"),
-                                      ("%s:%s" % (plugin, name), "canonical_name"),
-                                      ("/" + name, "canonical_name")):
+            queries = [(name, "canonical_name"), ("%s:%s" % (plugin, name), "canonical_name"),
+                       ("/" + name, "canonical_name")]
+            for capability in capabilities:
+                how = "consolidation" if capability in DEVICE_CONSOLIDATED_IDS else "id"
+                queries += [(capability, how), (capability.lower(), how)]
+                seen.add(capability)
+            for query, matched_by in queries:
                 with self.subTest(query=query):
                     resolution = self.registry.resolve(query)
                     self.assertEqual(resolution.entry["canonical_name"], name)
                     self.assertEqual(resolution.entry["kind"], kind)
                     self.assertEqual(resolution.matched_by, matched_by)
+        # Every capability ID of the pack was resolved, the second IDs of the
+        # Wear (SK-186) and Glance (SK-071) skills included.
+        self.assertEqual(seen, {"AG-052", "SK-185", "SK-186", "SK-072", "SK-071", "SK-111",
+                                "SK-153"})
+        self.assertEqual(seen, {c for e in packs._assets(manifests()[DEVICES])
+                                for c in e[1]["capabilities"]})
+        routing = registry.load_routing(ROOT)
+        self.assertEqual({c["from"]: c["into"] for c in routing["consolidations"]
+                          if c["from"] in seen}, DEVICE_CONSOLIDATED_IDS)
 
     def test_consolidated_capabilities_route_to_their_asset(self):
         for alias, canonical in DEVICE_CONSOLIDATIONS:
