@@ -40,6 +40,6 @@ Pass that complete JSON contract, with its elements and their resolved
 properties, to the skill. The text summary alone is not a contract.
 
 This command only builds the screen contract. It is not the consolidated
-`ui` capability (SK-180) of the catalog: `aat find ui` and `aat show ui`
+`ui` capability (SK-180) of the catalog: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find ui` and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" show ui`
 resolve that name to the `android-ui-engineering` skill, which implements the
 screen from a ready contract. Suggest that skill once the contract is ready.

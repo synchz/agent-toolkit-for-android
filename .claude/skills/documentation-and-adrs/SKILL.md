@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Write decision records and developer documentation where every claim has a
 source. This skill does not make the decision itself (see
 `planning-and-task-breakdown`) and does not document end users' help pages.
@@ -39,7 +45,7 @@ An accepted record is not edited in substance; supersede it with a new one.
 
 1. Collect sources before writing: project files (`build.gradle.kts`,
    `gradle/libs.versions.toml`, `AndroidManifest.xml`, source files with
-   line numbers), `aat inspect --root .` output, and primary documentation
+   line numbers), `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` output, and primary documentation
    (developer.android.com, kotlinlang.org, AndroidX release notes, library
    changelogs).
 2. Source-driven check: for each API, version, default or behavior the
@@ -76,9 +82,9 @@ Record the exit code of each command a document claims works:
 - Run each documented Gradle command, for example
   `./gradlew :<module>:testDebugUnitTest`, and record the result next to the
   claim or mark it not run.
-- `aat refine --root . --story <story.md>` checks a story that references the
+- `python3 -I -B <toolkit>/scripts/aat.py refine --root . --story <story.md>` checks a story that references the
   decision.
-- `aat inspect --root .` confirms build facts quoted in the document.
+- `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` confirms build facts quoted in the document.
 
 Writing a document is structural work; it is not evidence that the
 described behavior runs in Claude or on Android.

@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -1102,6 +1103,20 @@ class DocsCase(unittest.TestCase):
                      "`aat release-readiness [--root PATH]"):
             self.assertIn(line, text)
         self.assertIn("never publishes", text)
+
+    def test_entry_point_paths_and_arguments_are_quoted_one_by_one(self):
+        text = " ".join(CLI_DOC.read_text(encoding="utf-8").split())
+        self.assertIn("Each path and each argument is its own shell word", text)
+        self.assertIn("never join the command and its arguments into one quoted string",
+                      text)
+        example = re.search(r"`(python3 -I -B '[^`]*)`", text)
+        self.assertIsNotNone(example)
+        words = shlex.split(example.group(1))
+        self.assertEqual(words[:3], ["python3", "-I", "-B"])
+        self.assertTrue(words[3].endswith("/scripts/aat.py"))
+        self.assertIn(" ", words[3])
+        self.assertEqual(words[4], "inspect")
+        self.assertTrue(words[5].startswith("--root=") and " " in words[5])
 
     def test_readme_links_the_page(self):
         self.assertIn("(docs/cli.md)", (ROOT / "README.md").read_text(encoding="utf-8"))

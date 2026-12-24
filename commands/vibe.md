@@ -38,6 +38,6 @@ Never answer a clarification question yourself and never pick an option for
 the user: only the owner or a delegated architect named at start may answer,
 in their own name and role. Starting, answering, resuming, amending and
 exporting a run write its run directory, so they are not run from this
-command. When the user asks for one, show the matching `aat vibe start`,
+command. When the user asks for one, show the matching `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" vibe start`,
 `answer`, `resume`, `amend` or `export` command line from docs/vibe-mode.md
 and let the user run it or approve it.

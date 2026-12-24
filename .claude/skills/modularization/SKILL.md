@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Decide and implement module boundaries so dependencies point one way and
 builds stay fast. This skill does not choose the overall architecture of a new
 app (`android-select-architecture`) or write convention plugin internals in
@@ -29,7 +35,7 @@ Covers: modularization.
 
 ## Procedure
 
-1. Profile: `aat inspect --root .` lists modules and their declared
+1. Profile: `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` lists modules and their declared
    dependencies with file and line. Draw the current graph before proposing a
    change.
 2. Decide whether to split. Split when a part has its own team or release
@@ -84,7 +90,7 @@ Covers: modularization.
 - `./gradlew :<module>:testDebugUnitTest` proves moved code still behaves.
 - `./gradlew :app:assembleDebug --profile` before and after shows the build
   time effect; compare like with like.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   seals evidence.
 
 Report success only with recorded exit codes. A dependency diagram drawn from

@@ -7,7 +7,7 @@ They are not defined by this skill. When the project has none, ask before
 adding one; do not invent durations.
 
 The same tokens make up the `motion` part of the design catalog in an
-`aat ui` screen request (`ui-from-image` skill):
+`python3 -I -B <toolkit>/scripts/aat.py ui` screen request (`ui-from-image` skill):
 
 ```json
 "motion": {
