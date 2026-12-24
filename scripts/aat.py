@@ -331,7 +331,8 @@ def _add_onboarding(commands):
                          help="print the planned changes and write nothing")
     command.add_argument("--format", choices=FORMATS, default="text",
                          help="output format (default: text); the JSON document holds the "
-                              "full new CLAUDE.md content, so review it before sharing it")
+                              "full new CLAUDE.md content and the text diff shows existing "
+                              "lines as context, so review either before sharing it")
     command.set_defaults(handler=run_init)
 
 

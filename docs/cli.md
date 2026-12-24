@@ -136,8 +136,10 @@ and the full new `content`, `null` when unchanged), `markers` and `written`,
 the paths written by this run.
 
 The JSON `content` of `CLAUDE.md` is the whole file, including the existing
-project instructions. They may be confidential: review the output before you
-paste it into an issue, a pull request or public logs, such as those of a
+project instructions. The text output of a change shows existing lines too:
+each diff has a line of the existing text as context around the managed
+section. Those instructions may be confidential: review either output before
+you paste it into an issue, a pull request or public logs, such as those of a
 public CI run.
 
 Fail closed, exit 2 with nothing written: a target or parent directory that
@@ -145,21 +147,48 @@ is a link or of the wrong type (a FIFO, a device, a `.claude` that is a
 file), a `CLAUDE.md` with more than one hard link, a path that leaves the
 root, repeated, unbalanced or reversed markers, a `CLAUDE.md` that is not
 UTF-8 text or is larger than 1 MiB before or after the change, a leftover
-`.CLAUDE.md.aat-init.tmp` from an interrupted run (named in the message and
+`.CLAUDE.md.aat-init.<random>.tmp` (or `.CLAUDE.md.aat-init.tmp` of an
+earlier version) from an interrupted run (named in the message and
 left in place for you to look at and remove), and a root that is the toolkit
 itself.
 
 The plan is bound to what it read. Before the first write, `aat init` checks
-that the root is the same directory (device and inode), that every parent
-directory is the same, and that an existing `CLAUDE.md` has the same
-identity, size, times, mode and SHA-256 digest; any change in between is
-refused with nothing written. Every file operation is relative to directory
-descriptors opened without following links, so a directory replaced by a
-link during the run is not followed. A replacement is written to a
-temporary file created with mode 0600, given the original mode on its open
-descriptor, and renamed over `CLAUDE.md`; the temporary file is removed when
-a step fails. A platform without directory-relative file operations is
-refused.
+every action, `unchanged` ones included: that the root is the same directory
+(device and inode), that every parent directory is the same, that an existing
+`CLAUDE.md` has the same identity, size, times, mode and SHA-256 digest, and
+that an existing `.aat/config.json` has the same identity, size, times and
+mode; any change in between is refused with nothing written. Every file
+operation is relative to directory descriptors opened without following
+links, so a directory replaced by a link during the run is not followed.
+
+Each file is written to a temporary file with a random name,
+`.<name>.aat-init.<random>.tmp`, created exclusively without following links
+and synced to disk. A new file is published with a hard link that fails when
+the name exists, so a failed write, such as a full disk, leaves no partial
+`CLAUDE.md` or `.aat/config.json` and the next run creates it; a new
+`.aat` directory is removed again. A replacement is created with mode 0600,
+given the original mode on its open descriptor, and renamed over
+`CLAUDE.md`. Right before publishing, the temporary name must still be the
+file that was written (same device and inode, a regular file), the parent
+path, walked again from the root without following links, must still end at
+the checked directory, and the root path must still name the planned root.
+Right after publishing, and again after the last write, each written path
+must still be that file in that directory. A directory moved out of the root
+or a temporary name swapped for another file is reported as an error, exit 2,
+never as success. The temporary name is removed on failure only while it is
+still the file this run wrote, so a file put in its place is left alone. A
+platform without directory-relative file operations is refused.
+
+Trust boundary: these checks narrow the window for a concurrent change to the
+project tree but cannot close it. A process that can write to the project
+directories can still move a directory or swap a name between the last check
+and the rename or link; `aat init` then reports an error and names the path to
+check, but does not undo the change, and a file it wrote may be in the moved
+directory. If it is stopped between the hard link and the removal of the
+temporary name, the new file is complete but has a second name: a new
+`CLAUDE.md` is then refused as hard-linked until the temporary file is
+removed. Run `aat init` on a project that no other user
+or process changes during the run.
 
 ## doctor
 

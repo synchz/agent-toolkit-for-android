@@ -18,14 +18,33 @@ apply(root, report) carries out a plan. Running twice gives the same files:
 the second plan reports every action as `unchanged`.
 
 The plan is bound to what it saw: the identity (device and inode) of the root
-and of every parent directory, and the identity, size, times, mode and
-SHA-256 digest of an existing CLAUDE.md. apply() checks all of them before it
-writes anything and refuses a plan whose root, directories or file changed in
-between. Every file operation is relative to a directory descriptor opened
-with O_NOFOLLOW from the root descriptor, so a directory swapped for a link
-after the check is not followed. A replacement is written to a temporary file
-created with mode 0600, given the original mode with fchmod, and renamed over
-the target; it is removed again when any step fails.
+and of every parent directory, the identity, size, times, mode and SHA-256
+digest of an existing CLAUDE.md, and the identity, size, times and mode of an
+existing .aat/config.json. apply() checks every action, unchanged ones
+included, before it writes anything and refuses a plan whose root,
+directories or files changed in between. Every file operation is relative to
+a directory descriptor opened with O_NOFOLLOW from the root descriptor, so a
+directory swapped for a link after the check is not followed.
+
+Each file is written to a temporary file with a random name, created with
+O_CREAT|O_EXCL|O_NOFOLLOW beside the target and fsynced. A new file is
+published with link(), which never replaces an existing name, so a failed
+write leaves no partial file; a replacement is created with mode 0600, given
+the original mode with fchmod and renamed over the target. Right before
+publishing, the temporary name must still be the file written (same device
+and inode, a regular file) and the parent path, walked again from the root
+with O_NOFOLLOW, must still end at the checked directory, and the root path
+must still name the planned root. Right after publishing, and again after the
+last write, the target must be that file in that place. A temporary name is
+removed only while it is still the file this run wrote, and directories this
+run created are removed when their file could not be created.
+
+These checks narrow the window for a concurrent change but cannot close it:
+a process that can write to the project can still swap a directory or a name
+between the last check and the rename or link. Such a change is reported as
+an error, never as success, but it is not undone. aat init protects against
+mistakes and links or files put in place before or during the run, not
+against a concurrent writer it cannot lock out.
 
 Fail closed: a target that is a link, a hard-linked CLAUDE.md, a parent
 directory that is a link or not a directory, a CLAUDE.md that is not a regular
@@ -104,8 +123,10 @@ def relative_problem(value):
 
 
 _DIR_FD_OK = bool(_NOFOLLOW and _DIRECTORY
-                  and {os.open, os.stat, os.mkdir, os.rename, os.unlink} <= os.supports_dir_fd
-                  and os.stat in os.supports_follow_symlinks)
+                  and {os.open, os.stat, os.mkdir, os.rename, os.unlink, os.link,
+                       os.rmdir} <= os.supports_dir_fd
+                  and {os.stat, os.link} <= os.supports_follow_symlinks
+                  and os.listdir in os.supports_fd)
 
 
 def _require_dir_fd():
@@ -312,7 +333,11 @@ def merge(existing, section):
 
 
 def diff_lines(relative, old, new):
-    """A unified diff of old to new with one line of context, line endings removed."""
+    """A unified diff of old to new with one line of context, line endings removed.
+
+    The context lines are existing CLAUDE.md text, which may be confidential
+    project instructions, like the full `content` of the JSON document.
+    """
     before = [line.rstrip("\r\n") for line in split_lines(old)]
     after = [line.rstrip("\r\n") for line in split_lines(new)]
     return list(difflib.unified_diff(before, after, "a/" + relative, "b/" + relative,
@@ -320,11 +345,20 @@ def diff_lines(relative, old, new):
 
 
 def _temporary_name(name):
-    return "." + name + ".aat-init.tmp"
+    """A new temporary name beside name, with a random part."""
+    return ".%s.aat-init.%s.tmp" % (name, os.urandom(8).hex())
 
 
-def _leftover_error(relative):
-    shown = "/".join(relative.split("/")[:-1] + [_temporary_name(relative.split("/")[-1])])
+def _leftovers(directory, name):
+    """Temporary files of earlier runs beside name, including the fixed name
+    `.<name>.aat-init.tmp` of earlier versions."""
+    prefix = "." + name + ".aat-init."
+    return sorted(entry for entry in os.listdir(directory)
+                  if entry.startswith(prefix) and entry.endswith(".tmp"))
+
+
+def _leftover_error(relative, found):
+    shown = "/".join(relative.split("/")[:-1] + [found])
     return InitError("%s is left over from an earlier run; look at it, remove it and run "
                      "aat init again, nothing was changed" % shown)
 
@@ -332,8 +366,9 @@ def _leftover_error(relative):
 def _leftover(directory, name, relative):
     """Refuse when a temporary file of an earlier run is in the way. It is not
     removed: it may hold text nobody has looked at yet."""
-    if _lstat_at(directory, _temporary_name(name)) is not None:
-        raise _leftover_error(relative)
+    found = _leftovers(directory, name)
+    if found:
+        raise _leftover_error(relative, found[0])
 
 
 def _read_at(directory, name, relative):
@@ -373,13 +408,13 @@ def _observe(root_fd, relative, read):
     try:
         info = None if missing else _lstat_at(directory, name)
         _check_kind(info, relative)
-        data, leftover = None, False
+        data, leftover = None, None
         if info is not None and read:
             info, data = _read_at(directory, name, relative)
-            leftover = _lstat_at(directory, _temporary_name(name)) is not None
+            leftover = next(iter(_leftovers(directory, name)), None)
         return {"parents": parents, "missing": missing, "exists": info is not None,
                 "leftover": leftover,
-                "state": _state(info) if data is not None else None,
+                "state": _state(info) if info is not None else None,
                 "sha256": hashlib.sha256(data).hexdigest() if data is not None else None,
                 "data": data}
     finally:
@@ -425,7 +460,7 @@ def plan(root, toolkit_version="unknown", toolkit_root=None):
     elif action == CREATE:  # an existing empty file is appended to, not created
         action = APPEND
     if action in (APPEND, UPDATE) and seen["leftover"]:
-        raise _leftover_error(relative)
+        raise _leftover_error(relative, seen["leftover"])
     if action != UNCHANGED and len(text.encode("utf-8")) > MAX_CLAUDE_BYTES:
         raise InitError("%s would be larger than 1 MiB with the managed section; nothing was "
                         "changed" % relative)
@@ -451,8 +486,9 @@ def _changed(relative):
 
 
 def _prepare(root_fd, action, expected):
-    """Check one action against its binding. Returns (directory descriptor,
-    parents to create, name); the caller closes the descriptor."""
+    """Check one action, unchanged ones included, against its binding. Returns
+    (directory descriptor, parents to create, name); the caller closes the
+    descriptor."""
     relative = action["path"]
     directory, missing, name, parents = _walk(root_fd, relative)
     try:
@@ -464,15 +500,20 @@ def _prepare(root_fd, action, expected):
         if action["action"] == CREATE:
             if info is not None:
                 raise InitError("%s appeared after the plan; nothing was changed" % relative)
+        elif info is None:
+            raise InitError("%s disappeared after the plan; nothing was changed" % relative)
+        elif expected["sha256"] is None:
+            # A file plan() did not read (an existing .aat/config.json) is bound
+            # to its identity, size, times, mode and link count.
+            if _state(info) != expected["state"]:
+                raise _changed(relative)
         else:
-            if info is None:
-                raise InitError("%s disappeared after the plan; nothing was changed"
-                                % relative)
             current, data = _read_at(directory, name, relative)
             if (_state(current) != expected["state"]
                     or hashlib.sha256(data).hexdigest() != expected["sha256"]):
                 raise _changed(relative)
-            _leftover(directory, name, relative)
+            if action["action"] != UNCHANGED:
+                _leftover(directory, name, relative)
         return directory, missing, name
     except BaseException:
         os.close(directory)
@@ -485,90 +526,214 @@ def _write_all(descriptor, data):
         view = view[os.write(descriptor, view):]
 
 
-def _create_at(directory, missing, name, relative, data):
-    opened = []
+def _same_file(directory, name, info):
+    """True when name in directory is, without following a link, the regular
+    file that info (an fstat of an open descriptor) describes."""
+    current = _lstat_at(directory, name)
+    return (current is not None and stat.S_ISREG(current.st_mode)
+            and _identity(current) == _identity(info))
+
+
+def _moved(relative):
+    return InitError("a directory of %s moved during the run, so the planned path no longer "
+                     "names the directory that was checked; check %s, the run did not "
+                     "complete" % (relative, relative))
+
+
+def _attached(root_fd, relative, directory):
+    """Raise unless walking the parents of relative again from root_fd, without
+    following links, ends at the directory descriptor (same device and inode).
+
+    A descriptor stays valid when its directory is moved, even out of the root,
+    so the descriptor alone does not prove that a write lands under the root.
+    """
     try:
-        for part in missing:
-            try:
-                os.mkdir(part, 0o755, dir_fd=directory)
-            except FileExistsError:
-                raise InitError("%s appeared after the plan; nothing more was changed"
-                                % part) from None
-            directory = os.open(part, _DIR_FLAGS, dir_fd=directory)
-            opened.append(directory)
+        current, missing, _, _ = _walk(root_fd, relative)
+    except InitError:
+        raise _moved(relative) from None
+    try:
+        same = not missing and _identity(os.fstat(current)) == _identity(os.fstat(directory))
+    finally:
+        os.close(current)
+    if not same:
+        raise _moved(relative)
+
+
+def _make_parents(directory, missing, opened, created):
+    """Create the missing parent directories below directory. Each descriptor
+    is added to opened (the caller closes them) and each new directory to
+    created as (parent descriptor, name, identity). Returns the deepest."""
+    for part in missing:
         try:
-            descriptor = os.open(name, _NEW_FLAGS, 0o644, dir_fd=directory)
+            os.mkdir(part, 0o755, dir_fd=directory)
         except FileExistsError:
             raise InitError("%s appeared after the plan; nothing more was changed"
-                            % relative) from None
+                            % part) from None
+        child = os.open(part, _DIR_FLAGS, dir_fd=directory)
+        opened.append(child)
+        created.append((directory, part, _identity(os.fstat(child))))
+        directory = child
+    return directory
+
+
+def _remove_parents(created):
+    """Remove the directories _make_parents created, deepest first, while each is
+    still the directory this run made. A directory that is not empty stays."""
+    for parent, part, identity in reversed(created):
+        current = _lstat_at(parent, part)
+        if current is None or not stat.S_ISDIR(current.st_mode) or _identity(current) != identity:
+            return
         try:
-            _write_all(descriptor, data)
-        finally:
-            os.close(descriptor)
-    finally:
-        for descriptor in opened:
-            os.close(descriptor)
+            os.rmdir(part, dir_fd=parent)
+        except OSError:
+            return
 
 
-def _replace_at(directory, name, relative, data, expected):
-    """Write data to a 0600 temporary file beside name, give it the original
-    mode and rename it over name. The temporary file is removed on failure."""
-    temporary = _temporary_name(name)
+def _new_temporary(directory, name, mode):
+    for _ in range(4):
+        temporary = _temporary_name(name)
+        try:
+            return temporary, os.open(temporary, _NEW_FLAGS, mode, dir_fd=directory)
+        except FileExistsError:
+            continue
+    raise InitError("no unused temporary name was found beside %s; nothing more was changed"
+                    % name)
+
+
+def _discard(directory, temporary, info):
+    """Remove the temporary name only while it is still the file this run
+    created, so a file someone put in its place is never removed."""
     try:
-        descriptor = os.open(temporary, _NEW_FLAGS, 0o600, dir_fd=directory)
-    except FileExistsError:
-        _leftover(directory, name, relative)
-        raise
+        if _same_file(directory, temporary, info):
+            os.unlink(temporary, dir_fd=directory)
+    except OSError:
+        pass
+
+
+def _publish(directory, name, relative, data, check, expected=None):
+    """Write data to a new temporary file beside name and publish it as name.
+
+    The temporary file has a random name and is created with O_EXCL and
+    O_NOFOLLOW. A new file (expected is None) is created with mode 0644 (less
+    the umask) and published with link(), which fails when name exists, so a
+    failure at any step leaves no partial name. A replacement is created with
+    mode 0600, given the original mode with fchmod and renamed over name after
+    name is checked against expected. Right before publishing, the temporary
+    name must still be the file written (same device and inode, a regular
+    file) and check() must pass; right after, name must be that file. The
+    temporary name is removed on failure only while it is still that file.
+    Returns the fstat of the published file.
+    """
+    temporary, descriptor = _new_temporary(directory, name,
+                                           0o644 if expected is None else 0o600)
     try:
+        info = os.fstat(descriptor)
         try:
             _write_all(descriptor, data)
             os.fsync(descriptor)
-            os.fchmod(descriptor, expected["state"][5])
-        finally:
-            os.close(descriptor)
-        current = _lstat_at(directory, name)
-        if current is None or _state(current) != expected["state"]:
-            raise _changed(relative)
-        os.rename(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
-    except BaseException:
-        try:
-            os.unlink(temporary, dir_fd=directory)
-        except OSError:
-            pass
-        raise
+            if expected is not None:
+                os.fchmod(descriptor, expected["state"][5])
+            if not _same_file(directory, temporary, info):
+                raise InitError("the temporary file of %s was replaced during the write; "
+                                "%s was not written" % (relative, relative))
+            check()
+            if expected is None:
+                try:
+                    os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory,
+                            follow_symlinks=False)
+                except FileExistsError:
+                    raise InitError("%s appeared after the plan; nothing more was changed"
+                                    % relative) from None
+            else:
+                current = _lstat_at(directory, name)
+                if current is None or _state(current) != expected["state"]:
+                    raise _changed(relative)
+                os.rename(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+        except BaseException:
+            _discard(directory, temporary, info)
+            raise
+        _discard(directory, temporary, info)  # the second name a link() leaves
+        if not _same_file(directory, name, info):
+            raise InitError("%s was replaced by another file while it was written; check "
+                            "%s, the run did not complete" % (relative, relative))
+        check()
+        return info
+    finally:
+        os.close(descriptor)
 
 
 def apply(root, report):
     """Carry out the actions of a plan. Returns the paths written.
 
-    Every action is checked against the plan before the first write; a root,
-    parent directory or file that changed is refused with nothing written.
+    Every action, unchanged ones included, is checked against the plan before
+    the first write; a root, parent directory or file that changed is refused
+    with nothing written. Each file is published only while its directory is
+    still where the plan found it under the root, and the run reports success
+    only when, after the last write, every written path still names the
+    validated directory and the file this run wrote.
     """
     binding = getattr(report, "binding", None)
     if binding is None:
         raise InitError("the plan was not made by plan(); nothing was changed")
     _require_dir_fd()
     root_fd = _open_root(root, follow=True)
-    prepared = []
+    opened, published = [], []
+
+    def root_in_place():
+        moved = InitError("the root moved during the run; check the project, the run did "
+                          "not complete")
+        try:
+            again = _open_root(root, follow=True)
+        except InitError:
+            raise moved from None
+        try:
+            if _identity(os.fstat(again)) != binding["root"]:
+                raise moved
+        finally:
+            os.close(again)
+
+    def in_place(relative, directory):
+        def check():
+            _attached(root_fd, relative, directory)
+            root_in_place()
+        return check
+
     try:
         if _identity(os.fstat(root_fd)) != binding["root"]:
             raise InitError("the root is not the directory that was planned; nothing was "
                             "changed")
-        pending = [a for a in report["actions"] if a["action"] != UNCHANGED]
-        for action in pending:
+        prepared = []
+        for action in report["actions"]:
             prepared.append(_prepare(root_fd, action, binding["targets"][action["path"]]))
-        written = []
-        for action, (directory, missing, name) in zip(pending, prepared):
+            opened.append(prepared[-1][0])
+        for action, (directory, missing, name) in zip(report["actions"], prepared):
+            if action["action"] == UNCHANGED:
+                continue
+            relative = action["path"]
             data = action["content"].encode("utf-8")
             if action["action"] == CREATE:
-                _create_at(directory, missing, name, action["path"], data)
+                created = []
+                try:
+                    directory = _make_parents(directory, missing, opened, created)
+                    info = _publish(directory, name, relative, data,
+                                    in_place(relative, directory))
+                except BaseException:
+                    _remove_parents(created)
+                    raise
             else:
-                _replace_at(directory, name, action["path"], data,
-                            binding["targets"][action["path"]])
-            written.append(action["path"])
-        return written
+                info = _publish(directory, name, relative, data,
+                                in_place(relative, directory), binding["targets"][relative])
+            published.append((relative, directory, name, info))
+        for relative, directory, name, info in published:
+            _attached(root_fd, relative, directory)
+            if not _same_file(directory, name, info):
+                raise InitError("%s was replaced by another file during the run; check %s, "
+                                "the run did not complete" % (relative, relative))
+        if published:
+            root_in_place()
+        return [relative for relative, _, _, _ in published]
     finally:
-        for directory, _, _ in prepared:
+        for directory in opened:
             os.close(directory)
         os.close(root_fd)
 

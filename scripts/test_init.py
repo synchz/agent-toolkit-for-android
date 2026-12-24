@@ -401,6 +401,10 @@ class JsonCase(InitBase):
         section = cli_doc.split("## init", 1)[1].split("\n## ", 1)[0]
         self.assertIn("confidential", section)
         self.assertIn("public logs", section)
+        # The text diff of a change shows a line of the existing text as context.
+        self.assertIn("text output of a change", section)
+        self.assertIn("context", help_text.split("--format", 1)[1])
+        self.assertIn("confidential", init_project.diff_lines.__doc__)
 
 
 class PathSafetyCase(InitBase):
@@ -497,12 +501,14 @@ class PathSafetyCase(InitBase):
         self.assertTrue((root / ".aat" / "config.json").is_file())
 
     def test_leftover_temporary_file_is_named_kept_and_nothing_replaced(self):
-        for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
-            with self.subTest(name=name):
+        for name, temporary in (("CLAUDE.md", ".CLAUDE.md.aat-init.tmp"),
+                                (".claude/CLAUDE.md", ".CLAUDE.md.aat-init.tmp"),
+                                ("CLAUDE.md", ".CLAUDE.md.aat-init.0123456789abcdef.tmp")):
+            with self.subTest(name=name, temporary=temporary):
                 root = self.project(USER_TEXT, name=name)
-                leftover = (root / name).with_name(".CLAUDE.md.aat-init.tmp")
+                leftover = (root / name).with_name(temporary)
                 leftover.write_text("someone else's\n", encoding="utf-8")
-                shown = name.replace("CLAUDE.md", ".CLAUDE.md.aat-init.tmp")
+                shown = name.replace("CLAUDE.md", temporary)
                 self.assert_refused(root, shown + " is left over")
                 done = self.cli("--root", root, "--dry-run")
                 self.assertEqual(done.returncode, 2)
@@ -643,7 +649,8 @@ class PlanBindingCase(InitBase):
 
     def test_parent_swapped_during_the_write_is_not_followed(self):
         # The write goes through the descriptor of the directory that was
-        # checked, so a link put in its place mid-write leads nowhere.
+        # checked, so a link put in its place mid-write leads nowhere, and the
+        # moved directory is not written either: the run is refused.
         root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
         outside = root.parent / "outside"
         outside.mkdir()
@@ -658,11 +665,16 @@ class PlanBindingCase(InitBase):
             real(descriptor, data)
         init_project._write_all = swap_then_write
         self.addCleanup(setattr, init_project, "_write_all", real)
-        init_project.apply(root, report)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("moved during the run", str(caught.exception))
         self.assertEqual(sorted(p.name for p in outside.iterdir()), ["CLAUDE.md"])
         self.assertEqual((outside / "CLAUDE.md").read_text(encoding="utf-8"), "outside\n")
-        written = (root / ".claude-old" / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertEqual(written, report["actions"][0]["content"])
+        self.assertEqual(sorted(p.name for p in (root / ".claude-old").iterdir()),
+                         ["CLAUDE.md"])
+        self.assertEqual((root / ".claude-old" / "CLAUDE.md").read_text(encoding="utf-8"),
+                         USER_TEXT)
+        self.assertFalse((root / ".aat").exists())
 
     def test_report_without_binding_is_refused(self):
         root = self.project(USER_TEXT)
@@ -711,7 +723,8 @@ class TemporaryFileCase(InitBase):
                 # The first write is the CLAUDE.md replacement, the second the new config.
                 self.assertEqual(seen[0], (0o600, 0))
                 self.assertEqual((root / "CLAUDE.md").stat().st_mode & 0o777, mode)
-                self.assertFalse((root / ".CLAUDE.md.aat-init.tmp").exists())
+                self.assertEqual((root / "CLAUDE.md").stat().st_nlink, 1)
+                self.assertEqual(temporaries(root), [])
 
     def test_failed_write_removes_the_temporary_file(self):
         root = self.project(USER_TEXT)
@@ -742,6 +755,279 @@ class TemporaryFileCase(InitBase):
         init_project.os.rename = real
         self.assertEqual(sorted(p.name for p in root.iterdir()), ["CLAUDE.md"])
         self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+
+
+def temporaries(top):
+    """Every aat init temporary name under top."""
+    return sorted(p.relative_to(top).as_posix() for p in Path(top).rglob("*")
+                  if ".aat-init." in p.name)
+
+
+class MovedOutOfRootCase(InitBase):
+    """A directory moved out of the root mid-run is never written as if it
+    were still the planned one, and the run does not report success (B02)."""
+
+    def patch(self, name, replacement):
+        real = getattr(init_project, name)
+        setattr(init_project, name, replacement)
+        self.addCleanup(setattr, init_project, name, real)
+
+    def test_dot_claude_moved_out_during_the_write_is_not_written(self):
+        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+        moved = root.parent / "moved"
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project._write_all
+
+        def move_then_write(descriptor, data):
+            if (root / ".claude").exists():
+                os.rename(root / ".claude", moved)
+            real(descriptor, data)
+        self.patch("_write_all", move_then_write)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("moved during the run", str(caught.exception))
+        self.assertIn("did not complete", str(caught.exception))
+        self.assertNotIn(str(root.parent), str(caught.exception))
+        self.assertEqual(sorted(p.name for p in moved.iterdir()), ["CLAUDE.md"])
+        self.assertEqual((moved / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+        self.assertEqual(sorted(p.name for p in root.iterdir()), [])
+
+    def test_dot_claude_moved_out_after_the_rename_is_not_reported_as_written(self):
+        root = self.project(USER_TEXT, name=".claude/CLAUDE.md")
+        moved = root.parent / "moved"
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project.os.rename
+
+        def rename_then_move(*args, **kwargs):
+            real(*args, **kwargs)
+            real(str(root / ".claude"), str(moved))
+        init_project.os.rename = rename_then_move
+        self.addCleanup(setattr, init_project.os, "rename", real)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        init_project.os.rename = real
+        self.assertIn("moved during the run", str(caught.exception))
+        self.assertFalse((root / ".aat").exists())
+        self.assertEqual(temporaries(root.parent), [])
+
+    def test_aat_moved_out_while_the_config_is_created_is_not_written(self):
+        root = self.project(USER_TEXT)
+        moved = root.parent / "moved"
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real, calls = init_project._write_all, []
+
+        def move_then_write(descriptor, data):
+            calls.append(1)
+            if len(calls) == 2:
+                os.rename(root / ".aat", moved)
+            real(descriptor, data)
+        self.patch("_write_all", move_then_write)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("a directory of .aat/config.json moved", str(caught.exception))
+        self.assertEqual(list(moved.iterdir()), [])
+        self.assertFalse((root / ".aat").exists())
+
+    def test_root_moved_during_the_write_is_not_reported_as_written(self):
+        root = self.project(USER_TEXT)
+        moved = root.parent / "moved"
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project._write_all
+
+        def move_then_write(descriptor, data):
+            if root.exists():
+                os.rename(root, moved)
+            real(descriptor, data)
+        self.patch("_write_all", move_then_write)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("the root moved during the run", str(caught.exception))
+        self.assertEqual((moved / "CLAUDE.md").read_text(encoding="utf-8"), USER_TEXT)
+        self.assertEqual(temporaries(moved), [])
+
+
+class TemporarySubstitutionCase(InitBase):
+    """The temporary name is checked against the written file before and after
+    publishing, and cleanup never removes a file put in its place (B06)."""
+
+    def swap_temporaries(self, directory, target):
+        for path in Path(directory).iterdir():
+            if ".aat-init." in path.name:
+                path.unlink()
+                path.symlink_to(target)
+
+    def projects(self):
+        yield "update", self.project(USER_TEXT)
+        yield "create", self.project()
+
+    def test_temporary_names_are_random(self):
+        names = {init_project._temporary_name("CLAUDE.md") for _ in range(50)}
+        self.assertEqual(len(names), 50)
+        for name in names:
+            self.assertRegex(name, r"\A\.CLAUDE\.md\.aat-init\.[0-9a-f]{16}\.tmp\Z")
+
+    def test_temporary_swapped_for_a_link_after_the_write_is_refused(self):
+        for kind, root in self.projects():
+            with self.subTest(kind=kind):
+                before = (root / "CLAUDE.md").read_bytes() if kind == "update" else None
+                evil = root.parent / "evil.md"
+                evil.write_text("evil\n", encoding="utf-8")
+                report = init_project.plan(root, "9.9.9", ROOT)
+                real = init_project.os.fsync
+
+                def fsync_then_swap(descriptor, root=root, evil=evil):
+                    real(descriptor)
+                    self.swap_temporaries(root, evil)
+                init_project.os.fsync = fsync_then_swap
+                try:
+                    with self.assertRaises(init_project.InitError) as caught:
+                        init_project.apply(root, report)
+                finally:
+                    init_project.os.fsync = real
+                self.assertIn("temporary file of CLAUDE.md was replaced",
+                              str(caught.exception))
+                self.assertFalse((root / "CLAUDE.md").is_symlink())
+                if before is None:
+                    self.assertFalse((root / "CLAUDE.md").exists())
+                else:
+                    self.assertEqual((root / "CLAUDE.md").read_bytes(), before)
+                self.assertEqual(evil.read_text(encoding="utf-8"), "evil\n")
+                # The swapped-in link was not removed by the cleanup.
+                swapped = [p for p in root.iterdir() if ".aat-init." in p.name]
+                self.assertEqual(len(swapped), 1)
+                self.assertTrue(swapped[0].is_symlink())
+                self.assertFalse((root / ".aat").exists())
+
+    def test_temporary_swapped_right_before_publishing_is_detected_after(self):
+        for kind, root in self.projects():
+            with self.subTest(kind=kind):
+                evil = root.parent / "evil.md"
+                evil.write_text("evil\n", encoding="utf-8")
+                report = init_project.plan(root, "9.9.9", ROOT)
+                real, calls = init_project._attached, []
+
+                def swap_then_check(root_fd, relative, directory, root=root, evil=evil):
+                    if not calls:
+                        self.swap_temporaries(root, evil)
+                    calls.append(relative)
+                    real(root_fd, relative, directory)
+                init_project._attached = swap_then_check
+                try:
+                    with self.assertRaises(init_project.InitError) as caught:
+                        init_project.apply(root, report)
+                finally:
+                    init_project._attached = real
+                self.assertIn("CLAUDE.md was replaced by another file",
+                              str(caught.exception))
+                self.assertIn("did not complete", str(caught.exception))
+                self.assertEqual(evil.read_text(encoding="utf-8"), "evil\n")
+                self.assertFalse((root / ".aat").exists())
+
+
+class PartialWriteCase(InitBase):
+    """A failed create leaves no partial file, and the next run recovers (B05)."""
+
+    def fail_on(self, call):
+        real, calls = init_project._write_all, []
+
+        def write(descriptor, data):
+            calls.append(1)
+            if len(calls) == call:
+                real(descriptor, data[:10])
+                raise OSError(28, "No space left on device")
+            real(descriptor, data)
+        init_project._write_all = write
+        self.addCleanup(setattr, init_project, "_write_all", real)
+        return real
+
+    def test_partial_create_leaves_nothing_and_the_next_run_recovers(self):
+        cases = (("CLAUDE.md", None, 1, []),
+                 (".aat/config.json", None, 2, ["CLAUDE.md"]),
+                 (".aat/config.json", USER_TEXT, 2, ["CLAUDE.md"]))
+        for relative, existing, call, left in cases:
+            with self.subTest(relative=relative, existing=existing is not None):
+                root = self.project(existing)
+                real = self.fail_on(call)
+                with self.assertRaises(OSError):
+                    self.run_init(root)
+                init_project._write_all = real
+                self.assertEqual(sorted(p.name for p in root.iterdir()), left)
+                self.assertEqual(temporaries(root), [])
+                report = self.run_init(root)
+                self.assertEqual(self.actions(report)[relative], "create")
+                self.assertIn(relative, report["written"])
+                config = json.loads((root / ".aat" / "config.json").read_text(
+                    encoding="utf-8"))
+                self.assertEqual(config["claudeMd"], "CLAUDE.md")
+                text = (root / "CLAUDE.md").read_text(encoding="utf-8")
+                self.assertEqual(text.count(BEGIN), 1)
+                self.assertEqual(text.count(END), 1)
+                if existing is not None:
+                    self.assertTrue(text.startswith(USER_TEXT))
+                again = self.run_init(root)
+                self.assertEqual(set(self.actions(again).values()), {"unchanged"})
+
+    def test_file_created_by_someone_else_during_the_write_is_kept(self):
+        root = self.project()
+        report = init_project.plan(root, "9.9.9", ROOT)
+        real = init_project._write_all
+
+        def write_then_compete(descriptor, data):
+            real(descriptor, data)
+            if not (root / "CLAUDE.md").exists():
+                (root / "CLAUDE.md").write_text("theirs\n", encoding="utf-8")
+        init_project._write_all = write_then_compete
+        self.addCleanup(setattr, init_project, "_write_all", real)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn("CLAUDE.md appeared after the plan", str(caught.exception))
+        self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), "theirs\n")
+        self.assertEqual(temporaries(root), [])
+        self.assertFalse((root / ".aat").exists())
+
+
+class UnchangedBindingCase(InitBase):
+    """Unchanged actions are checked against the plan too (N03)."""
+
+    def onboarded(self):
+        root = self.project(USER_TEXT)
+        self.run_init(root)
+        return root
+
+    def assert_refused_apply(self, root, report, message):
+        before = snapshot(root)
+        with self.assertRaises(init_project.InitError) as caught:
+            init_project.apply(root, report)
+        self.assertIn(message, str(caught.exception))
+        self.assertEqual(snapshot(root), before)
+
+    def test_unchanged_config_removed_after_the_plan_is_refused(self):
+        root = self.onboarded()
+        report = init_project.plan(root, "9.9.10", ROOT)
+        self.assertEqual(self.actions(report),
+                         {"CLAUDE.md": "update", ".aat/config.json": "unchanged"})
+        (root / ".aat" / "config.json").unlink()
+        self.assert_refused_apply(root, report, ".aat/config.json disappeared")
+
+    def test_unchanged_config_replaced_after_the_plan_is_refused(self):
+        root = self.onboarded()
+        report = init_project.plan(root, "9.9.10", ROOT)
+        other = root / ".aat" / "other.json"
+        other.write_text("{}\n", encoding="utf-8")
+        os.replace(other, root / ".aat" / "config.json")
+        self.assert_refused_apply(root, report, ".aat/config.json changed after the plan")
+
+    def test_unchanged_claude_md_edited_after_the_plan_is_refused(self):
+        root = self.onboarded()
+        (root / ".aat" / "config.json").unlink()
+        (root / ".aat").rmdir()
+        report = init_project.plan(root, "9.9.9", ROOT)
+        self.assertEqual(self.actions(report),
+                         {"CLAUDE.md": "unchanged", ".aat/config.json": "create"})
+        with (root / "CLAUDE.md").open("a", encoding="utf-8") as handle:
+            handle.write("A line written by someone else.\n")
+        self.assert_refused_apply(root, report, "CLAUDE.md changed after the plan")
+        self.assertFalse((root / ".aat").exists())
 
 
 class SizeLimitCase(InitBase):
