@@ -29,9 +29,17 @@ The checks run in this order. A failing check fails the pipeline.
 
 `<sha>` is the commit the CI system checked out, read with
 `git rev-parse HEAD`. The security audit checks the toolkit copy, not the
-Android project. The evidence directory, with `inspect.json` and
-`evidence.json`, is kept as a build artifact for 14 days on GitHub and
-GitLab and archived on Jenkins. A run that passes without both files fails:
+Android project. The evidence, `inspect.json` and `evidence.json`, is
+published from a directory the templates own, `aat-toolkit-evidence`: the
+GitHub artifact `aat-toolkit-evidence`, built from
+`$RUNNER_TEMP/aat-toolkit-evidence/`; `aat-toolkit-evidence/` in the GitLab
+project directory; and `aat-toolkit-evidence/build-<BUILD_NUMBER>/` in the
+Jenkins workspace. Only that directory is published, kept as a build
+artifact for 14 days on GitHub and GitLab and archived on Jenkins. No
+template writes, removes or publishes any other project path, such as an
+`aat-out/` directory the project uses for its own reports. On GitLab a job
+fails, without changing the directory, if the checkout already has
+`aat-toolkit-evidence/`. A run that passes without both files fails:
 GitHub checks that both files exist and are not empty in a step that runs
 only when every check before it passed, before the upload, and Jenkins
 checks both files before it archives them. The GitHub upload runs also after
@@ -57,11 +65,12 @@ Three different things are checked, and none of them stands in for another.
   `PYTHONDONTWRITEBYTECODE=1` keeps the toolkit's own runs from writing one.
   On GitLab each job fetches a new copy into a temporary directory of its
   own, after the jobs before it have finished, and removes it in
-  `after_script`. That keeps the Gradle task from changing the copy the gate
-  and the audit run only when each job starts in a new, isolated
-  environment. On a shell executor every job runs as the same user, so a
-  process the Gradle task left running can still write to a later job's
-  copy.
+  `after_script`. Separate jobs alone do not keep the Gradle task away from
+  the copy the gate and the audit run. That holds only on an isolated,
+  short-lived executor, one that starts each job in a new environment and
+  discards it afterwards. On a shell executor every job runs as the same
+  user, so a process the Gradle task left running can still write to a later
+  job's copy.
 - **Policy audit.** `aat security-audit` checks the toolkit's rules: its
   permission manifest and SBOM match its files, no secret-like text, no
   network egress, read-only defaults and the security documents. It is not a
@@ -127,7 +136,7 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   `python3 -c 'import json, sys; print(json.dumps([json.load(open(f)) for f in sys.argv[1:]]))' a.json b.json > all.json`,
   and gate that file; every record in it must be accepted. On GitLab, write
   every record to `$AAT_OUT`, outside the project directory, and copy them
-  into `aat-out/` only after the last verify command has run, as the
+  into `aat-toolkit-evidence/` only after the last verify command has run, as the
   template does for one: a record written into the checkout makes it dirty
   for the next verify command. The GitHub and Jenkins templates already
   write outside the checkout.
@@ -147,11 +156,13 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
 - **Jenkins agent.** The template uses a Docker agent, which needs the Docker
   Pipeline plugin. A team without it replaces the `agent` block with
   `agent { label '<android-agent-label>' }` on an agent that has the same
-  tools. The toolkit and the evidence live in `$WORKSPACE_TMP`, so the
-  workspace stays clean. The evidence directory is named after
-  `BUILD_NUMBER`, and the first step removes whatever an earlier build left
-  before any check can fail, so a reused workspace never archives an earlier
-  build's records. `disableRestartFromStage()` stops a restart from a later
+  tools. The toolkit and the evidence live in `$WORKSPACE_TMP` while the
+  checks run, so the workspace stays clean, and the evidence is copied to
+  `aat-toolkit-evidence/build-<BUILD_NUMBER>/` only in `post`. The first step
+  removes whatever an earlier build left, before any check can fail: its
+  directories in `$WORKSPACE_TMP` and the `build-*` folders in
+  `aat-toolkit-evidence/`, and nothing else in the workspace. A reused
+  workspace therefore never archives an earlier build's records. `disableRestartFromStage()` stops a restart from a later
   stage, which would skip the stages before it.
 
 ## Including the GitLab template
@@ -224,6 +235,8 @@ Keep these properties when editing a template:
   SHA. The pins match `.github/workflows/` of the toolkit; see
   [ci.md](ci.md#workflow).
 - No step reads a secret. The checks need none.
+- Evidence is published only from `aat-toolkit-evidence`. No step writes to,
+  removes or publishes another path of the project.
 
 ## What a passing run shows
 
@@ -248,7 +261,10 @@ SHA is not a full commit or the Gradle task fails. On GitHub and Jenkins it
 fails at the gate when the stub `gradlew` changes, deletes or adds a toolkit
 file; on GitLab the gate and the audit still pass on copies of their own. On
 Jenkins a reused workspace never archives an earlier build's evidence, and a
-passing build without evidence fails. On GitHub and Jenkins it also fails at
+passing build without evidence fails. On each provider a project's own
+`aat-out/` files, committed or ignored and including `inspect.json` and
+`evidence.json`, are left unchanged and are not published; only the two
+records in `aat-toolkit-evidence` are. On GitHub and Jenkins it also fails at
 the gate when the stub marks a changed toolkit file assume-unchanged or
 skip-worktree, and it fails when the stub deletes `inspect.json` while
 `evidence.json` stays valid. On GitLab each job's temporary directory is

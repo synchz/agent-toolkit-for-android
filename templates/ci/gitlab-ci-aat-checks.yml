@@ -10,12 +10,13 @@
 # task, sealed evidence), aat-gate (accept the evidence for the revision) and
 # aat-security-audit (policy checks of the pinned toolkit copy). Each job
 # fetches its own toolkit copy into a new temporary directory and removes it in
-# after_script. A separate job is a security boundary only on an executor that
-# starts each job in a new, isolated environment, such as a Docker or virtual
-# machine executor. On a shell executor, jobs run as the same user and a
-# leftover process from the Gradle task can still write to a later job's
-# copy. Untrusted builds need an isolated, short-lived executor; the trust
-# model is in docs/ci-templates.md.
+# after_script. A separate job is not a security boundary by itself. Only an
+# isolated, short-lived executor, one that starts each job in a new
+# environment and discards it afterwards, such as a Docker or virtual machine
+# executor, keeps the Gradle task away from a later job's copy. On a shell
+# executor, jobs run as the same user and a leftover process from the Gradle
+# task can still write to a later job's copy. Untrusted builds need an
+# isolated, short-lived executor; the trust model is in docs/ci-templates.md.
 #
 # The file sets no global keyword: no image, no stages and no variables. The
 # four jobs run in the test stage, which GitLab defines by default, in the
@@ -58,7 +59,7 @@
     - test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
   # Removes this job's temporary directory on a persistent runner. GitLab
   # ignores the exit status of after_script, so the job keeps the status of
-  # its script, and the artifacts in aat-out are in the project directory.
+  # its script, and the artifacts are in the project directory.
   after_script:
     - rm -rf "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*
 
@@ -67,19 +68,23 @@ aat-inspect:
   script:
     - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format text
     - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format json > "$AAT_OUT/inspect.json"
-    - mkdir -p aat-out
-    - cp "$AAT_OUT/inspect.json" aat-out/
+    # aat-toolkit-evidence is the template's own directory, and only it is
+    # published. mkdir without -p fails if the checkout already has it, so no
+    # existing file is overwritten; a project's own aat-out is never touched.
+    - mkdir aat-toolkit-evidence
+    - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/
   artifacts:
     when: always
     expire_in: 14 days
     paths:
-      - aat-out/
+      - aat-toolkit-evidence/
 
 aat-verify:
   extends: .aat-toolkit
   # No earlier artifact is unpacked into the checkout, so it stays clean. The
-  # evidence is written outside the checkout and copied into aat-out only
-  # after every verify command has run, also when one of them failed.
+  # evidence is written outside the checkout and copied into
+  # aat-toolkit-evidence only after every verify command has run, also when
+  # one of them failed.
   needs:
     - job: aat-inspect
       artifacts: false
@@ -88,14 +93,13 @@ aat-verify:
     - |
       AAT_STATUS=0
       python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" verify --root "$CI_PROJECT_DIR" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$AAT_OUT/evidence.json" || AAT_STATUS=$?
-      mkdir -p aat-out
-      cp "$AAT_OUT"/*.json aat-out/ || AAT_STATUS=1
+      { mkdir aat-toolkit-evidence && cp "$AAT_OUT"/*.json aat-toolkit-evidence/; } || AAT_STATUS=1
       exit "$AAT_STATUS"
   artifacts:
     when: always
     expire_in: 14 days
     paths:
-      - aat-out/
+      - aat-toolkit-evidence/
 
 aat-gate:
   extends: .aat-toolkit
@@ -104,7 +108,7 @@ aat-gate:
       artifacts: true
   script:
     - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
-    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence aat-out/evidence.json --revision "$REVISION"
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence aat-toolkit-evidence/evidence.json --revision "$REVISION"
 
 aat-security-audit:
   extends: .aat-toolkit

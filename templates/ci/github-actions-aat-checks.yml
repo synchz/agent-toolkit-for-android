@@ -73,14 +73,14 @@ jobs:
 
       - name: Inspect
         run: |
-          mkdir -p "$RUNNER_TEMP/aat-out"
+          mkdir -p "$RUNNER_TEMP/aat-toolkit-evidence"
           python aat-toolkit/scripts/aat.py inspect --root app --format text
-          python aat-toolkit/scripts/aat.py inspect --root app --format json > "$RUNNER_TEMP/aat-out/inspect.json"
+          python aat-toolkit/scripts/aat.py inspect --root app --format json > "$RUNNER_TEMP/aat-toolkit-evidence/inspect.json"
 
       - name: Verify
         run: |
           REVISION="$(git -C app rev-parse HEAD)"
-          python aat-toolkit/scripts/aat.py verify --root app --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$RUNNER_TEMP/aat-out/evidence.json"
+          python aat-toolkit/scripts/aat.py verify --root app --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json"
 
       - name: Gate
         run: |
@@ -92,7 +92,7 @@ jobs:
           AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
           test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
           REVISION="$(git -C app rev-parse HEAD)"
-          python aat-toolkit/scripts/aat.py gate --root app --evidence "$RUNNER_TEMP/aat-out/evidence.json" --revision "$REVISION"
+          python aat-toolkit/scripts/aat.py gate --root app --evidence "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json" --revision "$REVISION"
 
       - name: Security audit
         run: |
@@ -109,14 +109,14 @@ jobs:
       # both records, not just one of them.
       - name: Require complete evidence
         run: |
-          test -s "$RUNNER_TEMP/aat-out/inspect.json" || { echo "inspect.json is missing or empty" >&2; exit 4; }
-          test -s "$RUNNER_TEMP/aat-out/evidence.json" || { echo "evidence.json is missing or empty" >&2; exit 4; }
+          test -s "$RUNNER_TEMP/aat-toolkit-evidence/inspect.json" || { echo "inspect.json is missing or empty" >&2; exit 4; }
+          test -s "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json" || { echo "evidence.json is missing or empty" >&2; exit 4; }
 
       - name: Upload aat evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: aat-evidence
-          path: ${{ runner.temp }}/aat-out/
+          name: aat-toolkit-evidence
+          path: ${{ runner.temp }}/aat-toolkit-evidence/
           retention-days: 14
           if-no-files-found: error
