@@ -303,7 +303,8 @@ unchanged copies. See
 
 After either install path, `aat init` adds a short toolkit section to the
 app's `CLAUDE.md` and creates `.aat/config.json`. Preview it first; with
-`--dry-run` nothing is written and every planned line is printed:
+`--dry-run` nothing is written and each planned change is printed as a
+unified diff:
 
 ```text
 python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app> --dry-run
@@ -319,10 +320,14 @@ python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app>
 - `.aat/config.json` is created only when it is missing and never changed.
 - Running it twice changes nothing the second time.
 - It refuses, with nothing written, a `CLAUDE.md`, `.claude/`, `.aat/` or
-  `.aat/config.json` that is a link or of the wrong type, repeated or
-  unbalanced markers, a `CLAUDE.md` that is not UTF-8 or larger than 1 MiB,
-  and the toolkit clone itself.
-- `--format json` prints the same plan as one JSON document.
+  `.aat/config.json` that is a link or of the wrong type, a hard-linked
+  `CLAUDE.md`, repeated or unbalanced markers, a `CLAUDE.md` that is not
+  UTF-8 or would be larger than 1 MiB, a leftover temporary file of an
+  interrupted run, and the toolkit clone itself. A `CLAUDE.md`, directory or
+  root that changes while it runs is refused too.
+- `--format json` prints the same plan as one JSON document. It holds the
+  whole new `CLAUDE.md`, your existing instructions included, so review it
+  before sharing it in public logs.
 
 The section is a short summary. The full guidance to merge is still
 [templates/consumer-claude-guidance.md](../templates/consumer-claude-guidance.md);

@@ -122,21 +122,44 @@ in it. It first inspects the project read-only, with the static discovery of
 The managed section starts with the line
 `<!-- agent-toolkit-for-android:begin (managed by aat init) -->` and ends
 with `<!-- agent-toolkit-for-android:end -->`. Text outside them is kept byte
-for byte, with its line endings; the file mode is kept. The section holds no
-date, so a second run reports every action `unchanged` and writes nothing.
+for byte, with its LF, CRLF or CR line endings; the file mode is kept. The
+section holds no date, so a second run reports every action `unchanged` and
+writes nothing. It names the entry point in full,
+`python3 <toolkit>/scripts/aat.py`, because no `aat` command is installed.
 
-With `--dry-run` nothing is written. The text output lists each action and
-every line it would write; the JSON document has `dryRun`, `project` (`kind`
-`greenfield` or `android-gradle`, `support`, `gradleRoot`, `modules`),
-`actions` (each with `path`, `action`, `section` and the full new `content`,
-`null` when unchanged), `markers` and `written`, the paths written by this
-run.
+With `--dry-run` nothing is written. The text output lists each action and a
+unified diff of its change, with one line of context, so managed lines that a
+refresh removes are shown as well as the lines it adds. The JSON document has
+`dryRun`, `project` (`kind` `greenfield` or `android-gradle`, `support`,
+`gradleRoot`, `modules`), `actions` (each with `path`, `action`, `section`
+and the full new `content`, `null` when unchanged), `markers` and `written`,
+the paths written by this run.
+
+The JSON `content` of `CLAUDE.md` is the whole file, including the existing
+project instructions. They may be confidential: review the output before you
+paste it into an issue, a pull request or public logs, such as those of a
+public CI run.
 
 Fail closed, exit 2 with nothing written: a target or parent directory that
-is a link or of the wrong type, a path that leaves the root, repeated,
-unbalanced or reversed markers, a `CLAUDE.md` that is not UTF-8 text or is
-larger than 1 MiB, and a root that is the toolkit itself. Each target is
-checked again just before it is written.
+is a link or of the wrong type (a FIFO, a device, a `.claude` that is a
+file), a `CLAUDE.md` with more than one hard link, a path that leaves the
+root, repeated, unbalanced or reversed markers, a `CLAUDE.md` that is not
+UTF-8 text or is larger than 1 MiB before or after the change, a leftover
+`.CLAUDE.md.aat-init.tmp` from an interrupted run (named in the message and
+left in place for you to look at and remove), and a root that is the toolkit
+itself.
+
+The plan is bound to what it read. Before the first write, `aat init` checks
+that the root is the same directory (device and inode), that every parent
+directory is the same, and that an existing `CLAUDE.md` has the same
+identity, size, times, mode and SHA-256 digest; any change in between is
+refused with nothing written. Every file operation is relative to directory
+descriptors opened without following links, so a directory replaced by a
+link during the run is not followed. A replacement is written to a
+temporary file created with mode 0600, given the original mode on its open
+descriptor, and renamed over `CLAUDE.md`; the temporary file is removed when
+a step fails. A platform without directory-relative file operations is
+refused.
 
 ## doctor
 
