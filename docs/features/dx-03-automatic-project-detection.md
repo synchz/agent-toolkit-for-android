@@ -89,8 +89,14 @@ reference:
   descriptor-relative, no-follow access. A symbolic link at the file, or at
   any directory above it, is reported, never followed and never counted as
   present. A path that cannot be examined is reported separately from a
-  missing one. This criterion was added in the review round described
-  below.
+  missing one. This criterion was added in the first review round.
+- Only a regular file counts as a present wrapper file. A directory, FIFO,
+  socket or device named `gradlew`, `gradlew.bat`, `gradle-wrapper.jar` or
+  `gradle-wrapper.properties` is reported as `wrapper-file-not-regular`,
+  with the severity of the matching missing-file indicator. For `gradlew`,
+  the JAR and the properties file that is an error, so the health is
+  `broken` and the golden path is `build-recovery`. This criterion was
+  added in the second review round.
 
 ## What was implemented
 
@@ -101,7 +107,10 @@ reference:
 - Health checks of the wrapper files (`_wrapper_file`,
   `_wrapper_indicators`) and of `local.properties` (`_sdk_indicators`,
   `_small_text`) go through a `discovery_core.Context` that is opened on
-  the root inside `detect`.
+  the root inside `detect`. `_wrapper_file` checks `gradlew`, `gradlew.bat`,
+  `gradle-wrapper.jar` and `gradle-wrapper.properties`, and accepts a path
+  as present only if its no-follow stat is a regular file
+  (`stat.S_ISREG`).
 - `scripts/discovery_core.py` gains two public `Context` methods:
   - `lstat(rel)` returns the no-follow stat outcome: `ok`, `link`,
     `missing` or `error`.
@@ -117,12 +126,25 @@ reference:
 - Schema: no file was added under `schemas/`. The document carries
   `schemaVersion` 1, and its fields are described in
   [cli.md](../cli.md#detect).
-- Health indicator codes added in the review round: `wrapper-file-link`
-  (severity of the matching missing-file indicator),
+- Health indicator codes added in the first review round:
+  `wrapper-file-link` (severity of the matching missing-file indicator),
   `wrapper-file-unreadable` (warning), `local-properties-link` (info) and
   `local-properties-unreadable` (info). A linked `local.properties` used to
   be reported as `sdk-location-not-recorded`. It is now
   `local-properties-link`.
+- Second review round:
+  - New indicator `wrapper-file-not-regular`. It has the severity of the
+    matching missing-file indicator: an error for `gradlew`, the JAR and
+    the properties file, and information for `gradlew.bat`.
+  - `gradle-wrapper.properties` is now checked by `_wrapper_file` like the
+    other wrapper files, not through the profile's wrapper status. A
+    missing properties file is `missing-wrapper-properties`, a linked one
+    is `wrapper-file-link`, one that cannot be examined is
+    `wrapper-file-unreadable` and one that is not a regular file is
+    `wrapper-file-not-regular`. Before this change all four were reported
+    as `missing-wrapper-properties`.
+    `wrapper-distribution-unknown` is reported only when the properties
+    file is a regular file.
 - Tests: `scripts/test_detect.py` (new). Documentation:
   [cli.md](../cli.md#detect), [development.md](../development.md),
   [roadmap.md](../roadmap.md), [status.md](../status.md) and the test lists
@@ -136,14 +158,14 @@ reference:
   build, and nothing here runs Gradle to confirm the health.
 - Only the presence of `sdk.dir` in `local.properties` is checked. Its
   value is never printed, and `ANDROID_HOME` is not read.
-- A wrapper file that is a directory or another non-regular file counts as
-  present. Only links, missing paths and paths that cannot be examined are
-  reported.
 - The no-follow stat of a final path component is a single call, so no test
-  covers a swap between check and use for `gradlew`, `gradlew.bat` or the
-  JAR. Races are tested for a `local.properties` swapped for a link between
-  its check and its open, and for `gradle/wrapper/` swapped for a link just
+  covers a swap between check and use for `gradlew`, `gradlew.bat`, the
+  JAR or `gradle-wrapper.properties`. Races are tested for a
+  `local.properties` swapped for a link between its check and its open, and for `gradle/wrapper/` swapped for a link just
   before it is opened.
+- Inspection and the health checks read the tree through two separate
+  discovery contexts, so a project that changes during detection can give
+  observations that do not agree. See Follow-ups.
 - Like `aat inspect`, detection needs descriptor-relative `open` and `stat`
   plus `O_NOFOLLOW` and `O_DIRECTORY`, and it refuses to run on a platform
   without them.
@@ -154,6 +176,46 @@ reference:
 ## Tests and evidence
 
 All runs used Python 3.13.5 on Linux, from the repository root.
+
+### Second review round (commit c0a55c6)
+
+- Reproduced before the fix on 10314ed: a directory or a FIFO standing in
+  for `gradlew`, `gradlew.bat` or `gradle-wrapper.jar` gave health
+  `healthy`, golden path `brownfield-feature` and no indicators, in all six
+  cases.
+- New tests in `scripts/test_detect.py`:
+  - `NonRegularWrapperCase` has eight tests, one for each of a directory
+    and a FIFO standing in for `gradlew`, `gradlew.bat`,
+    `gradle-wrapper.jar` and `gradle-wrapper.properties`. Each checks the
+    `wrapper-file-not-regular` severity and that no missing-file, link or
+    `gradlew-not-executable` indicator is reported. For an error it also
+    checks `broken` health, the `build-recovery` golden path, the
+    `brownfield-feature` follow-up and the W08 command. For `gradlew.bat`
+    it checks that the health stays `healthy`.
+  - `LinkCase` has four new tests for the properties file: missing,
+    linked, under a linked `gradle/wrapper/`, and impossible to examine.
+- Mutation checks, run by hand and then reverted:
+  - Disabling the `stat.S_ISREG` check in `_wrapper_file` made the eight
+    `NonRegularWrapperCase` tests fail.
+  - Restoring `scripts/detect_project.py` from 10314ed made 11 tests fail:
+    those eight and three of the new `LinkCase` properties tests.
+- `python3 -m unittest scripts.test_detect`: 78 tests, OK, exit 0.
+- Targeted run: `python3 -m unittest scripts.test_detect scripts.test_inspect_project scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_boundaries scripts.test_reference_docs scripts.test_cli_shortcuts`
+  ran 523 tests, OK, exit 0.
+- `python3 -m unittest discover -s scripts -p "test_*.py"` on c0a55c6:
+  2847 tests, OK (1 skipped), exit 0, about 20 minutes. The tested tree
+  matches the commit.
+- `python3 scripts/validate_toolkit.py`: 0 warnings, exit 0.
+- `python3 scripts/validate_toolkit.py --format json`: exit 0.
+- `python3 scripts/aat.py security-audit --root .`: 7 of 7 checks passed,
+  exit 0, after the permission manifest and SBOM were regenerated for the
+  changed `scripts/detect_project.py`.
+- `ruff check --no-cache .`: all checks passed, exit 0.
+- This page was updated in a later documentation-only commit. The
+  validator, the security audit, ruff and `scripts.test_reference_docs`
+  were run again on that commit.
+
+### First review round
 
 - `python3 -m unittest scripts.test_detect`: 66 tests, OK.
 - Targeted run on the fix commit's tree:
@@ -183,8 +245,8 @@ All runs used Python 3.13.5 on Linux, from the repository root.
   exit 0.
 - `ruff check --no-cache .`: all checks passed, exit 0.
 - CI run: see the pull request checks.
-- Not run: a Claude Code session (not exercised in Claude) and a build of an
-  Android project (not verified in Android).
+- Not run, in either round: a Claude Code session (not exercised in
+  Claude) and a build of an Android project (not verified in Android).
 
 ## Follow-ups
 
@@ -194,3 +256,10 @@ All runs used Python 3.13.5 on Linux, from the repository root.
   with a manual review.
 - Consider publishing a versioned JSON schema for the detection document
   under `schemas/`.
+- Share one discovery context between inspection and health assessment.
+  `detect` builds the profile with `inspect_project.inspect`, which opens
+  its own context, and then opens a second `discovery_core.Context` for the
+  health checks. A project that changes between the two can give
+  observations that do not agree. For example, the profile may find no
+  Gradle version while the health check sees a regular
+  `gradle-wrapper.properties`.
