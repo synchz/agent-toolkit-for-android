@@ -292,22 +292,27 @@ The `marketplace-distribution` gate, and the `distribution` object in the
 JSON document, come from `release.check_distribution`. It checks:
 
 - `plugin-manifest`: `.claude-plugin/plugin.json` is strict JSON with a
-  nonblank `name`, `version`, `description`, `license`, `author.name`,
-  `skills`, `commands` and a nonempty `agents` list.
+  nonblank `name` of lowercase letters, digits and single hyphens, a
+  `version`, `description`, `license`, `author.name`, `skills`, `commands`
+  and a nonempty `agents` list. A trailing newline in the name is refused.
 - `marketplace-manifest`: when `.claude-plugin/marketplace.json` is present,
-  it has a `name`, an `owner.name` and a `plugins` entry named like the
-  plugin, whose `source` is a `./` path inside the repository that holds a
-  `.claude-plugin/plugin.json`.
-- `version-parity`: the `plugin.json` version is a semantic version and
+  it has a `name`, an `owner.name` and exactly one `plugins` entry named like
+  the plugin; no two entries share a name. That entry's `source` must be
+  `./`, the repository root. A subdirectory source is refused, because the
+  offline archive holds only the root `.claude-plugin/plugin.json`.
+- `version-parity`: the `plugin.json` version is a strict Semantic
+  Versioning 2.0.0 version (no leading zero in a numeric part or numeric
+  prerelease identifier, no empty identifier, no trailing newline) and
   equals the version `aat --version` reports; a `version` in the
   marketplace entry must equal it too.
-- `asset-paths`: every `skills`, `commands` and `agents` path starts with
-  `./`, has no `..` segment or backslash, exists inside the plugin and is not
-  a symbolic link; every skill has a `SKILL.md`; every agent file next to the
-  listed ones is listed.
+- `asset-paths`: every `skills`, `commands` and `agents` path is a string
+  that starts with `./`, has no `..` segment or backslash, exists inside the
+  plugin and is not a symbolic link, so an explicit `null` fails; every skill
+  has a `SKILL.md`; every agent file next to the listed ones is listed.
 - `pack-leakage`: no manifest value names `packs/`, no shipped file lies
-  under `packs/`, no shipped skill or agent shares a name with a pack asset,
-  and every pack keeps `default_enabled` false.
+  under `packs/`, no listed agent and no shipped skill directory shares a
+  name with a pack agent or skill (commands and other Markdown files are not
+  compared), and every pack keeps `default_enabled` false.
 - `offline-install`: the files the manifests name are written to a
   reproducible zip in a temporary directory, extracted to a second temporary
   directory with absolute, `..` and link members refused, compared byte for

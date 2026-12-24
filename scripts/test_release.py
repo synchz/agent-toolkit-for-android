@@ -347,7 +347,8 @@ class DistributionCase(unittest.TestCase):
         self.assertEqual(got["archive"]["files"], 5)
 
     def test_incomplete_plugin_manifest_is_rejected(self):
-        for key in ("name", "version", "description", "license", "author", "skills", "agents"):
+        for key in ("name", "version", "description", "license", "author", "skills", "commands",
+                    "agents"):
             with self.subTest(key):
                 original = self.plugin.read_text(encoding="utf-8")
                 self.addCleanup(self.plugin.write_text, original, encoding="utf-8")
@@ -378,7 +379,13 @@ class DistributionCase(unittest.TestCase):
             (lambda d: d["plugins"][0].update(source="./../elsewhere"), "'..'"),
             (lambda d: d["plugins"][0].update(source="/abs/path"), "'./'"),
             (lambda d: d["plugins"][0].update(source={"source": "github"}), "relative path"),
-            (lambda d: d["plugins"][0].update(source="./missing"), "holds no"),
+            (lambda d: d["plugins"][0].update(source="./missing"), "must be './'"),
+            (lambda d: d["plugins"].append(dict(d["plugins"][0])), "exactly one entry"),
+            (lambda d: d["plugins"].append(dict(d["plugins"][0], source="./other")),
+             "exactly one entry"),
+            (lambda d: d["plugins"].extend([{"name": "other", "source": "./"},
+                                            {"name": "other", "source": "./"}]),
+             "repeats the name 'other'"),
         )
         original = self.marketplace.read_text(encoding="utf-8")
         for mutate, expected in cases:
@@ -387,6 +394,77 @@ class DistributionCase(unittest.TestCase):
                 edit_json(self.marketplace, mutate)
                 got = self.failing(self.check())
                 self.assertIn(expected, " | ".join(got["marketplace-manifest"]))
+
+    def test_duplicate_marketplace_entries_block_the_install(self):
+        edit_json(self.marketplace, lambda d: d["plugins"].append(dict(d["plugins"][0])))
+        report = self.check()
+        got = self.failing(report)
+        self.assertEqual(list(got), ["marketplace-manifest", "offline-install"])
+        self.assertIn("repeats the name 'sample-toolkit' of plugins/0",
+                      " | ".join(got["marketplace-manifest"]))
+        self.assertIn("not run", got["offline-install"][0])
+        self.assertEqual(rl.distribution_gate(report)["status"], "fail")
+
+    def test_subdirectory_marketplace_source_is_rejected(self):
+        # A nested plugin would need its own manifest in the archive; the
+        # offline archive holds only the root manifest, so the source is refused.
+        nested = write_toolkit(self.root / "nested", pack=False)
+        self.assertTrue((nested / ".claude-plugin/plugin.json").is_file())
+        edit_json(self.marketplace, lambda d: d["plugins"][0].update(source="./nested"))
+        got = self.failing(self.check())
+        self.assertEqual(list(got), ["marketplace-manifest", "offline-install"])
+        self.assertIn("source ./nested must be './'", got["marketplace-manifest"][0])
+        self.assertIn("not run", got["offline-install"][0])
+        edit_json(self.marketplace, lambda d: d["plugins"][0].update(source="./."))
+        self.assertNotIn("marketplace-manifest", self.failing(self.check()))
+
+    def test_trailing_newline_is_refused_in_name_and_version(self):
+        self.assertIsNone(rl.PLUGIN_NAME.fullmatch("sample-toolkit\n"))
+        self.assertIsNone(rl.VERSION.fullmatch(VERSION + "\n"))
+        edit_json(self.plugin, lambda d: d.update(name="sample-toolkit\n"))
+        self.assertIn("single hyphens",
+                      " | ".join(self.failing(self.check())["plugin-manifest"]))
+        edit_json(self.plugin, lambda d: d.update(name="sample-toolkit", version=VERSION + "\n"))
+        got = self.failing(self.check(version=VERSION + "\n"))
+        self.assertIn("semantic version", " | ".join(got["version-parity"]))
+        self.assertIn("not run", got["offline-install"][0])
+
+    def test_version_must_be_strict_semver(self):
+        valid = ("0.0.0", "1.2.3", "10.20.30", "1.2.3-rc.1", "1.0.0-0", "1.0.0-alpha-a.b-c",
+                 "1.0.0-0A.is.legal", "1.0.0--", "1.0.0+001", "1.0.0-x.7.z.92+exp.sha.5114f85")
+        invalid = ("01.2.3", "1.02.3", "1.2.03", "1.2.3-rc..1", "1.2.3-01", "1.2.3-rc.01",
+                   "1.2.3-", "1.2.3+", "1.2.3+a..b", "1.2.3-.rc", "1.2", "1.2.3.4", " 1.2.3",
+                   "v1.2.3", "1.2.3-r\u00e7")
+        for version in valid:
+            with self.subTest(valid=version):
+                self.assertIsNotNone(rl.VERSION.fullmatch(version))
+        for version in invalid:
+            with self.subTest(invalid=version):
+                self.assertIsNone(rl.VERSION.fullmatch(version))
+        for version in ("01.2.3", "1.2.3-rc..1", "1.2.3-01"):
+            with self.subTest(report=version):
+                edit_json(self.plugin, lambda d: d.update(version=version))
+                got = self.failing(self.check(version=version))
+                self.assertIn("semantic version", " | ".join(got["version-parity"]))
+        edit_json(self.plugin, lambda d: d.update(version="1.0.0-0A.is.legal"))
+        self.assertNotIn("version-parity", self.failing(self.check(version="1.0.0-0A.is.legal")))
+
+    def test_null_asset_path_is_validated(self):
+        for key in ("skills", "commands"):
+            with self.subTest(key):
+                original = self.plugin.read_text(encoding="utf-8")
+                self.addCleanup(self.plugin.write_text, original, encoding="utf-8")
+                edit_json(self.plugin, lambda d: d.update({key: None}))
+                report = self.check()
+                got = self.failing(report)
+                self.assertEqual(list(got), ["asset-paths", "offline-install"])
+                self.assertIn("plugin.json '%s' is not a path string" % key, got["asset-paths"])
+                self.assertEqual(got["offline-install"], ["not run: the manifest checks failed"])
+                self.assertEqual(report["archive"], {})
+                gate = rl.distribution_gate(report)
+                self.assertEqual(gate["status"], "fail")
+                self.assertIn("asset-paths", gate["detail"])
+                self.plugin.write_text(original, encoding="utf-8")
 
     def test_version_mismatch_is_rejected(self):
         got = self.failing(self.check(version="1.2.4"))
@@ -474,6 +552,23 @@ class DistributionCase(unittest.TestCase):
                 got = self.failing(self.check())
                 self.assertIn("pack-leakage", got)
                 self.assertIn(expected, " | ".join(got["pack-leakage"]))
+
+    def test_pack_names_are_compared_with_agents_and_skills_only(self):
+        # A command or a skill reference file that shares a pack asset name is
+        # not a pack asset in the plugin.
+        (self.root / "commands/extra-reviewer.md").write_text("---\ndescription: x\n---\n")
+        (self.root / "commands/extra-skill.md").write_text("---\ndescription: x\n---\n")
+        (self.root / ".claude/skills/sample-skill/references/extra-skill.md").write_text("x")
+        (self.root / ".claude/skills/sample-skill/references/extra-reviewer.md").write_text("x")
+        got = self.check()
+        self.assertTrue(got["ok"], self.failing(got))
+        (self.root / ".claude/agents/extra-reviewer.md").write_text("---\nname: x\n---\n")
+        edit_json(self.plugin, lambda d: d["agents"].append("./.claude/agents/extra-reviewer.md"))
+        write_skill(self.root, "extra-skill")
+        got = self.failing(self.check())
+        self.assertEqual(sorted(got["pack-leakage"]), [
+            "pack pack-extra asset extra-reviewer is also shipped by the plugin",
+            "pack pack-extra asset extra-skill is also shipped by the plugin"])
 
     def test_tree_without_packs_has_no_leakage(self):
         work = tempfile.TemporaryDirectory()

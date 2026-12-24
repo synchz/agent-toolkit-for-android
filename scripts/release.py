@@ -296,8 +296,16 @@ def refuse_publication(step):
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 MARKETPLACE_MANIFEST = ".claude-plugin/marketplace.json"
 PACKS_DIR = "packs"
-PLUGIN_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+# Both patterns are used with fullmatch, so a trailing newline is refused.
+PLUGIN_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+# Semantic Versioning 2.0.0: numeric parts and numeric prerelease identifiers
+# have no leading zero, and no identifier is empty.
+_NUMERIC = r"(?:0|[1-9][0-9]*)"
+_PRERELEASE_ID = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+VERSION = re.compile(r"{n}\.{n}\.{n}(?:-{p}(?:\.{p})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+                     .format(n=_NUMERIC, p=_PRERELEASE_ID))
+# The only marketplace source the offline archive reproduces: the plugin root.
+PLUGIN_SOURCE = "./"
 PLUGIN_REQUIRED = ("name", "version", "description", "license")
 PLUGIN_PATH_KEYS = ("skills", "commands", "agents")
 SKIPPED_PARTS = frozenset({"__pycache__", ".git"})
@@ -381,7 +389,7 @@ def _plugin_problems(plugin):
         if not _nonblank(plugin.get(key)):
             found.append("plugin.json '%s' is required" % key)
     name = plugin.get("name")
-    if _nonblank(name) and not PLUGIN_NAME.match(name):
+    if _nonblank(name) and not PLUGIN_NAME.fullmatch(name):
         found.append("plugin.json 'name' must be lowercase letters, digits and single hyphens")
     author = plugin.get("author")
     if not isinstance(author, dict) or not _nonblank(author.get("name")):
@@ -411,7 +419,7 @@ def _marketplace_problems(marketplace, plugin):
     if not isinstance(entries, list) or not entries:
         found.append("marketplace.json 'plugins' must be a nonempty list")
         return found, None
-    entry = None
+    matches, seen = [], {}
     for index, item in enumerate(entries):
         if not isinstance(item, dict):
             found.append("marketplace.json plugins/%d must be an object" % index)
@@ -419,16 +427,32 @@ def _marketplace_problems(marketplace, plugin):
         for key in ("name", "source"):
             if key not in item:
                 found.append("marketplace.json plugins/%d '%s' is required" % (index, key))
-        if item.get("name") == plugin.get("name"):
-            entry = item
-    if entry is None:
+        name = item.get("name")
+        if isinstance(name, str):
+            if name in seen:
+                found.append("marketplace.json plugins/%d repeats the name %r of plugins/%d"
+                             % (index, name, seen[name]))
+            else:
+                seen[name] = index
+        if name == plugin.get("name"):
+            matches.append(item)
+    if not matches:
         found.append("marketplace.json lists no plugin named %r" % plugin.get("name"))
         return found, None
+    if len(matches) > 1:
+        found.append("marketplace.json lists the plugin %r %d times; exactly one entry "
+                     "is required" % (plugin.get("name"), len(matches)))
+        return found, None
+    entry = matches[0]
     source = entry.get("source")
     if isinstance(source, str):
         problem = _relative_problem(source)
         if problem:
             found.append("marketplace.json source %s" % problem)
+        elif PurePosixPath(source) != PurePosixPath(PLUGIN_SOURCE):
+            found.append("marketplace.json source %s must be %r, the repository root: the "
+                         "offline archive holds only the root plugin manifest"
+                         % (source, PLUGIN_SOURCE))
     else:
         found.append("marketplace.json source must be a relative path for a local archive")
     return found, entry
@@ -437,7 +461,7 @@ def _marketplace_problems(marketplace, plugin):
 def _version_problems(plugin, entry, expected_version):
     found = []
     version = plugin.get("version")
-    if not (isinstance(version, str) and VERSION.match(version)):
+    if not (isinstance(version, str) and VERSION.fullmatch(version)):
         found.append("plugin.json 'version' is not a semantic version")
     if not _nonblank(expected_version) or expected_version == "unknown":
         found.append("the command line reports no toolkit version")
@@ -465,13 +489,14 @@ def _payload_files(directory):
 
 
 def _asset_problems(root, plugin_root, plugin):
-    """Problems of the manifest asset paths, and the files they ship."""
-    found, shipped = [], []
+    """Problems of the manifest asset paths, the files they ship and the
+    names of the shipped agents and skills."""
+    found, shipped, names = [], [], set()
     agent_paths = plugin.get("agents") if isinstance(plugin.get("agents"), list) else []
     for key in ("skills", "commands"):
-        value = plugin.get(key)
-        if value is None:
-            continue
+        if key not in plugin:
+            continue  # reported by the plugin-manifest check
+        value = plugin[key]
         problem = _relative_problem(value)
         if problem:
             found.append("plugin.json '%s' %s" % (key, problem))
@@ -489,6 +514,8 @@ def _asset_problems(root, plugin_root, plugin):
             for skill in skills:
                 if not (skill / "SKILL.md").is_file():
                     found.append("skill %s has no SKILL.md" % skill.relative_to(root).as_posix())
+                else:
+                    names.add(skill.name)
         elif not any(f.suffix == ".md" for f in files):
             found.append("plugin.json 'commands' %s holds no command" % value)
         shipped += files
@@ -509,6 +536,7 @@ def _asset_problems(root, plugin_root, plugin):
             found.append("plugin.json agent %s is missing" % value)
         else:
             shipped.append(path)
+            names.add(path.stem)
     agent_dirs = {(plugin_root / v).parent for v in listed}
     for directory in sorted(agent_dirs):
         if directory.is_dir():
@@ -516,11 +544,15 @@ def _asset_problems(root, plugin_root, plugin):
                 relative = "./" + path.relative_to(plugin_root).as_posix()
                 if relative not in listed:
                     found.append("agent %s is not listed in plugin.json" % relative)
-    return found, shipped
+    return found, shipped, names
 
 
-def _pack_problems(root, plugin_root, plugin, marketplace, shipped):
-    """Pack paths or pack asset names that would reach the plugin."""
+def _pack_problems(root, plugin_root, plugin, marketplace, shipped, shipped_names):
+    """Pack paths or pack asset names that would reach the plugin.
+
+    `shipped_names` holds the listed agent names and the skill directory
+    names only; commands and other Markdown files are not compared.
+    """
     found = []
     for where, document in (("plugin.json", plugin), ("marketplace.json", marketplace)):
         for path, value in _walk(document or {}):
@@ -533,8 +565,6 @@ def _pack_problems(root, plugin_root, plugin, marketplace, shipped):
             found.append("%s is a pack file in the plugin" % path.relative_to(root).as_posix())
     if not packs.is_dir() or packs.is_symlink():
         return found
-    shipped_names = {p.stem for p in shipped if p.suffix == ".md" and p.name != "SKILL.md"}
-    shipped_names |= {p.parent.name for p in shipped if p.name == "SKILL.md"}
     for pack in sorted(d for d in packs.iterdir() if d.is_dir() and not d.is_symlink()):
         manifest = pack / "pack.json"
         if manifest.is_file():
@@ -647,18 +677,13 @@ def check_distribution(root, expected_version, install=True):
                                      results["marketplace-manifest"])
         if marketplace is not None:
             problems, entry = _marketplace_problems(marketplace, plugin)
+            # The source must be the repository root, so the plugin root is `root`.
             results["marketplace-manifest"] += problems
-            source = entry.get("source") if entry else None
-            if isinstance(source, str) and not _relative_problem(source):
-                plugin_root = root / source
-                if not (plugin_root / PLUGIN_MANIFEST).is_file() or not _inside(plugin_root, root):
-                    results["marketplace-manifest"].append(
-                        "marketplace.json source %s holds no %s" % (source, PLUGIN_MANIFEST))
-                    plugin_root = root
         results["version-parity"] += _version_problems(plugin, entry, expected_version)
-        problems, shipped = _asset_problems(root, plugin_root, plugin)
+        problems, shipped, names = _asset_problems(root, plugin_root, plugin)
         results["asset-paths"] += problems
-        results["pack-leakage"] += _pack_problems(root, plugin_root, plugin, marketplace, shipped)
+        results["pack-leakage"] += _pack_problems(root, plugin_root, plugin, marketplace,
+                                                  shipped, names)
         static_ok = not any(results[name] for name in DISTRIBUTION_CHECKS[:-1])
         if not install:
             results.pop("offline-install")
