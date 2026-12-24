@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Shape the types and functions other code calls: a module's public surface, a
 repository interface or a library API. This skill does not decide module
 boundaries (see `modularization`) and does not review whole changes (see

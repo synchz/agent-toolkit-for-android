@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Give each feature the signals needed to diagnose it in production and to
 measure it, without leaking personal data. This skill does not choose a
 vendor for the team and does not tune performance (see
@@ -18,7 +24,7 @@ Covers: observability-and-instrumentation, analytics-patterns.
 
 ## Procedure
 
-1. Run `aat inspect --root .` and grep for `Log.`, `Timber`, `println`,
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and grep for `Log.`, `Timber`, `println`,
    `FirebaseCrashlytics`, `Sentry`, `Analytics`, `logEvent` and `Trace` to
    find the existing logging, crash, analytics and tracing stack. Extend
    it; do not add a second one.
@@ -47,8 +53,8 @@ Covers: observability-and-instrumentation, analytics-patterns.
    - Record app start, screen render and key-journey durations; use
      `reportFullyDrawn()` for startup.
    - For release performance tracking use JankStats or the vendor's
-     performance SDK; compare builds with `aat perf-record` and
-     `aat perf-compare`.
+     performance SDK; compare builds with `python3 -I -B <toolkit>/scripts/aat.py perf-record` and
+     `python3 -I -B <toolkit>/scripts/aat.py perf-compare`.
 5. Tracing:
    - Add `androidx.tracing:tracing-ktx` and wrap hot paths with
      `trace("<Feature>.load") { ... }` or `beginAsyncSection` and
@@ -94,7 +100,7 @@ Run in the invoking session and record each exit code:
   inspect `build/outputs/mapping/release/` for the mapping file.
 - `adb logcat --pid=$(adb shell pidof -s com.example.<app>)` on a release
   build shows no debug logs or personal data; record what was checked.
-- `aat perf-record --root . --input <samples.json> --label baseline --out baseline.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --input <samples.json> --label baseline --out baseline.json`
   records trace-derived measurements with environment metadata.
 
 Seeing an event in a vendor dashboard is a manual check; report it as such.

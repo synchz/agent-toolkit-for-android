@@ -78,6 +78,13 @@ ASYNCIO_NETWORK_CALLS = frozenset({"open_connection", "start_server", "open_unix
                                    "start_unix_server", "create_connection", "create_server",
                                    "create_unix_connection", "create_unix_server",
                                    "create_datagram_endpoint", "sock_connect"})
+# Toolkit functions whose effects a caller takes on when it calls or keeps a
+# reference to them: the caller's own source shows no write or process, but
+# the work it delegates does both. Keyed by (module, function).
+DELEGATED_EFFECTS = {
+    ("verifier", "verify"): ("writes", "processes"),
+    ("verifier", "git_revision"): ("processes",),
+}
 TEMP_CALLS = frozenset({"mkstemp", "mkdtemp", "TemporaryDirectory", "NamedTemporaryFile",
                         "TemporaryFile", "SpooledTemporaryFile"})
 
@@ -90,7 +97,15 @@ SCRIPT_JUSTIFICATIONS = {
     "check_claude_code": {"processes": "runs `claude --version` to read the installed version"},
     "checkpoint": {"writes": "writes run state, events and artifacts under a store root "
                              "outside the project"},
-    "devicerunner": {"writes": "writes device evidence under the output directory it is given"},
+    "cli_shortcuts": {"writes": "only `aat build --execute`, through verifier.verify: the Gradle "
+                                "task writes its outputs and the verifier removes stale "
+                                "test result files; the shortcuts write no file themselves",
+                      "processes": "reads the git revision with read-only git commands and, "
+                                   "only for `aat build --execute`, runs one allowed Gradle "
+                                   "task through verifier.verify"},
+    "devicerunner": {"writes": "writes device evidence under the output directory it is given",
+                     "processes": "runs each device check's Gradle task through "
+                                  "verifier.verify"},
     "eval_harness": {"writes": "writes fixture projects and run stores in temporary "
                                "directories it removes",
                      "processes": "starts a child Python process for the crash recovery task"},
@@ -349,7 +364,8 @@ def script_facts(source):
 
     Import aliases (`import shutil as sh`, `from os import replace as r`) are
     resolved before a call is classified. An `open`, `io.open` or `.open`
-    call writes when its mode writes or is not a constant.
+    call writes when its mode writes or is not a constant. A reference to a
+    function in `DELEGATED_EFFECTS` adds its effects as `delegates:` evidence.
     """
     tree = ast.parse(source)
     names = _bindings(tree)
@@ -405,6 +421,13 @@ def script_facts(source):
                 elif method in ASYNCIO_NETWORK_CALLS and "asyncio" in {
                         n.split(".")[0] for n in imports}:
                     network.add("asyncio.%s" % method)
+    for (module, function), effects in DELEGATED_EFFECTS.items():
+        if (module, function) in used or "%s.%s" % (module, function) in imports:
+            evidence = "delegates:%s.%s" % (module, function)
+            if "writes" in effects:
+                writes.add(evidence)
+            if "processes" in effects:
+                processes.add(evidence)
     roots = {name.split(".")[0] for name in imports}
     if "subprocess" in roots:
         processes.add("subprocess")

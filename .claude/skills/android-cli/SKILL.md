@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Google's Android CLI is a command-line entry point to the Android toolchain
 with descriptive subcommands and structured output. This skill says which
 subcommand answers which question, what each result proves and what to do
@@ -65,13 +71,13 @@ Setup and upkeep, only when the user asks for them:
 Rules for each result:
 
 - **Preview renders** are host renders. One reaches evidence level 2 of the
-  `mobile-verification` skill only after `aat visual-diff` compares it with
+  `mobile-verification` skill only after `python3 -I -B <toolkit>/scripts/aat.py visual-diff` compares it with
   an approved reference image; otherwise report it separately as an
   uncompared render. They never stand in for an emulator or physical-device
   run. Never copy a render over a reference.
 - **Signals** describe what happened in the field. A fix is verified only by
   a reproduction and a regression test (`debugging-and-error-recovery`) and,
-  for performance, by `aat perf-compare` (`performance-optimization`).
+  for performance, by `python3 -I -B <toolkit>/scripts/aat.py perf-compare` (`performance-optimization`).
 - **Traces and heap dumps** are diagnostic. Label the device as emulator or
   physical, the build variant and whether it was debuggable. They do not
   replace a Macrobenchmark baseline and candidate.
@@ -90,7 +96,7 @@ Rules for each result:
 
 | Need | Fallback |
 |---|---|
-| Preview check | Screenshot tests rendered by the project's Gradle task and compared with `aat visual-diff`; otherwise Compose UI tests on an emulator (`./gradlew :<module>:connectedDebugAndroidTest`) |
+| Preview check | Screenshot tests rendered by the project's Gradle task and compared with `python3 -I -B <toolkit>/scripts/aat.py visual-diff`; otherwise Compose UI tests on an emulator (`./gradlew :<module>:connectedDebugAndroidTest`) |
 | Field crashes and ANRs | The Firebase Crashlytics console and the Play Console Android vitals, exported by the user; then reproduce locally with logcat |
 | System trace | Macrobenchmark traces, or `adb shell perfetto` with a config, opened in the Perfetto UI or the Android Studio profiler |
 | Heap dump | `adb shell am dumpheap <pid> <path>`, or the Android Studio memory profiler; LeakCanary in debug builds |

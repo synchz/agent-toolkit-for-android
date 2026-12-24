@@ -1,6 +1,6 @@
 # Screen request and contract
 
-`aat ui --root <project> --input <request.json>` reads a screen request and
+`python3 -I -B <toolkit>/scripts/aat.py ui --root <project> --input <request.json>` reads a screen request and
 prints a screen contract. Paths in the request are relative to the project
 root and may not contain `..`.
 

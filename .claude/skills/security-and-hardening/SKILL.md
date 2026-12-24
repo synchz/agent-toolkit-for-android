@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Find concrete risks with file and line, fix them in the smallest way and
 add sign-in and credential flows through the platform APIs. This skill does
 not perform penetration testing or legal compliance review, and it does not
@@ -21,7 +27,7 @@ restore-credentials, verified-email.
 
 ## Procedure
 
-1. Run `aat inspect --root .`. Read every `AndroidManifest.xml`, the merged
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .`. Read every `AndroidManifest.xml`, the merged
    manifest under `build/intermediates/merged_manifests` when present,
    `res/xml/network_security_config.xml`, `proguard-rules.pro` and any
    `src/main/cpp` or `jniLibs` directory.
