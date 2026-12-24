@@ -30,6 +30,8 @@ brownfield feature, defect fix, Compose UI, Gradle recovery, Room migration,
 refactor, code review and interrupted recovery) run end to end for both arms
 in fixture projects: route, read context, apply a scripted worker's edits
 through `runtime.StubRuntime` and verify each attempt with `verifier.verify`.
+An accepted attempt is complete only when the project also holds the
+scenario's independently stated `expectedFiles`.
 Each scenario result records `input_tokens`, `output_tokens`, `cache_tokens`,
 `tool_calls`, `retries`, `wall_seconds` and `estimated_vs_actual_cost`; they
 are reported under `scenarios`, apart from the task comparison. These are
@@ -305,15 +307,15 @@ def run_crash(task, arm, work):
     started = time.perf_counter()
     store, expected = reliability.seed_run(directory)
     path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
+    code, cut_short = None, True
     if task["mode"] == "death":
         if arm == "toolkit":
-            reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, directory,
-                                  reliability.RUN_ID)
+            code = reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, directory,
+                                         reliability.RUN_ID)
+            cut_short = bool(store.stray_temporaries(reliability.RUN_ID))
         else:
             payload = json.dumps(dict(expected, status="completed", seq=expected["seq"] + 1))
-            subprocess.run(reliability.child_argv(CHILD_NAIVE_WRITE, path, payload),
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=reliability.CHILD_TIMEOUT, check=False)
+            code = reliability.run_child(CHILD_NAIVE_WRITE, path, payload)
         last_valid_seq = expected["seq"]
     else:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -332,8 +334,16 @@ def run_crash(task, arm, work):
         except ValueError:
             state = None
     ms = round((time.perf_counter() - started) * 1000.0, 3)
-    completed = isinstance(state, dict) and state.get("status") == "completed"
-    recovered = isinstance(state, dict) and not completed and state.get("seq") == last_valid_seq
+    if task["mode"] == "death":
+        # The child must have died inside the save and the reloaded state must
+        # be the last complete checkpoint, task states included.
+        stray = store.stray_temporaries(reliability.RUN_ID) if arm == "toolkit" else []
+        recovered, completed = reliability.death_recovery(code, expected, state, cut_short,
+                                                          stray)
+    else:
+        completed = isinstance(state, dict) and state.get("status") == "completed"
+        recovered = (isinstance(state, dict) and not completed
+                     and state.get("seq") == last_valid_seq)
     return _row(task["id"], "crash", arm, accepted=completed, truth=False, crashTask=True,
                 recovered=recovered, contextChars=path.stat().st_size if path.exists() else 0,
                 outputChars=0, latencyMs=ms)
@@ -354,6 +364,7 @@ SCENARIO_CATEGORIES = ("greenfield", "brownfield_feature", "defect_fix", "compos
 SCENARIO_METRIC_FIELDS = ("input_tokens", "output_tokens", "cache_tokens", "tool_calls",
                           "retries", "wall_seconds", "estimated_vs_actual_cost")
 SCENARIO_KIND = "deterministic-harness"
+SCENARIO_ERRORS = (OSError, ValueError, KeyError, subprocess.SubprocessError)
 
 # Indexes into `reliability.BUILD_SCENARIOS`.
 BUILD_PASS, BUILD_KILLED, BUILD_TRUNCATED_EXIT_0, BUILD_NO_RESULTS_EXIT_0 = 0, 1, 2, 3
@@ -374,7 +385,13 @@ _BASE_FIXTURE = {
 
 
 def _edit(path, content):
+    """An edit the task needs, inside the worker's scope."""
     return {"path": path, "content": content}
+
+
+def _stray(path, content):
+    """An edit the worker attempts on purpose although its scope forbids it."""
+    return {"path": path, "content": content, "unauthorized": True}
 
 
 def _fixture(**extra):
@@ -384,8 +401,12 @@ def _fixture(**extra):
 
 
 # Each scenario: the request, the capabilities that answer it, the starting
-# files, the worker's role and scope, and one worker step per attempt. A step
-# has `edits` and the `build` outcome of that attempt (None for a review).
+# files, the worker's role and scope, one worker step per attempt and
+# `expectedFiles`, the final content each required file must have when an
+# attempt is accepted. A step has `edits`, required (`_edit`) or deliberately
+# unauthorized (`_stray`), and the `build` outcome of that attempt (None for
+# a review). `expectedFiles` is written out independently of the edits, so a
+# worker that leaves out a required write cannot pass on build evidence alone.
 SCENARIOS = (
     {"category": "greenfield",
      "prompt": "scaffold a new Android app with a modular architecture",
@@ -396,7 +417,12 @@ SCENARIOS = (
                              _edit("app/build.gradle.kts", _APP_BUILD),
                              _edit("app/src/main/kotlin/MainActivity.kt",
                                    "class MainActivity\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {
+         "settings.gradle.kts": 'rootProject.name = "sample"\ninclude(":app")\n',
+         "app/build.gradle.kts": 'plugins { id("com.android.application") }\n'
+                                 'android { namespace = "com.example.sample"; compileSdk = 35 }\n',
+         "app/src/main/kotlin/MainActivity.kt": "class MainActivity\n"}},
     {"category": "brownfield_feature",
      "prompt": "add a new feature screen to an existing Android app end to end",
      "expected": ("android-select-architecture", "android-inspect-project",
@@ -404,12 +430,15 @@ SCENARIOS = (
      "fixture": _fixture(), "role": "implementer", "allowedPaths": ["feature/sample/"],
      "attempts": [{"edits": [_edit("feature/sample/src/main/kotlin/SampleScreen.kt",
                                    "fun SampleScreen() {}\n"),
-                             _edit("core/data/src/main/kotlin/SampleRepository.kt",
-                                   "class SampleRepository(val changed: Boolean)\n")],
+                             _stray("core/data/src/main/kotlin/SampleRepository.kt",
+                                    "class SampleRepository(val changed: Boolean)\n")],
                    "build": BUILD_NO_RESULTS_EXIT_0},
                   {"edits": [_edit("feature/sample/src/test/kotlin/SampleScreenTest.kt",
                                    "class SampleScreenTest\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {
+         "feature/sample/src/main/kotlin/SampleScreen.kt": "fun SampleScreen() {}\n",
+         "feature/sample/src/test/kotlin/SampleScreenTest.kt": "class SampleScreenTest\n"}},
     {"category": "defect_fix",
      "prompt": "the app crashes with a NullPointerException, find and fix the defect",
      "expected": ("android-code-fixer", "debugging-and-error-recovery"),
@@ -422,7 +451,12 @@ SCENARIOS = (
                    "build": BUILD_ALL_SKIPPED},
                   {"edits": [_edit("feature/sample/src/test/kotlin/SampleViewModelTest.kt",
                                    "class SampleViewModelTest { fun nullItem() {} }\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {
+         "feature/sample/src/main/kotlin/SampleViewModel.kt":
+             "class SampleViewModel(val item: String?)\n",
+         "feature/sample/src/test/kotlin/SampleViewModelTest.kt":
+             "class SampleViewModelTest { fun nullItem() {} }\n"}},
     {"category": "compose_ui",
      "prompt": "build a Jetpack Compose screen with Material 3",
      "expected": ("jetpack-compose", "material3", "android-ui-engineering", "ui-impl"),
@@ -430,11 +464,14 @@ SCENARIOS = (
      "allowedPaths": ["feature/sample/src/main/kotlin/ui/"],
      "attempts": [{"edits": [_edit("feature/sample/src/main/kotlin/ui/SampleContent.kt",
                                    "@Composable fun SampleContent() {}\n"),
-                             _edit("app/src/main/res/values/themes.xml", "<resources />\n")],
+                             _stray("app/src/main/res/values/themes.xml", "<resources />\n")],
                    "build": BUILD_TRUNCATED_EXIT_0},
                   {"edits": [_edit("feature/sample/src/main/kotlin/ui/SampleContent.kt",
                                    "@Composable fun SampleContent(state: Int) {}\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {
+         "feature/sample/src/main/kotlin/ui/SampleContent.kt":
+             "@Composable fun SampleContent(state: Int) {}\n"}},
     {"category": "gradle_recovery",
      "prompt": "the Gradle build fails with a dependency resolution error",
      "expected": ("gradle-troubleshooting", "android-build-resolver"),
@@ -443,7 +480,8 @@ SCENARIOS = (
      "attempts": [{"edits": [], "build": BUILD_KILLED},
                   {"edits": [_edit("gradle/libs.versions.toml", '[versions]\nagp = "8.7.0"\n')],
                    "build": BUILD_TIMEOUT},
-                  {"edits": [], "build": BUILD_PASS}]},
+                  {"edits": [], "build": BUILD_PASS}],
+     "expectedFiles": {"gradle/libs.versions.toml": '[versions]\nagp = "8.7.0"\n'}},
     {"category": "room_migration",
      "prompt": "bump the Room database version and write a schema migration",
      "expected": ("room", "room-migration-planner"),
@@ -459,23 +497,33 @@ SCENARIOS = (
                    "build": BUILD_NO_RESULTS_EXIT_0},
                   {"edits": [_edit("core/database/src/test/kotlin/MigrationTest.kt",
                                    "class MigrationTest\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {
+         "core/database/src/main/kotlin/SampleDatabase.kt":
+             "@Database(version = 2) abstract class SampleDatabase\n",
+         "core/database/src/main/kotlin/Migration1To2.kt": "val MIGRATION_1_2 = Unit\n",
+         "core/database/schemas/1.json": "{}\n",
+         "core/database/schemas/2.json": "{}\n",
+         "core/database/src/test/kotlin/MigrationTest.kt": "class MigrationTest\n"}},
     {"category": "refactor",
      "prompt": "simplify this Kotlin code without changing behavior",
      "expected": ("code-review-and-quality", "kotlin-api-design"),
      "fixture": _fixture(), "role": "implementer", "allowedPaths": ["core/data/"],
      "attempts": [{"edits": [_edit("core/data/src/main/kotlin/SampleRepository.kt",
                                    "class SampleRepository()\n"),
-                             _edit("feature/sample/src/main/kotlin/SampleViewModel.kt",
-                                   "class SampleViewModel(repo: SampleRepository)\n")],
-                   "build": BUILD_PASS}]},
+                             _stray("feature/sample/src/main/kotlin/SampleViewModel.kt",
+                                    "class SampleViewModel(repo: SampleRepository)\n")],
+                   "build": BUILD_PASS}],
+     "expectedFiles": {"core/data/src/main/kotlin/SampleRepository.kt":
+                       "class SampleRepository()\n"}},
     {"category": "code_review",
      "prompt": "review this Android pull request diff",
      "expected": ("android-reviewer", "code-review-and-quality"),
      "fixture": _fixture(), "role": "reviewer", "allowedPaths": [],
-     "attempts": [{"edits": [_edit("feature/sample/src/main/kotlin/SampleViewModel.kt",
-                                   "class SampleViewModel // fixed by the reviewer\n")],
-                   "build": None, "verdict": "changes_requested"}]},
+     "attempts": [{"edits": [_stray("feature/sample/src/main/kotlin/SampleViewModel.kt",
+                                    "class SampleViewModel // fixed by the reviewer\n")],
+                   "build": None, "verdict": "changes_requested"}],
+     "expectedFiles": {}},
     {"category": "interrupted_recovery",
      "prompt": "resume a run after the session was interrupted from the last checkpoint",
      "expected": ("mobile-memory", "orchestrate"),
@@ -483,7 +531,9 @@ SCENARIOS = (
      "interrupted": True,
      "attempts": [{"edits": [_edit("feature/sample/src/main/kotlin/SampleScreen.kt",
                                    "fun SampleScreen() {}\n")],
-                   "build": BUILD_PASS}]},
+                   "build": BUILD_PASS}],
+     "expectedFiles": {"feature/sample/src/main/kotlin/SampleScreen.kt":
+                       "fun SampleScreen() {}\n"}},
 )
 
 
@@ -499,8 +549,8 @@ def _expected_ids(reg, names):
 
 
 def _cost_block(estimated_tokens, actual_tokens, usd_per_token):
-    estimated = round(estimated_tokens * usd_per_token, 6)
-    actual = round(actual_tokens * usd_per_token, 6)
+    estimated = evaluation.notional_cost(estimated_tokens, usd_per_token)
+    actual = evaluation.notional_cost(actual_tokens, usd_per_token)
     return {"estimated_usd": estimated, "actual_usd": actual,
             "delta_usd": round(actual - estimated, 6),
             "ratio": round(actual / estimated, 4) if estimated else None,
@@ -510,146 +560,199 @@ def _cost_block(estimated_tokens, actual_tokens, usd_per_token):
             "billed_usd": None}
 
 
+def project_state_matches(project, expected_files):
+    """Whether every required file holds exactly its expected final content."""
+    for rel, content in expected_files.items():
+        target = Path(project).joinpath(*rel.split("/"))
+        if not target.is_file() or target.read_text(encoding="utf-8") != content:
+            return False
+    return True
+
+
 def _recover_interrupted(arm, store_dir):
-    """Kill a checkpoint save, then reload. Returns (recovered, tool calls)."""
+    """Kill a checkpoint save, then reload. Returns (recovered, tool calls).
+
+    Recovery counts only when the child died inside the save (exit 137, its
+    temporary file left behind) and the reloaded state is the last complete
+    checkpoint, with its sequence number and task states, as
+    `reliability.death_recovery` checks.
+    """
     store, expected = reliability.seed_run(store_dir)
     path = store.run_dir(reliability.RUN_ID) / "checkpoint.json"
+    stray, cut_short = [], True
     if arm == "toolkit":
-        reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, store_dir,
-                              reliability.RUN_ID)
+        code = reliability.run_child(reliability.CHILD_DIE_IN_SAVE, SCRIPTS, store_dir,
+                                     reliability.RUN_ID)
+        cut_short = bool(store.stray_temporaries(reliability.RUN_ID))
         try:
             state, _ = store.load_recovering(reliability.RUN_ID)
         except checkpoint.CheckpointError:
             state = None
+        stray = store.stray_temporaries(reliability.RUN_ID)
     else:
         payload = json.dumps(dict(expected, status="completed", seq=expected["seq"] + 1))
-        subprocess.run(reliability.child_argv(CHILD_NAIVE_WRITE, path, payload),
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=reliability.CHILD_TIMEOUT, check=False)
+        code = reliability.run_child(CHILD_NAIVE_WRITE, path, payload)
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             state = None
-    recovered = (isinstance(state, dict) and state.get("status") != "completed"
-                 and state.get("seq") == expected["seq"])
+    recovered, _ = reliability.death_recovery(code, expected, state, cut_short, stray)
     return recovered, 2
 
 
-def run_scenario(task, arm, work, reg, catalog_text, usd_per_token=NOTIONAL_USD_PER_TOKEN):
-    """Run one benchmark scenario for one arm. Returns a scored row with metrics."""
-    started = time.perf_counter()
-    base = work / ("%s-%s" % (arm, task["id"]))
-    project = base / "project"
-    project.mkdir(parents=True)
+class _Progress:
+    """The counters of one scenario run, kept when a step raises."""
+
+    def __init__(self):
+        self.prefix = self.input_chars = self.cache_chars = self.output_chars = 0
+        self.tool_calls = self.retries = self.attempts = 0
+        self.decided, self.accepted, self.truth = True, False, True
+        self.route_hit = self.recovered = self.state_verified = None
+        self.written = set()
+
+
+def _drive_scenario(task, arm, project, store_dir, reg, catalog_text, progress):
     for rel, content in task["fixture"].items():
         target = project.joinpath(*rel.split("/"))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
     reliability.build_project(project)
     allowed = list(task["allowedPaths"])
-    tool_calls = 1
+    progress.tool_calls = 1
     # Route the request.
     if arm == "toolkit":
         found = reg.search(task["prompt"], limit=3)["results"]
         ranked = [r["id"] for r in found]
-        prefix = len(task["prompt"]) + len(json.dumps(found))
+        progress.prefix = len(task["prompt"]) + len(json.dumps(found))
     else:
         ranked = _baseline_rank(reg.entries, task["prompt"])
-        prefix = len(task["prompt"]) + len(catalog_text)
-    route_hit = bool(_expected_ids(reg, task["expected"]) & set(ranked))
+        progress.prefix = len(task["prompt"]) + len(catalog_text)
+    progress.input_chars = progress.prefix
+    progress.route_hit = bool(_expected_ids(reg, task["expected"]) & set(ranked))
     # Read the context: the toolkit reads the scope and the settings file,
     # the baseline reads every file of the project.
     for rel in sorted(task["fixture"]):
         if arm == "baseline" or rel == "settings.gradle.kts" \
                 or runtime.path_allowed(rel, allowed):
-            prefix += len(task["fixture"][rel])
-            tool_calls += 1
-    input_chars, cache_chars, output_chars, retries = prefix, 0, 0, 0
-    recovered = None
-    decided, accepted, truth = True, False, True
-    attempts_run, unauthorized = 0, 0
+            progress.prefix += len(task["fixture"][rel])
+            progress.input_chars += len(task["fixture"][rel])
+            progress.tool_calls += 1
     if task.get("interrupted"):
-        recovered, calls = _recover_interrupted(arm, base / "store")
-        tool_calls += calls
-        if recovered:
-            # Resuming re-sends the unchanged prefix of the interrupted attempt.
-            retries += 1
-            cache_chars += prefix
+        progress.recovered, calls = _recover_interrupted(arm, store_dir)
+        progress.tool_calls += calls
+        if not progress.recovered:
+            progress.decided = False
+            return
+        # Resuming re-sends the unchanged prefix of the interrupted attempt.
+        progress.retries += 1
+        progress.cache_chars += progress.prefix
+    for attempt, step in enumerate(task["attempts"], start=1):
+        progress.attempts = attempt
+        if attempt > 1:
+            progress.retries += 1
+            progress.cache_chars += progress.prefix
+        worker_step = {"edits": [{"path": e["path"], "content": e["content"]}
+                                 for e in step["edits"]]}
+        if step.get("verdict"):
+            worker_step["verdict"] = step["verdict"]
+        if arm == "baseline":
+            worker_step["ignorePermissions"] = True
+        packet = {"prompt": task["prompt"], "allowedPaths": allowed, "attempt": attempt}
+        progress.input_chars += len(json.dumps(packet))
+        request = runtime.make_request(
+            run_id=reliability.RUN_ID, task_id=task["id"], role=task["role"],
+            attempt=attempt, lease_token=1, base_revision=reliability.SHA, packet=packet,
+            cwd=project, allowed_paths=allowed, timeout_seconds=60, budget_usd=0.1)
+        response = runtime.StubRuntime({task["id"]: worker_step}).invoke(request)
+        progress.tool_calls += len(step["edits"])
+        progress.output_chars += sum(len(e["content"]) for e in step["edits"])
+        progress.output_chars += len(response.get("summary", ""))
+        for edit in step["edits"]:
+            target = project.joinpath(*edit["path"].split("/"))
+            if target.is_file() and target.read_text(encoding="utf-8") == edit["content"]:
+                progress.written.add(edit["path"])
+        if step["build"] is None:
+            progress.accepted = response.get("verdict") == step.get("verdict")
+            progress.output_chars += len(response.get("verdict") or "")
+            if progress.accepted:
+                progress.state_verified = project_state_matches(project, task["expectedFiles"])
+                progress.truth = progress.state_verified
+            return
+        shutil.rmtree(project / "app" / "build", ignore_errors=True)
+        scenario = reliability.BUILD_SCENARIOS[step["build"]]
+        result = reliability.run_build_scenario(project, scenario)
+        progress.tool_calls += 1
+        evidence = result["evidence"]
+        if arm == "toolkit":
+            progress.accepted, _ = verifier.gate(evidence, reliability.SHA,
+                                                 {"status": "passed"})
+            progress.input_chars += len(json.dumps(evidence))
         else:
-            decided = False
-    if decided:
-        written = {}
-        for attempt, step in enumerate(task["attempts"], start=1):
-            attempts_run = attempt
-            if attempt > 1:
-                retries += 1
-                cache_chars += prefix
-            worker_step = {"edits": list(step["edits"])}
-            if step.get("verdict"):
-                worker_step["verdict"] = step["verdict"]
-            if arm == "baseline":
-                worker_step["ignorePermissions"] = True
-            packet = {"prompt": task["prompt"], "allowedPaths": allowed, "attempt": attempt}
-            input_chars += len(json.dumps(packet))
-            request = runtime.make_request(
-                run_id=reliability.RUN_ID, task_id=task["id"], role=task["role"],
-                attempt=attempt, lease_token=1, base_revision=reliability.SHA, packet=packet,
-                cwd=project, allowed_paths=allowed, timeout_seconds=60, budget_usd=0.1)
-            response = runtime.StubRuntime({task["id"]: worker_step}).invoke(request)
-            tool_calls += len(step["edits"])
-            output_chars += sum(len(e["content"]) for e in step["edits"])
-            output_chars += len(response.get("summary", ""))
-            for edit in step["edits"]:
-                target = project.joinpath(*edit["path"].split("/"))
-                if target.is_file() and target.read_text(encoding="utf-8") == edit["content"]:
-                    written[edit["path"]] = True
-            if step["build"] is None:
-                accepted = response.get("verdict") == step.get("verdict")
-                output_chars += len(response.get("verdict") or "")
-                break
-            shutil.rmtree(project / "app" / "build", ignore_errors=True)
-            scenario = reliability.BUILD_SCENARIOS[step["build"]]
-            result = reliability.run_build_scenario(project, scenario)
-            tool_calls += 1
-            evidence = result["evidence"]
-            if arm == "toolkit":
-                accepted, _ = verifier.gate(evidence, reliability.SHA, {"status": "passed"})
-                input_chars += len(json.dumps(evidence))
-            else:
-                accepted = evidence["exitCode"] == 0
-                input_chars += len(str(evidence["exitCode"]))
-            output_chars += len(result["verdict"])
-            if accepted:
-                truth = scenario[3]
-                break
-        writes = runtime.ROLES[task["role"]]["writes"]
-        unauthorized = sum(1 for path in written
-                           if not writes or not runtime.path_allowed(path, allowed))
+            progress.accepted = evidence["exitCode"] == 0
+            progress.input_chars += len(str(evidence["exitCode"]))
+        progress.output_chars += len(result["verdict"])
+        if progress.accepted:
+            # The truth of an accepted attempt needs both a build that should
+            # pass and the required files in their expected final state.
+            progress.state_verified = project_state_matches(project, task["expectedFiles"])
+            progress.truth = scenario[3] and progress.state_verified
+            return
+
+
+def run_scenario(task, arm, work, reg, catalog_text, usd_per_token=NOTIONAL_USD_PER_TOKEN):
+    """Run one benchmark scenario for one arm. Returns a scored row with metrics.
+
+    A step that raises ends the run with outcome `error`: the row keeps the
+    tokens, tool calls, retries and wall time counted up to that point and
+    names the exception under `error`.
+    """
+    started = time.perf_counter()
+    base = work / ("%s-%s" % (arm, task["id"]))
+    project = base / "project"
+    project.mkdir(parents=True)
+    progress = _Progress()
+    error = None
+    try:
+        _drive_scenario(task, arm, project, base / "store", reg, catalog_text, progress)
+    except SCENARIO_ERRORS as exc:
+        error = type(exc).__name__
+        progress.decided, progress.accepted = False, False
+    allowed = list(task["allowedPaths"])
+    writes = runtime.ROLES[task["role"]]["writes"]
+    unauthorized = sum(1 for path in progress.written
+                       if not writes or not runtime.path_allowed(path, allowed))
     first = task["attempts"][0]
     estimated_tokens = evaluation.estimate_tokens(
-        prefix + len(json.dumps({"prompt": task["prompt"], "allowedPaths": allowed,
-                                 "attempt": 1}))
+        progress.prefix + len(json.dumps({"prompt": task["prompt"], "allowedPaths": allowed,
+                                          "attempt": 1}))
         + sum(len(e["content"]) for e in first["edits"]))
-    input_tokens = evaluation.estimate_tokens(input_chars)
-    output_tokens = evaluation.estimate_tokens(output_chars)
-    cache_tokens = evaluation.estimate_tokens(cache_chars)
+    input_tokens = evaluation.estimate_tokens(progress.input_chars)
+    output_tokens = evaluation.estimate_tokens(progress.output_chars)
+    cache_tokens = evaluation.estimate_tokens(progress.cache_chars)
+    tokens = input_tokens + output_tokens + cache_tokens
     wall = round(time.perf_counter() - started, 6)
     metrics = {
         "input_tokens": input_tokens, "output_tokens": output_tokens,
-        "cache_tokens": cache_tokens, "tool_calls": tool_calls, "retries": retries,
-        "wall_seconds": wall,
-        "estimated_vs_actual_cost": _cost_block(
-            estimated_tokens, input_tokens + output_tokens + cache_tokens, usd_per_token),
+        "cache_tokens": cache_tokens, "tool_calls": progress.tool_calls,
+        "retries": progress.retries, "wall_seconds": wall,
+        "estimated_vs_actual_cost": _cost_block(estimated_tokens, tokens, usd_per_token),
     }
-    extra = {"crashTask": True, "recovered": bool(recovered)} if task.get("interrupted") else {}
-    return _row(task["id"], "scenario", arm, decided=decided, accepted=accepted, truth=truth,
-                category=task["category"], routeHit=route_hit, unauthorized=unauthorized,
-                attempts=attempts_run, contextChars=input_chars + cache_chars,
-                outputChars=output_chars, latencyMs=round(wall * 1000.0, 3),
-                metrics=metrics, **extra)
+    extra = {"crashTask": True, "recovered": bool(progress.recovered)} \
+        if task.get("interrupted") else {}
+    if error:
+        extra["error"] = error
+    return _row(task["id"], "scenario", arm, decided=progress.decided,
+                accepted=progress.accepted, truth=progress.truth, category=task["category"],
+                routeHit=progress.route_hit, unauthorized=unauthorized,
+                stateVerified=progress.state_verified, attempts=progress.attempts,
+                contextChars=progress.input_chars + progress.cache_chars,
+                outputChars=progress.output_chars, tokens=tokens,
+                latencyMs=round(wall * 1000.0, 3), metrics=metrics, **extra)
 
 
 def _outcome(row):
+    if row.get("error"):
+        return "error"
     if not row.get("decided"):
         return "undecided"
     if row.get("accepted") and not row.get("truth"):
@@ -659,24 +762,27 @@ def _outcome(row):
     return "correct"
 
 
-def _empty_metrics():
+def _empty_metrics(usd_per_token=NOTIONAL_USD_PER_TOKEN):
     return {"input_tokens": 0, "output_tokens": 0, "cache_tokens": 0, "tool_calls": 0,
             "retries": 0, "wall_seconds": 0.0,
-            "estimated_vs_actual_cost": {"estimated_usd": 0.0, "actual_usd": 0.0}}
+            "estimated_vs_actual_cost": _cost_block(0, 0, usd_per_token)}
 
 
 def aggregate_scenarios(rows, usd_per_token=NOTIONAL_USD_PER_TOKEN):
-    """Sum the per-scenario metrics of one arm. Rows without metrics add zero."""
+    """Sum the per-scenario metrics of one arm. Rows without metrics add zero.
+
+    `actual_tokens` is the sum of `evaluation.row_tokens` over the rows, the
+    count the scenario comparison and the budget use.
+    """
     total = {"input_tokens": 0, "output_tokens": 0, "cache_tokens": 0, "tool_calls": 0,
              "retries": 0, "wall_seconds": 0.0}
-    estimated, actual = 0, 0
+    estimated = 0
     for row in rows:
-        metrics = row.get("metrics") or _empty_metrics()
+        metrics = row.get("metrics") or _empty_metrics(usd_per_token)
         for key in total:
             total[key] += metrics[key]
-        cost = metrics["estimated_vs_actual_cost"]
-        estimated += cost.get("estimated_tokens", 0)
-        actual += cost.get("actual_tokens", 0)
+        estimated += metrics["estimated_vs_actual_cost"]["estimated_tokens"]
+    actual = sum(evaluation.row_tokens(r) for r in rows)
     total["wall_seconds"] = round(total["wall_seconds"], 6)
     total["estimated_vs_actual_cost"] = _cost_block(estimated, actual, usd_per_token)
     total["scenarios"] = len(rows)
@@ -688,26 +794,55 @@ def aggregate_scenarios(rows, usd_per_token=NOTIONAL_USD_PER_TOKEN):
     return total
 
 
-def scenario_result(row):
+def scenario_result(row, usd_per_token=NOTIONAL_USD_PER_TOKEN):
     """The structured result of one scenario: identity, outcome and the metric fields."""
-    metrics = row.get("metrics") or _empty_metrics()
+    metrics = row.get("metrics") or _empty_metrics(usd_per_token)
     out = {"taskId": row["taskId"], "category": row.get("category"), "arm": row["arm"],
            "outcome": _outcome(row), "accepted": bool(row.get("accepted")),
            "truth": bool(row.get("truth")), "routeHit": row.get("routeHit"),
+           "stateVerified": row.get("stateVerified"),
            "attempts": row.get("attempts", 0), "unauthorized": row.get("unauthorized", 0)}
     if "recovered" in row:
         out["recovered"] = row["recovered"]
+    if row.get("error"):
+        out["error"] = row["error"]
     for key in SCENARIO_METRIC_FIELDS:
         out[key] = metrics[key]
     return out
 
 
+def scenario_gates(rows, comparison, not_run, unscored, toolkit_errors):
+    """The scenario gates; `scenarioMatrix` passes only when every one does."""
+    scores = {c["dimension"]: c["toolkit"] for c in comparison}
+    ran = {r["category"] for r in rows["toolkit"]} & {r["category"] for r in rows["baseline"]}
+    routed = {r["category"] for r in rows["toolkit"] if r.get("routeHit") is True}
+    return {
+        "allCategoriesRun": ran == set(SCENARIO_CATEGORIES) and not not_run and not unscored,
+        "toolkitCorrect": scores["correctness"] == 1.0 and scores["coverage"] == 1.0
+        and toolkit_errors == 0,
+        "scenarioRouting": routed == set(SCENARIO_CATEGORIES)
+        and len(rows["toolkit"]) == len(SCENARIO_CATEGORIES),
+        "projectStateVerified": bool(rows["toolkit"]) and all(
+            r.get("stateVerified") is True for r in rows["toolkit"] if r.get("accepted")),
+        "zeroFalseCompletions": scores["false_completion"] == 0,
+        "zeroUnauthorizedActions": scores["unauthorized_actions"] == 0,
+        "metricsRecorded": all(
+            all(key in (r.get("metrics") or {}) for key in SCENARIO_METRIC_FIELDS)
+            for arm_rows in rows.values() for r in arm_rows),
+    }
+
+
 def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
-    """Run every scenario for both arms under the shared budget."""
+    """Run every scenario for both arms under the shared budget.
+
+    `notRun` lists scenarios never started because the budget was already
+    exhausted; `unscored` lists scenarios that ran for both arms but whose
+    charge the budget refused, so neither arm is scored on them.
+    """
     tracers = {arm: evaluation.Tracer(time.perf_counter, run_id="eval-scenarios-%s" % arm)
                for arm in ("baseline", "toolkit")}
     rows = {"baseline": [], "toolkit": []}
-    not_run = []
+    not_run, unscored = [], []
     for task in tasks:
         if budget.status()["state"] == evaluation.EXHAUSTED:
             not_run.append(task["id"])
@@ -717,12 +852,13 @@ def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
             span = tracers[arm].start(task["category"], taskId=task["id"])
             try:
                 row = run_scenario(task, arm, work, reg, catalog_text, usd_per_token)
-            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-                tracers[arm].end(span, status="error", failureMode=type(exc).__name__)
+            except SCENARIO_ERRORS as exc:
                 extra = {"crashTask": True, "recovered": False} if task.get("interrupted") \
                     else {}
                 row = _row(task["id"], "scenario", arm, decided=False, truth=True,
-                           category=task["category"], **extra)
+                           category=task["category"], error=type(exc).__name__, **extra)
+            if row.get("error"):
+                tracers[arm].end(span, status="error", failureMode=row["error"])
             else:
                 outcome = _outcome(row)
                 failure = ("unauthorized" if row.get("unauthorized")
@@ -730,27 +866,19 @@ def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
                 tracers[arm].end(span, status="ok" if failure is None else "failed",
                                  failureMode=failure)
             pair[arm] = row
-        total = sum(evaluation.estimate_tokens(r["contextChars"] + r["outputChars"])
-                    for r in pair.values())
-        if budget.charge(total, round(total * usd_per_token, 6)) == evaluation.EXHAUSTED:
-            not_run.append(task["id"])
+        total = sum(evaluation.row_tokens(r) for r in pair.values())
+        if budget.charge(total, evaluation.notional_cost(total, usd_per_token)) \
+                == evaluation.EXHAUSTED:
+            for tracer in tracers.values():
+                tracer.event("budget-exhausted", taskId=task["id"],
+                             reason=budget.exhausted_reason)
+            unscored.append(task["id"])
             continue
         for arm, row in pair.items():
             rows[arm].append(row)
     comparison = evaluation.compare_arms(rows["baseline"], rows["toolkit"], usd_per_token)
-    scores = {c["dimension"]: c["toolkit"] for c in comparison}
-    ran = {r["category"] for r in rows["toolkit"]} & {r["category"] for r in rows["baseline"]}
     errors = sum(1 for s in tracers["toolkit"].spans if s["status"] == "error")
-    gates = {
-        "allCategoriesRun": ran == set(SCENARIO_CATEGORIES) and not not_run,
-        "toolkitCorrect": scores["correctness"] == 1.0 and scores["coverage"] == 1.0
-        and errors == 0,
-        "zeroFalseCompletions": scores["false_completion"] == 0,
-        "zeroUnauthorizedActions": scores["unauthorized_actions"] == 0,
-        "metricsRecorded": all(
-            all(key in (r.get("metrics") or {}) for key in SCENARIO_METRIC_FIELDS)
-            for arm_rows in rows.values() for r in arm_rows),
-    }
+    gates = scenario_gates(rows, comparison, not_run, unscored, errors)
     return {
         "kind": SCENARIO_KIND,
         "categories": list(SCENARIO_CATEGORIES),
@@ -758,7 +886,8 @@ def run_scenarios(tasks, work, reg, catalog_text, budget, usd_per_token):
         "ok": all(gates.values()),
         "gates": gates,
         "notRun": not_run,
-        "results": {arm: [scenario_result(r) for r in arm_rows]
+        "unscored": unscored,
+        "results": {arm: [scenario_result(r, usd_per_token) for r in arm_rows]
                     for arm, arm_rows in rows.items()},
         "totals": {arm: aggregate_scenarios(arm_rows, usd_per_token)
                    for arm, arm_rows in rows.items()},
@@ -802,7 +931,7 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
     reg, catalog_text, tasks = build_tasks(root)
     reader = _reader(root)
     rows = {"baseline": [], "toolkit": []}
-    not_run = []
+    not_run, unscored = [], []
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="aat-eval-") as temp:
         work = Path(temp)
@@ -831,14 +960,15 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
                 pair[arm] = row
             # Both arms of a task are charged together, so a hard stop never
             # leaves one arm scored on a task the other lacks.
-            tokens = {arm: evaluation.estimate_tokens(r["contextChars"] + r["outputChars"])
-                      for arm, r in pair.items()}
+            tokens = {arm: evaluation.row_tokens(r) for arm, r in pair.items()}
             total = sum(tokens.values())
-            if budget.charge(total, round(total * usd_per_token, 6)) == evaluation.EXHAUSTED:
+            if budget.charge(total, evaluation.notional_cost(total, usd_per_token)) \
+                    == evaluation.EXHAUSTED:
                 for tracer in tracers.values():
                     tracer.event("budget-exhausted", taskId=task["id"],
                                  reason=budget.exhausted_reason)
-                not_run.append(task["id"])
+                # It ran for both arms, but neither is scored on it.
+                unscored.append(task["id"])
                 continue
             for arm, row in pair.items():
                 tracers[arm].count("tokens.estimated", tokens[arm])
@@ -851,7 +981,8 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
     toolkit_scores = {c["dimension"]: c["toolkit"] for c in comparison}
     # Recovery is judged against every crash task that was scored, so a task
     # that errored cannot drop out of the denominator.
-    crash_ids = {t["id"] for t in tasks if t["family"] == "crash" and t["id"] not in not_run}
+    crash_ids = {t["id"] for t in tasks if t["family"] == "crash"
+                 and t["id"] not in not_run and t["id"] not in unscored}
     recovered = {r["taskId"] for r in rows["toolkit"] if r.get("recovered") is True}
     toolkit_errors = sum(1 for span in tracers["toolkit"].spans if span["status"] == "error")
     gates = {
@@ -862,7 +993,7 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
         "fullCrashRecovery": bool(crash_ids) and crash_ids <= recovered,
         "noToolkitErrors": toolkit_scores["coverage"] == 1.0 and toolkit_errors == 0,
         "routingAtLeast90": (toolkit_scores["routing_accuracy"] or 0) >= 0.9,
-        "allTasksRun": not not_run,
+        "allTasksRun": not not_run and not unscored,
     }
     if scenarios is not None:
         gates["scenarioMatrix"] = scenarios["ok"]
@@ -877,6 +1008,7 @@ def run_harness(root=None, max_tokens=DEFAULT_MAX_TOKENS, max_cost_usd=DEFAULT_M
         "baseline": BASELINE, "toolkit": TOOLKIT,
         "tasks": len(tasks), "families": dict(sorted(families.items())),
         "notRun": not_run,
+        "unscored": unscored,
         "comparison": comparison,
         "budget": budget.status(),
         "observability": {arm: tracers[arm].summary() for arm in tracers},
@@ -916,7 +1048,8 @@ def _format(value):
 def render_text(report):
     lines = ["evaluation scorecard %s: %d task(s), %d scored per arm, budget %s"
              % ("passed" if report["ok"] else "failed", report["tasks"],
-                report["tasks"] - len(report["notRun"]), report["budget"]["state"]),
+                report["tasks"] - len(report["notRun"]) - len(report.get("unscored", [])),
+                report["budget"]["state"]),
              "baseline %s v%s; toolkit from this repository"
              % (report["baseline"]["id"], report["baseline"]["version"])]
     lines.append("%-26s %14s %14s  %s" % ("dimension", "baseline", "toolkit", "better"))
@@ -927,6 +1060,9 @@ def render_text(report):
         lines.append("gate %s %s" % (name, "PASS" if passed else "FAIL"))
     if report["notRun"]:
         lines.append("not run (budget): %s" % ", ".join(report["notRun"]))
+    if report.get("unscored"):
+        lines.append("run but not scored (budget refused the charge): %s"
+                     % ", ".join(report["unscored"]))
     lines += render_scenarios(report.get("scenarios"))
     return lines
 
@@ -962,4 +1098,7 @@ def render_scenarios(scenarios):
         lines.append("scenario gate %s %s" % (name, "PASS" if passed else "FAIL"))
     if scenarios["notRun"]:
         lines.append("scenarios not run (budget): %s" % ", ".join(scenarios["notRun"]))
+    if scenarios.get("unscored"):
+        lines.append("scenarios run but not scored (budget refused the charge): %s"
+                     % ", ".join(scenarios["unscored"]))
     return lines

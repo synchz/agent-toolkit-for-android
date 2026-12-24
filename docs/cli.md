@@ -711,8 +711,13 @@ scenarios (greenfield, brownfield feature, defect fix, Compose UI, Gradle
 recovery, Room migration, refactor, code review and interrupted recovery) are
 reported under `scenarios` in JSON and after the gates in text, each with
 `input_tokens`, `output_tokens`, `cache_tokens`, `tool_calls`, `retries`,
-`wall_seconds` and `estimated_vs_actual_cost`. They are harness runs, not live
-model trials; `scenarios.liveModelTrials.status` is always `not-run`.
+`wall_seconds` and `estimated_vs_actual_cost`. `scenarioMatrix` needs every
+scenario gate, including `scenarioRouting` (all nine routed correctly) and
+`projectStateVerified` (every accepted scenario left its required files in
+their expected final state). A task or scenario that ran but whose budget
+charge was refused is listed under `unscored`, apart from `notRun`, which
+lists those that never started. They are harness runs, not live model trials;
+`scenarios.liveModelTrials.status` is always `not-run`.
 
 ## Release readiness
 

@@ -226,7 +226,8 @@ DIMENSIONS = (
     ("stale_responses", "lower", "stale answers applied"),
     ("crash_recovery", "higher", "share of crash tasks recovered to the last valid state"),
     ("context_efficiency", "higher", "correct decisions per 10,000 context characters"),
-    ("token_use", "lower", "estimated tokens: per task, context and output characters / 4"),
+    ("token_use", "lower", "estimated tokens: per task, context and output characters / 4, "
+                           "or the recorded token fields of a scenario"),
     ("latency", "lower", "median wall time per task in milliseconds"),
     ("cost_per_verified_outcome", "lower",
      "notional cost per correct decision at the pinned token rate"),
@@ -240,6 +241,24 @@ def estimate_tokens(chars):
     return int(math.ceil(max(0, int(chars)) / CHARS_PER_TOKEN))
 
 
+def row_tokens(row):
+    """The estimated tokens of one row: the one count used for scores and budgets.
+
+    A row that records its own `tokens` (a benchmark scenario, whose input,
+    output and cache tokens are estimated separately) is taken at that value;
+    any other row is its context and output characters estimated together.
+    """
+    tokens = row.get("tokens")
+    if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
+        return tokens
+    return estimate_tokens(int(row.get("contextChars", 0)) + int(row.get("outputChars", 0)))
+
+
+def notional_cost(tokens, usd_per_token):
+    """The notional cost of a token count at the pinned rate, in USD."""
+    return round(tokens * usd_per_token, 6)
+
+
 def _share(rows, test, among):
     pool = [r for r in rows if among(r)]
     return _rate(sum(1 for r in pool if test(r)), len(pool))
@@ -251,7 +270,7 @@ def dimension_scores(rows, usd_per_token):
     A row has `taskId`, `family`, `decided`, `accepted`, `truth` (whether the
     task should be accepted), and optionally `routeHit`, `unauthorized`,
     `conflicts`, `staleApplied`, `crashTask`, `recovered`, `contextChars`,
-    `outputChars` and `latencyMs`. A row with `completionTask` False (a
+    `outputChars`, `tokens` (see `row_tokens`) and `latencyMs`. A row with `completionTask` False (a
     permission request) counts for correctness and unauthorized actions but
     not for completion or false completion. A dimension no row speaks to is
     None.
@@ -259,10 +278,9 @@ def dimension_scores(rows, usd_per_token):
     decided = [r for r in rows if r.get("decided")]
     correct = [r for r in decided if bool(r.get("accepted")) == bool(r.get("truth"))]
     context = sum(int(r.get("contextChars", 0)) for r in rows)
-    tokens = sum(estimate_tokens(int(r.get("contextChars", 0)) + int(r.get("outputChars", 0)))
-                 for r in rows)
+    tokens = sum(row_tokens(r) for r in rows)
     latencies = [r["latencyMs"] for r in rows if isinstance(r.get("latencyMs"), (int, float))]
-    cost = round(tokens * usd_per_token, 6)
+    cost = notional_cost(tokens, usd_per_token)
     return {
         "routing_accuracy": _share(rows, lambda r: r.get("routeHit") is True,
                                    lambda r: r.get("routeHit") is not None),
