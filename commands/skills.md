@@ -26,7 +26,7 @@ now with the invocation shown, from the planned ones, which are recorded in
 the catalog but not implemented. Never present a planned skill as available.
 
 This command only lists skills from the catalog. It is not the consolidated
-`skills` capability (SK-169): `aat find skills` and `aat show skills` resolve
+`skills` capability (SK-169): `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find skills` and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" show skills` resolve
 that name to the `orchestrate` skill, which routes a task to the right skill
 or specialist. Suggest that skill when the user wants a task routed rather
 than a list.

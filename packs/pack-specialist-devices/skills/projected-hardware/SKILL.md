@@ -9,9 +9,15 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 This skill belongs to the optional `pack-specialist-devices` pack, which is
 off by default and is enabled with
-`aat packs enable pack-specialist-devices --root .`. It covers access to
+`python3 -I -B <toolkit>/scripts/aat.py packs enable pack-specialist-devices --root .`. It covers access to
 hardware on XR headsets and connected glasses from an Android app. Phone
 camera work belongs to the core `platform` skill (CameraX); permissions and
 privacy hardening to `security-and-hardening`.
@@ -88,7 +94,7 @@ The invoking session runs these; success needs the recorded exit code.
 - `./gradlew :<xr-module>:connectedDebugAndroidTest` on the Android XR
   emulator; record the image.
 - `./gradlew lint` - permission and manifest checks.
-- `aat workflow-plan W14 --root .` - pack isolation holds.
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W14 --root .` - pack isolation holds.
 
 Emulator results do not prove glasses or headset hardware behavior. Keep
 structurally valid, exercised in Claude and verified in Android apart.

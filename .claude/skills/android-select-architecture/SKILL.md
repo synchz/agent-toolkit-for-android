@@ -8,6 +8,10 @@ argument-hint: "[project-path] [first-feature-name]"
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: it declares no `allowed-tools`. The
+caller runs each shell command named below in the invoking session, through
+the normal permission prompt, and records its exit code.
+
 Take a new or early-stage Android project from "no agreed structure" to a
 recorded architecture decision, a module scaffold that matches it, and real
 check results. The patterns, module variants and dependency rules you apply are

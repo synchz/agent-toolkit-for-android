@@ -9,8 +9,13 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Build one screen contract before any UI code is written. The contract is the
-output of `aat ui`: a deterministic merge of the inputs with the provenance of
+output of `python3 -I -B <toolkit>/scripts/aat.py ui`: a deterministic merge of the inputs with the provenance of
 every value. Implementation starts only from a contract whose status is
 `ready`.
 
@@ -82,4 +87,4 @@ step 2.
    `compose-ui-testing-patterns` skill for the interaction tests.
 
 Do not claim the screen matches a design. Visual comparison needs a render
-and `aat visual-diff`; behavior needs `aat ui-test`.
+and `python3 -I -B <toolkit>/scripts/aat.py visual-diff`; behavior needs `python3 -I -B <toolkit>/scripts/aat.py ui-test`.

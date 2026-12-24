@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Keep what a later session needs in files the project owns, not in a
 conversation. This skill writes notes, checkpoints and candidate rules; it
 never stores secrets and does not replace decision records (see
@@ -31,7 +37,7 @@ mobile-checkpoint, mobile-compaction, mobile-instinct-v1, mobile-instinct-v2.
 
 1. Resume: read the project `CLAUDE.md`, the latest handoff note, open
    decision records and `git log --oneline -n 20`; run
-   `aat inspect --root .` to refresh build facts rather than trusting old
+   `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` to refresh build facts rather than trusting old
    notes.
 2. Checkpoint: before a risky step (migration, large refactor, dependency
    bump), when the build is green, stage named files and commit with an
@@ -74,7 +80,7 @@ mobile-checkpoint, mobile-compaction, mobile-instinct-v1, mobile-instinct-v2.
 Record the exit code of each command:
 
 - `git status --short` and `git log --oneline -n 5` show the checkpoint.
-- `aat inspect --root .` confirms the build facts in the summary.
+- `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` confirms the build facts in the summary.
 - `./gradlew :<module>:testDebugUnitTest` shows the checkpoint state is
   green before relying on it.
 
