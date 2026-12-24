@@ -106,8 +106,11 @@ def render_text(profile):
              "modules: %d" % len(profile["modules"])]
     for module in profile["modules"]:
         script = module["buildScript"]
+        label = module["path"]
+        if label == discovery_modules.ROOT_PATH:
+            label += " (root project)"
         lines.append("module %s type %s dsl %s" % (
-            module["path"], _shown(script["type"]), _shown(script["dsl"])))
+            label, _shown(script["type"]), _shown(script["dsl"])))
     for name in discovery_environment.ENVIRONMENT_FIELDS:
         entry = profile["environment"][name]
         lines.append("%s: %s, support %s" % (name, _shown(entry), entry["support"]))

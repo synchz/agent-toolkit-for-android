@@ -52,7 +52,7 @@ exactly when its status is `detected`.
 | `settings` | Observations `projectName` and `moduleInventory` |
 | `versionCatalog` | `file` (observation), `libraries`, `plugins`; see [Version catalog](#version-catalog) |
 | `environment` | `gradle`, `androidGradlePlugin`, `kotlin`: environment entries |
-| `modules` | One entry per module, sorted by Gradle path |
+| `modules` | One entry per module, sorted by Gradle path: the root project and each project named by a literal `include`. A parent of an included path, such as `:core` for `:core:data`, is listed only when it is included, has a `projectDir`, or has a build file (or one that cannot be ruled out); a plain folder is not a module |
 | `findings` | Sorted by path, line, code and message |
 
 Per module: `path` (`:` for the root project), `directory` (relative to the

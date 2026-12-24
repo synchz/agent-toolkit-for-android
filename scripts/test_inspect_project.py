@@ -122,6 +122,34 @@ class FixtureTestCase(unittest.TestCase):
         return root, inspect_project.inspect(str(root))
 
 
+class ModuleCountCase(FixtureTestCase):
+    def test_text_counts_included_modules_and_labels_the_root(self):
+        # Issue #103: parent folders were counted and the root had no label.
+        root = self.scratch()
+        included = (":app", ":core:domain", ":core:data", ":feature:focus",
+                    ":feature:garden", ":feature:history")
+        (root / "settings.gradle.kts").write_text(
+            'rootProject.name = "six"\ninclude(%s)\n'
+            % ", ".join('"%s"' % p for p in included), encoding="utf-8")
+        (root / "build.gradle.kts").write_text("plugins { }\n", encoding="utf-8")
+        for path in included:
+            directory = root.joinpath(*path[1:].split(":"))
+            directory.mkdir(parents=True)
+            (directory / "build.gradle.kts").write_text(
+                'plugins { id("com.android.library") }\n', encoding="utf-8")
+        code, out, err = run_main(inspect_project, "--root", root, "--format", "text")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertIn("modules: 7", lines)
+        modules = [line for line in lines if line.startswith("module ")]
+        self.assertEqual(len(modules), 7)
+        self.assertTrue(modules[0].startswith("module : (root project) type "), modules[0])
+        for path, line in zip(sorted(included), modules[1:]):
+            self.assertTrue(line.startswith("module %s type android-library " % path), line)
+        for folder in (":core", ":feature"):
+            self.assertNotIn("module %s type" % folder, out)
+
+
 class StaticOnlyCase(unittest.TestCase):
     def test_inspect_project_is_static_only(self):
         path = SCRIPTS / "inspect_project.py"
@@ -290,7 +318,8 @@ class OutputCase(FixtureTestCase):
         document = inspect_project.inspect(str(root))
         self.assertEqual(lines[2], "modules: %d" % len(document["modules"]))
         for module in document["modules"]:
-            self.assertTrue(any(line.startswith("module %s type " % module["path"])
+            label = module["path"] + (" (root project)" if module["path"] == ":" else "")
+            self.assertTrue(any(line.startswith("module %s type " % label)
                                 for line in lines), module["path"])
         for name in ("gradle", "androidGradlePlugin", "kotlin"):
             self.assertTrue(any(line.startswith(name + ": ") for line in lines), name)
