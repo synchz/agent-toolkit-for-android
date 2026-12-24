@@ -1,0 +1,14 @@
+# Feature documents
+
+Every pull request from a `feat/` or `fix/` branch adds or updates one
+feature document, `docs/features/<story-id>-<slug>.md`, with these sections
+as Markdown headings: Requirement, Use cases, Acceptance criteria, What was
+implemented, Out of scope and known limits, Tests and evidence, and
+Follow-ups. The `feature docs` job of `.github/workflows/ci.yml` runs
+`scripts/check_feature_docs.py` on each pull request to check this; see
+[ci.md](../ci.md#feature-docs-check). Add a row to the table below for each
+new document.
+
+| Story | Feature | Document | PR |
+|---|---|---|---|
+| DX-02 | Non-destructive aat init onboarding | [dx-02-aat-init-onboarding.md](dx-02-aat-init-onboarding.md) | [#110](https://github.com/synchz/agent-toolkit-for-android/pull/110) |
