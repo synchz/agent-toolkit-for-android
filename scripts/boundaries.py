@@ -26,8 +26,8 @@ WORKFLOW = frozenset({
 ANDROID = frozenset({
     "discovery_build", "discovery_core", "discovery_environment", "discovery_indicators",
     "discovery_modules", "discovery_sources", "discovery_test_sources", "discovery_workspace",
-    "inspect_project", "verifier", "devicematrix", "designcheck", "background", "syncscenarios",
-    "release", "maintenance", "ui_pipeline", "specialist_workflows", "reliability",
+    "inspect_project", "detect_project", "verifier", "devicematrix", "designcheck", "background",
+    "syncscenarios", "release", "maintenance", "ui_pipeline", "specialist_workflows", "reliability",
     "eval_harness"})
 WIRING = frozenset({"aat", "live_smoke", "devicerunner", "orchestrator", "vibe"})
 TOOLKIT = frozenset({"validate_toolkit", "check_claude_code", "stdio_guard", "boundaries",

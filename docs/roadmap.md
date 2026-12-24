@@ -10,13 +10,14 @@ released. Current capabilities and their evidence are in
 **Planned, not implemented.** These items are candidates for after the
 release candidate. None of them exists in the toolkit today, and none should
 be described as available until it is built and recorded in
-[status.md](status.md).
+[status.md](status.md). DX-03, automatic project detection, has left the
+backlog: it is `aat detect`, described in [cli.md](cli.md#detect) and recorded
+in [status.md](status.md).
 
 | ID | Item | Intent |
 |---|---|---|
 | DX-01 | Remote marketplace distribution | Install the plugin from a remote marketplace without cloning the repository first |
 | DX-02 | Non-destructive `aat init` onboarding | A guided first setup with `--dry-run` that shows every change, and that preserves an existing `CLAUDE.md` instead of replacing it |
-| DX-03 | Automatic project detection | Detect greenfield versus brownfield, multi-module and failing-build projects, and suggest the matching golden path |
 | DX-04 | Simplified CLI entry points | Short intent commands such as `aat build`, `aat feature`, `aat fix` and `aat review` over the existing commands |
 | DX-05 | Fast-path routing for simple tasks | Route a small, well-scoped change to a single skill or agent without the full Vibe Mode ceremony |
 | DX-06 | Android Studio terminal workflows | Documented workflows for the Android Studio terminal, and a thin tool-window integration |

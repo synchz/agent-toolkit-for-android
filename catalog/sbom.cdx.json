@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50"
+          "content": "9a0d12663fa812392afa3bedae671a500c5d44f4030ea8a258b621a9fe78c118"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3"
+          "content": "e05a16ae2556a05d5c197d54753d1f6923708fc3009552c7fec5e448c45adf57"
         }
       ],
       "licenses": [
@@ -1241,6 +1241,40 @@
         }
       ],
       "name": "scripts/designcheck.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:detect_project",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "12ab8222b239b46e4b43d4f525843897e385924229d90a7a1481baac5376a6fc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/detect_project.py",
       "properties": [
         {
           "name": "aat:kind",
@@ -4462,6 +4496,7 @@
         "script:clarification",
         "script:contracts",
         "script:designcheck",
+        "script:detect_project",
         "script:devicematrix",
         "script:devicerunner",
         "script:discovery_build",
@@ -4617,7 +4652,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:dbdbee13-e286-554d-8646-1a78b9e2ed84",
+  "serialNumber": "urn:uuid:8c22c716-361f-5e96-9517-8bcda413a5d0",
   "specVersion": "1.5",
   "version": 1
 }

@@ -585,7 +585,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50",
+      "sha256": "9a0d12663fa812392afa3bedae671a500c5d44f4030ea8a258b621a9fe78c118",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -628,7 +628,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3",
+      "sha256": "e05a16ae2556a05d5c197d54753d1f6923708fc3009552c7fec5e448c45adf57",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -744,6 +744,26 @@
       "processEvidence": [],
       "readOnly": true,
       "sha256": "8cbbfb586aa95fe7c920ba52d9b4454e67ad146c51b744b4a0722b6c0c2baa8e",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
+      "id": "script:detect_project",
+      "inheritsAllTools": false,
+      "justification": null,
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/detect_project.py",
+      "processEvidence": [],
+      "readOnly": true,
+      "sha256": "12ab8222b239b46e4b43d4f525843897e385924229d90a7a1481baac5376a6fc",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2798,13 +2818,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "7987a02c89a3b9007e2699f0b510c4f60005a60a423b0ab74f3c5c729a000ac0",
+  "contentSha256": "8caa2783015b25b5439f33e7b8286bd5ad2afb238ee41b5ad24020524e7032aa",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 54,
+    "script": 55,
     "skill": 47,
-    "total": 129
+    "total": 130
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2818,7 +2838,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 105,
+  "readOnlyComponents": 106,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",
