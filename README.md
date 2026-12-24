@@ -338,8 +338,8 @@ the records are linked from [docs/status.md](docs/status.md).
 
 The release candidate is feature-frozen. The planned post-release developer
 experience work is listed in [docs/roadmap.md](docs/roadmap.md). Of DX-01 to
-DX-08, DX-06, the Android Studio presets, and DX-07, the CI drop-in
-templates, are implemented, and DX-04 in part.
+DX-08, DX-02, `aat init` onboarding, DX-06, the Android Studio presets, and
+DX-07, the CI drop-in templates, are implemented, and DX-04 in part.
 
 ## Attribution
 

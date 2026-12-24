@@ -108,6 +108,13 @@ list both `scripts.test_studio_config` and `scripts.test_ci_templates`, and in
 branch's DX-07 row. The README sentence on which DX items are implemented now
 names DX-06 as well.
 
+Merging `beta` at 300358a (pull request #110, DX-02) into this branch
+conflicted in the same four test lists, which now list both `scripts.test_init`
+and `scripts.test_ci_templates`, and in `docs/roadmap.md`, which now names
+DX-02, the part of DX-04 its row names and DX-07 as implemented. The generated
+catalog files merged without conflict, and regenerating them made no change.
+The README sentence on which DX items are implemented now names DX-02 as well.
+
 ## Out of scope and known limits
 
 - The templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.
@@ -128,9 +135,9 @@ names DX-06 as well.
 
 ## Tests and evidence
 
-Run on the merge commit 96caaf7 with Python 3.13.5, Linux:
+Run on the merge commit b8d48fb with Python 3.13.5, Linux:
 
-- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2767
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2859
   tests, OK, 4 skipped. actionlint was not on `PATH` and
   `AAT_CI_PROVIDER_LINT` was not set, so the provider linter tests did not
   run; the skipped tests were not listed by name.
