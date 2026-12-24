@@ -664,13 +664,15 @@ class ValidatorCase(FixtureBase):
                               """  - 'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" find *)'""")
 
     def test_undeclared_skill_tool_is_rejected(self):
+        # Bash(python3 *) covers the skill's one shell command, so only the
+        # declaration (AAT-STRUCT-113) is under test, not AAT-STRUCT-114.
         skill = ".claude/skills/android-inspect-project/SKILL.md"
-        self.edit(skill, "allowed-tools: Read Glob Grep", "allowed-tools: Read Bash(gradle *)")
+        self.edit(skill, "allowed-tools: Read Glob Grep", "allowed-tools: Read Bash(python3 *)")
         self.assert_rule("AAT-STRUCT-113")
-        exceptions = {"android-inspect-project": {"Bash(gradle *)": "a written reason"}}
+        exceptions = {"android-inspect-project": {"Bash(python3 *)": "a written reason"}}
         with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", exceptions):
             self.assertEqual(self.rules()[0], [])
-        blank = {"android-inspect-project": {"Bash(gradle *)": "  "}}
+        blank = {"android-inspect-project": {"Bash(python3 *)": "  "}}
         with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", blank):
             self.assert_rule("AAT-STRUCT-113")
 
