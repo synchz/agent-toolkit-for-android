@@ -23,6 +23,7 @@ it from text read from the project.
 | `aat validate --root PATH [--format text\|json]` | Runs the structural validator on `PATH` |
 | `aat doctor --root PATH [--format text\|json]` | Reports prerequisites |
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
+| `aat init --root PATH [--dry-run] [--format text\|json]` | Adds a managed section to the project's `CLAUDE.md` and a missing `.aat/config.json`, keeping all existing text; see [init](#init) |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
 | `aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA` | Runs one allowed Gradle task and prints sealed evidence |
@@ -75,7 +76,7 @@ it from text read from the project.
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
 | `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
-| `--dry-run` | `packs enable` and `packs disable`: print the changes, change nothing. `build`: plan only (the default). `feature` and `fix`: accepted; they always plan |
+| `--dry-run` | `init`, `packs enable` and `packs disable`: print the changes, change nothing. `build`: plan only (the default). `feature` and `fix`: accepted; they always plan |
 | `--task TASK` | `build` only: the Gradle task, which the verifier must allow (default: `assembleDebug` of the first application module, else of the first library module) |
 | `--execute` | `build` only: run the task through the verifier on a clean git checkout |
 | `--request TEXT` | `feature` and `fix`: the feature or the failure, in plain words, at most 2000 characters |
@@ -102,6 +103,9 @@ commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given. `security-audit` writes nothing
 unless `--write-manifests` is given, and then only its two catalog files;
+`init` writes only the project's `CLAUDE.md` (or an existing
+`.claude/CLAUDE.md`) and a missing `.aat/config.json`, and nothing with
+`--dry-run`;
 `reliability-drills`, `eval-scorecard`, `release-readiness` and
 `onboarding-benchmark` write only temporary directories that they remove, and `release-readiness` never
 publishes anything. `vibe preview` and `vibe status` write nothing; the other
@@ -115,6 +119,118 @@ root, unchanged. The rules and the JSON document are described in
 [validator-rules.md](validator-rules.md); the schemas of both JSON documents are
 in [schemas.md](schemas.md). Claude Code is not needed. In a git
 checkout, the validator runs fixed, read-only git commands.
+
+## init
+
+`aat init --root PATH` onboards an Android project without replacing anything
+in it. It first inspects the project read-only, with the static discovery of
+`aat inspect`, then plans two actions:
+
+| Path | Action |
+|---|---|
+| `CLAUDE.md` | `create` when no `CLAUDE.md` exists, `append` the managed section after the existing text, `update` only the lines between the markers, or `unchanged`. ROOT/`CLAUDE.md` is used when it exists, then an existing ROOT/`.claude/CLAUDE.md` |
+| `.aat/config.json` | `create` when missing, otherwise `unchanged`; an existing file is never changed |
+
+The managed section starts with the line
+`<!-- agent-toolkit-for-android:begin (managed by aat init) -->` and ends
+with `<!-- agent-toolkit-for-android:end -->`. Text outside them is kept byte
+for byte, with its LF, CRLF or CR line endings; the file mode is kept. The
+section holds no date, so a second run reports every action `unchanged` and
+writes nothing. It names the entry point in full,
+`python3 <toolkit>/scripts/aat.py`, because no `aat` command is installed.
+
+With `--dry-run` nothing is written. The text output lists each action and a
+unified diff of its change, with one line of context, so managed lines that a
+refresh removes are shown as well as the lines it adds. The JSON document has
+`dryRun`, `project` (`kind` `greenfield` or `android-gradle`, `support`,
+`gradleRoot`, `modules`), `actions` (each with `path`, `action`, `section`
+and the full new `content`, `null` when unchanged), `markers` and `written`,
+the paths written by this run.
+
+The JSON `content` of `CLAUDE.md` is the whole file, including the existing
+project instructions. The text output of a change shows existing lines too:
+each diff has a line of the existing text as context around the managed
+section. Those instructions may be confidential: review either output before
+you paste it into an issue, a pull request or public logs, such as those of a
+public CI run.
+
+Fail closed, exit 2 with nothing written: a target or parent directory that
+is a link or of the wrong type (a FIFO, a device, a `.claude` that is a
+file), a `CLAUDE.md` with more than one hard link, a path that leaves the
+root, repeated, unbalanced or reversed markers, a `CLAUDE.md` that is not
+UTF-8 text or is larger than 1 MiB before or after the change, a leftover
+`.CLAUDE.md.aat-init.<random>.tmp` (or `.CLAUDE.md.aat-init.tmp` of an
+earlier version) from an interrupted run (named in the message and
+left in place for you to look at and remove), and a root that is the toolkit
+itself.
+
+The plan is bound to what it read and to what it will write. `plan()` keeps
+a private, frozen execution plan beside the report: the path, action and
+exact bytes of every action, with a digest over the path, action and content
+digest of each, in order. `apply()` refuses a report whose `actions` were
+edited after the plan (content, path, action or order) before it opens the
+root, and writes only the bytes of the bound plan. Before the first write,
+`aat init` checks every action, `unchanged` ones included: that the root is
+the same directory (device and inode), that every parent directory is the
+same, that an existing `CLAUDE.md` has the same identity, size, times, mode
+and SHA-256 digest, and that an existing `.aat/config.json` has the same
+identity, size, times and mode; any change in between is refused with nothing
+written. Every file operation is relative to directory descriptors opened
+without following links, so a directory replaced by a link during the run is
+not followed.
+
+Each file is written to a temporary file with a random name,
+`.<name>.aat-init.<random>.tmp`, created exclusively without following links
+and synced to disk. A new file is published with a hard link that fails when
+the name exists, so a failed write, such as a full disk, leaves no partial
+`CLAUDE.md` or `.aat/config.json` and the next run creates it; a new
+`.aat` directory is removed again, also when it could not be opened after it
+was created. A replacement is created with mode 0600 and given the original
+mode on its open descriptor, and `CLAUDE.md` is checked against the plan
+right before it is replaced. On Linux, when the C library and the file system
+support `renameat2(RENAME_EXCHANGE)`, the two names are then exchanged
+atomically: the exchange unlinks no file, the file taken from `CLAUDE.md` is
+compared with what the plan read (identity, size, modification time, mode,
+link count and SHA-256 digest), and if it is another file it is exchanged
+back to `CLAUDE.md`, kept, and the run fails, exit 2. Elsewhere, such as on
+macOS or a file system without the exchange, the temporary file is renamed
+over `CLAUDE.md`. Right before publishing, the temporary name must still be
+the file that was written (same device and inode, a regular file), the
+parent path, walked again from the root without following links, must still
+end at the checked directory, and the root path must still name the planned
+root. Right after publishing, and again after the last write, each written
+path must still be that file in that directory. A directory moved out of the
+root or a temporary name swapped for another file that these checks see is
+reported as an error, exit 2; the trust boundary below lists what they cannot
+see. The temporary name is removed on failure only
+while it is still the file this run wrote. A platform without
+directory-relative file operations is refused.
+
+Trust boundary: these checks narrow the window for a concurrent change to the
+project tree but cannot close it. POSIX `rename()` replaces whatever the
+target name holds at the moment it runs, and there is no compare-and-replace.
+Only the Linux exchange, and only where the C library and the file system
+support it, detects a `CLAUDE.md` replaced between the last check and the
+replacement. With the rename fallback, a `CLAUDE.md` that another process
+replaces or edits between the last check and the rename is overwritten,
+`aat init` cannot detect it and reports success, exit 0. With the exchange
+such a file is not lost, but putting it back can itself race with a further
+writer, and the message then names the path and its temporary files to
+check. A process that can write to the project directories can also move a
+directory or swap a name between the last check and the link, exchange or
+rename; when the checks after publishing see the move, `aat init` reports an
+error and names the path to check, but does not undo the change, and a file
+it wrote may be in the moved directory. A move that is undone before those
+checks run is not seen. Removing a temporary name or a directory
+this run created is a check followed by `unlink()` or `rmdir()`, not one
+atomic step, so a name swapped in between can be removed instead (`rmdir()`
+removes only an empty directory). If it is stopped between the hard link and
+the removal of the temporary name, the new file is complete but has a second
+name: a new `CLAUDE.md` is then refused as hard-linked until the temporary
+file is removed. If it is stopped right after an exchange, the earlier
+`CLAUDE.md` is left at its temporary name and the next run refuses it as a
+leftover. Run `aat init` on a project that no other user
+or process changes during the run.
 
 ## doctor
 
