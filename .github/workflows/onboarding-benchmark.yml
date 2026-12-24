@@ -1,0 +1,189 @@
+# DX-08 clean-runner onboarding benchmark. On a fresh GitHub-hosted runner it
+# checks out the commit, installs the toolkit offline into a new directory
+# (an export of the committed files, as a clean clone has them), runs
+# `aat onboarding-benchmark --runs 5` from that copy without network access,
+# and uploads the full output, the runner details and the temporary-directory
+# listings as an artifact. No Claude Code CLI, model, secret or network fetch
+# is used after setup. Described in docs/verification/onboarding-benchmark.md.
+name: onboarding-benchmark
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [beta, develop, main]
+    paths:
+      - scripts/onboarding_benchmark.py
+      - scripts/test_onboarding_benchmark.py
+      - scripts/maintenance.py
+      - .github/workflows/onboarding-benchmark.yml
+
+concurrency:
+  group: onboarding-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: onboarding benchmark (clean runner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: checkout
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Prepare directories
+        run: |
+          out="$RUNNER_TEMP/onboarding-benchmark-output"
+          fresh="$RUNNER_TEMP/fresh-install"
+          bench_tmp="$RUNNER_TEMP/benchmark-tmp"
+          mkdir -p "$out" "$bench_tmp"
+          {
+            echo "OUT=$out"
+            echo "FRESH=$fresh"
+            echo "BENCH_TMP=$bench_tmp"
+            echo "PY=$(command -v python)"
+          } >> "$GITHUB_ENV"
+
+      - name: Record the runner
+        run: |
+          {
+            echo "date (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "commit: $GITHUB_SHA"
+            echo "checked out: $(git -C checkout rev-parse HEAD)"
+            echo "runner: $RUNNER_OS $RUNNER_ARCH, image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "kernel: $(uname -srvmo)"
+            echo "--- /etc/os-release"
+            cat /etc/os-release
+            echo "--- CPU"
+            echo "nproc: $(nproc)"
+            lscpu | grep -E '^(Architecture|CPU\(s\)|Model name|Thread|Core|Socket)'
+            echo "--- memory"
+            grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
+            free -m
+            echo "--- disk"
+            df -h "$RUNNER_TEMP"
+            echo "--- python"
+            echo "interpreter: $PY"
+            "$PY" -VV
+          } 2>&1 | tee "$OUT/environment.txt"
+
+      - name: Install offline into a fresh directory
+        run: |
+          # The install is an export of the committed files of the checkout
+          # into a new directory, run without network access.
+          offline() {
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="$BENCH_TMP" "$@"
+          }
+          test ! -e "$FRESH"
+          start=$(date +%s.%N)
+          offline bash -c 'set -euo pipefail
+            mkdir -p "$1/toolkit"
+            git -C "$2" archive --format=tar HEAD | tar -x -C "$1/toolkit"' _ "$FRESH" "$PWD/checkout"
+          end=$(date +%s.%N)
+          {
+            echo "install: git archive of HEAD into a new directory, no network namespace access"
+            echo "install wall seconds: $("$PY" -I -c 'import sys; print("%.3f" % (float(sys.argv[2]) - float(sys.argv[1])))' "$start" "$end")"
+            echo "installed files: $(find "$FRESH/toolkit" -type f | wc -l)"
+            echo "symbolic links in the install: $(find "$FRESH/toolkit" -type l | wc -l)"
+          } | tee "$OUT/install.txt"
+
+      - name: Run the benchmark offline (5 runs)
+        run: |
+          offline() {
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="$BENCH_TMP" "$@"
+          }
+          {
+            echo "temporary directory: $BENCH_TMP"
+            echo "entries: $(find "$BENCH_TMP" -mindepth 1 | wc -l)"
+            ls -la "$BENCH_TMP"
+          } | tee "$OUT/tmp-before.txt"
+          # Proof that the benchmark had no network: a connection must fail.
+          offline "$PY" -I -c '
+          import socket
+          try:
+              socket.create_connection(("1.1.1.1", 53), timeout=5).close()
+          except OSError as exc:
+              print("network check: connection refused as expected: %s" % exc)
+          else:
+              raise SystemExit("network check: a connection succeeded")
+          ' | tee "$OUT/network-check.txt"
+          aat="$FRESH/toolkit/scripts/aat.py"
+          start=$(date +%s.%N)
+          set +e
+          offline "$PY" -I -B "$aat" onboarding-benchmark --root "$FRESH/toolkit" --runs 5 \
+            --format text > "$OUT/benchmark.txt" 2>&1
+          text_exit=$?
+          end=$(date +%s.%N)
+          offline "$PY" -I -B "$aat" onboarding-benchmark --root "$FRESH/toolkit" --runs 5 \
+            --format json > "$OUT/benchmark.json" 2> "$OUT/benchmark-json.stderr"
+          json_exit=$?
+          set -e
+          cat "$OUT/benchmark.txt"
+          {
+            echo "text run exit: $text_exit"
+            echo "text run wall seconds: $("$PY" -I -c 'import sys; print("%.3f" % (float(sys.argv[2]) - float(sys.argv[1])))' "$start" "$end")"
+            echo "json run exit: $json_exit"
+          } | tee "$OUT/exit-codes.txt"
+          {
+            echo "temporary directory: $BENCH_TMP"
+            echo "entries: $(find "$BENCH_TMP" -mindepth 1 | wc -l)"
+            ls -la "$BENCH_TMP"
+          } | tee "$OUT/tmp-after.txt"
+          test "$(find "$BENCH_TMP" -mindepth 1 | wc -l)" -eq 0
+          test "$text_exit" -eq 0
+          test "$json_exit" -eq 0
+
+      - name: Summarize
+        if: always()
+        run: |
+          "$PY" -I - "$OUT" <<'EOF' | tee "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import pathlib
+          import sys
+          out = pathlib.Path(sys.argv[1])
+          print("## Onboarding benchmark (clean runner)")
+          print()
+          for name in ("environment.txt", "install.txt", "exit-codes.txt"):
+              path = out / name
+              if path.is_file():
+                  print("```")
+                  print(path.read_text(encoding="utf-8").rstrip())
+                  print("```")
+          try:
+              report = json.loads((out / "benchmark.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              print("benchmark.json was not produced")
+              raise SystemExit(0)
+          print("verdict: %s, %d of %d run(s), cleanedUp %s" % (
+              report["verdict"], report["runsCompleted"], report["runs"], report["cleanedUp"]))
+          print()
+          print("| Timing | Group | Runs | Median s | p95 s | Min s | Max s |")
+          print("|---|---|---|---|---|---|---|")
+          for key in ("install", "firstResult"):
+              for group in ("all", "cold", "warm"):
+                  s = report["statistics"][key][group]
+                  print("| %s | %s | %s | %s | %s | %s | %s |" % (
+                      key, group, s["count"], s["median"], s["p95"], s["min"], s["max"]))
+          EOF
+
+      - name: Upload the benchmark output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: onboarding-benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/onboarding-benchmark-output
+          if-no-files-found: error
+          retention-days: 30

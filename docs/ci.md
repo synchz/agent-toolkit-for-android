@@ -66,6 +66,24 @@ runs on demand and on pull requests to `beta` that change the runner, its
 tests or the workflow. See [device-runner.md](device-runner.md). Its unit tests,
 `scripts.test_devicerunner`, are part of the suite above.
 
+## Onboarding benchmark workflow
+
+`.github/workflows/onboarding-benchmark.yml` is a separate workflow for
+DX-08. It runs on demand (`workflow_dispatch`) and on pull requests to
+`beta`, `develop` and `main` that change `scripts/onboarding_benchmark.py`,
+its tests, `scripts/maintenance.py` or the workflow. On a fresh
+`ubuntu-latest` runner it checks out the commit, records the runner (OS,
+image, CPU count, memory, disk, Python), installs the toolkit by exporting the
+committed files with `git archive` into a new directory, and runs
+`aat onboarding-benchmark --runs 5` from that copy in text and JSON. The
+install and the benchmark run inside a network namespace with no network
+(`sudo unshare --net`, then back to the runner user), and a connection
+attempt in that namespace must fail. The temporary directory the benchmark
+uses is listed before and after the run and must be empty afterwards. The
+output is uploaded as the artifact `onboarding-benchmark-<commit>`. It uses no
+secret and no Claude Code CLI. See
+[verification/onboarding-benchmark.md](verification/onboarding-benchmark.md).
+
 ## Security workflows
 
 CodeQL and the security scans run on pushes to and pull requests against

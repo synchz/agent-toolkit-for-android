@@ -60,7 +60,7 @@ it from text read from the project.
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
-| `aat onboarding-benchmark [--root PATH]` | Times a clean install and a first useful result in a temporary directory it removes; see [Onboarding benchmark](#onboarding-benchmark) |
+| `aat onboarding-benchmark [--root PATH] [--runs N]` | Times a clean install and a first useful result, 5 runs by default, each in a temporary directory it removes; see [Onboarding benchmark](#onboarding-benchmark) |
 | `aat studio-config --root PATH [--format text\|json\|xml]` | Prints Android Studio External Tools and terminal presets for `inspect`, `doctor`, `verify`, `gate` and `security-audit`; writes nothing; see [Android Studio presets](#android-studio-presets) |
 | `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
 | `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
@@ -933,26 +933,33 @@ still not authorized), 1 when one failed. See
 
 ## Onboarding benchmark
 
-`aat onboarding-benchmark [--root PATH]` runs `scripts/onboarding_benchmark.py`
-in a new temporary directory and removes it afterwards, also when a step
-fails. It copies the toolkit at `ROOT` without `.git`, caches or run state,
-installs its skills and agents into a minimal sample Android project skeleton
-with `maintenance.install`, then runs the copied `aat doctor`, `aat validate`,
+`aat onboarding-benchmark [--root PATH] [--runs N]` runs
+`scripts/onboarding_benchmark.py` `N` times (default 5, from 1 to 50; another
+value exits 2), each run in a new temporary directory that is removed
+afterwards, also when a step fails. The series stops at the first run that
+fails. Each run copies the toolkit at `ROOT` without `.git`, caches or run
+state, and refuses before copying anything when the tree holds a symbolic
+link, so no content from outside the tree is copied. It installs its skills
+and agents into a minimal sample Android project skeleton with
+`maintenance.install`, then runs the copied `aat doctor`, `aat validate`,
 `aat inspect` and `aat start` as child processes in isolated mode. Nothing is
 fetched and no build is run.
 
 | Field | Meaning |
 |---|---|
-| `install_seconds` | Wall-clock seconds from the start of the copy to the end of the install; budget under 120 |
-| `first_result_seconds` | Wall-clock seconds from the start of the copy to the end of `aat start`, so the install is included; budget under 300 |
-| `steps` | `install`, `doctor`, `validate`, `inspect` and `start`, each with `ok`, `seconds`, the exit code of a command and a detail line |
-| `verdict` | `pass` when every step succeeded, both timings are within budget and the temporary directory was removed; `fail` otherwise |
+| `install_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of the install; budget under 120 |
+| `first_result_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of `aat start`, so the install is included; budget under 300 |
+| `statistics` | For `install` and `firstResult`, the `count`, `median`, `p95`, `min` and `max` over `all` runs, the `cold` run (the first in the process) and the `warm` runs (the later ones). The p95 is nearest-rank, so with 5 runs it is the slowest run. Operating system caches are not dropped between runs |
+| `runs`, `runsCompleted`, `runReports` | Runs requested, runs done and each run's own report (`run`, `kind`, its two timings, `steps`, `thresholds` and `cleanedUp`) |
+| `steps` | The steps of the last run: `install`, `doctor`, `validate`, `inspect` and `start`, each with `ok`, `seconds`, the exit code of a command and a detail line |
+| `verdict` | `pass` when every requested run passed (every step succeeded, both timings within budget, temporary directory removed) and both p95 values are within budget; `fail` otherwise |
 
 `doctor` counts as a result when it prints its report, even with exit 3: a
 missing prerequisite such as the `claude` command, a JDK or the Android SDK is listed
 in its detail, as a new user would see it. Exit 0 for `pass`, 1 for `fail`.
-The run measures this machine; it is not a clean external machine. The
-recorded run is in
+The run measures the machine it runs on. The clean-runner job is
+`.github/workflows/onboarding-benchmark.yml`; see [ci.md](ci.md#onboarding-benchmark-workflow).
+The recorded runs are in
 [verification/onboarding-benchmark.md](verification/onboarding-benchmark.md).
 
 ## Vibe Mode

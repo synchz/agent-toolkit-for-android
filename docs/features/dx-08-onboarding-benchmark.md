@@ -9,8 +9,9 @@ Feature record for pull request #122, branch
   clean machine: install in under 2 minutes and a first useful result in
   under 5 minutes."
 - The command is specified in
-  [cli.md, Onboarding benchmark](../cli.md#onboarding-benchmark), and the
-  recorded run is in
+  [cli.md, Onboarding benchmark](../cli.md#onboarding-benchmark), the
+  clean-runner job in [ci.md](../ci.md#onboarding-benchmark-workflow), and
+  the recorded runs in
   [verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md).
 
 ## Use cases
@@ -32,11 +33,32 @@ Feature record for pull request #122, branch
    **Flow:** the failing step is reported with `ok` false, its exit code and
    a detail line, later steps are not run, the verdict is `fail` and the exit
    code is 1; the temporary directory is still removed.
+4. **Actor:** a maintainer or reviewer. **Goal:** clean-machine evidence.
+   **Flow:** trigger `.github/workflows/onboarding-benchmark.yml` (Actions,
+   "Run workflow", or a pull request that changes the benchmark); a fresh
+   `ubuntu-latest` runner installs the toolkit offline and runs 5 timed runs;
+   the job summary shows the median and p95 and the artifact holds the full
+   output, the runner details and the temporary-directory listings.
 
 ## Acceptance criteria
 
-- `aat onboarding-benchmark [--root PATH]` exists; `--root` defaults to the
-  toolkit holding the script, and a root that is not a toolkit exits 2.
+- `aat onboarding-benchmark [--root PATH] [--runs N]` exists; `--root`
+  defaults to the toolkit holding the script, and a root that is not a
+  toolkit exits 2. `--runs` defaults to 5 and accepts 1 to 50; another value
+  exits 2.
+- Each run reports both timings; the series reports their median and
+  nearest-rank p95 over all runs, the first (`cold`) run and the later
+  (`warm`) runs, stops at the first failed run, and passes only when every
+  requested run passed and both p95 values are within budget.
+- A toolkit tree that holds a symbolic link (to a file or a directory, inside
+  or outside the tree) is refused before anything is copied, the run fails
+  and its temporary directory is removed; the copy keeps links as links.
+- A GitHub Actions workflow on `ubuntu-latest`, triggered by
+  `workflow_dispatch` and by pull requests that change the benchmark, checks
+  out the commit, installs the toolkit offline into a new directory, runs the
+  benchmark 5 times offline, records the runner, Python, install time, time to
+  first result and full output, lists the temporary directory before and
+  after, and uploads the output as an artifact.
 - It records `install_seconds` (copy start to install end) and
   `first_result_seconds` (copy start to end of `aat start`, install
   included), with budgets under 120 and under 300 seconds.
@@ -59,41 +81,52 @@ Feature record for pull request #122, branch
 - `scripts/onboarding_benchmark.py`: the benchmark (`run_benchmark`,
   `install_toolkit`, `write_sample_project`, `evaluate_thresholds`,
   `render_text`), with `INSTALL_BUDGET_SECONDS = 120.0` and
-  `FIRST_RESULT_BUDGET_SECONDS = 300.0`. It installs with
+  `FIRST_RESULT_BUDGET_SECONDS = 300.0`; the series (`run_series`,
+  `series_statistics`, `summarize`, `percentile`, `render_series_text`,
+  `DEFAULT_RUNS = 5`); and the symbolic-link refusal (`find_symlinks`,
+  `SymlinkError`, `copytree(..., symlinks=True)`). It installs with
   `maintenance.install` and runs the copied `scripts/aat.py` as isolated
   child Python processes.
-- `scripts/aat.py`: the `onboarding-benchmark` subcommand, usage text and
-  help line.
+- `scripts/aat.py`: the `onboarding-benchmark` subcommand with `--runs`,
+  usage text and help line.
+- `.github/workflows/onboarding-benchmark.yml`: the clean-runner job.
 - `scripts/boundaries.py`: `onboarding_benchmark` added to its module
   classification.
 - `scripts/security_audit.py`: the module's declared writes and processes
   for the permission manifest.
 - `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json`:
   regenerated.
-- `scripts/test_onboarding_benchmark.py`: new tests; `scripts/test_aat.py`:
+- `scripts/test_onboarding_benchmark.py`: new tests, including symbolic
+  links to an outside file and an outside directory and the statistics; `scripts/test_aat.py`:
   the command added to the root-default and usage-line checks.
 - Docs: [cli.md](../cli.md#onboarding-benchmark) (command row, `--root`
   default, write behaviour and section), [roadmap.md](../roadmap.md),
   [status.md](../status.md), [development.md](../development.md),
-  [ci.md](../ci.md), `.claude/CLAUDE.md`, `.github/workflows/ci.yml` (test
+  [ci.md](../ci.md) (suite list and the onboarding benchmark workflow),
+  `.claude/CLAUDE.md`, `.github/workflows/ci.yml` (test
   module added to the suite list) and
   [verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md).
-- CLI change: one new subcommand. No API or JSON schema under `schemas/` was
-  added or changed.
+- CLI change: one new subcommand with `--root` and `--runs`. No API or JSON
+  schema under `schemas/` was added or changed.
 
 ## Out of scope and known limits
 
-- The recorded run was on a Linux development machine, not a clean external
-  machine; the interpreter and checkout were already present, so nothing was
-  cloned or downloaded. A run on a clean external machine is still planned
-  (DX-08 row of the roadmap).
-- No Claude Code plugin session takes part. In the recorded run `doctor`
-  reported its required `claude` check as missing; the result depends on the
-  machine.
+- The run recorded on the verification page was on a Linux development
+  machine, not a clean machine. Clean-machine evidence comes from the
+  clean-runner job `.github/workflows/onboarding-benchmark.yml` on a fresh
+  `ubuntu-latest` runner; it is recorded in the pull request checks and the
+  workflow artifact. No result of that job is written in the repository yet.
+- No real Claude Code plugin install or session takes part, also not in CI:
+  the runner has no Claude Code CLI, installing it needs the network and a
+  session needs a signed-in account. The install measured is an export of the
+  committed files and `maintenance.install` of the skills and agents, not
+  `claude plugin install`. `doctor` reports `claude` as missing where the CLI
+  is absent.
+- "Cold" is the first run in the process; operating system caches are not
+  dropped, so it is not a cold-boot measurement.
+- One runner type (`ubuntu-latest`); macOS and Windows are not covered.
 - The sample project is a skeleton, inspected statically; no Gradle, JDK,
   Android SDK or device is used.
-- One run per format was recorded; no repeated runs, percentiles or other
-  machines.
 
 ## Tests and evidence
 
@@ -127,6 +160,8 @@ CI run: see the pull request checks.
 
 ## Follow-ups
 
-- Run and record the benchmark on a clean external machine, as the DX-08 row
-  requires.
-- Record repeated runs or more than one machine if timing variance matters.
+- After the clean-runner job has run, write its runner specification and
+  measured median and p95 into
+  [verification/onboarding-benchmark.md](../verification/onboarding-benchmark.md).
+- A run with a real Claude Code plugin install and session, which needs a
+  machine with the Claude Code CLI and a signed-in account.
