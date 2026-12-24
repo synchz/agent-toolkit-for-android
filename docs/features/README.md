@@ -12,3 +12,4 @@ new document.
 | Story | Feature | Document | PR |
 |---|---|---|---|
 | DX-02 | Non-destructive aat init onboarding | [dx-02-aat-init-onboarding.md](dx-02-aat-init-onboarding.md) | [#110](https://github.com/synchz/agent-toolkit-for-android/pull/110) |
+| DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |

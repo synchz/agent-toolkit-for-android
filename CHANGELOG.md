@@ -15,6 +15,7 @@ under [docs/features/](docs/features/README.md).
 - Add non-destructive aat init onboarding command with dry-run support ([#110](https://github.com/synchz/agent-toolkit-for-android/pull/110); [feature doc](docs/features/dx-02-aat-init-onboarding.md)).
 - Add simplified intent CLI entry points (build, feature, fix, check) ([#114](https://github.com/synchz/agent-toolkit-for-android/pull/114)).
 - Add aat studio-config for Android Studio External Tools and terminal presets ([#117](https://github.com/synchz/agent-toolkit-for-android/pull/117)).
+- Add clean external onboarding timing benchmark and verification record ([#122](https://github.com/synchz/agent-toolkit-for-android/pull/122); [feature doc](docs/features/dx-08-onboarding-benchmark.md)).
 - Add the feature documentation convention, the feature docs index in [docs/features/README.md](docs/features/README.md), a pull request template, this changelog and the `feature docs` CI check, `scripts/check_feature_docs.py`.
 
 ### Changed
