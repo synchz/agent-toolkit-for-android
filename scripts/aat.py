@@ -2019,7 +2019,7 @@ def _release_readiness(args):
     results["evaluation"] = {
         "status": "pass" if scorecard["ok"] else "fail",
         "detail": "%d task(s) per arm, gates %s" % (
-            scorecard["tasks"] - len(scorecard["notRun"]),
+            scorecard["tasks"] - len(scorecard["notRun"]) - len(scorecard["unscored"]),
             ", ".join("%s=%s" % (k, "pass" if v else "fail")
                       for k, v in sorted(scorecard["gates"].items())))}
     report = release.evaluate_release_readiness(results)
