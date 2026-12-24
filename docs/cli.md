@@ -61,6 +61,7 @@ it from text read from the project.
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
+| `aat onboarding-benchmark [--root PATH] [--runs N]` | Times a clean install and a first useful result, 5 runs by default, each in a temporary directory it removes; see [Onboarding benchmark](#onboarding-benchmark) |
 | `aat studio-config --root PATH [--format text\|json\|xml]` | Prints Android Studio External Tools and terminal presets for `inspect`, `doctor`, `verify`, `gate` and `security-audit`; writes nothing; see [Android Studio presets](#android-studio-presets) |
 | `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
 | `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
@@ -70,7 +71,7 @@ it from text read from the project.
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `fast-path`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `fast-path`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`; `studio-config` also takes `xml`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
@@ -107,8 +108,8 @@ unless `--write-manifests` is given, and then only its two catalog files;
 `init` writes only the project's `CLAUDE.md` (or an existing
 `.claude/CLAUDE.md`) and a missing `.aat/config.json`, and nothing with
 `--dry-run`;
-`reliability-drills`, `eval-scorecard` and `release-readiness` write only
-temporary directories that they remove, and `release-readiness` never
+`reliability-drills`, `eval-scorecard`, `release-readiness` and
+`onboarding-benchmark` write only temporary directories that they remove, and `release-readiness` never
 publishes anything. `vibe preview` and `vibe status` write nothing; the other
 `vibe` actions write only their run directory outside the project, and
 `vibe export` its `--out` directory. `studio-config` writes nothing.
@@ -998,6 +999,37 @@ or package upload. Exit 0 when every automated gate passed (the release is
 still not authorized), 1 when one failed. See
 [release-watch.md](release-watch.md#release-readiness).
 
+## Onboarding benchmark
+
+`aat onboarding-benchmark [--root PATH] [--runs N]` runs
+`scripts/onboarding_benchmark.py` `N` times (default 5, from 1 to 50; another
+value exits 2), each run in a new temporary directory that is removed
+afterwards, also when a step fails. The series stops at the first run that
+fails. Each run copies the toolkit at `ROOT` without `.git`, caches or run
+state, and refuses before copying anything when the tree holds a symbolic
+link, so no content from outside the tree is copied. It installs its skills
+and agents into a minimal sample Android project skeleton with
+`maintenance.install`, then runs the copied `aat doctor`, `aat validate`,
+`aat inspect` and `aat start` as child processes in isolated mode. Nothing is
+fetched and no build is run.
+
+| Field | Meaning |
+|---|---|
+| `install_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of the install; budget under 120 |
+| `first_result_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of `aat start`, so the install is included; budget under 300 |
+| `statistics` | For `install` and `firstResult`, the `count`, `median`, `p95`, `min` and `max` over `all` runs, the `cold` run (the first in the process) and the `warm` runs (the later ones). The p95 is nearest-rank, so with 5 runs it is the slowest run. Operating system caches are not dropped between runs |
+| `runs`, `runsCompleted`, `runReports` | Runs requested, runs done and each run's own report (`run`, `kind`, its two timings, `steps`, `thresholds` and `cleanedUp`) |
+| `steps` | The steps of the last run: `install`, `doctor`, `validate`, `inspect` and `start`, each with `ok`, `seconds`, the exit code of a command and a detail line |
+| `verdict` | `pass` when every requested run passed (every step succeeded, both timings within budget, temporary directory removed) and both p95 values are within budget; `fail` otherwise |
+
+`doctor` counts as a result when it prints its report, even with exit 3: a
+missing prerequisite such as the `claude` command, a JDK or the Android SDK is listed
+in its detail, as a new user would see it. Exit 0 for `pass`, 1 for `fail`.
+The run measures the machine it runs on. The clean-runner job is
+`.github/workflows/onboarding-benchmark.yml`; see [ci.md](ci.md#onboarding-benchmark-workflow).
+The recorded runs are in
+[verification/onboarding-benchmark.md](verification/onboarding-benchmark.md).
+
 ## Vibe Mode
 
 `aat vibe ACTION` runs Vibe Mode; the workflow, the brief formats, planning,
@@ -1027,8 +1059,8 @@ when `CI` is set.
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `build` with a blocker or a failed verdict, `check` with a failed required check, `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when every check, automated gate or budget passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `build` with a blocker or a failed verdict, `check` with a failed required check, `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when a check, drill, gate, step or budget failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
