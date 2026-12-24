@@ -441,9 +441,10 @@ class DoctorToolsCase(Base):
                     encoding="utf-8")
         _, _, checks = self.checks("--tools", env=self.environ(ANDROID_HOME=str(sdk)))
         self.assertEqual(checks["adb"], {"id": "adb", "required": False, "status": "OK",
-                                         "detail": "found in the Android SDK, version 35.0.2"})
+                                         "detail": "found in the Android SDK named by ANDROID_HOME, "
+                                                   "version 35.0.2"})
         self.assertEqual(checks["emulator"]["detail"],
-                         "found in the Android SDK, version not recorded")
+                         "found in the Android SDK named by ANDROID_HOME, version not recorded")
 
     def test_git_version(self):
         path = self.bin_dir()

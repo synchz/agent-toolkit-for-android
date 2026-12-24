@@ -789,9 +789,25 @@ def _git_check():
     return OK, "found on PATH"
 
 
+# Variables the host CLI sets in the environment of the commands it runs. When
+# one is present, doctor is running inside a plugin session: the host CLI is
+# running even if its binary is not on the PATH of the tool shell.
+SESSION_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID",
+                   "CLAUDE_CODE_EXECPATH", "CLAUDE_PLUGIN_ROOT")
+
+
+def _in_plugin_session():
+    """True when a session marker variable is set to a non-empty value."""
+    return any(os.environ.get(name) for name in SESSION_MARKERS)
+
+
 def _claude_check():
     path = shutil.which("claude")
     if path is None:
+        if _in_plugin_session():
+            return UNVERIFIED, ("not found on the tool shell PATH, but this command runs "
+                                "inside a plugin session of the host CLI; its version "
+                                "was not checked")
         return MISSING, "not found on PATH; needed for plugin use"
     unknown = UNKNOWN, "found on PATH, version could not be determined"
     checker = _sibling("check_claude_code")
@@ -812,32 +828,137 @@ def _claude_check():
     return UNVERIFIED, "found on PATH, version %s is untested" % version
 
 
-def _android_sdk_check():
-    """Report whether an Android SDK directory is configured. Paths are not echoed."""
+def _properties_value(text, key):
+    """The value of key in Java properties text, unescaped as
+    java.util.Properties does, or None when the key is absent."""
+    logical, pending = [], ""
+    for raw in text.splitlines():
+        line = raw.lstrip(" \t\f")
+        if not pending and (not line or line[0] in "#!"):
+            continue
+        backslashes = len(line) - len(line.rstrip("\\"))
+        if backslashes % 2:
+            pending += line[:-1]
+            continue
+        logical.append(pending + line)
+        pending = ""
+    if pending:
+        logical.append(pending)
+    found = None
+    for line in logical:
+        index, name = 0, []
+        while index < len(line) and line[index] not in "=: \t\f":
+            if line[index] == "\\" and index + 1 < len(line):
+                index += 1
+            name.append(line[index])
+            index += 1
+        rest = line[index:].lstrip(" \t\f")
+        if rest[:1] in ("=", ":"):
+            rest = rest[1:].lstrip(" \t\f")
+        if "".join(name) == key:
+            found = _unescape_properties(rest)
+    return found
+
+
+def _unescape_properties(value):
+    out, index = [], 0
+    while index < len(value):
+        char = value[index]
+        if char != "\\" or index + 1 == len(value):
+            out.append(char)
+            index += 1
+            continue
+        code = value[index + 1]
+        if code == "u" and re.fullmatch(r"[0-9A-Fa-f]{4}", value[index + 2:index + 6]):
+            out.append(chr(int(value[index + 2:index + 6], 16)))
+            index += 6
+            continue
+        out.append({"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(code, code))
+        index += 2
+    return "".join(out)
+
+
+def _local_sdk_dir(root):
+    """(path, problem) of sdk.dir in <root>/local.properties. path is None when
+    the file or the key is absent or the directory does not exist; problem then
+    says which, or is "" when there is no file or no key."""
+    if root is None:
+        return None, ""
+    text = _read_small(Path(root) / "local.properties")
+    value = _properties_value(text, "sdk.dir") if text is not None else None
+    if not value:
+        return None, ""
+    path = Path(value)
+    if not path.is_absolute():
+        path = Path(root) / path
+    if path.is_dir():
+        return path, ""
+    return None, "sdk.dir in local.properties names a directory that does not exist"
+
+
+def _sdk_location(root=None):
+    """(path, source, problem): the Android SDK directory and where it was
+    found, from ANDROID_HOME, ANDROID_SDK_ROOT, then sdk.dir in
+    <root>/local.properties. path is None when none names an existing
+    directory; problem then says why."""
+    problems = []
     for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
         value = os.environ.get(name)
         if value and os.path.isdir(value):
-            return OK, "directory named by %s exists" % name
+            return Path(value), name, ""
         if value:
-            return MISSING, "%s names a directory that does not exist" % name
-    return MISSING, "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; needed to build an app"
+            problems.append("%s names a directory that does not exist" % name)
+            break
+    path, problem = _local_sdk_dir(root)
+    if path is not None:
+        return path, "sdk.dir in local.properties", ""
+    if problem:
+        problems.append(problem)
+    if not problems:
+        problems.append("neither ANDROID_HOME nor ANDROID_SDK_ROOT is set and "
+                        "local.properties has no sdk.dir")
+    return None, "", "; ".join(problems)
+
+
+def _android_sdk_check(root=None):
+    """Report whether an Android SDK directory is configured. Paths are not echoed."""
+    path, source, problem = _sdk_location(root)
+    if path is not None:
+        return OK, "directory named by %s exists" % source
+    return MISSING, problem + "; needed to build an app"
+
+
+def _java_home_problem():
+    """Why JAVA_HOME cannot be used, or "" when it is unset or usable."""
+    value = os.environ.get("JAVA_HOME")
+    if not value:
+        return ""
+    if not Path(value).is_dir():
+        return "the configured JAVA_HOME names a directory that does not exist"
+    return ""
 
 
 def _java_check():
-    if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
+    problem = _java_home_problem()
+    if problem:
+        return MISSING, problem + "; needed to build an app"
+    if os.environ.get("JAVA_HOME"):
+        return OK, "java found in JAVA_HOME"
+    if shutil.which("java") is None:
         return MISSING, "no java on PATH and JAVA_HOME is not set; needed to build an app"
-    return OK, "java found"
+    return OK, "java found on PATH"
 
 
-def doctor_checks(tools=False):
+def doctor_checks(tools=False, root=None):
     """The ordered checks. A bad root has already exited 2. With tools, the
-    tool version and operating system checks follow; none is required."""
+    tool version and operating system checks follow; none is required. root
+    is the project whose local.properties may name the Android SDK."""
     results = [
         ("python", True, _python_check()),
         ("platform", False, _platform_check()),
         ("root", True, (OK, "is a readable directory")),
         ("git", False, _git_check()),
-        ("android-sdk", False, _android_sdk_check()),
+        ("android-sdk", False, _android_sdk_check(root)),
         ("java", False, _java_check()),
         ("claude", True, _claude_check()),
     ]
@@ -846,8 +967,8 @@ def doctor_checks(tools=False):
             ("os", False, _os_check()),
             ("git-version", False, _git_version_check()),
             ("jdk", False, _jdk_check()),
-            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb")),
-            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator")),
+            ("adb", False, _sdk_tool_check("adb", "platform-tools", "adb", root)),
+            ("emulator", False, _sdk_tool_check("emulator", "emulator", "emulator", root)),
         ]
     return [{"id": name, "required": required, "status": status, "detail": detail}
             for name, required, (status, detail) in results]
@@ -917,6 +1038,9 @@ def _read_small(path, limit=65536):
 def _jdk_check():
     """The JDK version from the release file of JAVA_HOME, or of the JDK that
     holds the java on PATH. java itself is not run."""
+    problem = _java_home_problem()
+    if problem:
+        return MISSING, "%s; %s" % (problem, FALLBACKS["jdk"])
     homes = []
     if os.environ.get("JAVA_HOME"):
         homes.append(Path(os.environ["JAVA_HOME"]))
@@ -942,17 +1066,9 @@ def _jdk_check():
     return UNKNOWN, "a JDK is configured but its release file gives no version"
 
 
-def _sdk_dir():
-    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
-        value = os.environ.get(name)
-        if value and os.path.isdir(value):
-            return Path(value)
-    return None
-
-
-def _sdk_tool_check(tool, folder, executable):
+def _sdk_tool_check(tool, folder, executable, root=None):
     """Whether an SDK tool is installed, with the version its package records."""
-    sdk = _sdk_dir()
+    sdk, source, _ = _sdk_location(root)
     found = None
     if sdk is not None:
         for name in (executable, executable + ".exe"):
@@ -967,14 +1083,14 @@ def _sdk_tool_check(tool, folder, executable):
         text = _read_small(found / "source.properties")
         match = re.search(r"^Pkg\.Revision\s*=\s*([0-9][0-9.]*)", text or "", re.MULTILINE)
         version = match.group(1) if match else None
-    where = "in the Android SDK" if found is not None else "on PATH"
+    where = ("in the Android SDK named by %s" % source) if found is not None else "on PATH"
     if version:
         return OK, "found %s, version %s" % (where, version)
     return OK, "found %s, version not recorded" % where
 
 
 def run_doctor(args):
-    checks = doctor_checks(getattr(args, "tools", False))
+    checks = doctor_checks(getattr(args, "tools", False), args.root)
     failed = [c for c in checks if c["required"] and c["status"] in FAILING]
     if args.format == "json":
         print(json.dumps({"schemaVersion": 1, "tool": "aat doctor",
@@ -1628,7 +1744,7 @@ def _start(args):
              for name, (status, detail) in (
                  ("python", _python_check()), ("platform", _platform_check()),
                  ("git", _git_check()), ("java", _java_check()),
-                 ("android-sdk", _android_sdk_check()),
+                 ("android-sdk", _android_sdk_check(args.root)),
                  ("claude", (OK, "found on PATH (not run)") if shutil.which("claude")
                   else (MISSING, "not found on PATH; needed for plugin use")))]
     profile = inspector.inspect(args.root)

@@ -86,9 +86,7 @@ EXPECTED = {
         settings(named(GROOVY, 8, "groovy-sample"), inventory(GROOVY, 9, 10)),
         [module(":", ".", [], build("build.gradle")),
          module(":app", "app", inc(GROOVY, 9), build("app/build.gradle")),
-         module(":core", "core", inc(GROOVY, 10), NOT_PRESENT),
          module(":core:data", "core/data", inc(GROOVY, 10), build("core/data/build.gradle")),
-         module(":feature", "feature", inc(GROOVY, 10), NOT_PRESENT),
          module(":feature:home", "feature/home", inc(GROOVY, 10),
                 build("feature/home/build.gradle"))],
         []),
@@ -96,7 +94,6 @@ EXPECTED = {
         settings(named(KTS, 9, "kts-sample"), inventory(KTS, 11, 12, 13, 15)),
         [module(":", ".", [], build("build.gradle.kts")),
          module(":app", "app", inc(KTS, 11), build("app/build.gradle.kts")),
-         module(":core", "core", inc(KTS, 12, 13), NOT_PRESENT),
          module(":core:network", "core/network", inc(KTS, 12),
                 build("core/network/build.gradle.kts")),
          module(":core:storage", "core/storage", inc(KTS, 13),
@@ -348,7 +345,7 @@ class ModuleDirectoryResolutionCase(TempRootCase):
     def test_overridden_parent_below_a_nested_root_gives_a_nested_child_directory(self):
         modules, _, _ = self.directories(
             'include(":a:b:c")\nproject(":a:b").projectDir = file("x/y")\n', base="n/")
-        self.assertEqual(modules[":a"]["directory"], "n/a")
+        self.assertNotIn(":a", modules)  # a folder with no build file
         self.assertEqual(modules[":a:b"]["directory"], "n/x/y")
         self.assertEqual(modules[":a:b:c"]["directory"], "n/x/y/c")
 
@@ -475,10 +472,30 @@ class SettingsRuntimeCase(TempRootCase):
     def test_groovy_call_with_parentheses_and_nested_paths(self):
         found, modules, _, _ = self.run_settings(
             "rootProject.name = 'g'\ninclude(':x:y:z', 'w')\n", GROOVY)
-        self.assertEqual(sorted(modules), [":", ":w", ":x", ":x:y", ":x:y:z"])
-        self.assertEqual(modules[":x:y"]["directory"], "x/y")
-        self.assertEqual(modules[":x"]["buildFile"], unk("module-directory-missing"))
+        self.assertEqual(sorted(modules), [":", ":w", ":x:y:z"])
+        self.assertEqual(modules[":x:y:z"]["directory"], "x/y/z")
         self.assertEqual(found["projectName"], named(GROOVY, 1, "g"))
+
+    def test_parent_folders_without_a_build_file_are_not_modules(self):
+        # Issue #103: a six-module build was reported with nine modules,
+        # counting :core and :feature, which are only folders.
+        included = (":app", ":core:domain", ":core:data", ":feature:focus",
+                    ":feature:garden", ":feature:history")
+        for path in included:
+            self.write(path[1:].replace(":", "/") + "/build.gradle.kts")
+        found, modules, findings, _ = self.run_settings(
+            "include(%s)\n" % ", ".join('"%s"' % p for p in included))
+        self.assertEqual(sorted(modules), sorted((":",) + included))
+        self.assertEqual(found["moduleInventory"]["status"], "detected")
+        self.assertEqual(findings, [])
+
+    def test_parent_folder_with_a_build_file_is_kept(self):
+        self.write("core/build.gradle.kts")
+        self.write("core/data/build.gradle.kts")
+        self.write("feature/home/build.gradle.kts")
+        _, modules, _, _ = self.run_settings('include(":core:data", ":feature:home")\n')
+        self.assertEqual(sorted(modules), [":", ":core", ":core:data", ":feature:home"])
+        self.assertEqual(modules[":core"]["buildFile"]["value"], "core/build.gradle.kts")
 
     def test_comments_and_strings_never_include(self):
         found, modules, findings, _ = self.run_settings(
