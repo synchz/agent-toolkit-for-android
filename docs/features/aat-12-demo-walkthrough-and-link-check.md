@@ -52,8 +52,18 @@ Android.
   source whose real path is outside the repository, for example through a
   symbolic link, is reported as `source is outside the repository` and is
   never read.
+- Source directories are checked before they are listed. A `docs` directory
+  that is a symbolic link, or a symbolic link to a directory anywhere inside
+  `docs`, is never listed or followed. It is reported with `line` 0 as
+  `source directory is outside the repository` when it resolves outside the
+  repository, and otherwise as `source directory is a symbolic link and is
+  not followed`, and the gate fails, so an empty or populated external
+  directory cannot pass silently.
 - A relative link whose target does not exist fails with its file, line and
-  target. A relative link that resolves outside the repository fails.
+  target. A relative link that resolves outside the repository fails. A
+  target that cannot be resolved, such as a symbolic link loop or a
+  destination with `%00`, fails as `target path cannot be resolved` instead
+  of raising.
 - Links inside fenced code blocks and code spans, external links (any URL
   scheme or `//`) and in-page anchors are not checked; the fragment of a
   link is not checked.
@@ -62,7 +72,11 @@ Android.
   indented four or more spaces inside a list item is code. A fence closes
   only on a run of the same character, at least as long, followed by
   nothing but whitespace; a line such as three backticks followed by
-  `kotlin` inside a block does not close it.
+  `kotlin` inside a block does not close it. A fence inside a list item
+  also ends at the first nonblank line indented less than that item's
+  content; that line, and the lines after it, are read as ordinary text, so
+  an unclosed fence in a list item cannot hide later links. A top-level
+  fence still runs to its closing fence or the end of the file.
 - An inline link needs its closing parenthesis, after an optional title in
   double quotes, single quotes or parentheses; `See [x](missing.md for
   details.` is not a link.
@@ -101,7 +115,13 @@ Android.
   on the next line, closing fences with trailing text, backticks inside
   destinations, backslash escapes, and sources linked from outside the
   repository never being read (`README.md`, `CONTRIBUTING.md` and a `docs/`
-  file). `DemoWalkthroughCase` checks the walkthrough's prerequisites, its
+  file); for a list fence ending when a line leaves its item, blank and
+  indented lines staying inside it and top-level fences unchanged; for a
+  symbolic-linked `docs` directory outside the repository, empty and
+  populated, and a symbolic-linked directory inside `docs`, never being
+  listed or read; for a symbolic-linked directory to a place inside the
+  repository being reported; and for link loops, `%00` destinations and
+  resolution errors being link problems. `DemoWalkthroughCase` checks the walkthrough's prerequisites, its
   sample `git` commands, which it runs under a Git configuration that
   defaults to SHA-256 and requires signing with no signing program, and its
   `doctor` exit-code wording.
@@ -163,6 +183,16 @@ the acceptance criteria above. Each fix has a regression test in
 `python3 -m unittest scripts.test_release` ran 49 tests, OK, on the fixed
 tree. The full checks on the resulting commit are recorded in the pull
 request Verification section.
+
+After the re-review of `7ca6d13`, `origin/beta` (300358a) was already an
+ancestor of the branch, so nothing was merged. The list-fence, symbolic-link
+directory and unresolvable-target fixes above were made in `131d2d7`, with
+eight new tests in `scripts/test_release.py`; the list-fence, `docs`
+directory, nested directory and `%00` cases were reproduced on `7ca6d13`
+first (each returned `ok` true or raised `ValueError`).
+`python3 -m unittest scripts.test_release` ran 57 tests, OK, after the
+permission manifest and SBOM were regenerated in `fa4e55f`. The full checks
+on the final commit are recorded in the pull request Verification section.
 
 Not run: no Claude Code session, no Gradle build, no Android device or
 emulator.
