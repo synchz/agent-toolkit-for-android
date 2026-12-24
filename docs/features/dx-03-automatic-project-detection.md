@@ -177,7 +177,17 @@ reference:
 
 All runs used Python 3.13.5 on Linux, from the repository root.
 
-### Second review round (commit c0a55c6)
+### Second review round (commits c0a55c6 and c820ed2)
+
+c0a55c6 holds the fix. c820ed2 merges origin/beta at 6e1a4ed, which adds
+`aat onboarding-benchmark`. In that merge, the test lists in
+`.claude/CLAUDE.md`, the CI workflow, `docs/ci.md` and
+`docs/development.md` were resolved to keep both `scripts.test_detect` and
+`scripts.test_onboarding_benchmark`. `scripts/boundaries.py` keeps both
+modules. In `docs/cli.md`, both commands are kept in the `--root` row and
+the exit-code rows. The permission manifest and SBOM were regenerated with
+`aat security-audit --write-manifests`.
+
 
 - Reproduced before the fix on 10314ed: a directory or a FIFO standing in
   for `gradlew`, `gradlew.bat` or `gradle-wrapper.jar` gave health
@@ -205,15 +215,23 @@ All runs used Python 3.13.5 on Linux, from the repository root.
 - `python3 -m unittest discover -s scripts -p "test_*.py"` on c0a55c6:
   2847 tests, OK (1 skipped), exit 0, about 20 minutes. The tested tree
   matches the commit.
-- `python3 scripts/validate_toolkit.py`: 0 warnings, exit 0.
-- `python3 scripts/validate_toolkit.py --format json`: exit 0.
-- `python3 scripts/aat.py security-audit --root .`: 7 of 7 checks passed,
-  exit 0, after the permission manifest and SBOM were regenerated for the
-  changed `scripts/detect_project.py`.
-- `ruff check --no-cache .`: all checks passed, exit 0.
-- This page was updated in a later documentation-only commit. The
-  validator, the security audit, ruff and `scripts.test_reference_docs`
-  were run again on that commit.
+- Targeted run on the merge before it was committed:
+  `python3 -m unittest scripts.test_aat scripts.test_boundaries scripts.test_detect scripts.test_onboarding_benchmark scripts.test_security_audit scripts.test_reference_docs scripts.test_cli_shortcuts`
+  ran 372 tests, OK (1 skipped), exit 0.
+- `python3 -m unittest discover -s scripts -p "test_*.py"` on the merge
+  c820ed2: 2882 tests, OK (1 skipped), exit 0, about 22 minutes. The tested
+  tree matches the commit.
+- On c0a55c6 and again on c820ed2:
+  - `python3 scripts/validate_toolkit.py`: 0 warnings, exit 0.
+  - `python3 scripts/aat.py security-audit --root .`: 7 of 7 checks
+    passed, exit 0. On c0a55c6 this was after the permission manifest and
+    SBOM were regenerated for the changed `scripts/detect_project.py`.
+- On c0a55c6, `python3 scripts/validate_toolkit.py --format json` exited 0
+  and `ruff check --no-cache .` passed all checks with exit 0.
+- This page was updated in documentation-only commits after c0a55c6 and
+  after c820ed2. The validator in text and JSON, the security audit, ruff
+  and `scripts.test_reference_docs` with `scripts.test_detect` were run
+  again on the final head.
 
 ### First review round
 
