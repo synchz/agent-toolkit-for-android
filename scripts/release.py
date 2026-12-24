@@ -21,6 +21,7 @@ only and never contacts the network.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -306,19 +307,62 @@ BACKSLASH_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
-def markdown_link_sources(root):
-    """The Markdown files whose links are checked, sorted, as paths under `root`.
+def _link_source_scan(root):
+    """`(files, problems)`: the Markdown files whose links are checked, and source problems.
 
-    A name may be a symbolic link; `check_markdown_links` resolves each one
-    and reads it only when its real path is inside `root`.
+    A source directory, or a directory inside one, that is a symbolic link is
+    never listed or followed. It is reported as a problem instead, so a link
+    to a directory outside the repository cannot be read and cannot hide
+    files from the check.
     """
     root = Path(root)
     found = [root / name for name in LINK_SOURCES if (root / name).is_file()]
+    problems, pending = [], []
+
+    def linked_directory(path):
+        relative = path.relative_to(root).as_posix()
+        try:
+            outside = not _inside(root.resolve(), path.resolve())
+        except (OSError, RuntimeError, ValueError):
+            outside = True
+        reason = ("source directory is outside the repository" if outside
+                  else "source directory is a symbolic link and is not followed")
+        problems.append({"file": relative, "line": 0, "target": "", "reason": reason})
+
     for directory in LINK_SOURCE_DIRS:
         base = root / directory
-        if base.is_dir():
-            found += sorted(p for p in base.rglob("*.md") if p.is_file())
-    return found
+        if base.is_symlink():
+            if base.is_dir():
+                linked_directory(base)
+        elif base.is_dir():
+            pending.append(base)
+    docs = []
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if entry.is_symlink():
+                    # Path.is_dir and is_file report a link loop as False.
+                    if path.is_dir():
+                        linked_directory(path)
+                    elif entry.name.endswith(".md") and path.is_file():
+                        docs.append(path)
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+                elif entry.name.endswith(".md") and entry.is_file(follow_symlinks=False):
+                    docs.append(path)
+    problems.sort(key=lambda p: p["file"])
+    return found + sorted(docs), problems
+
+
+def markdown_link_sources(root):
+    """The Markdown files whose links are checked, sorted, as paths under `root`.
+
+    A file name may be a symbolic link; `check_markdown_links` resolves each
+    one and reads it only when its real path is inside `root`. A directory
+    that is a symbolic link is never listed.
+    """
+    return _link_source_scan(root)[0]
 
 
 def _without_fenced_code(text):
@@ -327,23 +371,29 @@ def _without_fenced_code(text):
     A fence opens with up to three spaces of indentation, or up to three
     spaces beyond the content indentation of an enclosing list item. It closes
     with a run of the same character, at least as long, followed only by
-    whitespace.
+    whitespace. A fence inside a list item also ends at the first nonblank
+    line indented less than that item's content, which is then read as text.
     """
     lines = text.split("\n")
     items, fence = [], None
     for index, raw in enumerate(lines):
         line = raw.expandtabs(4)
         found = FENCE.match(line)
+        indent = len(line) - len(line.lstrip(" "))
         if fence is not None:
             run, base = fence
-            if (found and found.group(2)[0] == run[0] and len(found.group(2)) >= len(run)
-                    and not found.group(3).strip() and len(found.group(1)) <= base + 3):
+            if line.strip() and indent < base:
+                # The line leaves the list item that holds the fence, which
+                # ends the block; the line itself is read as ordinary text.
                 fence = None
-            lines[index] = ""
-            continue
+            else:
+                if (found and found.group(2)[0] == run[0] and len(found.group(2)) >= len(run)
+                        and not found.group(3).strip() and len(found.group(1)) <= base + 3):
+                    fence = None
+                lines[index] = ""
+                continue
         if not line.strip():
             continue
-        indent = len(line) - len(line.lstrip(" "))
         item = LIST_ITEM.match(line)
         while items and indent < items[-1]:
             items.pop()
@@ -351,7 +401,7 @@ def _without_fenced_code(text):
             items.append(len(item.group(1)) + len(item.group(2)) + max(len(item.group(3)), 1))
             continue
         if found:
-            base = next((c for c in reversed(items + [0]) if c <= indent <= c + 3), None)
+            base = next((c for c in reversed([0] + items) if c <= indent <= c + 3), None)
             if base is not None:
                 fence = (found.group(2), base)
                 lines[index] = ""
@@ -443,12 +493,15 @@ def check_markdown_links(root):
     source file relative to `root`, the line, the target and the reason. A
     target outside `root` is a problem as well, because consumers and readers
     of the repository cannot follow it. A source whose real path is outside
-    `root`, through a symbolic link, is reported and never read. Only files
-    are read.
+    `root`, through a symbolic link, is reported and never read. A source
+    directory that is a symbolic link, or a symbolic link to a directory
+    inside one, is reported and never listed. A target that cannot be
+    resolved, such as a link loop or a path holding a NUL byte, is a problem.
+    Only files are read.
     """
     root = Path(root).resolve()
-    files = markdown_link_sources(root)
-    problems, checked = [], 0
+    files, problems = _link_source_scan(root)
+    checked = 0
     for source in files:
         relative = source.relative_to(root).as_posix()
         real = source.resolve()
@@ -468,13 +521,17 @@ def check_markdown_links(root):
                 continue
             checked += 1
             base = root if path.startswith("/") else source.parent
-            resolved = (base / path.lstrip("/")).resolve()
-            if not _inside(root, resolved):
-                reason = "target is outside the repository"
-            elif not resolved.exists():
-                reason = "target does not exist"
-            else:
-                continue
+            try:
+                resolved = (base / path.lstrip("/")).resolve()
+                if not _inside(root, resolved):
+                    reason = "target is outside the repository"
+                elif not resolved.exists():
+                    reason = "target does not exist"
+                else:
+                    continue
+            except (OSError, RuntimeError, ValueError):
+                # A symbolic link loop or a NUL byte in the decoded path.
+                reason = "target path cannot be resolved"
             problems.append({"file": relative, "line": number, "target": target,
                              "reason": reason})
     return {"ok": not problems, "files": len(files), "links": checked, "problems": problems}
