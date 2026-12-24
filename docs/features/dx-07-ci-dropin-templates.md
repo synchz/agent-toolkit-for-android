@@ -131,8 +131,9 @@ names DX-06 as well.
 Run on the merge commit 96caaf7 with Python 3.13.5, Linux:
 
 - `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2767
-  tests, OK, 4 skipped (actionlint was not on `PATH`, and the provider linter
-  tests were not enabled).
+  tests, OK, 4 skipped. actionlint was not on `PATH` and
+  `AAT_CI_PROVIDER_LINT` was not set, so the provider linter tests did not
+  run; the skipped tests were not listed by name.
 - `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
 - `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
 - `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
