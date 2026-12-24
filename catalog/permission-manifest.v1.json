@@ -582,6 +582,7 @@
       "pack": "core",
       "path": "scripts/aat.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
@@ -590,6 +591,7 @@
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_text"
       ],
@@ -712,23 +714,31 @@
     },
     {
       "declaresTools": true,
-      "executes": "none",
+      "executes": "process",
       "id": "script:cli_shortcuts",
       "inheritsAllTools": false,
-      "justification": null,
+      "justification": {
+        "processes": "reads the git revision with read-only git commands and, only for `aat build --execute`, runs one allowed Gradle task through verifier.verify",
+        "writes": "only `aat build --execute`, through verifier.verify: the Gradle task writes its outputs and the verifier removes stale test result files; the shortcuts write no file themselves"
+      },
       "kind": "script",
       "network": "none",
       "networkEvidence": [],
       "pack": "core",
       "path": "scripts/cli_shortcuts.py",
-      "processEvidence": [],
-      "readOnly": true,
-      "sha256": "e9ee58bac01d640da723f8e6097b187b6d164322f3e503ff1cfb7d8322a0573c",
+      "processEvidence": [
+        "delegates:verifier.git_revision",
+        "delegates:verifier.verify"
+      ],
+      "readOnly": false,
+      "sha256": "d50490d6350ecdccfa0a471587ba6a0e41e0d4aef62cb8fa4b091b9797d4b3c6",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
-      "writeEvidence": [],
-      "writes": false
+      "writeEvidence": [
+        "delegates:verifier.verify"
+      ],
+      "writes": true
     },
     {
       "declaresTools": true,
@@ -792,10 +802,11 @@
     },
     {
       "declaresTools": true,
-      "executes": "none",
+      "executes": "process",
       "id": "script:devicerunner",
       "inheritsAllTools": false,
       "justification": {
+        "processes": "runs each device check's Gradle task through verifier.verify",
         "writes": "writes device evidence under the output directory it is given"
       },
       "kind": "script",
@@ -803,13 +814,16 @@
       "networkEvidence": [],
       "pack": "core",
       "path": "scripts/devicerunner.py",
-      "processEvidence": [],
+      "processEvidence": [
+        "delegates:verifier.verify"
+      ],
       "readOnly": false,
       "sha256": "be0af01ad64ef4bea478e09160ef661969e88a6dff1de13cc97e633d4b28ad3d",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_text"
       ],
@@ -1279,6 +1293,7 @@
       "pack": "core",
       "path": "scripts/orchestrator.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
@@ -1287,6 +1302,7 @@
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "shutil.rmtree"
       ],
@@ -1485,6 +1501,7 @@
       "pack": "core",
       "path": "scripts/reliability.py",
       "processEvidence": [
+        "delegates:verifier.verify",
         "subprocess"
       ],
       "readOnly": false,
@@ -1493,6 +1510,7 @@
       "tools": [],
       "unknownTools": [],
       "writeEvidence": [
+        "delegates:verifier.verify",
         "path.mkdir",
         "path.write_bytes",
         "path.write_text",
@@ -1616,7 +1634,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "2faa2aa2b240aa58356df103bd972d37333e46849f2755f408db9d44f050cd90",
+      "sha256": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1752,7 +1770,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "83d2847375fc9887c28ffe143b3e8b279f62a1b7f0c13ec8c9a1b96a431b9071",
+      "sha256": "944e8fdedd657e6d663bb0e2079cd4fb517ab14bda79357ef821d6d5f1d17fc5",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2818,7 +2836,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "9effb2e6da18dae05cafbeea8240878a7d5c1a63b686f4f1faaa8bbb0c00a965",
+  "contentSha256": "5926f546b089b554b657ccf51233add6d60d92f6359b9ac482c42a34f99fd8eb",
   "counts": {
     "agent": 17,
     "command": 11,
@@ -2838,7 +2856,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 106,
+  "readOnlyComponents": 105,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",

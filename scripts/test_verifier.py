@@ -219,6 +219,28 @@ class BindingCase(Base):
     def test_evidence_records_the_tested_revision(self):
         self.assertEqual(self.verify()["evidence"]["revision"], SHA)
 
+    def test_executed_is_true_only_when_gradle_ran(self):
+        # A refusal before the run is not an execution, although its exitCode
+        # (-1) is the same as a timeout's.
+        self.assertTrue(self.verify()["executed"])
+        timeout = self.verify(self.runner(raises=subprocess.TimeoutExpired("gradlew", 1)))
+        self.assert_verdict(timeout, "failed", "timeout")
+        self.assertTrue(timeout["executed"])
+        self.assertEqual(timeout["evidence"]["exitCode"], -1)
+        refused = [self.verify(expected=OTHER)]
+        self.head = (SHA, True)
+        refused.append(self.verify())
+        self.head = (SHA, False)
+        refused.append(self.verify(runner=self.runner(raises=OSError("cannot start"))))
+        (self.root / "gradlew").unlink()
+        refused.append(self.verify())
+        self.assertEqual([r["failureClass"] for r in refused],
+                         ["stale-revision", "dirty-tree", "infrastructure", "no-wrapper"])
+        for result in refused:
+            with self.subTest(result["failureClass"]):
+                self.assertFalse(result["executed"])
+                self.assertEqual(result["evidence"]["exitCode"], -1)
+
 
 class TrackedStateCase(Base):
     def test_state_is_recorded_on_a_pass(self):

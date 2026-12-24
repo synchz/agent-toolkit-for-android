@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,16 @@ CRASH_LOG = (
     "I/ActivityManager: Start proc\n"
     "E/AndroidRuntime: FATAL EXCEPTION: main\n"
     "java.lang.NullPointerException: Attempt to invoke virtual method\n")
+OOM_CRASH_LOG = (
+    "E/AndroidRuntime: FATAL EXCEPTION: main\n"
+    "E/AndroidRuntime: Process: com.example.app, PID: 1234\n"
+    "E/AndroidRuntime: java.lang.OutOfMemoryError: Failed to allocate a 1048576 byte "
+    "allocation\n")
+GRADLE_OOM_LOG = (
+    "> Task :app:compileDebugKotlin\n"
+    "FAILURE: Build failed with an exception.\n"
+    "* What went wrong:\n"
+    "java.lang.OutOfMemoryError: Java heap space\n")
 
 
 def snapshot(top):
@@ -95,14 +106,16 @@ def dirty_git(_root):
 class FakeVerify:
     """Records verifier calls and returns a fixed verdict."""
 
-    def __init__(self, verdict=verifier.PASSED, failure=None):
+    def __init__(self, verdict=verifier.PASSED, failure=None, executed=True):
         self.calls = []
         self.verdict = verdict
         self.failure = failure
+        self.executed = executed
 
     def __call__(self, root, task, criterion, sha):
         self.calls.append((Path(root), task, criterion, sha))
         return {"verdict": self.verdict, "failureClass": self.failure,
+                "executed": self.executed,
                 "evidence": {"exitCode": 0 if self.verdict == verifier.PASSED else 1,
                              "executedTests": 0, "revision": sha}}
 
@@ -189,6 +202,46 @@ class FactsCase(Base):
                          [":feature-settings"])
         self.assertEqual(cs.candidate_modules(facts, "something unrelated"), [])
 
+    def test_wrapper_properties_without_gradlew_is_not_a_wrapper(self):
+        root = self.project()
+        (root / "gradlew").unlink()
+        profile = cs.inspect_project.inspect(root)
+        self.assertEqual(profile["workspace"]["wrapper"]["status"], "detected")
+        facts = cs.project_facts(profile)
+        self.assertFalse(facts["wrapper"])
+        report = cs.plan_build(root, execute=True, revision=clean_git, verify=refuse_verify)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("wrapper" in b for b in report["blockers"]))
+        check = cs.run_check(root, revision=clean_git)
+        self.assertEqual(check["failed"], ["gradle-wrapper"])
+
+    def test_android_module_at_the_gradle_root_is_kept(self):
+        root = self.tmp / "single"
+        (root / "src" / "main" / "java").mkdir(parents=True)
+        (root / "settings.gradle.kts").write_text('rootProject.name = "single"\n',
+                                                  encoding="utf-8")
+        (root / "build.gradle.kts").write_text(
+            'plugins {\n    id("com.android.application") version "8.5.0"\n}\n',
+            encoding="utf-8")
+        (root / "gradle" / "wrapper").mkdir(parents=True)
+        (root / "gradle" / "wrapper" / "gradle-wrapper.properties").write_text(
+            "distributionUrl=x\n", encoding="utf-8")
+        (root / "gradlew").write_text("#!/bin/sh\n", encoding="utf-8")
+        facts = cs.project_facts(cs.inspect_project.inspect(root))
+        self.assertEqual(cs.primary_module(facts), ":")
+        self.assertEqual(cs.default_build_task(facts), ":assembleDebug")
+        self.assertEqual(cs.module_task(":", "testDebugUnitTest"), ":testDebugUnitTest")
+        build = cs.plan_build(root, revision=clean_git, verify=refuse_verify)
+        self.assertEqual((build["task"], build["blockers"]), (":assembleDebug", []))
+        feature = cs.plan_feature(root, "show a list of orders")
+        self.assertEqual(feature["checkTask"], ":testDebugUnitTest")
+        fix = cs.plan_fix(root, "the list shows stale items")
+        self.assertIn("aat build --root <project> --task :testDebugUnitTest --execute",
+                      [s["command"] for s in fix["steps"]])
+        check = cs.run_check(root, revision=clean_git)
+        modules = next(c for c in check["checks"] if c["id"] == "modules")
+        self.assertEqual((modules["status"], modules["detail"]), (cs.OK, "1 module(s)"))
+
     def test_toolkit_root_is_recognized(self):
         self.assertTrue(cs.is_toolkit_root(ROOT))
         self.assertFalse(cs.is_toolkit_root(self.project()))
@@ -235,6 +288,60 @@ class BuildCase(Base):
         self.assertTrue(report["writes"])
         self.assertTrue(report["ok"])
         self.assertEqual(report["result"]["verdict"], verifier.PASSED)
+
+    def test_nested_gradle_root_is_the_execution_root(self):
+        checkout = self.tmp / "checkout"
+        write_project(checkout / "android")
+        facts = cs.project_facts(cs.inspect_project.inspect(checkout))
+        self.assertEqual((facts["gradleRoot"], facts["wrapper"]), ("android", True))
+        seen = []
+
+        def revision(directory):
+            seen.append(Path(directory))
+            return SHA, False
+        fake = FakeVerify()
+        report = cs.plan_build(checkout, execute=True, revision=revision, verify=fake)
+        self.assertEqual(report["blockers"], [])
+        self.assertEqual(fake.calls, [(checkout / "android", ":app:assembleDebug", "build", SHA)])
+        self.assertEqual(seen, [checkout / "android"])
+        self.assertIn("aat verify --root <project>/android --gradle-task :app:assembleDebug "
+                      "--criterion build --revision %s" % SHA, report["equivalent"])
+        check = cs.run_check(checkout, revision=clean_git)
+        self.assertEqual(check["failed"], [])
+
+    def test_direct_root_keeps_the_supplied_directory(self):
+        root = self.project()
+        self.assertEqual(cs.execution_root(root, cs.project_facts(
+            cs.inspect_project.inspect(root))), root)
+
+    def test_refusal_before_the_run_is_not_reported_as_ran(self):
+        for failure in (verifier.STALE_REVISION, verifier.DIRTY_TREE, verifier.NO_WRAPPER):
+            with self.subTest(failure):
+                fake = FakeVerify(verifier.BLOCKED, failure, executed=False)
+                report = cs.plan_build(self.project(), execute=True, revision=clean_git,
+                                       verify=fake)
+                self.assertEqual(len(fake.calls), 1)
+                self.assertFalse(report["ran"])
+                self.assertTrue(report["dryRun"])
+                self.assertEqual(report["writes"], [])
+                self.assertFalse(report["result"]["executed"])
+                lines = cs.render(report)
+                self.assertIn("blocked: nothing was run and nothing was changed", lines)
+                self.assertFalse(any(line.startswith("ran ") for line in lines))
+
+    def test_tree_changed_run_does_not_claim_build_outputs_only(self):
+        fake = FakeVerify(verifier.BLOCKED, verifier.TREE_CHANGED)
+        report = cs.plan_build(self.project(), execute=True, revision=clean_git, verify=fake)
+        self.assertTrue(report["ran"])
+        self.assertFalse(report["ok"])
+        lines = cs.render(report)
+        self.assertIn("class tree-changed", lines)
+        text = "\n".join(lines)
+        self.assertNotIn("only Gradle build outputs", text)
+        self.assertIn("compares tracked files before and after and does not check "
+                      "untracked files", text)
+        self.assertFalse(any("under build/" in w and "Gradle task" in w
+                             for w in report["writes"]))
 
     def test_failed_verdict_is_not_ok(self):
         fake = FakeVerify(verifier.FAILED, verifier.BUILD_FAILURE)
@@ -320,8 +427,13 @@ class FeatureCase(Base):
         self.assertTrue(report["steps"])
 
     def test_quotes_in_the_request_do_not_break_the_equivalent_command(self):
-        report = cs.plan_feature(self.project(), 'add a "Pay" button', registry=None)
-        self.assertIn("aat find \"add a 'Pay' button\"", report["equivalent"])
+        for request in ('add a "Pay" button', "add a $5 price label", "run `id` now",
+                        "path a\\b and it's $(x)"):
+            with self.subTest(request):
+                feature = cs.plan_feature(self.project(), request, registry=None)
+                fix = cs.plan_fix(self.project(), request)
+                for command in (feature["equivalent"][-1], fix["equivalent"][-1]):
+                    self.assertEqual(shlex.split(command), ["aat", "find", request])
 
     def test_render_escapes_control_characters(self):
         report = cs.plan_feature(self.project(), "add café screen", registry=None)
@@ -367,6 +479,21 @@ class FixCase(Base):
         self.assertIn("evidence line 2: E/AndroidRuntime: FATAL EXCEPTION: main",
                       cs.render(report))
 
+    def test_app_out_of_memory_crash_is_a_defect(self):
+        report = cs.plan_fix(self.project(), "the app crashes on launch",
+                             log_text=OOM_CRASH_LOG, registry=self.registry)
+        self.assertEqual(report["w08"]["primaryClass"], "daemon-memory")
+        self.assertEqual(report["kind"], "defect")
+        self.assertEqual(report["evidence"]["line"], 1)
+        self.assertEqual([r["name"] for r in report["routes"]][:3], list(cs.DEFECT_ROUTES))
+
+    def test_gradle_out_of_memory_is_still_a_build_failure(self):
+        report = cs.plan_fix(self.project(), "it broke", log_text=GRADLE_OOM_LOG)
+        self.assertEqual(report["kind"], "build")
+        self.assertEqual(report["w08"]["primaryClass"], "daemon-memory")
+        both = GRADLE_OOM_LOG + OOM_CRASH_LOG
+        self.assertEqual(cs.plan_fix(self.project(), "x", log_text=both)["kind"], "build")
+
     def test_defect_without_a_log_has_no_evidence(self):
         report = cs.plan_fix(self.project(), "the list shows stale items")
         self.assertEqual(report["kind"], "defect")
@@ -396,6 +523,13 @@ class CheckCase(Base):
         self.assertEqual([r["name"] for r in report["routes"]], list(cs.CHECK_ROUTES[True]))
         for check in report["checks"]:
             self.assertIn(check["status"], cs.CHECK_STATUSES)
+
+    def test_check_report_has_no_steps(self):
+        # docs/cli.md lists `steps` for build, feature and fix only.
+        report = cs.run_check(self.project(), revision=clean_git)
+        self.assertNotIn("steps", report)
+        docs = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+        self.assertIn("`steps` (not in `check`)", docs)
 
     def test_missing_wrapper_fails(self):
         report = cs.run_check(self.project(wrapper=False), revision=clean_git)

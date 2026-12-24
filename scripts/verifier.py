@@ -355,8 +355,8 @@ def _environment(prefix):
             "toolchain": "gradle-wrapper" + ("+prefix" if prefix else "")}
 
 
-def _result(verdict, failure_class, evidence):
-    return {"verdict": verdict, "failureClass": failure_class,
+def _result(verdict, failure_class, evidence, executed=False):
+    return {"verdict": verdict, "failureClass": failure_class, "executed": executed,
             "evidence": evidencecheck.seal(evidence)}
 
 
@@ -384,6 +384,11 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     file is removed or read for it, and `artifactSha256` covers the APKs and
     lint reports present after the run. Revision, tree, wrapper, timeout and
     infrastructure checks are the same as for a test task.
+
+    The result's `executed` is True only when the Gradle process ran (it
+    exited or timed out). A refusal before the run (a task, revision, dirty
+    tree, wrapper or infrastructure check) is `executed: False`; `exitCode`
+    alone cannot tell, since it stays -1 both then and after a timeout.
     """
     # Resolved, so the wrapper is run by path: `Path(".") / "gradlew"` is the
     # bare name `gradlew`, which a process launcher looks up on PATH instead.
@@ -398,9 +403,11 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
               "trackedState": {"before": "", "after": ""},
               "skippedTrackedResults": []}
 
+    ran = []
+
     def done(verdict, failure_class, **changes):
         record.update(changes, verdict=verdict, finishedAt=clock())
-        return _result(verdict, failure_class, record)
+        return _result(verdict, failure_class, record, executed=bool(ran))
 
     if not task_allowed(task, allowed):
         return done(BLOCKED, TASK_NOT_ALLOWED)
@@ -439,9 +446,11 @@ def verify(root, task, criterion_id, expected_sha, *, timeout=1800, prefix=(),
     try:
         code = runner(argv, root, timeout)
     except subprocess.TimeoutExpired:
+        ran.append(True)
         return done(FAILED, TIMEOUT)
     except (OSError, ValueError):
         return done(UNAVAILABLE, INFRASTRUCTURE)
+    ran.append(True)
     if build:
         results = {"files": 0, "tests": 0, "failed": 0, "skipped": 0, "malformed": 0,
                    "digest": build_outputs_digest(root)}

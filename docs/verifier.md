@@ -71,6 +71,10 @@ fields: criterion, command, environment, times, exit code, executed tests,
 artifact hash (over the counted result files, or the build outputs of a
 build task), tested revision, verdict, `trackedState` (`before` and `after`
 digests) and `skippedTrackedResults`, plus `taskKind` for a build task.
+Next to the sealed evidence, the result returned by `verify` carries
+`executed`: true only when the Gradle process ran (it exited or timed out),
+false for a refusal before the run. `exitCode` alone cannot tell, because it
+stays -1 both for a refusal and after a timeout.
 
 ## Build and lint tasks
 

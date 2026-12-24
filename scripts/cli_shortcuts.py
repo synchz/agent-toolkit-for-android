@@ -12,12 +12,14 @@
 
 Every intent is a plan by default. The only step that runs anything is
 `build` with `execute`, which calls `verifier.verify` for one task the
-verifier allows; it refuses a project without a Gradle wrapper or a clean git
-revision before anything starts, and then only Gradle's build outputs (and
-stale test results the verifier removes) change. Nothing here writes a file
-itself, and the project is read with the static inspector, which never runs
-Gradle or a project script. The git revision is read with read-only git
-commands.
+verifier allows, from the detected Gradle root; it refuses a project without
+a Gradle wrapper or a clean git revision before anything starts. The task
+may write what Gradle writes; the verifier removes stale test results before
+a test task and compares the tracked files before and after the run, so a
+changed tracked file fails it as `tree-changed`. Untracked writes are not
+checked. Nothing here writes a file itself, and the project is read with the
+static inspector, which never runs Gradle or a project script. The git
+revision is read with read-only git commands.
 
 Standard library only. This is an Android module: it may use the workflow and
 toolkit layers, never the command line wiring.
@@ -26,6 +28,7 @@ toolkit layers, never the command line wiring.
 from __future__ import annotations
 
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -54,6 +57,15 @@ SKIPPED = "SKIPPED"
 CHECK_STATUSES = (OK, MISSING, UNSUPPORTED, FAILED, UNVERIFIED, SKIPPED)
 CHECK_FAILING = (MISSING, UNSUPPORTED, FAILED)
 
+# Lines that show a log comes from a running app, not a Gradle build.
+RUNTIME_CRASH_LINE = re.compile(
+    r"(FATAL EXCEPTION|AndroidRuntime|\bANR in\b|Application Not Responding|"
+    r"\bProcess: [\w.]+, PID)")
+# Lines that show a Gradle build ran and failed.
+GRADLE_FAILURE_LINE = re.compile(
+    r"(FAILURE: Build failed|BUILD FAILED|Execution failed for task|What went wrong|"
+    r"^> Task :|Gradle build daemon|org\.gradle\.)", re.MULTILINE)
+
 # Words that make a fix request a build failure rather than a runtime defect.
 BUILD_WORDS = re.compile(
     r"\b(build|builds|gradle|gradlew|sync|compile|compiles|compilation|kapt|ksp|agp|"
@@ -71,9 +83,12 @@ DEFECT_ROUTES = ("android-code-fixer", "debugging-and-error-recovery", "unit-tes
 CHECK_ROUTES = {True: ("android-inspect-project", "android-architect"),
                 False: ("android-select-architecture", "android-architect")}
 
-# What an executed build may change: Gradle's own outputs, and the stale test
-# results the verifier removes before a test task.
-EXECUTE_WRITES = ("Gradle build outputs under build/",
+# What an executed build may change: whatever the Gradle task writes, and the
+# stale test results the verifier removes before a test task. The verifier
+# compares tracked files only; untracked writes are not checked.
+EXECUTE_WRITES = ("files the Gradle task writes; the verifier fails the run as "
+                  "tree-changed when a tracked file changes and does not check "
+                  "untracked files",
                   "stale test result files under build/ (test tasks only)")
 
 UNIT_TEST_TASK = "testDebugUnitTest"
@@ -113,8 +128,16 @@ def is_toolkit_root(root):
 def project_facts(profile):
     """The facts a shortcut needs from a static project profile."""
     workspace = profile.get("workspace") or {}
-    gradle = (workspace.get("gradleRoot") or {}).get("status") == "detected"
-    wrapper = (workspace.get("wrapper") or {}).get("status") == "detected"
+    gradle_root = workspace.get("gradleRoot") or {}
+    gradle = gradle_root.get("status") == "detected"
+    directory = str(gradle_root.get("value") or ".") if gradle else "."
+    # The verifier runs ROOT/<gradle root>/gradlew, so the properties file alone
+    # is not a usable wrapper: the script must be found at the same root.
+    wrapper_info = workspace.get("wrapper") or {}
+    script = "gradlew" if directory == "." else "%s/gradlew" % directory
+    wrapper = (wrapper_info.get("status") == "detected"
+               and any(e.get("path") == script and e.get("rule") == "wrapper-script"
+                       for e in wrapper_info.get("evidence") or []))
     modules = []
     for module in profile.get("modules") or []:
         kind = (module.get("buildScript") or {}).get("type") or {}
@@ -122,14 +145,35 @@ def project_facts(profile):
                         "type": kind.get("value", "") if kind.get("status") == "detected"
                         else ""})
     support = profile.get("support") or {}
-    return {"gradleProject": gradle, "wrapper": wrapper,
+    return {"gradleProject": gradle, "gradleRoot": directory, "wrapper": wrapper,
             "supportStatus": support.get("status", "unknown"),
             "supportReasons": list(support.get("reasons") or []),
             "modules": modules, "findings": len(profile.get("findings") or [])}
 
 
+def execution_root(root, facts):
+    """The directory Gradle runs in: the detected Gradle root below `root`."""
+    return Path(root) if facts["gradleRoot"] == "." else Path(root) / facts["gradleRoot"]
+
+
+def _project_arg(facts):
+    return PROJECT if facts["gradleRoot"] == "." else "%s/%s" % (PROJECT, facts["gradleRoot"])
+
+
 def _android_modules(facts, kind):
-    return [m["path"] for m in facts["modules"] if m["type"] == kind and m["path"] != ":"]
+    # The root module ":" counts when it applies an Android plugin itself.
+    return [m["path"] for m in facts["modules"] if m["type"] == kind]
+
+
+def _counted_modules(facts):
+    """Modules to report: every subproject, and the root when it is an Android module."""
+    return [m for m in facts["modules"]
+            if m["path"] != ":" or m["type"].startswith("android-")]
+
+
+def module_task(module, task):
+    """The task path of `task` in `module`; the root module gives `:task`."""
+    return ":%s" % task if module in (":", "") else "%s:%s" % (module, task)
 
 
 def primary_module(facts):
@@ -143,7 +187,7 @@ def primary_module(facts):
 
 def default_build_task(facts):
     module = primary_module(facts)
-    return "%s:%s" % (module, ASSEMBLE_TASK) if module else None
+    return module_task(module, ASSEMBLE_TASK) if module else None
 
 
 def _words(text):
@@ -167,7 +211,7 @@ def _profile_summary(facts):
     return ("project gradle %s, wrapper %s, support %s, %d module(s), %d finding(s)"
             % ("found" if facts["gradleProject"] else "not found",
                "found" if facts["wrapper"] else "missing", facts["supportStatus"],
-               len([m for m in facts["modules"] if m["path"] != ":"]), facts["findings"]))
+               len(_counted_modules(facts)), facts["findings"]))
 
 
 # Routing
@@ -249,7 +293,8 @@ def plan_build(root, task=None, execute=False, profile=None, revision=None, veri
         if not allowed:
             raise ShortcutError("--task is not a task the verifier allows (a unit test, "
                                 "test, lint, assemble or connected test task)")
-    sha, dirty = revision(root) if facts["gradleProject"] else (None, False)
+    directory = execution_root(root, facts)
+    sha, dirty = revision(directory) if facts["gradleProject"] else (None, False)
     if execute and sha is None:
         blockers.append("the root is not a git checkout with a commit; the verifier needs a "
                         "revision")
@@ -257,28 +302,33 @@ def plan_build(root, task=None, execute=False, profile=None, revision=None, veri
         blockers.append("the git tree has uncommitted changes; commit or stash them first")
     shown = chosen or "<task>"
     rev = sha or "<sha>"
+    gradle_arg = _project_arg(facts)
     steps = _numbered((
         ("Read the project structure statically", "aat inspect --root %s" % PROJECT),
         ("Run the task once through the verifier and keep its sealed evidence",
          "aat verify --root %s --gradle-task %s --criterion build --revision %s"
-         % (PROJECT, shown, rev)),
+         % (gradle_arg, shown, rev)),
         ("If it fails, route the failing output to W08 build recovery",
          "aat fix --root %s --request \"build failed\" --log FILE" % PROJECT)))
     equivalent = ["aat inspect --root %s" % PROJECT,
                   "aat verify --root %s --gradle-task %s --criterion build --revision %s"
-                  % (PROJECT, shown, rev)]
+                  % (gradle_arg, shown, rev)]
     result = None
+    ran = False
     if execute and not blockers:
-        outcome = verify(root, chosen, "build", sha)
+        outcome = verify(directory, chosen, "build", sha)
         evidence = outcome["evidence"]
+        # Only a run that reached Gradle counts; a refusal before it ran nothing.
+        ran = outcome.get("executed") is True
         result = {"verdict": outcome["verdict"], "failureClass": outcome.get("failureClass"),
+                  "executed": ran,
                   "exitCode": evidence.get("exitCode"),
                   "executedTests": evidence.get("executedTests", 0),
                   "revision": evidence.get("revision")}
         ok = outcome["verdict"] == verifier.PASSED
     else:
         ok = not blockers
-    return _report("build", "execute" if execute else "plan", ok, facts, ran=result is not None,
+    return _report("build", "execute" if execute else "plan", ok, facts, ran=ran,
                    task=chosen, taskAllowed=allowed, taskDefaulted=task is None,
                    revision=sha, dirty=bool(dirty), blockers=blockers, steps=steps,
                    equivalent=equivalent, result=result,
@@ -294,7 +344,7 @@ def plan_feature(root, request, registry=None, profile=None):
     facts = project_facts(profile if profile is not None else inspect_project.inspect(root))
     scope = candidate_modules(facts, request)
     module = scope[0] if scope else primary_module(facts)
-    test_task = "%s:%s" % (module, UNIT_TEST_TASK) if module else "<module>:%s" % UNIT_TEST_TASK
+    test_task = module_task(module, UNIT_TEST_TASK) if module else "<module>:%s" % UNIT_TEST_TASK
     notes = []
     if facts["gradleProject"]:
         names = FEATURE_ROUTES
@@ -320,7 +370,7 @@ def plan_feature(root, request, registry=None, profile=None):
     return _report("feature", "plan", True, facts, request=request, scope=scope,
                    checkTask=test_task, notes=notes, steps=_numbered(steps), routes=routes,
                    equivalent=["aat inspect --root %s" % PROJECT,
-                               "aat find \"%s\"" % request.replace('"', "'")])
+                               "aat find %s" % shlex.quote(request)])
 
 
 # fix
@@ -333,6 +383,16 @@ def _defect_evidence(log_text):
     return None
 
 
+def runtime_crash_only(log_text):
+    """True when a log shows an app crash or ANR and no failed Gradle build.
+
+    W08 patterns such as `OutOfMemoryError` also appear in app crashes, so a
+    W08 class found in such a log is not evidence of a build failure."""
+    head = "\n".join(log_text.splitlines()[:specialist_workflows.MAX_LOG_LINES])
+    return (RUNTIME_CRASH_LINE.search(head) is not None
+            and GRADLE_FAILURE_LINE.search(head) is None)
+
+
 def plan_fix(root, request, log_text=None, registry=None, profile=None):
     """Route a failing build to W08 and anything else to the defect specialists."""
     request = clean_request(request)
@@ -343,11 +403,12 @@ def plan_fix(root, request, log_text=None, registry=None, profile=None):
             w08 = specialist_workflows.plan_w08(log_text, {})
         except specialist_workflows.WorkflowError as exc:
             raise ShortcutError(str(exc)) from None
-    classified = w08 is not None and w08["primaryClass"] != "unclassified"
+    classified = (w08 is not None and w08["primaryClass"] != "unclassified"
+                  and not runtime_crash_only(log_text))
     build_words = BUILD_WORDS.search(request) is not None
     kind = "build" if classified or build_words else "defect"
     module = primary_module(facts)
-    test_task = "%s:%s" % (module, UNIT_TEST_TASK) if module else "<module>:%s" % UNIT_TEST_TASK
+    test_task = module_task(module, UNIT_TEST_TASK) if module else "<module>:%s" % UNIT_TEST_TASK
     evidence = None
     if kind == "build":
         names = BUILD_ROUTES
@@ -372,7 +433,7 @@ def plan_fix(root, request, log_text=None, registry=None, profile=None):
              "Ask for the agent-toolkit-for-android:unit-test-writer agent"),
             ("Prove the fix through the verifier",
              "aat build --root %s --task %s --execute" % (PROJECT, test_task))]
-        equivalent = ["aat find \"%s\"" % request.replace('"', "'")]
+        equivalent = ["aat find %s" % shlex.quote(request)]
     routes = _routes(registry, names, "owns %s recovery" % kind, request)
     return _report("fix", "plan", True, facts, request=request, kind=kind,
                    logGiven=log_text is not None, w08=w08, evidence=evidence,
@@ -405,10 +466,10 @@ def run_check(root, registry=None, profile=None, revision=None):
         if facts["supportReasons"]:
             detail += ": " + ", ".join(facts["supportReasons"])
         checks.append(_check("support", support, detail, True))
-        modules = [m for m in facts["modules"] if m["path"] != ":"]
+        modules = _counted_modules(facts)
         checks.append(_check("modules", OK if modules else UNVERIFIED,
                              "%d module(s)" % len(modules), False))
-        sha, dirty = revision(root)
+        sha, dirty = revision(execution_root(root, facts))
         if sha is None:
             checks.append(_check("git", UNVERIFIED, "not a git checkout with a commit; "
                                  "aat build --execute needs one", False))
@@ -500,8 +561,8 @@ def render(report):
                         ", ".join(routes["skills"])))
     lines += ["same as %s" % _plain(e) for e in report.get("equivalent", [])]
     if report["ran"]:
-        lines.append("ran one Gradle task through the verifier; only Gradle build outputs "
-                     "under build/ may have changed")
+        lines.append("ran one Gradle task through the verifier; the verifier compares "
+                     "tracked files before and after and does not check untracked files")
     elif report["mode"] == "execute":
         lines.append("blocked: nothing was run and nothing was changed")
     else:
