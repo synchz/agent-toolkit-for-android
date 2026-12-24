@@ -138,11 +138,13 @@ Toolkit conventions checked (stricter than Claude Code):
       command's allowed-tools holds only those tools or one read-only aat
       subcommand run from the plugin root; the manifest has no plugin-wide
       permission key
-    - shell commands in skills: a skill whose body names a shell command
-      pre-approves Bash or states that Bash is not pre-approved and the
-      caller runs it (114); skill, agent and command text never writes a
-      bare 'aat <subcommand>' invocation, since no aat command is installed
-      (115)
+    - shell commands in skills: every shell command a skill's body names is
+      covered by a Bash entry in allowed-tools, or the skill carries the full
+      caller note, matching its allowed-tools, that the caller runs the
+      remaining commands (114); skill, agent and command text never writes a
+      bare 'aat <subcommand>' invocation in a code span of any backtick
+      length or a fenced line, with or without a '$ ' prompt, since no aat
+      command is installed (115)
 
 What this checks:
     - required toolkit files exist
@@ -315,27 +317,43 @@ COMMAND_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS) | frozenset(
     for name in COMMAND_AAT_SUBCOMMANDS)
 SKILL_DECLARED_TOOLS = frozenset(READ_ONLY_TOOLS)
 SKILL_TOOL_EXCEPTIONS = {}
-# Shell commands named in a skill (toolkit convention, AAT-STRUCT-114). A
-# skill whose body names a shell command either pre-approves Bash in
-# allowed-tools or says, in SKILL_CALLER_RUNS_MARKER, that it does not, so the
-# caller runs the command through the normal permission prompt. A command is
-# an inline code span, or a line of a shell or unlabelled fenced block, that
-# starts with one of SHELL_PROGRAMS followed by an argument.
+# Shell commands named in a skill (toolkit convention, AAT-STRUCT-114). Each
+# shell command a skill's body names is either covered by a Bash entry in
+# allowed-tools (bare Bash, or a scoped Bash(...) entry whose pattern matches
+# the command) or the skill carries the full caller note: its first sentence
+# says Bash is not pre-approved and lists exactly the tools allowed-tools
+# pre-approves (or says it declares none, or names the scoped Bash entries),
+# and its second sentence says the caller runs the remaining commands through
+# the normal permission prompt. A command is an inline code span, or a line
+# of a shell or unlabelled fenced block, that starts, after an optional `$ `
+# shell prompt, with one of SHELL_PROGRAMS followed by an argument.
 SHELL_PROGRAMS = ("./gradlew", "gradlew", "gradlew.bat", "gradle", "adb", "python",
                   "python3", "git", "aat", "android", "bundletool", "keytool",
                   "apksigner", "jarsigner", "zipalign", "apkanalyzer", "emulator",
                   "sdkmanager", "avdmanager", "perfetto", "java", "ktlint", "detekt",
                   "command")
-SHELL_COMMAND_RE = re.compile(r"^(?:\$\s+)?(?:%s)\s+[A-Za-z0-9:./<\-\"'$]"
+SHELL_COMMAND_RE = re.compile(r"^(?:%s)\s+[A-Za-z0-9:./<\-\"'$]"
                               % "|".join(re.escape(p) for p in SHELL_PROGRAMS))
+SHELL_PROMPT_RE = re.compile(r"^\$\s+")
 SHELL_FENCE_LANGUAGES = {"", "sh", "bash", "shell", "console", "zsh"}
 SKILL_CALLER_RUNS_MARKER = "Bash is not pre-approved"
+# The caller note, read with whitespace collapsed. Group "tools" is the list
+# after "pre-approve only"; group "bash" lists the scoped Bash entries.
+SKILL_CALLER_NOTE_RE = re.compile(
+    r"Bash is not pre-approved by this skill: (?:"
+    r"its `allowed-tools` pre-approve only (?P<tools>[^.]+?)"
+    r"|it declares no `allowed-tools`"
+    r"|its `allowed-tools` pre-approve Bash only as (?P<bash>.+?)"
+    r")\. The caller runs each shell command named below"
+    r"(?P<scoped> that `allowed-tools` does not pre-approve)?"
+    r" in the invoking session, through the normal permission prompt, and"
+    r" records its exit code\.")
 # Bare aat invocations (toolkit convention, AAT-STRUCT-115). No `aat` command
 # is installed; skill, agent and command text writes the entry point, as
 # `python3 -I -B <toolkit>/scripts/aat.py ...` in skills and agents and
 # `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" ...` in plugin commands.
-BARE_AAT_SPAN_RE = re.compile(r"(?<![`\w])`[ \t]*aat[ \t]+[a-z]")
-BARE_AAT_LINE_RE = re.compile(r"^\s*(?:\$\s+)?aat\s+[a-z]")
+# Matched against code read by _code_lines, after any `$ ` prompt.
+BARE_AAT_RE = re.compile(r"^aat\s+[a-z]")
 # Manifest keys that would grant or change tool permissions for the whole
 # plugin. None is documented for plugin.json; each is refused as an
 # undeclared tool permission rather than as an unknown key.
@@ -385,6 +403,7 @@ REUSABLE_PATTERNS = [
 LINK_RE = re.compile(r"\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\s*\)")
 FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
+BACKTICK_RUN_RE = re.compile(r"`+")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
@@ -796,10 +815,37 @@ def strip_code(text):
     return out
 
 
-def _code_lines(text):
+def inline_code_spans(line):
+    """The contents of the inline code spans of one line, CommonMark style: a
+    span opens with a run of backticks and closes with the next run of the
+    same length, so ``a `b` c`` is one span. An opening run with no closing
+    run on the line reads to the end of the line, for a span that wraps."""
+    spans, index = [], 0
+    while True:
+        match = BACKTICK_RUN_RE.search(line, index)
+        if not match:
+            return spans
+        run = match.group(0)
+        closing = re.compile(r"(?<!`)%s(?!`)" % run)
+        found = closing.search(line, match.end())
+        if found:
+            spans.append(line[match.end():found.start()])
+            index = found.end()
+        else:
+            spans.append(line[match.end():])
+            return spans
+
+
+def _strip_prompt(code):
+    return SHELL_PROMPT_RE.sub("", code.strip(), count=1)
+
+
+def _code_lines(text, languages=SHELL_FENCE_LANGUAGES):
     """(line number, code) for every inline code span and every line of a
-    shell or unlabelled fenced block. A span that wraps onto the next line is
-    read up to the end of its first line."""
+    fenced block whose language is in languages (every fenced block when
+    languages is None), with surrounding blanks and a leading `$ ` shell
+    prompt removed. A span that wraps onto the next line is read up to the
+    end of its first line."""
     fence, language = None, ""
     for number, line in enumerate(text.splitlines(), start=1):
         match = FENCE_RE.match(line)
@@ -809,35 +855,57 @@ def _code_lines(text):
         elif fence is not None:
             if line.strip().startswith(fence):
                 fence = None
-            elif language in SHELL_FENCE_LANGUAGES:
-                yield number, line.strip()
+            elif languages is None or language in languages:
+                yield number, _strip_prompt(line)
         else:
-            for span in re.findall(r"`([^`\n]+)(?:`|$)", line):
-                yield number, span.strip()
+            for span in inline_code_spans(line):
+                yield number, _strip_prompt(span)
+
+
+def shell_commands(text):
+    """(line number, command) for the shell commands a Markdown body names."""
+    return [(number, code) for number, code in _code_lines(text)
+            if SHELL_COMMAND_RE.match(code)]
 
 
 def shell_command_lines(text):
     """Line numbers of the shell commands a Markdown body names."""
-    return [number for number, code in _code_lines(text)
-            if SHELL_COMMAND_RE.match(code)]
+    return [number for number, _ in shell_commands(text)]
 
 
 def bare_aat_lines(text):
     """Line numbers of `aat <subcommand>` invocations: an inline code span or
-    a fenced line that starts with aat."""
-    found, fence = [], None
-    for number, line in enumerate(text.splitlines(), start=1):
-        match = FENCE_RE.match(line)
-        if fence is None and match:
-            fence = match.group(2)
-        elif fence is not None:
-            if line.strip().startswith(fence):
-                fence = None
-            elif BARE_AAT_LINE_RE.match(line):
-                found.append(number)
-        elif BARE_AAT_SPAN_RE.search(line):
-            found.append(number)
-    return found
+    a line of any fenced block that starts with aat, after an optional `$ `
+    prompt."""
+    return sorted({number for number, code in _code_lines(text, languages=None)
+                   if BARE_AAT_RE.match(code)})
+
+
+def bash_entry_covers(entry, command):
+    """True when one allowed-tools entry pre-approves a shell command: bare
+    Bash covers every command; Bash(prefix:*) covers the prefix and anything
+    after it; Bash(pattern) matches with * as a wildcard."""
+    if entry == "Bash":
+        return True
+    if not (entry.startswith("Bash(") and entry.endswith(")")):
+        return False
+    pattern = entry[len("Bash("):-1].strip()
+    if not pattern:
+        return False
+    if pattern.endswith(":*"):
+        prefix = pattern[:-2].rstrip()
+        return command == prefix or command.startswith(prefix + " ")
+    regex = "".join(".*" if char == "*" else re.escape(char) for char in pattern)
+    if pattern.endswith(" *"):
+        # "git *" also covers a bare "git".
+        regex = regex[:-len(re.escape(" ") + ".*")] + "(?: .*)?"
+    return re.fullmatch(regex, command) is not None
+
+
+def _tool_list(text):
+    """Tool names of a prose list such as "Read, Glob and Grep"."""
+    parts = re.split(r",\s*|\s+and\s+", text.strip())
+    return [part.strip().strip("`") for part in parts if part.strip()]
 
 
 def allows_bash(value):
@@ -2039,19 +2107,62 @@ class Validator:
         return names
 
     def _check_skill_shell_commands(self, skill_file, data, text):
-        """A skill that names shell commands pre-approves Bash or says that it
-        does not (SKILL_CALLER_RUNS_MARKER), so its frontmatter matches its
+        """Every shell command a skill names is pre-approved by a Bash entry
+        in allowed-tools, or the skill carries the full caller note
+        (SKILL_CALLER_NOTE_RE) that matches its allowed-tools and says the
+        caller runs the remaining commands, so its frontmatter matches its
         instructions."""
-        if allows_bash(data.get("allowed-tools", "")):
+        entries = (tool_permission_entries(data["allowed-tools"])
+                   if "allowed-tools" in data else None)
+        bash = [entry for entry in entries or []
+                if entry == "Bash" or entry.startswith("Bash(")]
+        uncovered = [(number, command) for number, command in shell_commands(text)
+                     if not any(bash_entry_covers(entry, command) for entry in bash)]
+        if not uncovered:
             return
-        lines = shell_command_lines(text)
-        if lines and SKILL_CALLER_RUNS_MARKER not in " ".join(text.split()):
+        number, command = uncovered[0]
+        problem = self._caller_note_problem(" ".join(text.split()), entries, bash)
+        if problem:
             self.error(skill_file,
-                       "line %d: names a shell command but allowed-tools does not "
-                       "pre-approve Bash; add a scoped Bash entry with a written "
-                       "reason in SKILL_TOOL_EXCEPTIONS, or state '%s' and that "
-                       "the caller runs the commands" % (lines[0], SKILL_CALLER_RUNS_MARKER),
+                       "line %d: names the shell command '%s' that allowed-tools "
+                       "does not pre-approve, and %s; add a scoped Bash entry that "
+                       "covers it, with a written reason in SKILL_TOOL_EXCEPTIONS, "
+                       "or state '%s by this skill: ...' and that the caller runs "
+                       "each shell command named below in the invoking session, "
+                       "through the normal permission prompt, and records its "
+                       "exit code" % (number, command, problem, SKILL_CALLER_RUNS_MARKER),
                        rule="AAT-STRUCT-114")
+
+    @staticmethod
+    def _caller_note_problem(flat, entries, bash):
+        """None when flat (the skill text, whitespace collapsed) holds a caller
+        note consistent with the allowed-tools entries, else why not."""
+        if SKILL_CALLER_RUNS_MARKER not in flat:
+            return "the skill has no caller note"
+        notes = list(SKILL_CALLER_NOTE_RE.finditer(flat))
+        if not notes:
+            return ("the caller note is incomplete: it must say which tools "
+                    "allowed-tools pre-approves and that the caller runs each "
+                    "shell command through the normal permission prompt and "
+                    "records its exit code")
+        for note in notes:
+            if note.group("bash") is not None:
+                if bash and set(_tool_list(note.group("bash"))) == set(bash) \
+                        and note.group("scoped"):
+                    return None
+            elif bash:
+                continue
+            elif note.group("tools") is not None:
+                if entries is not None and set(_tool_list(note.group("tools"))) == set(entries):
+                    return None
+            elif entries is None:
+                return None
+        if bash:
+            return ("the caller note does not name the scoped Bash entries %s "
+                    "and say the caller runs the commands they do not cover"
+                    % ", ".join(bash))
+        return ("the caller note does not match allowed-tools (%s)"
+                % (", ".join(entries) if entries is not None else "not declared"))
 
     def check_skill_resources_linked(self, skill_dir, skill_file, text):
         """Every supporting file must be reachable from SKILL.md by a link."""

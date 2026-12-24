@@ -5252,13 +5252,117 @@ class ShellCommandPermissionCase(FixtureBase):
         self.drop_note(skill)
         self.assert_rule("AAT-STRUCT-114", skill)
 
-    def test_skill_with_scoped_bash_and_a_written_reason_passes_without_note(self):
-        self.drop_note(self.SKILL)
+    COVERING = ("Bash(./gradlew:*) Bash(bundletool *) "
+                "Bash(python3 -I -B <toolkit>/scripts/aat.py *)")
+
+    def scope(self, entries, note=None):
+        """Give the fixture skill allowed-tools Read Glob Grep plus entries,
+        each with a written reason, and replace its caller note with note
+        (None drops it)."""
+        if note is None:
+            self.drop_note(self.SKILL)
+        else:
+            self.replace_note(note)
         self.edit(self.SKILL, "allowed-tools: Read Glob Grep",
-                  "allowed-tools: Read Glob Grep Bash(./gradlew:*)")
-        exceptions = {"shipping-and-launch": {"Bash(./gradlew:*)": "builds the bundle"}}
-        with mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS", exceptions):
+                  "allowed-tools: Read Glob Grep " + entries)
+        reasons = {entry: "runs the release checks"
+                   for entry in validate_toolkit.tool_permission_entries(entries)}
+        return mock.patch.object(validate_toolkit, "SKILL_TOOL_EXCEPTIONS",
+                                 {"shipping-and-launch": reasons})
+
+    def replace_note(self, note):
+        path = self.fixture / self.SKILL
+        text = path.read_text(encoding="utf-8")
+        start = text.index(self.NOTE)
+        end = text.index("\n\n", start)
+        path.write_text(text[:start] + note + text[end:], encoding="utf-8")
+
+    def test_skill_with_bash_scopes_covering_every_command_passes_without_note(self):
+        with self.scope(self.COVERING):
             self.assertEqual(self.rules()[0], [])
+
+    def test_skill_with_unscoped_bash_passes_without_note(self):
+        with self.scope("Bash"):
+            self.assertEqual(self.rules()[0], [])
+
+    def test_unrelated_bash_scope_without_note_is_rejected(self):
+        with self.scope("Bash(git status:*)"):
+            self.assert_rule("AAT-STRUCT-114", "the skill has no caller note")
+
+    def test_bash_scope_covering_some_commands_without_note_is_rejected(self):
+        with self.scope("Bash(./gradlew:*)"):
+            errors = self.assert_rule("AAT-STRUCT-114",
+                                      "python3 -I -B <toolkit>/scripts/aat.py inspect")
+        self.assertTrue(any("no caller note" in e for e in errors), errors)
+
+    def test_partial_bash_scope_with_a_scoped_caller_note_passes(self):
+        note = ("Bash is not pre-approved by this skill: its `allowed-tools` "
+                "pre-approve Bash only as `Bash(./gradlew:*)`. The caller runs\n"
+                "each shell command named below that `allowed-tools` does not "
+                "pre-approve in the invoking session, through the normal "
+                "permission prompt, and records its exit code.")
+        with self.scope("Bash(./gradlew:*)", note):
+            self.assertEqual(self.rules()[0], [])
+
+    def test_partial_bash_scope_with_the_read_only_note_is_rejected(self):
+        with self.scope("Bash(./gradlew:*)", self.FULL_NOTE):
+            self.assert_rule("AAT-STRUCT-114", "Bash(./gradlew:*)")
+
+    FULL_NOTE = ("Bash is not pre-approved by this skill: its `allowed-tools` "
+                 "pre-approve only\nRead, Glob and Grep. The caller runs each "
+                 "shell command named below in the\ninvoking session, through "
+                 "the normal permission prompt, and records its exit\ncode.")
+
+    def test_full_note_replaced_verbatim_passes(self):
+        self.replace_note(self.FULL_NOTE)
+        self.assertEqual(self.rules()[0], [])
+
+    def test_marker_alone_is_an_incomplete_note(self):
+        self.replace_note("Bash is not pre-approved.")
+        self.assert_rule("AAT-STRUCT-114", "caller note is incomplete")
+
+    def test_marker_wrapped_in_other_prose_is_an_incomplete_note(self):
+        self.replace_note("This command is the only one. Bash is not\npre-approved: "
+                          "it goes through the permission prompt.")
+        self.assert_rule("AAT-STRUCT-114", "caller note is incomplete")
+
+    def test_note_without_the_caller_sentence_is_incomplete(self):
+        self.replace_note("Bash is not pre-approved by this skill: its `allowed-tools` "
+                          "pre-approve only Read, Glob and Grep.")
+        self.assert_rule("AAT-STRUCT-114", "caller note is incomplete")
+
+    def test_note_without_the_exit_code_is_incomplete(self):
+        self.replace_note("Bash is not pre-approved by this skill: its `allowed-tools` "
+                          "pre-approve only Read, Glob and Grep. The caller runs each "
+                          "shell command named below in the invoking session, "
+                          "through the normal permission prompt.")
+        self.assert_rule("AAT-STRUCT-114", "caller note is incomplete")
+
+    def test_note_naming_other_tools_than_allowed_tools_is_rejected(self):
+        self.replace_note(self.FULL_NOTE.replace("Read, Glob and Grep", "Read and Grep"))
+        self.assert_rule("AAT-STRUCT-114", "does not match allowed-tools")
+
+    def test_note_saying_no_allowed_tools_when_some_are_declared_is_rejected(self):
+        self.replace_note("Bash is not pre-approved by this skill: it declares no "
+                          "`allowed-tools`. The caller runs each shell command named "
+                          "below in the invoking session, through the normal "
+                          "permission prompt, and records its exit code.")
+        self.assert_rule("AAT-STRUCT-114", "does not match allowed-tools")
+
+    def test_bash_entry_covers(self):
+        covers = validate_toolkit.bash_entry_covers
+        self.assertTrue(covers("Bash", "adb devices"))
+        self.assertTrue(covers("Bash(./gradlew:*)", "./gradlew lint"))
+        self.assertTrue(covers("Bash(./gradlew:*)", "./gradlew"))
+        self.assertFalse(covers("Bash(./gradlew:*)", "./gradlewx lint"))
+        self.assertTrue(covers("Bash(git *)", "git status"))
+        self.assertTrue(covers("Bash(git *)", "git"))
+        self.assertFalse(covers("Bash(git *)", "gitk all"))
+        self.assertTrue(covers("Bash(git status)", "git status"))
+        self.assertFalse(covers("Bash(git status)", "git status --short"))
+        self.assertFalse(covers("Bash(git status:*)", "./gradlew lint"))
+        self.assertFalse(covers("Bash()", "git status"))
+        self.assertFalse(covers("Read", "git status"))
 
     def test_skill_without_shell_commands_needs_no_note(self):
         self.write(".claude/skills/plain-notes/SKILL.md",
@@ -5268,6 +5372,19 @@ class ShellCommandPermissionCase(FixtureBase):
                    "```kotlin\nandroid {\n    namespace = \"x\"\n}\n```\n")
         rules, errors = self.rules()
         self.assertNotIn("AAT-STRUCT-114", rules, errors)
+
+    def test_shell_command_lines_reads_prompts_and_double_backtick_spans(self):
+        text = ("Run `$ ./gradlew lint` now.\n"
+                "Run ``adb shell `id` `` now.\n"
+                "```console\n$ git status\n```\n")
+        self.assertEqual(validate_toolkit.shell_command_lines(text), [1, 2, 4])
+
+    def test_inline_code_spans_match_backtick_runs_of_equal_length(self):
+        spans = validate_toolkit.inline_code_spans
+        self.assertEqual(spans("a `b` c ``d `e` f`` g"), ["b", "d `e` f"])
+        self.assertEqual(spans("```x``` and `y`"), ["x", "y"])
+        self.assertEqual(spans("one `two"), ["two"])
+        self.assertEqual(spans("no code"), [])
 
     def test_shell_command_lines_reads_spans_and_shell_fences(self):
         text = ("Run `./gradlew lint` now.\n"
@@ -5279,6 +5396,18 @@ class ShellCommandPermissionCase(FixtureBase):
     def test_bare_aat_invocation_in_a_skill_is_rejected(self):
         self.append(self.SKILL, "\nThen run `aat verify --root .`.\n")
         self.assert_rule("AAT-STRUCT-115", "<toolkit>/scripts/aat.py <subcommand>")
+
+    def test_bare_aat_invocation_after_a_shell_prompt_in_a_span_is_rejected(self):
+        self.append(self.SKILL, "\nThen run `$ aat verify --root .`.\n")
+        self.assert_rule("AAT-STRUCT-115", "<toolkit>/scripts/aat.py <subcommand>")
+
+    def test_bare_aat_invocation_in_a_double_backtick_span_is_rejected(self):
+        self.append(self.SKILL, "\nThen run ``aat find `ui` ``.\n")
+        self.assert_rule("AAT-STRUCT-115", "<toolkit>/scripts/aat.py <subcommand>")
+
+    def test_bare_aat_invocation_in_a_command_double_backtick_span_is_rejected(self):
+        self.append("commands/find.md", "\nOr run `` $ aat show <name> ``.\n")
+        self.assert_rule("AAT-STRUCT-115", '${CLAUDE_PLUGIN_ROOT}/scripts/aat.py')
 
     def test_bare_aat_invocation_in_a_skill_reference_is_rejected(self):
         reference = ".claude/skills/mobile-verification/references/visual-diff-spec.md"
@@ -5304,8 +5433,11 @@ class ShellCommandPermissionCase(FixtureBase):
         text = ("Use `aat find ui`.\n"
                 "Use `python3 -I -B <toolkit>/scripts/aat.py find ui`.\n"
                 "```\n$ aat inspect --root .\n```\n"
-                "Prose names aat find without code.\n")
-        self.assertEqual(validate_toolkit.bare_aat_lines(text), [1, 4])
+                "Prose names aat find without code.\n"
+                "Use ``aat show `x` `` or `$ aat doctor`.\n"
+                "```json\n{\"tool\": \"aat inspect\"}\n```\n"
+                "```text\naat skills\n```\n")
+        self.assertEqual(validate_toolkit.bare_aat_lines(text), [1, 4, 7, 12])
 
     def test_repository_skills_agents_and_commands_write_runnable_aat(self):
         roots = [ROOT / ".claude" / "skills", ROOT / ".claude" / "agents",
@@ -5325,10 +5457,13 @@ class ShellCommandPermissionCase(FixtureBase):
                 text = path.read_text(encoding="utf-8")
                 fm, _ = validate_toolkit.split_frontmatter(text)
                 data = validate_toolkit.parse_simple_yaml(fm)
-                if validate_toolkit.shell_command_lines(text) and not \
-                        validate_toolkit.allows_bash(data.get("allowed-tools", "")):
-                    self.assertIn(validate_toolkit.SKILL_CALLER_RUNS_MARKER,
-                                  " ".join(text.split()))
+                self.assertFalse(validate_toolkit.allows_bash(
+                    data.get("allowed-tools", "")))
+                if validate_toolkit.shell_command_lines(text):
+                    entries = (validate_toolkit.tool_permission_entries(
+                        data["allowed-tools"]) if "allowed-tools" in data else None)
+                    self.assertIsNone(validate_toolkit.Validator._caller_note_problem(
+                        " ".join(text.split()), entries, []))
 
 
 class UiPipelineAssetsCase(unittest.TestCase):

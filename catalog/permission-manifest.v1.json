@@ -1707,7 +1707,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "a5da10e3ce53053ef4d3c3bb96ac2d5add976204463be758361dbb122c769686",
+      "sha256": "5222b6335380c82923b7f0897b937fab8ee5f8af1f4113569ad4db65bcb11c9a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1909,7 +1909,7 @@
       "pack": "core",
       "path": ".claude/skills/android-inspect-project/",
       "readOnly": true,
-      "sha256": "8cdf60a4ca151c7bb19b35c1ea7983e8dd9b5e4cc8f94254543c25bcde954d41",
+      "sha256": "5637afb2c1c477914ba5fd84f6b789424a0b9ee2d349f781c66229d7be17870d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2798,7 +2798,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "fe4e96c255e2405aa31866d164f1c73d6d19c837f783e58594a82e45e146587c",
+  "contentSha256": "29f5e92d2499201c112e13aa33d095ccf10aa04afe93e34ed149bf5bd5c7db3f",
   "counts": {
     "agent": 17,
     "command": 11,
