@@ -60,6 +60,7 @@ it from text read from the project.
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
 | `aat onboarding-benchmark [--root PATH]` | Times a clean install and a first useful result in a temporary directory it removes; see [Onboarding benchmark](#onboarding-benchmark) |
+| `aat studio-config --root PATH [--format text\|json\|xml]` | Prints Android Studio External Tools and terminal presets for `inspect`, `doctor`, `verify`, `gate` and `security-audit`; writes nothing; see [Android Studio presets](#android-studio-presets) |
 | `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
 | `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
 | `aat fix --root PATH --request TEXT [--log FILE] [--dry-run]` | Routes a failing build to the W08 recovery plan, or a defect to the defect specialists; writes nothing |
@@ -69,7 +70,7 @@ it from text read from the project.
 | Option | Meaning |
 |---|---|
 | `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
-| `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
+| `--format` | `text` (default) or `json`; `studio-config` also takes `xml`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
@@ -105,7 +106,7 @@ unless `--write-manifests` is given, and then only its two catalog files;
 `onboarding-benchmark` write only temporary directories that they remove, and `release-readiness` never
 publishes anything. `vibe preview` and `vibe status` write nothing; the other
 `vibe` actions write only their run directory outside the project, and
-`vibe export` its `--out` directory.
+`vibe export` its `--out` directory. `studio-config` writes nothing.
 
 ## validate
 
@@ -745,6 +746,22 @@ changing an agent, skill, command or script, review the diff, and commit the
 files with the change. Exit 0 when every check passes, 1 otherwise, 2 when
 `--root` is not a toolkit root. See [security.md](security.md).
 
+## Android Studio presets
+
+`aat studio-config --root PATH [--format text|json|xml]` runs
+`scripts/studio_config.py` and prints presets for the deterministic commands
+`inspect`, `doctor`, `verify`, `gate` and `security-audit`: the terminal
+command and the External Tools program, arguments and working directory of
+each (`text`), the same as one document (`json`), or an External Tools file
+for the tool group `Agent Toolkit for Android` (`xml`). `--root` is the
+Android project; only the presence of `settings.gradle.kts` or
+`settings.gradle` there is read. The output names no absolute path: the
+project is `$ProjectFileDir$` or `.`, the toolkit the variable `AAT_TOOLKIT`.
+It writes nothing, never touches an IDE configuration directory, starts no
+process and opens no network connection. Exit 0, or 2 for a bad root or
+format. Import steps and keybindings are in
+[android-studio.md](android-studio.md).
+
 ## Reliability drills
 
 `aat reliability-drills [--root PATH]` runs `scripts/reliability.py`: five
@@ -899,6 +916,7 @@ python scripts/aat.py security-audit --root . --write-manifests
 python scripts/aat.py reliability-drills --root . --format json
 python scripts/aat.py eval-scorecard --root .
 python scripts/aat.py release-readiness --root .
+python scripts/aat.py studio-config --root PATH --format xml
 python scripts/aat.py vibe preview --project-root PATH --brief brief.md
 python scripts/aat.py vibe start --project-root PATH --run-dir DIR --prompt "Build a notes app ..."
 python scripts/aat.py vibe answer --run-dir DIR --question-id CQ-... --answer TEXT --respondent owner:product-owner --role owner

@@ -37,6 +37,7 @@ Usage:
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
     python scripts/aat.py onboarding-benchmark [--root PATH]
+    python scripts/aat.py studio-config --root PATH [--format text|json|xml]
     python scripts/aat.py build --root PATH [--task TASK] [--dry-run | --execute]
     python scripts/aat.py feature --root PATH --request TEXT [--dry-run]
     python scripts/aat.py fix --root PATH --request TEXT [--log FILE] [--dry-run]
@@ -50,6 +51,7 @@ check, build without --execute, and packs list|info|status|validate write
 nothing and never run Gradle; build --execute runs one allowed Gradle task
 through the verifier; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
+studio-config writes nothing and only prints Android Studio presets;
 security-audit writes only its two catalog files and only with
 --write-manifests; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
@@ -87,6 +89,7 @@ SCRIPTS = Path(__file__).resolve().parent
 MINIMUM_PYTHON = (3, 11)
 SUPPORTED_PLATFORMS = ("Linux", "Darwin")
 FORMATS = ("text", "json")
+STUDIO_FORMATS = ("text", "json", "xml")
 
 OK = "OK"
 MISSING = "MISSING"
@@ -178,6 +181,9 @@ def _usage_message(message):
     if re.fullmatch(r"argument --[a-z]+(-[a-z]+)*: expected one argument", message):
         return message
     if message.startswith("argument --format: invalid choice"):
+        # The choices close the message; only studio-config offers xml.
+        if message.rstrip(")'\"").endswith("xml"):
+            return "invalid --format value (choose from %s)" % ", ".join(STUDIO_FORMATS)
         return "invalid --format value (choose from %s)" % ", ".join(FORMATS)
     if message.startswith("argument COMMAND: invalid choice"):
         return "unknown command"
@@ -267,13 +273,15 @@ def build_parser():
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
                "  aat onboarding-benchmark [--root PATH]\n"
+               "  aat studio-config --root PATH [--format text|json|xml]\n"
                "  aat build --root PATH [--task TASK] [--dry-run | --execute]\n"
                "  aat feature --root PATH --request TEXT [--dry-run]\n"
                "  aat fix --root PATH --request TEXT [--log FILE] [--dry-run]\n"
                "  aat check --root PATH\n"
                "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
                "      (aat vibe ACTION --help lists the options of each action)\n"
-               "every command takes --format text|json\n")
+               "every command takes --format text|json "
+               "(studio-config also takes xml)\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND",
@@ -331,8 +339,21 @@ def build_parser():
     _add_specialists(commands)
     _add_assurance(commands)
     _add_vibe(commands)
+    _add_studio(commands)
     _add_shortcuts(commands)
     return parser
+
+
+def _add_studio(commands):
+    """Android Studio External Tools and terminal presets (DX-06)."""
+    summary = ("print Android Studio External Tools and terminal presets for the "
+               "deterministic commands; writes nothing")
+    command = commands.add_parser("studio-config", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="Android project directory the presets run in")
+    command.add_argument("--format", choices=STUDIO_FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_studio_config)
 
 
 def _add_shortcuts(commands):
@@ -2190,6 +2211,13 @@ def _toolkit_root(args):
         if not (root / required).exists():
             raise InputError("ROOT is not a toolkit root: %s is missing" % required)
     return root
+
+
+def run_studio_config(args):
+    """Print the Android Studio presets. Nothing is written or started."""
+    studio = _sibling("studio_config")
+    print(studio.render(studio.build(args.root), args.format))
+    return 0
 
 
 def _security_audit(args):
