@@ -44,6 +44,7 @@ import sys
 
 sys.dont_write_bytecode = True  # nothing is written, not even a bytecode cache
 
+import discovery_core as core  # noqa: E402
 import inspect_project  # noqa: E402
 import stdio_guard  # noqa: E402
 
@@ -101,28 +102,29 @@ def _join(directory, name):
     return name if directory in ("", ".") else directory + "/" + name
 
 
-def _lstat(root, rel):
-    """lstat of root/rel, or None when it does not exist or cannot be examined.
-    Links are never followed."""
+def _examine(ctx, rel):
+    """(outcome, stat result) of root/rel through the descriptor-relative,
+    no-follow access of discovery_core.Context: "ok" with the result, or
+    "link" (rel, or a directory above it, is a symbolic link), "missing" or
+    "error" (it could not be examined) with None. No link is followed."""
     try:
-        return os.lstat(os.path.join(root, *rel.split("/")))
+        return ctx.lstat(rel)
+    except ValueError:
+        return "error", None
+
+
+def _small_text(ctx, rel):
+    """(text, "") of a small regular file, or (None, reason) with the reasons
+    of discovery_core.Context.read_bytes. No link is followed at any
+    component, and the file is opened with O_NOFOLLOW relative to its
+    directory's descriptor."""
+    try:
+        data, reason = ctx.read_bytes(rel, MAX_PROPERTIES_BYTES)
     except (OSError, ValueError):
-        return None
-
-
-def _small_text(root, rel):
-    """Text of a small regular file, or None. Links are not followed."""
-    info = _lstat(root, rel)
-    if info is None or not stat.S_ISREG(info.st_mode) or info.st_size > MAX_PROPERTIES_BYTES:
-        return None
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        descriptor = os.open(os.path.join(root, *rel.split("/")), flags)
-    except OSError:
-        return None
-    with open(descriptor, "rb") as handle:
-        data = handle.read(MAX_PROPERTIES_BYTES + 1)
-    return data[:MAX_PROPERTIES_BYTES].decode("utf-8", "replace")
+        return None, "unreadable"
+    if data is None:
+        return None, reason
+    return data.decode("utf-8", "replace"), ""
 
 
 def _indicator(code, severity, path, message):
@@ -184,22 +186,40 @@ def detect_ui_stack(profile):
 
 # Build and setup health
 
-def _wrapper_indicators(root, gradle_root, profile):
+def _wrapper_file(ctx, rel, missing_code, severity, missing_message):
+    """(indicators, stat result or None) of one wrapper file. A link at rel
+    or above it is reported, never followed, and is not taken as present; a
+    path that cannot be examined is reported apart from a missing one."""
+    outcome, info = _examine(ctx, rel)
+    if outcome == "missing":
+        return [_indicator(missing_code, severity, rel, missing_message)], None
+    if outcome == "link":
+        return [_indicator(
+            "wrapper-file-link", severity, rel,
+            "This wrapper file, or a directory above it, is a symbolic link, which was "
+            "not followed; replace it with a regular file inside the project.")], None
+    if outcome == "error":
+        return [_indicator(
+            "wrapper-file-unreadable", "warning", rel,
+            "This wrapper file could not be examined; check its permissions.")], None
+    return [], info
+
+
+def _wrapper_indicators(ctx, gradle_root, profile):
     found = []
     gradlew = _join(gradle_root, "gradlew")
-    info = _lstat(root, gradlew)
-    if info is None:
-        found.append(_indicator(
-            "missing-gradlew", "error", gradlew,
-            "No gradlew script at the Gradle root; restore the Gradle wrapper before building."))
-    elif stat.S_ISREG(info.st_mode) and os.name == "posix" and not info.st_mode & 0o111:
+    items, info = _wrapper_file(
+        ctx, gradlew, "missing-gradlew", "error",
+        "No gradlew script at the Gradle root; restore the Gradle wrapper before building.")
+    found += items
+    if (info is not None and stat.S_ISREG(info.st_mode) and os.name == "posix"
+            and not info.st_mode & 0o111):
         found.append(_indicator(
             "gradlew-not-executable", "warning", gradlew,
             "gradlew is not executable; run it through sh or restore its executable bit."))
-    if _lstat(root, _join(gradle_root, "gradlew.bat")) is None:
-        found.append(_indicator(
-            "missing-gradlew-bat", "info", _join(gradle_root, "gradlew.bat"),
-            "No gradlew.bat; the wrapper cannot be run on Windows."))
+    found += _wrapper_file(
+        ctx, _join(gradle_root, "gradlew.bat"), "missing-gradlew-bat", "info",
+        "No gradlew.bat; the wrapper cannot be run on Windows.")[0]
     properties = _join(gradle_root, WRAPPER_PROPERTIES)
     if profile["workspace"]["wrapper"]["status"] != "detected":
         found.append(_indicator(
@@ -210,22 +230,31 @@ def _wrapper_indicators(root, gradle_root, profile):
         found.append(_indicator(
             "wrapper-distribution-unknown", "warning", properties,
             "No literal Gradle distribution version was found in gradle-wrapper.properties."))
-    jar = _join(gradle_root, WRAPPER_JAR)
-    if _lstat(root, jar) is None:
-        found.append(_indicator(
-            "missing-wrapper-jar", "error", jar,
-            "No gradle-wrapper.jar; gradlew cannot start without it."))
+    found += _wrapper_file(
+        ctx, _join(gradle_root, WRAPPER_JAR), "missing-wrapper-jar", "error",
+        "No gradle-wrapper.jar; gradlew cannot start without it.")[0]
     return found
 
 
-def _sdk_indicators(root, gradle_root):
+def _sdk_indicators(ctx, gradle_root):
     path = _join(gradle_root, LOCAL_PROPERTIES)
-    text = _small_text(root, path)
-    if text is None:
+    text, reason = _small_text(ctx, path)
+    if reason == "file-missing":
         return [_indicator(
             "sdk-location-not-recorded", "info", path,
-            "No readable local.properties; set sdk.dir there or ANDROID_HOME in the "
+            "No local.properties; set sdk.dir there or ANDROID_HOME in the "
             "environment before building.")]
+    if reason == "symbolic-link":
+        return [_indicator(
+            "local-properties-link", "info", path,
+            "local.properties, or a directory above it, is a symbolic link, which was not "
+            "followed; set sdk.dir in a regular local.properties or ANDROID_HOME in the "
+            "environment before building.")]
+    if text is None:
+        return [_indicator(
+            "local-properties-unreadable", "info", path,
+            "local.properties could not be read as a small regular file; set sdk.dir "
+            "there or ANDROID_HOME in the environment before building.")]
     if not SDK_DIR.search(text):
         return [_indicator(
             "sdk-dir-not-set", "info", path,
@@ -272,17 +301,18 @@ def _unique(indicators):
     return sorted(kept, key=lambda i: (rank[i["severity"]], i["code"], i["path"], i["message"]))
 
 
-def assess_health(root, profile, archetype):
-    """{"status", "indicators"} of the build and setup, from files only."""
+def assess_health(ctx, profile, archetype):
+    """{"status", "indicators"} of the build and setup, from files only, read
+    through the discovery_core.Context ctx of the root."""
     if archetype["value"] == "greenfield":
         return {"status": "not-applicable", "indicators": []}
     if archetype["value"] == "unsupported":
         return {"status": "not-applicable", "indicators": _unique(_finding_indicators(profile))}
     gradle_root = archetype["gradleRoot"]
-    indicators = _unique(_wrapper_indicators(root, gradle_root, profile)
+    indicators = _unique(_wrapper_indicators(ctx, gradle_root, profile)
                          + _finding_indicators(profile)
                          + _environment_indicators(profile)
-                         + _sdk_indicators(root, gradle_root))
+                         + _sdk_indicators(ctx, gradle_root))
     severities = {i["severity"] for i in indicators}
     status = ("broken" if "error" in severities
               else "degraded" if "warning" in severities else "healthy")
@@ -348,7 +378,8 @@ def detect(root):
     profile = inspect_project.inspect(root)
     archetype = classify_archetype(profile)
     ui_stack = detect_ui_stack(profile)
-    health = assess_health(root, profile, archetype)
+    with core.Context(root) as ctx:
+        health = assess_health(ctx, profile, archetype)
     return {
         "schemaVersion": SCHEMA_VERSION,
         "tool": TOOL,

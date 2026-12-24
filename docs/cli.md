@@ -281,12 +281,20 @@ network connection and writes no file.
   `broken-settings` (both settings files), `module-directory-missing`,
   `build-file-missing`, `conflicting-build-files`,
   `unresolved-catalog-alias` and `broken-version-catalog`. Warnings:
-  `gradlew-not-executable`, `wrapper-distribution-unknown`, an unsupported
-  Gradle, Android Gradle plugin or Kotlin version, and the other discovery
-  warnings. Information: `missing-gradlew-bat`, `sdk-location-not-recorded`
-  and `sdk-dir-not-set` (only the presence of `sdk.dir` in
-  `local.properties` is checked; its value is never printed), and the other
-  discovery notes. The status is `broken` with any error, `degraded` with a
+  `gradlew-not-executable`, `wrapper-distribution-unknown`,
+  `wrapper-file-unreadable` (a wrapper file that could not be examined), an
+  unsupported Gradle, Android Gradle plugin or Kotlin version, and the other
+  discovery warnings. Information: `missing-gradlew-bat`,
+  `sdk-location-not-recorded`, `local-properties-link`,
+  `local-properties-unreadable` and `sdk-dir-not-set` (only the presence of
+  `sdk.dir` in `local.properties` is checked; its value is never printed),
+  and the other discovery notes. `wrapper-file-link` reports a `gradlew`,
+  `gradlew.bat` or `gradle-wrapper.jar` that is a symbolic link or lies
+  under one, such as a linked `gradle/` or `gradle/wrapper/`, with the
+  severity of the matching missing-file indicator. These files are examined
+  with the same descriptor-relative, no-follow access as `aat inspect`: a
+  link is never followed or counted as present, and a file that cannot be
+  examined is not reported as missing. The status is `broken` with any error, `degraded` with a
   warning, `healthy` otherwise, and `not-applicable` for `greenfield` and
   `unsupported`.
 - **Recommendation.** `greenfield-vibe` for `greenfield`; `build-recovery`

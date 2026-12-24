@@ -30,6 +30,8 @@ sys.path.insert(0, str(SCRIPTS))
 import aat  # noqa: E402
 import boundaries  # noqa: E402
 import detect_project  # noqa: E402
+import discovery_core  # noqa: E402
+import inspect_project  # noqa: E402
 from test_discovery_workspace import (  # noqa: E402
     FIXTURE_NAMES, materialize, static_only_violations)
 
@@ -442,7 +444,17 @@ class HealthCase(TreeCase):
         except (OSError, NotImplementedError):
             self.skipTest("symbolic links are not available")
         result = detect_project.detect(str(root))
-        self.assertIn("sdk-location-not-recorded", self.codes(result, "info"))
+        self.assertIn("local-properties-link", self.codes(result, "info"))
+        self.assertNotIn("sdk-location-not-recorded", self.codes(result))
+
+    def test_local_properties_that_is_not_a_regular_file_is_unreadable(self):
+        files = compose_single()
+        del files["local.properties"]
+        root = self.tree(files)
+        (root / "local.properties").mkdir()
+        result = detect_project.detect(str(root))
+        self.assertIn("local-properties-unreadable", self.codes(result, "info"))
+        self.assertNotIn("sdk-location-not-recorded", self.codes(result))
 
     def test_indicators_are_sorted_by_severity(self):
         files = compose_single()
@@ -452,6 +464,203 @@ class HealthCase(TreeCase):
         ranks = [detect_project.SEVERITIES.index(i["severity"]) for i in indicators]
         self.assertEqual(ranks, sorted(ranks))
         self.assertEqual(len({(i["code"], i["path"]) for i in indicators}), len(indicators))
+
+
+class LinkCase(TreeCase):
+    """Wrapper files and local.properties are examined through the
+    descriptor-relative, no-follow access of discovery_core.Context: a link
+    at the file or at any directory above it is reported and never followed,
+    and a path that cannot be examined is not reported as missing."""
+
+    def setUp(self):
+        super().setUp()
+        self.outside = self.tmp / "outside"
+        self.outside.mkdir()
+
+    def link(self, path, target):
+        try:
+            path.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symbolic links are not available")
+
+    def linked_directory(self, prefix):
+        """A healthy tree whose directory prefix links to a full copy outside."""
+        files = compose_single()
+        moved = {k: v for k, v in files.items() if k.startswith(prefix + "/")}
+        for rel in moved:
+            del files[rel]
+        root = self.tree(files)
+        for rel, text in moved.items():
+            path = self.outside / rel[len(prefix) + 1:]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        (root / prefix).parent.mkdir(parents=True, exist_ok=True)
+        self.link(root / prefix, self.outside)
+        return root
+
+    def linked_file(self, rel, text="outside\n"):
+        files = compose_single()
+        del files[rel]
+        root = self.tree(files)
+        target = self.outside / "target"
+        target.write_text(text, encoding="utf-8")
+        target.chmod(0o755)
+        self.link(root / rel, target)
+        return root
+
+    def indicators(self, result):
+        return {(i["code"], i["path"]): i["severity"] for i in result["health"]["indicators"]}
+
+    def assert_link(self, result, path, severity="error"):
+        found = self.indicators(result)
+        self.assertEqual(found.get(("wrapper-file-link", path)), severity)
+        for code in ("missing-gradlew", "missing-gradlew-bat", "missing-wrapper-jar"):
+            self.assertNotIn((code, path), found)
+
+    def test_linked_gradle_directory_is_not_followed(self):
+        result = detect_project.detect(str(self.linked_directory("gradle")))
+        self.assert_link(result, "gradle/wrapper/gradle-wrapper.jar")
+        self.assertEqual(result["health"]["status"], "broken")
+
+    def test_linked_wrapper_directory_is_not_followed(self):
+        result = detect_project.detect(str(self.linked_directory("gradle/wrapper")))
+        self.assert_link(result, "gradle/wrapper/gradle-wrapper.jar")
+        self.assertEqual(result["health"]["status"], "broken")
+
+    def test_linked_wrapper_jar_is_not_present(self):
+        root = self.linked_file("gradle/wrapper/gradle-wrapper.jar")
+        result = detect_project.detect(str(root))
+        self.assert_link(result, "gradle/wrapper/gradle-wrapper.jar")
+        self.assertEqual(result["health"]["status"], "broken")
+
+    def test_linked_gradlew_is_not_present(self):
+        result = detect_project.detect(str(self.linked_file("gradlew")))
+        self.assert_link(result, "gradlew")
+        self.assertNotIn("gradlew-not-executable", self.codes(result))
+        self.assertEqual(result["health"]["status"], "broken")
+
+    def test_linked_gradlew_bat_keeps_its_severity(self):
+        result = detect_project.detect(str(self.linked_file("gradlew.bat")))
+        self.assert_link(result, "gradlew.bat", severity="info")
+
+    def test_dangling_link_is_a_link_not_a_missing_file(self):
+        files = compose_single()
+        del files["gradle/wrapper/gradle-wrapper.jar"]
+        root = self.tree(files)
+        self.link(root / "gradle/wrapper/gradle-wrapper.jar", self.outside / "absent.jar")
+        self.assert_link(detect_project.detect(str(root)), "gradle/wrapper/gradle-wrapper.jar")
+
+    def test_linked_directory_above_local_properties_is_not_followed(self):
+        files = compose_single()
+        del files["local.properties"]
+        root = self.tree(files)
+        (self.outside / "local.properties").write_text("sdk.dir=/x\n", encoding="utf-8")
+        ctx = discovery_core.Context(str(root))
+        self.addCleanup(ctx.close)
+        # gradle_root names a directory that is a link: nothing below it is read.
+        self.link(root / "linked", self.outside)
+        found = detect_project._sdk_indicators(ctx, "linked")
+        self.assertEqual([i["code"] for i in found], ["local-properties-link"])
+
+    def test_unexaminable_wrapper_file_is_not_missing(self):
+        real = discovery_core.Context.lstat
+
+        def failing(ctx, rel):
+            if rel.endswith("gradle-wrapper.jar"):
+                return "error", None
+            return real(ctx, rel)
+
+        root = self.tree(compose_single())
+        with mock.patch.object(discovery_core.Context, "lstat", failing):
+            result = detect_project.detect(str(root))
+        found = self.indicators(result)
+        self.assertEqual(found.get(("wrapper-file-unreadable",
+                                    "gradle/wrapper/gradle-wrapper.jar")), "warning")
+        self.assertNotIn(("missing-wrapper-jar", "gradle/wrapper/gradle-wrapper.jar"), found)
+
+    def test_unreadable_local_properties_is_not_missing(self):
+        root = self.tree(compose_single())
+        with mock.patch.object(discovery_core.Context, "read_bytes",
+                               return_value=(None, "unreadable")):
+            result = detect_project.detect(str(root))
+        self.assertIn("local-properties-unreadable", self.codes(result, "info"))
+        self.assertNotIn("sdk-location-not-recorded", self.codes(result))
+
+    def health_with_swap(self, root, should_swap, swap, function_name):
+        """assess_health of root while discovery_core.os.<function_name>
+        swaps a path for a link just before the matching call, as a
+        concurrent writer could."""
+        profile = inspect_project.inspect(str(root))
+        archetype = detect_project.classify_archetype(profile)
+        real = getattr(discovery_core.os, function_name)
+        state = {"swapped": False}
+
+        def racing(*args, **kwargs):
+            if not state["swapped"] and should_swap(*args, **kwargs):
+                state["swapped"] = True
+                if function_name == "open":
+                    swap()
+                    return real(*args, **kwargs)
+                result = real(*args, **kwargs)
+                swap()
+                return result
+            return real(*args, **kwargs)
+
+        with discovery_core.Context(str(root)) as ctx, \
+                mock.patch.object(discovery_core.os, function_name, racing):
+            health = detect_project.assess_health(ctx, profile, archetype)
+        self.assertTrue(state["swapped"], "the race was not triggered")
+        return health
+
+    def test_local_properties_swapped_for_a_link_after_its_check(self):
+        # The file is a regular file without sdk.dir when it is checked and
+        # becomes a link to a file with sdk.dir before it is opened. Only the
+        # O_NOFOLLOW flag of the open stops the link from being read.
+        files = compose_single()
+        files["local.properties"] = "# no sdk location\n"
+        root = self.tree(files)
+        target = self.outside / "local.properties"
+        target.write_text("sdk.dir=/outside\n", encoding="utf-8")
+        local = root / "local.properties"
+        try:
+            os.symlink(str(target), str(self.tmp / "probe"))
+        except (OSError, NotImplementedError):
+            self.skipTest("symbolic links are not available")
+
+        def is_check(name, *args, **kwargs):
+            return (name == "local.properties" and kwargs.get("dir_fd") is not None
+                    and kwargs.get("follow_symlinks") is False)
+
+        def swap():
+            local.unlink()
+            local.symlink_to(target)
+
+        health = self.health_with_swap(root, is_check, swap, "stat")
+        codes = {i["code"] for i in health["indicators"]}
+        self.assertIn("local-properties-link", codes)
+        self.assertNotIn("sdk-dir-not-set", codes)
+
+    def test_wrapper_directory_swapped_for_a_link_while_it_is_opened(self):
+        files = compose_single()
+        root = self.tree(files)
+        wrapper = root / "gradle" / "wrapper"
+        moved = self.outside / "wrapper"
+        try:
+            os.symlink(str(self.outside), str(self.tmp / "probe"))
+        except (OSError, NotImplementedError):
+            self.skipTest("symbolic links are not available")
+
+        def is_open(name, *args, **kwargs):
+            return name == "wrapper" and kwargs.get("dir_fd") is not None
+
+        def swap():
+            wrapper.rename(moved)
+            wrapper.symlink_to(moved)
+
+        health = self.health_with_swap(root, is_open, swap, "open")
+        found = {(i["code"], i["path"]) for i in health["indicators"]}
+        self.assertIn(("wrapper-file-link", "gradle/wrapper/gradle-wrapper.jar"), found)
+        self.assertNotIn(("missing-wrapper-jar", "gradle/wrapper/gradle-wrapper.jar"), found)
 
 
 class SafetyCase(TreeCase):
