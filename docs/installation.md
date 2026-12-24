@@ -24,6 +24,10 @@ Evidence for each path is in [status.md](status.md).
   Gradle build unless you ask for an `aat verify` or `aat work` run. `aat
   work` runs the automatic checks of its TaskSpec, each of which invokes
   `./gradlew <task>` and needs a Gradle wrapper in the project root.
+- Optional: Android Studio. `python3 scripts/aat.py studio-config --root PATH`
+  prints terminal commands and an External Tools file for the deterministic
+  `aat` commands, without changing the IDE or the project; see
+  [android-studio.md](android-studio.md).
 
 ## Path 1: Session-only trial
 
