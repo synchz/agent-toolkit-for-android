@@ -17,17 +17,27 @@ Two wall-clock timings are recorded with `time.perf_counter`:
   the first useful result, so it includes the install.
 
 The verdict is `pass` when every step succeeded and both timings are within
-their budgets (120 and 300 seconds). `doctor` succeeds when it prints its
+their budgets (120 and 300 seconds). The toolkit tree must hold no symbolic
+link: a link is refused before anything is copied, so the copy never takes
+in content from outside the tree. `doctor` succeeds when it prints its
 report; prerequisites it reports as missing (for example the `claude` command,
 a JDK or the Android SDK) are recorded, not counted as a failure, because a new user
 gets the same report. Nothing is fetched: the steps read local files only and
 never run Gradle. Only the standard library and toolkit scripts are used.
+
+`run_series` repeats `run_benchmark` (5 times by default), each in its own
+temporary directory, and reports the median and the nearest-rank p95 of both
+timings over all runs, over the first run (`cold`, the first in this process)
+and over the later ones (`warm`). It stops at the first run that fails.
 """
 
 from __future__ import annotations
 
 import json
+import math
+import os
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -43,6 +53,8 @@ STEP_TIMEOUT = 300
 COPY_IGNORE = (".git", "__pycache__", "*.pyc", ".aat", ".ruff_cache", ".pytest_cache",
                ".mypy_cache", ".venv", "venv", "build", ".DS_Store")
 STEPS = ("install", "doctor", "validate", "inspect", "start")
+DEFAULT_RUNS = 5
+MAX_RUNS = 50
 
 SAMPLE_PROJECT = {
     "settings.gradle.kts": (
@@ -138,9 +150,41 @@ def _manifest_version(toolkit):
     return version if isinstance(version, str) and version else "unknown"
 
 
+class SymlinkError(OSError):
+    """The toolkit tree holds a symbolic link, which the clean copy refuses."""
+
+
+def find_symlinks(source_root):
+    """Relative POSIX paths of the symbolic links the clean copy would meet, sorted.
+
+    The walk skips what `COPY_IGNORE` skips and never follows a link, so a
+    link to a directory is reported and not entered.
+    """
+    source_root = Path(source_root)
+    ignore = shutil.ignore_patterns(*COPY_IGNORE)
+    found = []
+    for current, dirs, files in os.walk(str(source_root), followlinks=False):
+        skipped = ignore(current, dirs + files)
+        dirs[:] = sorted(d for d in dirs if d not in skipped)
+        for name in dirs + [f for f in files if f not in skipped]:
+            path = Path(current, name)
+            if path.is_symlink():
+                found.append(path.relative_to(source_root).as_posix())
+    return sorted(found)
+
+
 def install_toolkit(source_root, toolkit, project):
-    """Copy the toolkit tree cleanly and install its skills and agents into project."""
-    shutil.copytree(str(source_root), str(toolkit), symlinks=False,
+    """Copy the toolkit tree cleanly and install its skills and agents into project.
+
+    A symbolic link anywhere in the copied tree raises `SymlinkError` before
+    anything is copied. The copy itself keeps links as links
+    (`symlinks=True`), so a link created after the check is still never
+    followed.
+    """
+    links = find_symlinks(source_root)
+    if links:
+        raise SymlinkError("symbolic link(s) in the toolkit tree: %s" % ", ".join(links))
+    shutil.copytree(str(source_root), str(toolkit), symlinks=True,
                     ignore=shutil.ignore_patterns(*COPY_IGNORE))
     version = _manifest_version(toolkit)
     result = maintenance.install(toolkit, project, version)
@@ -233,6 +277,8 @@ def run_benchmark(root=None, install_budget=INSTALL_BUDGET_SECONDS,
         started = clock()
         try:
             installed = install_toolkit(root, toolkit, project)
+        except SymlinkError as exc:
+            installed = {"ok": False, "problems": [str(exc)]}
         except (OSError, shutil.Error, maintenance.InstallError) as exc:
             installed = {"ok": False, "problems": [type(exc).__name__]}
         install_seconds = _seconds(clock() - started)
@@ -274,6 +320,74 @@ def run_benchmark(root=None, install_budget=INSTALL_BUDGET_SECONDS,
             "python": "%d.%d.%d" % sys.version_info[:3], "platform": sys.platform}
 
 
+def percentile(values, fraction):
+    """Nearest-rank percentile: the smallest value with at least `fraction` of the
+    values at or below it. None for no values."""
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    rank = max(1, math.ceil(fraction * len(ordered)))
+    return ordered[rank - 1]
+
+
+def summarize(values):
+    """{count, median, p95, min, max} of measured timings; None values are skipped."""
+    measured = [v for v in values if v is not None]
+    if not measured:
+        return {"count": 0, "median": None, "p95": None, "min": None, "max": None}
+    return {"count": len(measured), "median": _seconds(statistics.median(measured)),
+            "p95": _seconds(percentile(measured, 0.95)),
+            "min": _seconds(min(measured)), "max": _seconds(max(measured))}
+
+
+def series_statistics(reports):
+    """Statistics of both timings over all runs, the first (cold) and the rest (warm)."""
+    groups = {"all": reports, "cold": reports[:1], "warm": reports[1:]}
+    return {key: {group: summarize([r[field] for r in runs])
+                  for group, runs in groups.items()}
+            for key, field in (("install", "install_seconds"),
+                               ("firstResult", "first_result_seconds"))}
+
+
+def run_series(root=None, runs=DEFAULT_RUNS, install_budget=INSTALL_BUDGET_SECONDS,
+               first_result_budget=FIRST_RESULT_BUDGET_SECONDS, temp_parent=None,
+               clock=time.perf_counter, timeout=STEP_TIMEOUT):
+    """Run the benchmark `runs` times, stopping at the first failed run.
+
+    The verdict is `pass` only when every requested run passed. The top-level
+    `install_seconds` and `first_result_seconds` are the medians over all runs,
+    and the budgets are checked against the p95 as well as inside each run.
+    """
+    if not isinstance(runs, int) or isinstance(runs, bool) or not 1 <= runs <= MAX_RUNS:
+        raise ValueError("runs must be an integer from 1 to %d" % MAX_RUNS)
+    reports = []
+    for index in range(runs):
+        report = run_benchmark(root, install_budget, first_result_budget, temp_parent,
+                               clock, timeout)
+        report["run"] = index + 1
+        report["kind"] = "cold" if index == 0 else "warm"
+        reports.append(report)
+        if not report["ok"]:
+            break
+    stats = series_statistics(reports)
+    thresholds = evaluate_thresholds(stats["install"]["all"]["p95"],
+                                     stats["firstResult"]["all"]["p95"],
+                                     install_budget, first_result_budget)
+    cleaned = all(r["cleanedUp"] for r in reports)
+    ok = len(reports) == runs and all(r["ok"] for r in reports) and thresholds["ok"] \
+        and cleaned
+    last = reports[-1]
+    return {"ok": ok, "verdict": "pass" if ok else "fail",
+            "runs": runs, "runsCompleted": len(reports),
+            "install_seconds": stats["install"]["all"]["median"],
+            "first_result_seconds": stats["firstResult"]["all"]["median"],
+            "statistics": stats, "percentileMethod": "nearest-rank",
+            "thresholds": thresholds, "steps": last["steps"],
+            "stepsOk": all(r["stepsOk"] for r in reports), "cleanedUp": cleaned,
+            "offline": True, "python": last["python"], "platform": last["platform"],
+            "runReports": reports}
+
+
 def _fmt(value):
     return "not measured" if value is None else "%.3f s" % value
 
@@ -298,9 +412,48 @@ def render_text(report):
     return lines
 
 
+def _fmt_stats(summary):
+    if not summary["count"]:
+        return "not measured"
+    return "median %.3f s, p95 %.3f s, min %.3f s, max %.3f s (%d run(s))" % (
+        summary["median"], summary["p95"], summary["min"], summary["max"], summary["count"])
+
+
+def render_series_text(report):
+    """Text lines of a `run_series` report: each run with its steps, then statistics."""
+    limits = report["thresholds"]
+    stats = report["statistics"]
+    lines = ["onboarding benchmark %s: %d of %d run(s); install median %s, p95 %s "
+             "(budget %g s); first result median %s, p95 %s (budget %g s)"
+             % ("passed" if report["ok"] else "failed", report["runsCompleted"],
+                report["runs"], _fmt(stats["install"]["all"]["median"]),
+                _fmt(stats["install"]["all"]["p95"]), limits["install"]["budgetSeconds"],
+                _fmt(stats["firstResult"]["all"]["median"]),
+                _fmt(stats["firstResult"]["all"]["p95"]),
+                limits["firstResult"]["budgetSeconds"])]
+    for run in report["runReports"]:
+        lines.append("run %d (%s) %s: install %s, first result %s" % (
+            run["run"], run["kind"], "pass" if run["ok"] else "fail",
+            _fmt(run["install_seconds"]), _fmt(run["first_result_seconds"])))
+        lines += render_text(run)[1:-1]
+    for number in range(report["runsCompleted"] + 1, report["runs"] + 1):
+        lines.append("NOT RUN run %d" % number)
+    for key, label in (("install", "install"), ("firstResult", "first result")):
+        for group in ("all", "cold", "warm"):
+            lines.append("%s %s: %s" % (label, group, _fmt_stats(stats[key][group])))
+        if not limits[key]["withinBudget"]:
+            lines.append("budget exceeded or not measured: %s p95" % label)
+    lines.append("percentiles are nearest-rank; cold is the first run in this process, "
+                 "warm the later ones; operating system caches were not dropped")
+    lines.append("python %s on %s; temporary directories %s; nothing was fetched and no "
+                 "build was run" % (report["python"], report["platform"],
+                                    "removed" if report["cleanedUp"] else "NOT removed"))
+    return lines
+
+
 def _main():
-    report = run_benchmark()
-    print("\n".join(render_text(report)))
+    report = run_series()
+    print("\n".join(render_series_text(report)))
     return 0 if report["ok"] else 1
 
 

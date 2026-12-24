@@ -37,7 +37,7 @@ Usage:
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
-    python scripts/aat.py onboarding-benchmark [--root PATH]
+    python scripts/aat.py onboarding-benchmark [--root PATH] [--runs N]
     python scripts/aat.py studio-config --root PATH [--format text|json|xml]
     python scripts/aat.py build --root PATH [--task TASK] [--dry-run | --execute]
     python scripts/aat.py feature --root PATH --request TEXT [--dry-run]
@@ -58,7 +58,7 @@ security-audit writes only its two catalog files and only with
 ROOT/.claude/CLAUDE.md, between its markers or appended) and a missing
 ROOT/.aat/config.json, and nothing with --dry-run; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
-onboarding-benchmark writes only a temporary directory it removes;
+onboarding-benchmark writes only temporary directories it removes;
 vibe preview and vibe status write nothing, the other vibe commands write
 only their run directory outside the project (and vibe export its --out);
 the run commands write their store, the orchestration commands write only
@@ -276,7 +276,7 @@ def build_parser():
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
-               "  aat onboarding-benchmark [--root PATH]\n"
+               "  aat onboarding-benchmark [--root PATH] [--runs N]\n"
                "  aat studio-config --root PATH [--format text|json|xml]\n"
                "  aat build --root PATH [--task TASK] [--dry-run | --execute]\n"
                "  aat feature --root PATH --request TEXT [--dry-run]\n"
@@ -443,6 +443,10 @@ def _add_assurance(commands):
              "time a clean install and a first useful result in a temporary directory")):
         command = commands.add_parser(name, help=summary, description=summary)
         _toolkit_root_options(command)
+        if name == "onboarding-benchmark":
+            command.add_argument("--runs", type=int, default=5, metavar="N",
+                                 help="number of runs, 1 to 50 (default 5); the median and "
+                                      "p95 of each timing are reported")
         command.set_defaults(handler=handler)
 
 
@@ -2337,9 +2341,11 @@ def _release_readiness(args):
 
 def _onboarding_benchmark(args):
     benchmark = _sibling("onboarding_benchmark")
-    report = benchmark.run_benchmark(_toolkit_root(args))
+    if not 1 <= args.runs <= benchmark.MAX_RUNS:
+        raise InputError("--runs must be from 1 to %d" % benchmark.MAX_RUNS)
+    report = benchmark.run_series(_toolkit_root(args), runs=args.runs)
     report["toolkitVersion"] = toolkit_version()
-    return _emit(args, report["ok"], report, benchmark.render_text(report))
+    return _emit(args, report["ok"], report, benchmark.render_series_text(report))
 
 
 run_security_audit = _guarded(_security_audit)
