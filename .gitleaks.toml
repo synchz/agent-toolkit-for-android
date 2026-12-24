@@ -3,7 +3,14 @@
 # The default gitleaks rules apply unchanged. The one allowlist below covers
 # only the made-up credentials that the redaction and secret-scan tests hold
 # on purpose; an entry applies only when both the path and the exact value
-# match. Never add a real credential here: revoke and rotate it instead.
+# match. The path pattern is anchored to the repository root: it matches the
+# root-relative paths that `gitleaks git` reports and that `gitleaks dir .`
+# reports when run from the checkout root, and nothing in a nested
+# `scripts/` directory. A directory scan given an absolute path reports
+# absolute paths, which this allowlist never matches, so such a scan reports
+# the fixtures; run `gitleaks dir .` from the checkout root instead. The
+# value patterns are checked against the detected secret only.
+# Never add a real credential here: revoke and rotate it instead.
 
 title = "agent-toolkit-for-android"
 
@@ -14,6 +21,7 @@ useDefault = true
 description = "Made-up credentials in the redaction test fixtures"
 condition = "AND"
 paths = ['''^scripts/test_[a-z0-9_]+\.py$''']
+regexTarget = "secret"
 regexes = [
   '''^abcDEF0123456789ghiJKL$''',
   '''^Zx9Yw8Vu7Ts6Rq5Po4Nm3$''',
