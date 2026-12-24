@@ -731,7 +731,7 @@
         "delegates:verifier.verify"
       ],
       "readOnly": false,
-      "sha256": "29d3c7505f8eb7ebbe7f49b50d2997a99737e3c0490e25be712e99bee6907c33",
+      "sha256": "2a0ba1436deef807b9c407052a53c34e58c21b7de64d9c73fbf7111adb40cf99",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2837,7 +2837,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "0cb310a472c8fa593d8c166ec8c7cc0408c02ee1aa247c9f5a0a5784ff6429a5",
+  "contentSha256": "15d2ad75e334c12a2826c7684d5dc6337afa7a8aa0b47fbb32f4677d82994a9b",
   "counts": {
     "agent": 17,
     "command": 11,

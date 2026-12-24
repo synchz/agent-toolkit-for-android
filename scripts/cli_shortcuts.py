@@ -68,6 +68,12 @@ GRADLE_FAILURE_LINE = re.compile(
     r"(FAILURE: Build failed|BUILD FAILED|Execution failed for task|What went wrong|"
     r"^> Task :|Gradle build daemon|org\.gradle\.)", re.MULTILINE)
 
+# Lines that only a failed Gradle build prints. They make a log a build failure
+# on their own, even when W08 cannot classify the cause.
+GRADLE_BUILD_FAILED_LINE = re.compile(
+    r"(FAILURE: Build failed|BUILD FAILED|Execution failed for task|"
+    r"^> Task :\S+ FAILED\s*$)", re.MULTILINE)
+
 # Words that make a fix request a build failure rather than a runtime defect.
 BUILD_WORDS = re.compile(
     r"\b(build|builds|gradle|gradlew|sync|compile|compiles|compilation|kapt|ksp|agp|"
@@ -438,6 +444,12 @@ def runtime_crash_only(log_text):
             and GRADLE_FAILURE_LINE.search(head) is None)
 
 
+def gradle_build_failed(log_text):
+    """True when a log holds a line only a failed Gradle build prints."""
+    head = "\n".join(log_text.splitlines()[:specialist_workflows.MAX_LOG_LINES])
+    return GRADLE_BUILD_FAILED_LINE.search(head) is not None
+
+
 def plan_fix(root, request, log_text=None, registry=None, profile=None):
     """Route a failing build to W08 and anything else to the defect specialists."""
     request = clean_request(request)
@@ -454,7 +466,10 @@ def plan_fix(root, request, log_text=None, registry=None, profile=None):
     classified = (w08 is not None and w08["primaryClass"] != "unclassified"
                   and not runtime_only)
     build_words = BUILD_WORDS.search(request) is not None and not runtime_only
-    kind = "build" if classified or build_words else "defect"
+    # A failed Gradle build is a build failure even when W08 cannot classify it;
+    # the plan then keeps W08's unclassified recovery steps.
+    build_failed = log_text is not None and gradle_build_failed(log_text)
+    kind = "build" if classified or build_words or build_failed else "defect"
     # W08 classes in a log routed as a defect are not build failures to act on.
     ignored = []
     if kind == "defect" and w08 is not None:

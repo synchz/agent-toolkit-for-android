@@ -612,6 +612,27 @@ class FixCase(Base):
         both = GRADLE_OOM_LOG + OOM_CRASH_LOG
         self.assertEqual(cs.plan_fix(self.project(), "x", log_text=both)["kind"], "build")
 
+    def test_unclassified_gradle_failure_with_a_neutral_request_is_a_build(self):
+        log = ("FAILURE: Build failed with an exception.\n"
+               "Execution failed for task ':app:processDebugResources'.\n"
+               "Android resource linking failed.\n")
+        task_failed = "> Task :app:processDebugResources FAILED\n"
+        for text in (log, task_failed, "BUILD FAILED in 3s\n"):
+            with self.subTest(text[:30]):
+                report = cs.plan_fix(self.project(), "It broke", log_text=text,
+                                     registry=self.registry)
+                self.assertEqual(report["kind"], "build")
+                self.assertEqual(report["w08"]["primaryClass"], "unclassified")
+                self.assertEqual(report["ignoredW08Classes"], [])
+                self.assertEqual([r["name"] for r in report["routes"]][:2],
+                                 list(cs.BUILD_ROUTES))
+                self.assertIn("--stacktrace", report["steps"][0]["command"])
+
+    def test_a_task_line_that_did_not_fail_is_not_a_build_failure(self):
+        report = cs.plan_fix(self.project(), "It broke",
+                             log_text="> Task :app:preBuild UP-TO-DATE\n")
+        self.assertEqual(report["kind"], "defect")
+
     def test_defect_without_a_log_has_no_evidence(self):
         report = cs.plan_fix(self.project(), "the list shows stale items")
         self.assertEqual(report["kind"], "defect")
