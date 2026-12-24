@@ -801,14 +801,27 @@ def _in_plugin_session():
     return any(os.environ.get(name) for name in SESSION_MARKERS)
 
 
+def _claude_absent():
+    """The result when claude is not on PATH: UNVERIFIED inside a plugin
+    session, MISSING outside one."""
+    if _in_plugin_session():
+        return UNVERIFIED, ("not found on the tool shell PATH, but this command runs "
+                            "inside a plugin session of the host CLI; its version "
+                            "was not checked")
+    return MISSING, "not found on PATH; needed for plugin use"
+
+
+def _claude_presence():
+    """Whether claude is available, without running it."""
+    if shutil.which("claude") is None:
+        return _claude_absent()
+    return OK, "found on PATH (not run)"
+
+
 def _claude_check():
     path = shutil.which("claude")
     if path is None:
-        if _in_plugin_session():
-            return UNVERIFIED, ("not found on the tool shell PATH, but this command runs "
-                                "inside a plugin session of the host CLI; its version "
-                                "was not checked")
-        return MISSING, "not found on PATH; needed for plugin use"
+        return _claude_absent()
     unknown = UNKNOWN, "found on PATH, version could not be determined"
     checker = _sibling("check_claude_code")
     try:
@@ -957,8 +970,17 @@ def _java_check():
     problem = _java_home_problem()
     if problem:
         return MISSING, problem + "; needed to build an app"
-    if os.environ.get("JAVA_HOME"):
-        return OK, "java found in JAVA_HOME"
+    home = os.environ.get("JAVA_HOME")
+    if home:
+        try:
+            present = any((Path(home) / "bin" / name).is_file()
+                          for name in ("java", "java.exe"))
+        except (OSError, ValueError):
+            present = False
+        if present:
+            return OK, "java found in JAVA_HOME"
+        return MISSING, ("the configured JAVA_HOME has no bin/java or bin/java.exe; "
+                         "needed to build an app")
     if shutil.which("java") is None:
         return MISSING, "no java on PATH and JAVA_HOME is not set; needed to build an app"
     return OK, "java found on PATH"
@@ -1084,14 +1106,23 @@ def _jdk_check():
 def _sdk_tool_check(tool, folder, executable, root=None):
     """Whether an SDK tool is installed, with the version its package records."""
     sdk, source, _ = _sdk_location(root)
-    found = None
+    found, inaccessible = None, False
     if sdk is not None:
         for name in (executable, executable + ".exe"):
-            if (sdk / folder / name).is_file():
+            try:
+                present = (sdk / folder / name).is_file()
+            except (OSError, ValueError):
+                inaccessible = True
+                continue
+            if present:
                 found = sdk / folder
                 break
     on_path = shutil.which(executable)
     if found is None and on_path is None:
+        if inaccessible:
+            return MISSING, ("the %s directory of the Android SDK named by %s cannot be "
+                             "accessed and it is not on PATH; %s"
+                             % (folder, source, FALLBACKS[tool]))
         return MISSING, "not found in the Android SDK or on PATH; " + FALLBACKS[tool]
     version = None
     if found is not None:
@@ -1760,8 +1791,7 @@ def _start(args):
                  ("python", _python_check()), ("platform", _platform_check()),
                  ("git", _git_check()), ("java", _java_check()),
                  ("android-sdk", _android_sdk_check(args.root)),
-                 ("claude", (OK, "found on PATH (not run)") if shutil.which("claude")
-                  else (MISSING, "not found on PATH; needed for plugin use")))]
+                 ("claude", _claude_presence()))]
     profile = inspector.inspect(args.root)
     gradle = profile["workspace"]["gradleRoot"]
     android = gradle.get("status") == "detected"

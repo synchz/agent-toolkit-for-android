@@ -518,11 +518,24 @@ class DoctorCase(CliBase):
 
     def test_existing_java_home_is_ok(self):
         home = self.tmp / "jdk"
-        home.mkdir()
+        (home / "bin").mkdir(parents=True)
+        (home / "bin" / "java").write_text("", encoding="utf-8")
         (home / "release").write_text('JAVA_VERSION="17.0.2"\n', encoding="utf-8")
         checks = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(home)))[1]
         self.assertEqual((checks["java"]["status"], checks["jdk"]["status"]), ("OK", "OK"))
         self.assertEqual(checks["java"]["detail"], "java found in JAVA_HOME")
+        (home / "bin" / "java").rename(home / "bin" / "java.exe")
+        checks = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(home)))[1]
+        self.assertEqual(checks["java"]["status"], "OK")
+
+    def test_java_home_without_a_java_executable_is_missing(self):
+        empty = self.tmp / "empty-jdk"
+        empty.mkdir()
+        code, checks, _ = self.doctor_json(self.doctor_env(self.stub(), JAVA_HOME=str(empty)))
+        self.assertEqual(code, 0)
+        self.assertEqual(checks["java"]["status"], "MISSING")
+        self.assertIn("the configured JAVA_HOME has no bin/java or bin/java.exe",
+                      checks["java"]["detail"])
 
     def sdk(self, name):
         """An Android SDK directory with adb and emulator."""
@@ -646,6 +659,41 @@ class DoctorCase(CliBase):
         self.assertEqual(checks["android-sdk"]["status"], "MISSING")
         self.assertIn("sdk.dir in local.properties names a directory that cannot be accessed",
                       checks["android-sdk"]["detail"])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs POSIX permissions and a non-root user")
+    def test_inaccessible_sdk_tool_directories_do_not_abort_doctor(self):
+        sdk = self.sdk("locked-tools")
+        root = self.project("sdk.dir=%s\n" % sdk)
+        folders = [sdk / "platform-tools", sdk / "emulator"]
+        for folder in folders:
+            folder.chmod(0)
+        try:
+            code, checks, document = self.doctor_json(self.doctor_env(self.stub()), root=root)
+            # With the tools on PATH, the PATH fallback still finds them.
+            path = os.pathsep.join([str(self.stub()), str(self.tmp / "path-tools")])
+            (self.tmp / "path-tools").mkdir()
+            for name in ("adb", "emulator"):
+                tool = self.tmp / "path-tools" / name
+                tool.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+                tool.chmod(0o755)
+            fallback = self.doctor_json(self.doctor_env(path), root=root)[1]
+        finally:
+            for folder in folders:
+                folder.chmod(0o700)
+        self.assertEqual(code, 0)
+        self.assertEqual(list(checks), ["python", "platform", "root", "git", "android-sdk",
+                                        "java", "claude", "os", "git-version", "jdk",
+                                        "adb", "emulator"])
+        self.assertIs(document["ok"], True)
+        self.assertEqual(checks["android-sdk"]["status"], "OK")
+        for name, folder in (("adb", "platform-tools"), ("emulator", "emulator")):
+            self.assertEqual(checks[name]["status"], "MISSING", checks[name])
+            self.assertIn("the %s directory of the Android SDK named by sdk.dir in "
+                          "local.properties cannot be accessed" % folder,
+                          checks[name]["detail"])
+            self.assertEqual(fallback[name]["status"], "OK", fallback[name])
+            self.assertIn("on PATH", fallback[name]["detail"])
 
     def test_an_invalid_sdk_variable_does_not_hide_a_valid_one(self):
         env = self.doctor_env(self.stub(), ANDROID_HOME=str(self.tmp / "deleted"),
