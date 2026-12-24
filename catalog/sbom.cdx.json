@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fb019e687d1e500b51fcb02bffc7a0fd5c049dd1a3b53ecea3fff0f3e9d1ef50"
+          "content": "18409b8b02fb5d6c12f91b2aec4b5ac60c77e4949f31aacb27e817d06d33bfe4"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a19c090324c3c832eba8bb8832b31b862bdd9c23eb653b7ee7c531f5ddc508d3"
+          "content": "db881549621ad3d56a6b7febc9f8fb091003738e0c328ef173aec9786e2fbfb0"
         }
       ],
       "licenses": [
@@ -1729,6 +1729,40 @@
         {
           "name": "aat:readOnly",
           "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:fast_path",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2794c10858bd14d0e1522a199b7c6421aa8335d216db04bb5e7f6926c247a747"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/fast_path.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
         }
       ],
       "scope": "required",
@@ -4476,6 +4510,7 @@
         "script:evaluation",
         "script:evidencecheck",
         "script:exporter",
+        "script:fast_path",
         "script:gitenv",
         "script:inspect_project",
         "script:intake",
@@ -4617,7 +4652,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:dbdbee13-e286-554d-8646-1a78b9e2ed84",
+  "serialNumber": "urn:uuid:9571c954-079f-57b1-af9f-4e8a0ea60072",
   "specVersion": "1.5",
   "version": 1
 }

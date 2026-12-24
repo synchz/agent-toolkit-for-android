@@ -44,6 +44,7 @@ library. There is nothing to install. In this page `aat` means
 | `aat perf-compare --root PATH --baseline FILE --candidate FILE [--thresholds FILE] [--strict-environment] [--fail-on-warn]` | Compares a baseline and a post-change measurement set and prints a pass, warn or fail verdict |
 | `aat workflow-plan W08\|W09\|W10\|W14 --root PATH [--input FILE] [--log FILE] [--toolkit PATH] [--state-dir DIR]` | Plans build recovery, a staged migration, a performance optimization or the pack isolation check; see [Workflow plans](#workflow-plans) |
 | `aat pattern list\|route\|run [NAME] [--root PATH] [--input FILE]` | Lists, routes or runs the orchestration patterns with scripted specialists; see [Orchestration patterns](#orchestration-patterns) |
+| `aat fast-path --root PATH --request TEXT [--max-files N]` | Decides whether a small, well-scoped request can go straight to one skill or agent, or needs full orchestration or Vibe Mode (DX-05); see [Fast-path routing](#fast-path-routing) |
 | `aat security-audit [--root PATH] [--write-manifests]` | Checks the permission manifest, the SBOM, secrets, local-first privacy, read-only defaults, permission denial and the security policy; see [Security audit](#security-audit) |
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
@@ -52,7 +53,7 @@ library. There is nothing to install. In this page `aat` means
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect` and `fast-path` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
@@ -62,6 +63,7 @@ library. There is nothing to install. In this page `aat` means
 | `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
 | `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
 | `--log FILE` | `workflow-plan W08` only: the failing build output |
+| `--request TEXT`, `--max-files N` | `fast-path` only: the request, and the most files a fast-path change may touch (default 3, from 1 to 50); see [Fast-path routing](#fast-path-routing) |
 | `--write-manifests` | `security-audit` only: regenerate `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` before checking |
 | `--tools` | `doctor` only: add the tool version and operating system checks |
 | `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
@@ -73,8 +75,8 @@ Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
 by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
-`discovery-benchmark`) and the UI commands (`ui`, `ui-test`, `visual-diff`)
-write no file and never run Gradle; the run
+`discovery-benchmark`), `fast-path` and the UI commands (`ui`, `ui-test`,
+`visual-diff`) write no file and never run Gradle; the run
 commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given. `security-audit` writes nothing
@@ -658,6 +660,55 @@ the command that proves it.
   `maxMessages` (default 32), `convergenceQuorum`, `initialArtifacts` and
   `initialMessages`.
 
+## Fast-path routing
+
+`aat fast-path --root PATH --request TEXT [--max-files N]` runs
+`scripts/fast_path.py` (DX-05). It decides, without running anything, whether
+one request can skip planning and orchestration and go straight to a single
+skill or specialist agent. The same request and limit always give the same
+decision. `--root` must be a readable directory; nothing in it is read or
+written, and the capabilities come from the toolkit holding the script.
+
+A request is eligible when every rule holds:
+
+- No escalation phrase matched: a database schema, Room entity or migration
+  (`schema_migration`); several modules, a new module or the architecture
+  (`multi_module`); authentication, sign-in, tokens, credentials, permissions,
+  encryption, the keystore, billing or another security boundary
+  (`security_sensitive`); a release, Play publishing or an AGP, Gradle, Kotlin
+  or SDK level upgrade (`release_or_upgrade`); a new app or product brief
+  (`greenfield_brief`); the whole app or every screen (`broad_scope`); several
+  tasks joined by "and then", "as well as" and the like, or more than one list
+  item (`multiple_tasks`).
+- The files the request names (paths with a source, resource or build file
+  extension) or counts ("5 files", "three files") are at most `--max-files`;
+  an open count such as "several files" exceeds it (`too_many_files`). A named
+  `AndroidManifest.xml`, `network_security_config`, keystore, `settings.gradle`,
+  `libs.versions.toml` or file under `schemas/` or `migrations/` escalates
+  with the matching code.
+- The request has at most 60 words (`open_ended`).
+- The best installed skill or agent of the registry ranking (the `aat find`
+  ranking) scores at least 3.0 (`no_clear_match`) and is not a multi-step
+  capability such as `orchestrate`, `planning-and-task-breakdown`,
+  `feature-planner`, `feature-vertical-slice`, `modularization` or
+  `room-migration-planner` (`multi_step_capability`).
+
+An eligible result names the route (ID, name, kind, score, the ranking
+reasons and the invocation, for example
+`/agent-toolkit-for-android:android-accessibility`), the next best matches and
+a rationale. An ineligible result has `eligible: false`, every escalation
+with its code, message and matched phrases, and a recommendation: Vibe Mode
+(`aat vibe preview`, then `aat vibe start`) when the request is a greenfield,
+open-ended or unmatched brief, otherwise planning with
+`planning-and-task-breakdown` and `aat orchestrate`, with the specialists to
+involve (for example `room-migration-planner`, `android-architect` or
+`android-security-reviewer`). Both carry the adaptive model tier of
+`aat pattern route` for the request, for information only.
+
+Exit 0 when the request is eligible, 1 when it is not, 2 for an empty or
+over-long request (more than 4000 characters), a `--max-files` outside 1 to 50
+or an unreadable root.
+
 ## Security audit
 
 `aat security-audit [--root PATH] [--write-manifests]` runs
@@ -749,8 +800,8 @@ when `CI` is set.
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
 

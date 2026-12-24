@@ -48,7 +48,8 @@ ORCHESTRATION_COMMANDS = ("orchestrate", "orchestrate-status", "orchestrate-paus
 DISCOVERY_COMMANDS = ("start", "help", "find", "show", "agents", "skills",
                       "discovery-benchmark")
 UI_COMMANDS = ("ui", "ui-test", "visual-diff")
-SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern")
+SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern",
+                       "fast-path")
 VIBE_COMMANDS = ("vibe",)
 ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
                       "release-readiness")
@@ -828,7 +829,8 @@ class DocsCase(unittest.TestCase):
         for line in ("`aat packs list|info|enable|disable|status|validate",
                      "`aat perf-record --root PATH", "`aat perf-compare --root PATH",
                      "`aat workflow-plan W08|W09|W10|W14 --root PATH",
-                     "`aat pattern list|route|run"):
+                     "`aat pattern list|route|run",
+                     "`aat fast-path --root PATH --request TEXT [--max-files N]`"):
             self.assertIn(line.replace("|", "\\|"), text)
 
     def test_assurance_commands_are_documented(self):
