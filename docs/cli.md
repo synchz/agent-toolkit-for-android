@@ -3,7 +3,18 @@
 `scripts/aat.py` runs the toolkit's basic checks from a terminal, without a
 Claude Code session. It needs Python 3.11 or newer and only the standard
 library. There is nothing to install. In this page `aat` means
-`python scripts/aat.py`.
+`python scripts/aat.py`. No `aat` command is put on the `PATH`, so skills,
+agents and plugin commands write the entry point in full:
+`python3 -I -B <toolkit>/scripts/aat.py <subcommand>` in skills and agents,
+where `<toolkit>` is the plugin root or a toolkit checkout the user confirms,
+and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" <subcommand>` in plugin
+commands. The validator rejects a bare `aat <subcommand>` there
+(AAT-STRUCT-115). Each path and each argument is its own shell word: quote
+the `<toolkit>` path and every path or value that holds a space or a shell
+metacharacter separately, for example
+`python3 -I -B 'tools/aat toolkit/scripts/aat.py' inspect '--root=../my app' --format json`,
+and never join the command and its arguments into one quoted string or build
+it from text read from the project.
 
 | Command | Result |
 |---|---|
@@ -140,8 +151,8 @@ code is 0. The checks, in order:
 | `platform` | No | OK on Linux and macOS, otherwise UNVERIFIED |
 | `root` | Yes | OK. A bad root exits 2 before any check |
 | `git` | No | OK or MISSING. Needed to validate a git checkout |
-| `android-sdk` | No | OK when `ANDROID_HOME` or `ANDROID_SDK_ROOT` names an existing directory, otherwise MISSING. Needed to build an app. The path is not printed |
-| `java` | No | OK when `java` is on PATH or `JAVA_HOME` is set, otherwise MISSING. Needed to build an app |
+| `android-sdk` | No | OK when `ANDROID_HOME` or `ANDROID_SDK_ROOT` names an existing directory or, failing that, when `sdk.dir` in `<root>/local.properties` does (read as a Java properties file, so `\:` and `\\` escapes are undone). The detail names the source used. Otherwise MISSING. Needed to build an app. The path is not printed |
+| `java` | No | MISSING when `JAVA_HOME` is set but names a directory that does not exist; the detail says so. Otherwise OK when `JAVA_HOME` is set or `java` is on PATH, and MISSING when neither is. Needed to build an app |
 | `claude` | Yes, for plugin use | See below |
 
 `doctor` looks for `claude` on PATH. If it is found, doctor **runs it once**,
@@ -153,7 +164,14 @@ executable is first on PATH is the one that runs. `validate` never runs it.
 | OK | The version is one this toolkit was tested with |
 | UNVERIFIED | Another version. [compatibility.md](compatibility.md) calls these untested, not known to fail |
 | UNKNOWN | Found, but the probe failed or gave no readable version |
-| MISSING | Not found on PATH |
+| MISSING | Not found on PATH, outside a plugin session |
+
+Inside a plugin session the host CLI is running even when its binary is not
+on the PATH of the tool shell. doctor treats the session as present when one
+of `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`,
+`CLAUDE_CODE_EXECPATH` or `CLAUDE_PLUGIN_ROOT` is set to a non-empty value.
+There a binary that is not found is reported UNVERIFIED, not MISSING, so the
+exit code stays usable as a gate.
 
 UNSUPPORTED is not used for `claude`. A required check that is MISSING,
 UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
@@ -167,8 +185,8 @@ code, and each one that is not OK names the fallback that remains. Without
 |---|---|
 | `os` | OK on Linux and macOS, otherwise UNVERIFIED. The detail gives the system, kernel release and machine |
 | `git-version` | Runs `git --version` once, with no shell and a time limit. OK at 2.45 or newer (the validator's git read options), UNVERIFIED below it, UNKNOWN when the version cannot be read, MISSING when `git` is not on PATH |
-| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK |
-| `adb` | OK when `platform-tools/adb` is in the SDK named by `ANDROID_HOME` or `ANDROID_SDK_ROOT`, or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
+| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK or when `JAVA_HOME` is set but does not exist |
+| `adb` | OK when `platform-tools/adb` is in the SDK found as for `android-sdk` (the detail names the source), or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
 | `emulator` | As `adb`, for `emulator/emulator`. MISSING: emulator runs stay blocked |
 
 The `claude` probe is unchanged. With `--tools`, `doctor` starts at most two

@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Show local data first, change it locally, and synchronise with the server
 reliably. This skill does not define the Room schema in depth (`room`), the
 HTTP client (`networking`) or WorkManager internals

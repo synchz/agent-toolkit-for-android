@@ -35,6 +35,9 @@ import registry  # noqa: E402
 import specialist_workflows  # noqa: E402
 
 DEVICES = "pack-specialist-devices"
+# Skill and agent text names the runnable entry point, never a bare `aat`
+# command (AAT-STRUCT-115).
+AAT_ENTRY = "python3 -I -B <toolkit>/scripts/aat.py"
 OTHER = "pack-other"
 PACK_ASSETS = {
     "pack-specialist-devices": ({"device-form-factor-reviewer"},
@@ -834,8 +837,8 @@ class SpecialistDevicesAssetsCase(unittest.TestCase):
                 self.assertTrue(frontmatter["description"].strip())
                 tools = frontmatter.get("tools" if kind == "agent" else "allowed-tools")
                 self.assertLessEqual(set(packs._tools(tools)), set(packs.READ_ONLY_TOOLS))
-                self.assertIn("aat packs enable %s --root ." % DEVICES, text)
-                self.assertIn("aat workflow-plan W14 --root .", text)
+                self.assertIn("%s packs enable %s --root ." % (AAT_ENTRY, DEVICES), text)
+                self.assertIn("%s workflow-plan W14 --root ." % AAT_ENTRY, text)
                 self.assertIn("Pack isolation (W14)", text)
                 self.assertIn("Covers: %s" % name, text)
                 self.assertNotIn("/Users/", text)
@@ -843,7 +846,8 @@ class SpecialistDevicesAssetsCase(unittest.TestCase):
 
     def test_tv_migration_names_the_w09_plan(self):
         path = ROOT / "packs" / DEVICES / "skills/leanback-to-compose-tv-migration/SKILL.md"
-        self.assertIn("aat workflow-plan W09 --root . --input", path.read_text(encoding="utf-8"))
+        self.assertIn("%s workflow-plan W09 --root . --input" % AAT_ENTRY,
+                      path.read_text(encoding="utf-8"))
 
     def test_catalog_entries_point_into_the_pack(self):
         document = inventory.load(ROOT / inventory.CATALOG_PATH)
