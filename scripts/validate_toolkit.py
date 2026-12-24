@@ -881,12 +881,51 @@ def bare_aat_lines(text):
                    if BARE_AAT_RE.match(code)})
 
 
+# Command substitution, process substitution and backticks run commands the
+# validator cannot attribute to a scope (AAT-STRUCT-114).
+SHELL_SUBSTITUTION_RE = re.compile(r"\$\(|`|[<>]\(")
+# Control operators that join simple commands: &&, ||, ;, |, & and newlines.
+SHELL_OPERATOR_RE = re.compile(r"&&|\|\||[;|&\n]")
+
+
+def shell_subcommands(command):
+    """The simple commands a shell command line joins with &&, ||, ;, |, &
+    or newlines, or None when they cannot be told apart safely: the line
+    uses command or process substitution or backticks, or an operator leaves
+    an empty part. This is not a shell parser; an operator inside quotes
+    also splits, which can only make a command look less covered."""
+    if SHELL_SUBSTITUTION_RE.search(command):
+        return None
+    parts = [part.strip() for part in SHELL_OPERATOR_RE.split(command)]
+    if any(not part for part in parts):
+        return None
+    return parts
+
+
+def bash_entries_cover(entries, command):
+    """True when the allowed-tools Bash entries pre-approve every simple
+    command of a shell command line. Bare Bash covers everything; a scoped
+    entry covers a compound line only when each of its parts is covered,
+    and a line whose parts cannot be told apart is not covered."""
+    if "Bash" in entries:
+        return True
+    parts = shell_subcommands(command)
+    if parts is None:
+        return False
+    return all(any(_bash_pattern_covers(entry, part) for entry in entries)
+               for part in parts)
+
+
 def bash_entry_covers(entry, command):
     """True when one allowed-tools entry pre-approves a shell command: bare
     Bash covers every command; Bash(prefix:*) covers the prefix and anything
-    after it; Bash(pattern) matches with * as a wildcard."""
-    if entry == "Bash":
-        return True
+    after it; Bash(pattern) matches with * as a wildcard. A compound command
+    is covered only when the entry covers each of its simple commands."""
+    return bash_entries_cover([entry], command)
+
+
+def _bash_pattern_covers(entry, command):
+    """bash_entry_covers for one simple command and a scoped entry."""
     if not (entry.startswith("Bash(") and entry.endswith(")")):
         return False
     pattern = entry[len("Bash("):-1].strip()
@@ -2117,20 +2156,22 @@ class Validator:
         bash = [entry for entry in entries or []
                 if entry == "Bash" or entry.startswith("Bash(")]
         uncovered = [(number, command) for number, command in shell_commands(text)
-                     if not any(bash_entry_covers(entry, command) for entry in bash)]
+                     if not bash_entries_cover(bash, command)]
         if not uncovered:
             return
         number, command = uncovered[0]
         problem = self._caller_note_problem(" ".join(text.split()), entries, bash)
         if problem:
             self.error(skill_file,
-                       "line %d: names the shell command '%s' that allowed-tools "
+                       "line %d: names a shell command (fingerprint %s) that "
+                       "allowed-tools "
                        "does not pre-approve, and %s; add a scoped Bash entry that "
                        "covers it, with a written reason in SKILL_TOOL_EXCEPTIONS, "
                        "or state '%s by this skill: ...' and that the caller runs "
                        "each shell command named below in the invoking session, "
                        "through the normal permission prompt, and records its "
-                       "exit code" % (number, command, problem, SKILL_CALLER_RUNS_MARKER),
+                       "exit code" % (number, fingerprint(command), problem,
+                                     SKILL_CALLER_RUNS_MARKER),
                        rule="AAT-STRUCT-114")
 
     @staticmethod
@@ -2158,11 +2199,12 @@ class Validator:
             elif entries is None:
                 return None
         if bash:
-            return ("the caller note does not name the scoped Bash entries %s "
-                    "and say the caller runs the commands they do not cover"
-                    % ", ".join(bash))
+            return ("the caller note does not name the scoped Bash entries "
+                    "(fingerprints %s) and say the caller runs the commands they "
+                    "do not cover" % ", ".join(fingerprint(entry) for entry in bash))
         return ("the caller note does not match allowed-tools (%s)"
-                % (", ".join(entries) if entries is not None else "not declared"))
+                % ("fingerprints " + ", ".join(fingerprint(entry) for entry in entries)
+                   if entries else "none" if entries is not None else "not declared"))
 
     def check_skill_resources_linked(self, skill_dir, skill_file, text):
         """Every supporting file must be reachable from SKILL.md by a link."""

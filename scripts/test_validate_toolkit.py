@@ -5291,8 +5291,10 @@ class ShellCommandPermissionCase(FixtureBase):
 
     def test_bash_scope_covering_some_commands_without_note_is_rejected(self):
         with self.scope("Bash(./gradlew:*)"):
-            errors = self.assert_rule("AAT-STRUCT-114",
-                                      "python3 -I -B <toolkit>/scripts/aat.py inspect")
+            errors = self.assert_rule("AAT-STRUCT-114", "fingerprint %s"
+                                      % validate_toolkit.fingerprint(
+                                          "python3 -I -B <toolkit>/scripts/aat.py "
+                                          "inspect --root ."))
         self.assertTrue(any("no caller note" in e for e in errors), errors)
 
     def test_partial_bash_scope_with_a_scoped_caller_note_passes(self):
@@ -5306,7 +5308,8 @@ class ShellCommandPermissionCase(FixtureBase):
 
     def test_partial_bash_scope_with_the_read_only_note_is_rejected(self):
         with self.scope("Bash(./gradlew:*)", self.FULL_NOTE):
-            self.assert_rule("AAT-STRUCT-114", "Bash(./gradlew:*)")
+            self.assert_rule("AAT-STRUCT-114", "fingerprints %s"
+                             % validate_toolkit.fingerprint("Bash(./gradlew:*)"))
 
     FULL_NOTE = ("Bash is not pre-approved by this skill: its `allowed-tools` "
                  "pre-approve only\nRead, Glob and Grep. The caller runs each "
@@ -5363,6 +5366,86 @@ class ShellCommandPermissionCase(FixtureBase):
         self.assertFalse(covers("Bash(git status:*)", "./gradlew lint"))
         self.assertFalse(covers("Bash()", "git status"))
         self.assertFalse(covers("Read", "git status"))
+
+    def test_compound_command_with_a_part_outside_the_scope_is_not_covered(self):
+        covers = validate_toolkit.bash_entry_covers
+        for entry in ("Bash(git:*)", "Bash(git *)"):
+            for command in ("git status && ./gradlew lint",
+                            "git status || ./gradlew lint",
+                            "git status; ./gradlew lint",
+                            "git status | ./gradlew lint",
+                            "git status & ./gradlew lint",
+                            "git status\n./gradlew lint",
+                            "git log $(./gradlew lint)",
+                            "git log `./gradlew lint`",
+                            "git diff <(./gradlew lint)",
+                            "git status &&",
+                            "git status &"):
+                with self.subTest(entry=entry, command=command):
+                    self.assertFalse(covers(entry, command))
+        self.assertFalse(validate_toolkit.bash_entries_cover(
+            ["Bash(git:*)", "Bash(./gradlew:*)"], "git log $(git status)"))
+
+    def test_compound_command_with_every_part_covered_is_covered(self):
+        covers = validate_toolkit.bash_entry_covers
+        for command in ("git status && git diff", "git status || git diff",
+                        "git status; git diff", "git log | git diff"):
+            with self.subTest(command=command):
+                self.assertTrue(covers("Bash(git:*)", command))
+                self.assertTrue(covers("Bash(git *)", command))
+                self.assertTrue(covers("Bash", command))
+        self.assertTrue(covers("Bash", "git log $(./gradlew lint)"))
+        self.assertTrue(validate_toolkit.bash_entries_cover(
+            ["Bash(git:*)", "Bash(./gradlew:*)"], "git status && ./gradlew lint"))
+        self.assertFalse(validate_toolkit.bash_entries_cover(
+            ["Bash(git:*)", "Bash(./gradlew:*)"], "git status && adb devices"))
+
+    def test_compound_command_outside_a_scope_needs_the_caller_note(self):
+        self.append(self.SKILL, "\nCheck `git status && adb devices`.\n")
+        with self.scope(self.COVERING + " Bash(git:*)"):
+            self.assert_rule("AAT-STRUCT-114", "fingerprint %s"
+                             % validate_toolkit.fingerprint(
+                                 "git status && adb devices"))
+
+    def test_compound_command_with_every_part_in_scope_needs_no_note(self):
+        self.append(self.SKILL, "\nCheck `git status && git diff`.\n")
+        with self.scope(self.COVERING + " Bash(git:*)"):
+            self.assertEqual(self.rules()[0], [])
+
+    def run_both_formats(self):
+        outputs = []
+        for fmt in ("text", "json"):
+            out, err = io.StringIO(), io.StringIO()
+            with scrubbed_git_environ(), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err):
+                validate_toolkit.main(["--root", str(self.fixture), "--format", fmt])
+            outputs.append(out.getvalue() + err.getvalue())
+        return outputs
+
+    def test_diagnostics_never_print_commands_or_scopes(self):
+        self.append(self.SKILL, "\nRun `git push https://MARKER-CMD-TOKEN@host`.\n")
+        note = ("Bash is not pre-approved by this skill: its `allowed-tools` "
+                "pre-approve only Read and Grep. The caller runs each shell "
+                "command named below in the invoking session, through the "
+                "normal permission prompt, and records its exit code.")
+        with self.scope("Bash(MARKER-SCOPE-TOKEN:*)", note):
+            errors = self.assert_rule("AAT-STRUCT-114", "scoped Bash entries")
+            outputs = self.run_both_formats()
+        for output in outputs + ["\n".join(errors)]:
+            self.assertIn("AAT-STRUCT-114", output)
+            self.assertNotIn("MARKER-CMD-TOKEN", output)
+            self.assertNotIn("MARKER-SCOPE-TOKEN", output)
+
+    def test_mismatched_note_never_prints_allowed_tools(self):
+        self.append(self.SKILL, "\nRun `git push https://MARKER-CMD-TOKEN@host`.\n")
+        self.edit(self.SKILL, "allowed-tools: Read Glob Grep",
+                  "allowed-tools: Read Glob Grep MARKER-TOOL-TOKEN")
+        errors = self.assert_rule("AAT-STRUCT-114", "does not match allowed-tools")
+        outputs = self.run_both_formats()
+        for output in outputs + ["\n".join(errors)]:
+            self.assertIn("AAT-STRUCT-114", output)
+            self.assertNotIn("MARKER-CMD-TOKEN", output)
+            self.assertNotIn("MARKER-TOOL-TOKEN", output)
 
     def test_skill_without_shell_commands_needs_no_note(self):
         self.write(".claude/skills/plain-notes/SKILL.md",
