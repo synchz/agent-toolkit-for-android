@@ -52,6 +52,8 @@ UI_COMMANDS = ("ui", "ui-test", "visual-diff")
 SPECIALIST_COMMANDS = ("packs", "perf-record", "perf-compare", "workflow-plan", "pattern",
                        "fast-path")
 VIBE_COMMANDS = ("vibe",)
+ONBOARDING_COMMANDS = ("init",)
+STUDIO_COMMANDS = ("studio-config",)
 ASSURANCE_COMMANDS = ("security-audit", "reliability-drills", "eval-scorecard",
                       "release-readiness")
 SHORTCUT_COMMANDS = ("build", "feature", "fix", "check")
@@ -225,6 +227,7 @@ class VersionAndHelpCase(CliBase):
                          | set(DISCOVERY_COMMANDS) | set(ORCHESTRATION_COMMANDS)
                          | set(UI_COMMANDS) | set(SPECIALIST_COMMANDS)
                          | set(ASSURANCE_COMMANDS) | set(VIBE_COMMANDS)
+                         | set(ONBOARDING_COMMANDS) | set(STUDIO_COMMANDS)
                          | set(SHORTCUT_COMMANDS))
 
     def test_inspect_help_says_the_root_is_the_project_directory(self):

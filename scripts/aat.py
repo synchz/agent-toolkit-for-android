@@ -6,6 +6,7 @@ Usage:
     python scripts/aat.py validate --root PATH [--format text|json]
     python scripts/aat.py doctor --root PATH [--format text|json]
     python scripts/aat.py inspect --root PATH [--format text|json]
+    python scripts/aat.py init --root PATH [--dry-run] [--format text|json]
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
     python scripts/aat.py evaluate|device-matrix|boundaries ...
@@ -37,6 +38,7 @@ Usage:
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
+    python scripts/aat.py studio-config --root PATH [--format text|json|xml]
     python scripts/aat.py build --root PATH [--task TASK] [--dry-run | --execute]
     python scripts/aat.py feature --root PATH --request TEXT [--dry-run]
     python scripts/aat.py fix --root PATH --request TEXT [--log FILE] [--dry-run]
@@ -50,8 +52,11 @@ feature, fix and check, build without --execute, and packs
 list|info|status|validate write nothing and never run Gradle; build --execute runs one allowed Gradle task
 through the verifier; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
+studio-config writes nothing and only prints Android Studio presets;
 security-audit writes only its two catalog files and only with
---write-manifests; reliability-drills, eval-scorecard and release-readiness
+--write-manifests; init writes only ROOT/CLAUDE.md (or an existing
+ROOT/.claude/CLAUDE.md, between its markers or appended) and a missing
+ROOT/.aat/config.json, and nothing with --dry-run; reliability-drills, eval-scorecard and release-readiness
 write only temporary directories they remove and never publish anything;
 vibe preview and vibe status write nothing, the other vibe commands write
 only their run directory outside the project (and vibe export its --out);
@@ -86,6 +91,7 @@ SCRIPTS = Path(__file__).resolve().parent
 MINIMUM_PYTHON = (3, 11)
 SUPPORTED_PLATFORMS = ("Linux", "Darwin")
 FORMATS = ("text", "json")
+STUDIO_FORMATS = ("text", "json", "xml")
 
 OK = "OK"
 MISSING = "MISSING"
@@ -177,6 +183,9 @@ def _usage_message(message):
     if re.fullmatch(r"argument --[a-z]+(-[a-z]+)*: expected one argument", message):
         return message
     if message.startswith("argument --format: invalid choice"):
+        # The choices close the message; only studio-config offers xml.
+        if message.rstrip(")'\"").endswith("xml"):
+            return "invalid --format value (choose from %s)" % ", ".join(STUDIO_FORMATS)
         return "invalid --format value (choose from %s)" % ", ".join(FORMATS)
     if message.startswith("argument COMMAND: invalid choice"):
         return "unknown command"
@@ -210,6 +219,7 @@ def build_parser():
                "  aat validate --root PATH [--format text|json]\n"
                "  aat doctor --root PATH [--format text|json] [--tools]\n"
                "  aat inspect --root PATH [--format text|json]\n"
+               "  aat init --root PATH [--dry-run] [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
                "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
                "  aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA\n"
@@ -266,13 +276,15 @@ def build_parser():
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
                "  aat release-readiness [--root PATH]\n"
+               "  aat studio-config --root PATH [--format text|json|xml]\n"
                "  aat build --root PATH [--task TASK] [--dry-run | --execute]\n"
                "  aat feature --root PATH --request TEXT [--dry-run]\n"
                "  aat fix --root PATH --request TEXT [--log FILE] [--dry-run]\n"
                "  aat check --root PATH\n"
                "  aat vibe start|preview|answer|resume|amend|status|export [options]\n"
                "      (aat vibe ACTION --help lists the options of each action)\n"
-               "every command takes --format text|json\n")
+               "every command takes --format text|json "
+               "(studio-config also takes xml)\n")
     parser.add_argument("--version", action=_VersionAction,
                         help="print the toolkit version and exit")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND",
@@ -324,6 +336,7 @@ def build_parser():
         for option, kwargs in extra:
             command.add_argument(option, **kwargs)
         command.set_defaults(handler=handler)
+    _add_onboarding(commands)
     _add_orchestration(commands)
     _add_inventory(commands)
     _add_discovery(commands)
@@ -331,8 +344,37 @@ def build_parser():
     _add_fast_path(commands)
     _add_assurance(commands)
     _add_vibe(commands)
+    _add_studio(commands)
     _add_shortcuts(commands)
     return parser
+
+
+def _add_onboarding(commands):
+    """aat init: plan and apply the non-destructive onboarding of a project."""
+    summary = ("add a managed section to CLAUDE.md and a missing .aat/config.json, "
+               "keeping every existing line")
+    command = commands.add_parser("init", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory to onboard")
+    command.add_argument("--dry-run", action="store_true", dest="dry_run",
+                         help="print the planned changes and write nothing")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text); the JSON document holds the "
+                              "full new CLAUDE.md content and the text diff shows existing "
+                              "lines as context, so review either before sharing it")
+    command.set_defaults(handler=run_init)
+
+
+def _add_studio(commands):
+    """Android Studio External Tools and terminal presets (DX-06)."""
+    summary = ("print Android Studio External Tools and terminal presets for the "
+               "deterministic commands; writes nothing")
+    command = commands.add_parser("studio-config", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="Android project directory the presets run in")
+    command.add_argument("--format", choices=STUDIO_FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_studio_config)
 
 
 def _add_shortcuts(commands):
@@ -1239,6 +1281,18 @@ def run_inspect(args):
     # Exit 0 whenever a profile is printed, whatever its support status.
     print(inspector.render(inspector.inspect(args.root), args.format))
     return 0
+
+
+def _init(args):
+    init = _sibling("init_project")
+    try:
+        report = init.run(args.root, dry_run=args.dry_run,
+                          toolkit_version=toolkit_version(), toolkit_root=SCRIPTS.parent)
+    except init.InitError as exc:
+        raise InputError(str(exc)) from None
+    except OSError:
+        raise InputError("the project files cannot be written") from None
+    return _emit(args, True, report, init.render_lines(report))
 
 
 def aat_dir_problem(root):
@@ -2149,6 +2203,7 @@ def _fast_path(args):
 FAST_PATH_CANDIDATES = 5
 
 
+run_init = _guarded(_init)
 run_start = _guarded(_start)
 run_help = _guarded(_help)
 run_find = _guarded(_find)
@@ -2224,6 +2279,13 @@ def _toolkit_root(args):
         if not (root / required).exists():
             raise InputError("ROOT is not a toolkit root: %s is missing" % required)
     return root
+
+
+def run_studio_config(args):
+    """Print the Android Studio presets. Nothing is written or started."""
+    studio = _sibling("studio_config")
+    print(studio.render(studio.build(args.root), args.format))
+    return 0
 
 
 def _security_audit(args):

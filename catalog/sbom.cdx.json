@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "56b0ea68c114246dba58f1c378e24f37221c515ecee65344d8152c3665c31492"
+          "content": "3470691c782ebfbeb998407f39dc3f89853ebdbf305fb376a64b8e11ff954d5d"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9868e8b8bf67fc266ae6d43561f013bb180e56d755b9a8169ec90288ffd83463"
+          "content": "d69ec3a67c7ac4d909daf5f30c1499364aba2d990cc0022e00a895ccdd787204"
         }
       ],
       "licenses": [
@@ -1838,6 +1838,40 @@
       "version": "0.2.0-rc.1"
     },
     {
+      "bom-ref": "script:init_project",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "491a04af3766484e684d79b54ae1f5ba6320a3b532af89dff49dc5664a8cb972"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/init_project.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
       "bom-ref": "script:inspect_project",
       "hashes": [
         {
@@ -2556,7 +2590,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bf81d28462ff9382947a896887fec44859fa4a448253ebb32b9d0c98ffe31576"
+          "content": "cb85ecfc998fbbec7535403bacaf61a5c2f3488bd83cfd78998d3404fa4c98a4"
         }
       ],
       "licenses": [
@@ -2647,6 +2681,40 @@
         {
           "name": "aat:readOnly",
           "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:studio_config",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c094a6a88a1231923dbde0d061eeb34d0fd2b209dc2286b0c9369ddec783d749"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/studio_config.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
         }
       ],
       "scope": "required",
@@ -4547,6 +4615,7 @@
         "script:exporter",
         "script:fast_path",
         "script:gitenv",
+        "script:init_project",
         "script:inspect_project",
         "script:intake",
         "script:inventory",
@@ -4571,6 +4640,7 @@
         "script:security_audit",
         "script:specialist_workflows",
         "script:stdio_guard",
+        "script:studio_config",
         "script:syncscenarios",
         "script:ui_pipeline",
         "script:validate_toolkit",
@@ -4687,7 +4757,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:773eadce-8a3d-5b78-bd78-7908e2f99420",
+  "serialNumber": "urn:uuid:a9c82c9d-2b3b-5772-8ef0-97d7d6577282",
   "specVersion": "1.5",
   "version": 1
 }
