@@ -153,7 +153,21 @@ merge of `origin/beta` (`300358a`) as `7565bd4`:
 | `python3 -m unittest scripts.test_fast_path scripts.test_reference_docs scripts.test_installation_docs scripts.test_aat scripts.test_boundaries scripts.test_security_audit scripts.test_validate_toolkit` | 0 | Ran 704 tests, OK (skipped=1) |
 | `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
 | `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
-| `ruff check --no-cache .` | 0 | All checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+On the tree of commit `f0ae292` (fixes and the first version of this page):
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2822 tests, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+The commit that adds this table changes only this page; after it,
+`python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
+`validate_toolkit.py` and `security-audit` were run again.
 
 CI run: see the pull request checks.
 
