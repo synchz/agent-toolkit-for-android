@@ -52,7 +52,7 @@ jobs:
             echo "OUT=$out"
             echo "FRESH=$fresh"
             echo "BENCH_TMP=$bench_tmp"
-            echo "PY=$(command -v python)"
+            echo "PY=$(command -v python3)"
           } >> "$GITHUB_ENV"
 
       - name: Record the runner
@@ -93,7 +93,7 @@ jobs:
             git -C "$2" archive --format=tar HEAD | tar -x -C "$1/toolkit"' _ "$FRESH" "$PWD/checkout"
           end=$(date +%s.%N)
           {
-            echo "install: git archive of HEAD into a new directory, no network namespace access"
+            echo "install: git archive of HEAD into a new directory, run without network access"
             echo "install wall seconds: $("$PY" -I -c 'import sys; print("%.3f" % (float(sys.argv[2]) - float(sys.argv[1])))' "$start" "$end")"
             echo "installed files: $(find "$FRESH/toolkit" -type f | wc -l)"
             echo "symbolic links in the install: $(find "$FRESH/toolkit" -type l | wc -l)"
@@ -175,8 +175,9 @@ jobs:
           for key in ("install", "firstResult"):
               for group in ("all", "cold", "warm"):
                   s = report["statistics"][key][group]
-                  print("| %s | %s | %s | %s | %s | %s | %s |" % (
-                      key, group, s["count"], s["median"], s["p95"], s["min"], s["max"]))
+                  cells = ["-" if s[k] is None else "%.3f" % s[k]
+                           for k in ("median", "p95", "min", "max")]
+                  print("| %s | %s | %d | %s |" % (key, group, s["count"], " | ".join(cells)))
           EOF
 
       - name: Upload the benchmark output

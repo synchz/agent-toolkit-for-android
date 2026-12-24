@@ -49,8 +49,8 @@ workflow. It:
    committed files, as a clean clone has them, timed with its file and
    symbolic-link counts (`install.txt`);
 4. lists the benchmark's temporary directory (`tmp-before.txt`), checks that
-   a network connection fails in the namespace the benchmark uses
-   (`network-check.txt`), runs
+   a network connection fails in a network namespace set up the same way
+   as the one the benchmark runs in (`network-check.txt`), runs
    `aat onboarding-benchmark --root <fresh copy> --runs 5` from the fresh
    copy in text (`benchmark.txt`) and JSON (`benchmark.json`), and lists the
    temporary directory again (`tmp-after.txt`); the job fails if it is not
