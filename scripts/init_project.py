@@ -18,7 +18,8 @@ apply(root, report) carries out a plan. Running twice gives the same files:
 the second plan reports every action as `unchanged`.
 
 The plan is bound to what it saw and to what it will write. Its private,
-frozen binding holds the identity (device and inode) of the root and of every
+frozen binding, kept in a module registry keyed by the plan object rather
+than in an attribute a caller can replace, holds the identity (device and inode) of the root and of every
 parent directory, the identity, size, times, mode and SHA-256 digest of an
 existing CLAUDE.md, the identity, size, times and mode of an existing
 .aat/config.json, and an immutable execution plan: the path, action and exact
@@ -53,15 +54,19 @@ could not be created.
 
 These checks narrow the window for a concurrent change but cannot close it.
 POSIX has no compare-and-replace: rename() replaces whatever the name holds
-when it runs. Without the exchange, a file put at the target between the last
-check and the rename is overwritten and not detected. With it, the exchange
-back can itself race with another writer, and a process that swaps a
-directory or a name between the last check and the link, exchange or rename
-can still misdirect the write; such a change is reported as an error, never
-as success, but it is not undone. Removing a temporary name or a created
-directory is also a check followed by unlink() or rmdir(), not one atomic
-step. aat init protects against mistakes and links or files put in place
-before or during the run, not against a concurrent writer it cannot lock out.
+when it runs. Only the Linux exchange, where the C library and file system
+support it, detects a CLAUDE.md replaced between the last check and the
+replacement; even then the exchange back can itself race with another
+writer. The rename fallback cannot: a file another process puts at the
+target between the last check and the rename is overwritten, and apply()
+returns success. A process that swaps a directory or a name between the last
+check and the link, exchange or rename can still misdirect the write; the
+checks after publishing report such a move as an error when they see it, but
+a change that is undone before they run is not seen, and nothing is undone.
+Removing a temporary name or a created directory is also a check followed by
+unlink() or rmdir(), not one atomic step. aat init protects against mistakes
+and links or files put in place before or during the run, not against a
+concurrent writer it cannot lock out.
 
 Fail closed: a target that is a link, a hard-linked CLAUDE.md, a parent
 directory that is a link or not a directory, a CLAUDE.md that is not a regular
@@ -85,6 +90,7 @@ import os
 import re
 import stat
 import sys
+import weakref
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
@@ -117,17 +123,43 @@ class InitError(Exception):
 class Plan(dict):
     """A report, a plain dict for output, bound to the files plan() saw.
 
-    `binding` is a frozen _Binding: the identities apply() checks and the
-    immutable steps apply() carries out. `previews` holds the unified diff of
-    each change for the text output. Neither is part of the JSON document. A
-    copy made with dict() has no binding, and apply() refuses it. The dict
-    itself is only the presentation: apply() writes the content of the
+    `binding` is a read-only view of the frozen _Binding that plan() made for
+    this object: the identities apply() checks and the immutable steps
+    apply() carries out. The binding itself is kept in a private registry
+    keyed by the plan object, so it cannot be reassigned or replaced with
+    another _Binding. `previews` holds the unified diff of each change for the
+    text output. Neither is part of the JSON document. A copy made with
+    dict(), copy() or deepcopy() has no binding, and apply() refuses it. The
+    dict itself is only the presentation: apply() writes the content of the
     binding's steps, never of report["actions"], and refuses a report whose
     actions no longer match the steps.
     """
 
-    binding = None
     previews = None
+
+    @property
+    def binding(self):
+        return _binding_of(self)
+
+
+# id(plan) -> (weak reference to the plan, its _Binding). The entry is removed
+# when the plan is collected; the weak reference guards against a reused id.
+_BINDINGS = {}
+
+
+def _bind(report, binding):
+    key = id(report)
+    if key in _BINDINGS:
+        raise InitError("a plan is bound only once")
+    _BINDINGS[key] = (weakref.ref(report), binding)
+    weakref.finalize(report, _BINDINGS.pop, key, None)
+
+
+def _binding_of(report):
+    entry = _BINDINGS.get(id(report))
+    if entry is None or entry[0]() is not report:
+        return None
+    return entry[1]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -571,8 +603,8 @@ def plan(root, toolkit_version="unknown", toolkit_root=None):
     targets = {path: _Expected(*(observed[k] for k in
                                  ("parents", "missing", "exists", "state", "sha256")))
                for path, observed in ((relative, seen), (CONFIG, config))}
-    report.binding = _Binding(root_identity, MappingProxyType(targets), steps,
-                              _digest([step.fingerprint() for step in steps]))
+    _bind(report, _Binding(root_identity, MappingProxyType(targets), steps,
+                           _digest([step.fingerprint() for step in steps])))
     report.previews = {relative: diff_lines(relative, existing, text)}
     if config_content is not None:
         report.previews[CONFIG] = diff_lines(CONFIG, "", config_content)
@@ -887,7 +919,7 @@ def apply(root, report):
     write, every written path still names the validated directory and the
     file this run wrote.
     """
-    binding = getattr(report, "binding", None)
+    binding = _binding_of(report) if isinstance(report, Plan) else None
     if not isinstance(binding, _Binding):
         raise InitError("the plan was not made by plan(); nothing was changed")
     if (_digest([step.fingerprint() for step in binding.steps]) != binding.digest

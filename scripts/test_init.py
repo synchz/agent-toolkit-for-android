@@ -21,6 +21,8 @@ through a 0600 temporary file that is removed when the write fails. No
 network. Standard library only.
 """
 
+import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -1221,12 +1223,43 @@ class PlanIntegrityCase(InitBase):
     def test_binding_that_is_not_a_plan_binding_is_refused(self):
         root = self.project(USER_TEXT)
         report = self.plan(root)
-        report.binding = dict(vars(report.binding))
-        before = snapshot(root.parent)
-        with self.assertRaises(init_project.InitError) as caught:
-            init_project.apply(root, report)
-        self.assertIn("not made by plan()", str(caught.exception))
-        self.assertEqual(snapshot(root.parent), before)
+        for copied in (init_project.Plan(report), copy.copy(report), copy.deepcopy(report)):
+            self.assertIsNone(copied.binding)
+            before = snapshot(root.parent)
+            with self.assertRaises(init_project.InitError) as caught:
+                init_project.apply(root, copied)
+            self.assertIn("not made by plan()", str(caught.exception))
+            self.assertEqual(snapshot(root.parent), before)
+
+    def test_binding_cannot_be_reassigned_or_replaced(self):
+        """N01: another valid _Binding with a matching digest cannot take the
+        place of the one plan() made for this report."""
+        root = self.project(USER_TEXT)
+        report = self.plan(root)
+        original = report.binding
+        other_root = self.project(USER_TEXT)
+        other = self.plan(other_root).binding
+        self.assertEqual(other.digest, original.digest)
+        self.assertNotEqual(other.root, original.root)
+        forged = dataclasses.replace(original, root=other.root)
+        for replacement in (other, forged, None):
+            with self.assertRaises(AttributeError):
+                report.binding = replacement
+            with self.assertRaises(AttributeError):
+                object.__setattr__(report, "binding", replacement)
+        vars(report)["binding"] = forged  # an instance dict does not shadow it
+        self.assertIs(report.binding, original)
+        with self.assertRaises(AttributeError):
+            del report.binding
+        self.assertEqual(init_project.apply(root, report), ["CLAUDE.md", ".aat/config.json"])
+        self.assertIn(init_project.BEGIN, (root / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertNotIn(init_project.BEGIN,
+                         (other_root / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_binding_is_made_once_per_plan(self):
+        report = self.plan(self.project(USER_TEXT))
+        with self.assertRaises(init_project.InitError):
+            init_project._bind(report, report.binding)
 
 
 class ConcurrentReplacementCase(InitBase):
@@ -1341,7 +1374,8 @@ class ConcurrentReplacementCase(InitBase):
 
     def test_rename_fallback_cannot_see_a_replacement_in_its_last_window(self):
         """The documented limitation: without the exchange, a file put at the
-        target between the last check and os.rename() is overwritten."""
+        target between the last check and os.rename() is overwritten and
+        apply() reports success (B02)."""
         root = self.project(USER_TEXT)
         report = init_project.plan(root, "9.9.9", ROOT)
 
@@ -1352,9 +1386,26 @@ class ConcurrentReplacementCase(InitBase):
             real(other, root / "CLAUDE.md")
             return real(*args, **kwargs)
         with replacement_mode("rename", replace_then_rename):
-            init_project.apply(root, report)
+            written = init_project.apply(root, report)
+        self.assertEqual(written, ["CLAUDE.md", ".aat/config.json"])
         self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"),
                          report["actions"][0]["content"])
+        self.assertNotIn(self.CONCURRENT, (root / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_documentation_states_the_rename_fallback_window(self):
+        """B02: the module docstring and docs/cli.md say the same thing, and
+        neither claims every swap in the last window is reported."""
+        module = init_project.__doc__
+        cli = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+        flat = " ".join(cli.split())
+        self.assertNotIn("never as success", module)
+        self.assertNotIn("never as success", flat)
+        self.assertIn("The rename fallback cannot", module)
+        self.assertIn("apply() returns success", " ".join(module.split()))
+        self.assertIn("where the C library and file system support it",
+                      " ".join(module.split()))
+        self.assertIn("reports success, exit 0", flat)
+        self.assertIn("where the C library and the file system support it", flat)
 
 
 class ParentCleanupCase(InitBase):

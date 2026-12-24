@@ -324,7 +324,12 @@ python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app>
   `CLAUDE.md`, repeated or unbalanced markers, a `CLAUDE.md` that is not
   UTF-8 or would be larger than 1 MiB, a leftover temporary file of an
   interrupted run, and the toolkit clone itself. A `CLAUDE.md`, directory or
-  root that changes while it runs is refused too.
+  root that changes between the plan and the checks before writing is
+  refused too. A change in the last moment before a write is not always
+  seen: on Linux, where the file system supports it, a replaced `CLAUDE.md`
+  is detected and kept, but elsewhere it is overwritten and the run reports
+  success. Run it when nothing else changes the project; see
+  [cli.md](cli.md#init).
 - `--format json` prints the same plan as one JSON document. It holds the
   whole new `CLAUDE.md`, your existing instructions included, so review it
   before sharing it in public logs.

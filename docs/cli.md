@@ -198,23 +198,28 @@ parent path, walked again from the root without following links, must still
 end at the checked directory, and the root path must still name the planned
 root. Right after publishing, and again after the last write, each written
 path must still be that file in that directory. A directory moved out of the
-root or a temporary name swapped for another file is reported as an error,
-exit 2, never as success. The temporary name is removed on failure only
+root or a temporary name swapped for another file that these checks see is
+reported as an error, exit 2; the trust boundary below lists what they cannot
+see. The temporary name is removed on failure only
 while it is still the file this run wrote. A platform without
 directory-relative file operations is refused.
 
 Trust boundary: these checks narrow the window for a concurrent change to the
 project tree but cannot close it. POSIX `rename()` replaces whatever the
 target name holds at the moment it runs, and there is no compare-and-replace.
-Without the Linux exchange, a `CLAUDE.md` that another process replaces or
-edits between the last check and the rename is overwritten, and `aat init`
-cannot detect it. With the exchange such a file is not lost, but putting it
-back can itself race with a further writer, and the message then names the
-path and its temporary files to check. A process that can write to the
-project directories can also move a directory or swap a name between the
-last check and the link, exchange or rename; `aat init` then reports an error
-and names the path to check, but does not undo the change, and a file it
-wrote may be in the moved directory. Removing a temporary name or a directory
+Only the Linux exchange, and only where the C library and the file system
+support it, detects a `CLAUDE.md` replaced between the last check and the
+replacement. With the rename fallback, a `CLAUDE.md` that another process
+replaces or edits between the last check and the rename is overwritten,
+`aat init` cannot detect it and reports success, exit 0. With the exchange
+such a file is not lost, but putting it back can itself race with a further
+writer, and the message then names the path and its temporary files to
+check. A process that can write to the project directories can also move a
+directory or swap a name between the last check and the link, exchange or
+rename; when the checks after publishing see the move, `aat init` reports an
+error and names the path to check, but does not undo the change, and a file
+it wrote may be in the moved directory. A move that is undone before those
+checks run is not seen. Removing a temporary name or a directory
 this run created is a check followed by `unlink()` or `rmdir()`, not one
 atomic step, so a name swapped in between can be removed instead (`rmdir()`
 removes only an empty directory). If it is stopped between the hard link and
