@@ -276,5 +276,7 @@ on `PATH` for the GitHub template; and, only when `AAT_CI_PROVIDER_LINT=1`
 is set, because they send the template to a server, `glab ci lint` for the
 GitLab template and the Jenkins `declarative-linter` command
 (`java -jar "$AAT_JENKINS_CLI" -s "$JENKINS_URL"`) for the Jenkinsfile.
-Otherwise each test is skipped with the reason. No tool is downloaded. The
-templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.
+Otherwise each test is skipped with the reason. The tests download no tool.
+The toolkit's own CI installs actionlint and requires that test to run (see
+[ci.md](ci.md#workflow)); the GitLab and Jenkins linters are not run there.
+The templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.

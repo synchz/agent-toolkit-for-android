@@ -47,6 +47,12 @@ Each command must exit 0.
   `beta`, `develop` and `main`.
 - Has `contents: read` permission and uses no repository secrets, including on
   pull requests from forks. Checkout does not keep its token.
+- Installs actionlint 1.7.7 from its official release tarball for linux
+  amd64, after checking the tarball against its published SHA-256, so the
+  actionlint test of `scripts.test_ci_templates` runs instead of skipping.
+  The suite step sets `AAT_REQUIRE_ACTIONLINT=1`, which makes that test fail
+  if actionlint is missing. Locally the test skips without actionlint. The
+  GitLab and Jenkins linters are not installed.
 - Pins each action to a full commit SHA:
 
 | Action | Tag | Commit |

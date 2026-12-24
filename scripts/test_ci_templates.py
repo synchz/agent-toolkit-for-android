@@ -1476,6 +1476,38 @@ class TrustModelWording(unittest.TestCase):
         self.assertIn("fails only when no file at all is found", doc)
 
 
+class ToolkitCiInstallsActionlint(unittest.TestCase):
+    """The toolkit's own CI installs a pinned, checksum-verified actionlint and
+    requires the actionlint test to run, not skip."""
+
+    def setUp(self):
+        self.body = text(ROOT / ".github" / "workflows" / "ci.yml")
+        steps = MiniYaml.load(self.body)["jobs"]["checks"]["steps"]
+        self.names = [step.get("name") or step.get("uses") for step in steps]
+        self.steps = dict(zip(self.names, steps))
+
+    def test_install_step_pins_and_checks_the_release_before_extracting(self):
+        step = self.steps["Install actionlint"]
+        self.assertEqual(step["env"]["ACTIONLINT_VERSION"], "1.7.7")
+        self.assertRegex(step["env"]["ACTIONLINT_SHA256"], r"^[0-9a-f]{64}$")
+        run = step["run"]
+        self.assertIn("https://github.com/rhysd/actionlint/releases/download/"
+                      "v${ACTIONLINT_VERSION}/$tarball", run)
+        self.assertIn('tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"', run)
+        self.assertIn("set -euo pipefail", run)
+        self.assertLess(run.index("sha256sum -c"), run.index("tar -xzf"))
+        self.assertIn('>> "$GITHUB_PATH"', run)
+
+    def test_suite_runs_after_the_install_and_requires_actionlint(self):
+        self.assertLess(self.names.index("Install actionlint"), self.names.index("Test suite"))
+        self.assertEqual(self.steps["Test suite"]["env"]["AAT_REQUIRE_ACTIONLINT"], "1")
+
+    def test_no_gitlab_or_jenkins_linter_is_installed(self):
+        for tool in ("glab", "jenkins-cli"):
+            with self.subTest(tool=tool):
+                self.assertNotIn(tool, self.body)
+
+
 def provider_lint_enabled():
     return os.environ.get("AAT_CI_PROVIDER_LINT") == "1"
 
@@ -1484,10 +1516,15 @@ class ProviderTools(unittest.TestCase):
     """Each provider's own linter, only when it is already installed. Nothing
     is downloaded. The GitLab and Jenkins linters send the template to a
     server, so they also need AAT_CI_PROVIDER_LINT=1; without it, or without
-    the tool, the test is skipped with the reason."""
+    the tool, the test is skipped with the reason. The toolkit's CI installs
+    actionlint and sets AAT_REQUIRE_ACTIONLINT=1, so there a missing
+    actionlint fails the test instead of skipping it."""
 
-    @unittest.skipUnless(shutil.which("actionlint"), "actionlint is not on PATH")
     def test_actionlint_accepts_the_github_template(self):
+        if not shutil.which("actionlint"):
+            if os.environ.get("AAT_REQUIRE_ACTIONLINT") == "1":
+                self.fail("AAT_REQUIRE_ACTIONLINT=1 but actionlint is not on PATH")
+            self.skipTest("actionlint is not on PATH")
         done = subprocess.run(["actionlint", "-no-color", str(GITHUB)],
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
