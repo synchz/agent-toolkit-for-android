@@ -286,15 +286,32 @@ def refuse_publication(step):
 
 LINK_SOURCES = ("README.md", "CONTRIBUTING.md")
 LINK_SOURCE_DIRS = ("docs",)
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
-INLINE_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)")
-REFERENCE_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
+# A fence line: indentation, the fence run and the rest of the line. A backtick
+# fence's info string may not hold a backtick; such a line is inline code.
+FENCE = re.compile(r"^( *)(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^( *)([-+*]|\d{1,9}[.)])( +|$)")
+PARAGRAPH = re.compile(r"(?:[^\n]*\S[^\n]*(?:\n|$))+")
+BACKTICKS = re.compile(r"`+")
+_DESTINATION = (r"(<(?:\\.|[^<>\n\\])*>"
+                r"|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*)")
+_TITLE = r"""(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?"""
+# An inline link or image: the destination may start on the next line, and the
+# closing parenthesis, after an optional title, is required.
+INLINE_LINK = re.compile(r"!?\[(?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\])*\]\(\s*"
+                         + _DESTINATION + _TITLE + r"\s*\)")
+# A reference definition: the destination may be on the line after the label.
+REFERENCE_DEF = re.compile(r"^ {0,3}\[(?:\\.|[^\[\]\\])+\]:[ \t]*(?:\n[ \t]*)?"
+                           r"(<(?:\\.|[^<>\n\\])*>|\S+)", re.MULTILINE)
+BACKSLASH_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def markdown_link_sources(root):
-    """The Markdown files whose links are checked, sorted, relative to `root`."""
+    """The Markdown files whose links are checked, sorted, as paths under `root`.
+
+    A name may be a symbolic link; `check_markdown_links` resolves each one
+    and reads it only when its real path is inside `root`.
+    """
     root = Path(root)
     found = [root / name for name in LINK_SOURCES if (root / name).is_file()]
     for directory in LINK_SOURCE_DIRS:
@@ -304,41 +321,119 @@ def markdown_link_sources(root):
     return found
 
 
+def _without_fenced_code(text):
+    """`text` with every line of a fenced code block emptied; lines keep their numbers.
+
+    A fence opens with up to three spaces of indentation, or up to three
+    spaces beyond the content indentation of an enclosing list item. It closes
+    with a run of the same character, at least as long, followed only by
+    whitespace.
+    """
+    lines = text.split("\n")
+    items, fence = [], None
+    for index, raw in enumerate(lines):
+        line = raw.expandtabs(4)
+        found = FENCE.match(line)
+        if fence is not None:
+            run, base = fence
+            if (found and found.group(2)[0] == run[0] and len(found.group(2)) >= len(run)
+                    and not found.group(3).strip() and len(found.group(1)) <= base + 3):
+                fence = None
+            lines[index] = ""
+            continue
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        item = LIST_ITEM.match(line)
+        while items and indent < items[-1]:
+            items.pop()
+        if item:
+            items.append(len(item.group(1)) + len(item.group(2)) + max(len(item.group(3)), 1))
+            continue
+        if found:
+            base = next((c for c in reversed(items + [0]) if c <= indent <= c + 3), None)
+            if base is not None:
+                fence = (found.group(2), base)
+                lines[index] = ""
+    return "\n".join(lines)
+
+
+def _inline_links(paragraph):
+    """`(offset, target)` of each inline link in `paragraph` that is not inside a code span."""
+    found, pos = [], 0
+    while pos < len(paragraph):
+        link = INLINE_LINK.search(paragraph, pos)
+        tick = BACKTICKS.search(paragraph, pos)
+        if tick and (link is None or tick.start() < link.start()):
+            run = tick.group(0)
+            close = re.compile(r"(?<!`)" + run + r"(?!`)").search(paragraph, tick.end())
+            pos = close.end() if close else tick.end()
+            continue
+        if link is None:
+            break
+        found.append((link.start(), link.group(1)))
+        pos = link.end()
+    return found
+
+
+def _code_spans(paragraph):
+    """`(start, end)` of each code span in `paragraph`, ignoring those inside link destinations."""
+    spans, pos = [], 0
+    while pos < len(paragraph):
+        link = INLINE_LINK.search(paragraph, pos)
+        tick = BACKTICKS.search(paragraph, pos)
+        if tick is None:
+            break
+        if link and link.start() < tick.start():
+            pos = link.end()
+            continue
+        close = re.compile(r"(?<!`)" + tick.group(0) + r"(?!`)").search(paragraph, tick.end())
+        if close:
+            spans.append((tick.start(), close.end()))
+            pos = close.end()
+        else:
+            pos = tick.end()
+    return spans
+
+
 def markdown_links(text):
     """`(line, target)` for each inline link, image and reference definition.
 
-    Fenced code blocks and code spans are skipped, so commands and examples
-    are not read as links.
+    Fenced code blocks, including fences indented inside list items, and
+    links inside code spans are skipped, so commands and examples are not
+    read as links. A destination may start on the line after the link text or
+    label; the line reported is the one where the link starts.
     """
-    links, fence = [], None
-    for number, line in enumerate(text.splitlines(), 1):
-        opened = FENCE.match(line)
-        if fence is not None:
-            if opened and opened.group(1)[0] == fence[0] and len(opened.group(1)) >= len(fence):
-                fence = None
-            continue
-        if opened:
-            fence = opened.group(1)
-            continue
-        line = CODE_SPAN.sub("", line)
-        targets = [m.group(1) for m in INLINE_LINK.finditer(line)]
-        definition = REFERENCE_DEF.match(line)
-        if definition:
-            targets.append(definition.group(1))
-        for target in targets:
+    text = _without_fenced_code(text)
+    links = []
+    for block in PARAGRAPH.finditer(text):
+        paragraph, start = block.group(0), block.start()
+        targets = _inline_links(paragraph)
+        spans = _code_spans(paragraph)
+        for definition in REFERENCE_DEF.finditer(paragraph):
+            if not any(a <= definition.start() < b for a, b in spans):
+                targets.append((definition.start(), definition.group(1)))
+        for offset, target in sorted(targets):
             if target.startswith("<") and target.endswith(">"):
                 target = target[1:-1]
             if target:
-                links.append((number, target))
+                links.append((text.count("\n", 0, start + offset) + 1, target))
     return links
 
 
 def _local_path(target):
-    """The file part of a relative link target, or None for an external or anchor link."""
+    """The file part of a relative link target, or None for an external or anchor link.
+
+    Backslash escapes and percent-encoding are decoded, in that order.
+    """
     if SCHEME.match(target) or target.startswith(("#", "//")):
         return None
     path = re.split(r"[#?]", target, maxsplit=1)[0]
-    return unquote(path) if path else None
+    return unquote(BACKSLASH_ESCAPE.sub(r"\1", path)) if path else None
+
+
+def _inside(root, path):
+    return path == root or root in path.parents
 
 
 def check_markdown_links(root):
@@ -347,15 +442,22 @@ def check_markdown_links(root):
     Returns `{"ok", "files", "links", "problems"}`. Each problem names the
     source file relative to `root`, the line, the target and the reason. A
     target outside `root` is a problem as well, because consumers and readers
-    of the repository cannot follow it. Only files are read.
+    of the repository cannot follow it. A source whose real path is outside
+    `root`, through a symbolic link, is reported and never read. Only files
+    are read.
     """
     root = Path(root).resolve()
     files = markdown_link_sources(root)
     problems, checked = [], 0
     for source in files:
         relative = source.relative_to(root).as_posix()
+        real = source.resolve()
+        if not _inside(root, real):
+            problems.append({"file": relative, "line": 0, "target": "",
+                             "reason": "source is outside the repository"})
+            continue
         try:
-            text = source.read_text(encoding="utf-8")
+            text = real.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             problems.append({"file": relative, "line": 0, "target": "",
                              "reason": "file cannot be read as UTF-8"})
@@ -367,7 +469,7 @@ def check_markdown_links(root):
             checked += 1
             base = root if path.startswith("/") else source.parent
             resolved = (base / path.lstrip("/")).resolve()
-            if resolved != root and root not in resolved.parents:
+            if not _inside(root, resolved):
                 reason = "target is outside the repository"
             elif not resolved.exists():
                 reason = "target does not exist"
