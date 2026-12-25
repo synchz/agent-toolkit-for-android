@@ -986,13 +986,17 @@ lists those that never started. They are harness runs, not live model trials;
 ## Release readiness
 
 `aat release-readiness [--root PATH]` runs the automated gates (the
-validator, `boundaries`, `security-audit`, `reliability-drills` and
-`eval-scorecard`) and passes their results to
+validator, `boundaries`, `security-audit`, `reliability-drills`,
+`eval-scorecard` and `docs-links`) and passes their results to
 `release.evaluate_release_readiness`. It lists the manual gates that only a
 person can complete: physical-device verification, branch protection,
 signing, and owner approval. It never publishes: `autoPublish` is false,
 `publishBlocked` is true, and it stops before any tag push, release creation
-or package upload. Exit 0 when every automated gate passed (the release is
+or package upload. The `docs-links` gate, `release.check_markdown_links`,
+reads `README.md`, `CONTRIBUTING.md` and every `docs/**/*.md` file and fails
+on a relative link whose target file does not exist or lies outside the
+repository; links in code blocks, external links and in-page anchors are not
+checked. Exit 0 when every automated gate passed (the release is
 still not authorized), 1 when one failed. See
 [release-watch.md](release-watch.md#release-readiness).
 
