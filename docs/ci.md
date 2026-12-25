@@ -11,7 +11,7 @@ Run from the repository root, with Python 3.11 and with Python 3.13:
 ```
 ruff check --no-cache .
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_onboarding_benchmark scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts scripts.test_fast_path
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_onboarding_benchmark scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts scripts.test_fast_path scripts.test_ci_templates
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
 python scripts/aat.py security-audit --root . --format text
@@ -47,6 +47,12 @@ Each command must exit 0.
   `beta`, `develop` and `main`.
 - Has `contents: read` permission and uses no repository secrets, including on
   pull requests from forks. Checkout does not keep its token.
+- Installs actionlint 1.7.7 from its official release tarball for linux
+  amd64, after checking the tarball against its published SHA-256, so the
+  actionlint test of `scripts.test_ci_templates` runs instead of skipping.
+  The suite step sets `AAT_REQUIRE_ACTIONLINT=1`, which makes that test fail
+  if actionlint is missing. Locally the test skips without actionlint. The
+  GitLab and Jenkins linters are not installed.
 - Pins each action to a full commit SHA:
 
 | Action | Tag | Commit |
@@ -57,6 +63,14 @@ Each command must exit 0.
 
 A failed step fails the check on the pull request. Making the check required
 on `beta` is a GitHub repository setting; the workflow file cannot enforce it.
+
+## Templates for Android projects
+
+`templates/ci/` holds GitHub Actions, GitLab CI and Jenkins templates that run
+`aat inspect`, `verify`, `gate` and `security-audit` in a consumer Android
+project. They are not workflows of this repository. See
+[ci-templates.md](ci-templates.md); `scripts.test_ci_templates`, part of the
+suite above, checks them.
 
 ## Device runner workflow
 

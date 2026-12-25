@@ -1,0 +1,122 @@
+# Agent Toolkit for Android: deterministic checks for an Android project.
+#
+# Copy this file to .github/workflows/aat-checks.yml in the Android project and
+# replace every value in angle brackets. How to customize it is described in
+# docs/ci-templates.md of the toolkit. No model, no interactive session and no
+# repository secret is used.
+#
+# Stages: inspect (static project profile), verify (one allowed Gradle task,
+# sealed evidence), gate (accept the evidence for the revision) and
+# security-audit (policy checks of the pinned toolkit copy). The gate and the
+# audit first confirm that the toolkit copy still matches the pinned commit,
+# because the Gradle task can change files in it, and a passing run must have
+# both evidence records. The trust model is in docs/ci-templates.md.
+name: aat-checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # The toolkit is fetched at one full commit id, never a branch or a tag.
+  AAT_TOOLKIT_REPOSITORY: synchz/agent-toolkit-for-android
+  AAT_TOOLKIT_SHA: "<toolkit-commit-sha>"
+  # One task the verifier allows: :<module>:test<Variant>UnitTest, :<module>:test,
+  # :<module>:lint<Variant>, :<module>:assemble<Variant> or
+  # :<module>:connected<Variant>AndroidTest.
+  AAT_GRADLE_TASK: ":app:testDebugUnitTest"
+  AAT_CRITERION: unit-tests
+  # No __pycache__ is written into the toolkit copy, so it stays identical to
+  # the pinned commit and the integrity check can refuse any extra file.
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  aat-checks:
+    name: aat checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Require a pinned toolkit commit
+        run: |
+          printf '%s\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
+            echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
+            exit 2
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ env.AAT_TOOLKIT_REPOSITORY }}
+          ref: ${{ env.AAT_TOOLKIT_SHA }}
+          path: aat-toolkit
+          persist-credentials: false
+
+      - name: Confirm the toolkit commit
+        run: test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Inspect
+        run: |
+          mkdir -p "$RUNNER_TEMP/aat-toolkit-evidence"
+          python aat-toolkit/scripts/aat.py inspect --root app --format text
+          python aat-toolkit/scripts/aat.py inspect --root app --format json > "$RUNNER_TEMP/aat-toolkit-evidence/inspect.json"
+
+      - name: Verify
+        run: |
+          REVISION="$(git -C app rev-parse HEAD)"
+          python aat-toolkit/scripts/aat.py verify --root app --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json"
+
+      - name: Gate
+        run: |
+          test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          AAT_INDEX="$(git -C aat-toolkit -c core.fsmonitor=false ls-files -v)"
+          AAT_FLAGGED="$(printf '%s\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+          test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\n' "$AAT_FLAGGED" >&2; exit 3; }
+          git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+          AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+          test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
+          REVISION="$(git -C app rev-parse HEAD)"
+          python aat-toolkit/scripts/aat.py gate --root app --evidence "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json" --revision "$REVISION"
+
+      - name: Security audit
+        run: |
+          test "$(git -C aat-toolkit rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+          AAT_INDEX="$(git -C aat-toolkit -c core.fsmonitor=false ls-files -v)"
+          AAT_FLAGGED="$(printf '%s\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+          test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\n' "$AAT_FLAGGED" >&2; exit 3; }
+          git -C aat-toolkit -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+          AAT_CHANGED="$(git -C aat-toolkit -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+          test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\n' "$AAT_CHANGED" >&2; exit 3; }
+          python aat-toolkit/scripts/aat.py security-audit --root aat-toolkit --format text
+
+      # Runs only when every step before it passed: a passing run must have
+      # both records, not just one of them.
+      - name: Require complete evidence
+        run: |
+          test -s "$RUNNER_TEMP/aat-toolkit-evidence/inspect.json" || { echo "inspect.json is missing or empty" >&2; exit 4; }
+          test -s "$RUNNER_TEMP/aat-toolkit-evidence/evidence.json" || { echo "evidence.json is missing or empty" >&2; exit 4; }
+
+      - name: Upload aat evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aat-toolkit-evidence
+          path: ${{ runner.temp }}/aat-toolkit-evidence/
+          retention-days: 14
+          if-no-files-found: error
