@@ -200,6 +200,22 @@ The commit that adds this table changes only this page; after it,
 `python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
 `validate_toolkit.py` and `security-audit` were run again.
 
+`origin/beta` then moved to `d005029`, which was merged as `184e333` (only
+the generated permission manifest and SBOM conflicted; they were regenerated
+with `security-audit --write-manifests`). On the tree of `184e333`:
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2891 tests, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+The commit after the merge changes only this page; after it,
+`python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
+`validate_toolkit.py` and `security-audit` were run again.
+
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session and an Android project build.
