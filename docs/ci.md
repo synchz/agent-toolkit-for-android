@@ -99,6 +99,16 @@ step environment variables. The script compares `<base>...<head>` with
   the opening run, with nothing but whitespace after it. HTML comments,
   including ones spanning several lines, are removed before headings are
   looked for; a `<!--` inside an inline code span does not open a comment.
+- Only column-0 ATX headings count. Headings inside CommonMark raw HTML
+  blocks do not count: `<pre>`, `<script>`, `<style>` and `<textarea>` run
+  to their closing tag, `<?` to `?>`, `<!` and a letter (such as
+  `<!DOCTYPE`) to `>`, `<![CDATA[` to `]]>`, and a block tag such as
+  `<div>` or `<details>`, or a complete tag alone on a line that does not
+  continue a paragraph, to the next blank line. An unclosed HTML block runs
+  to the end of the document. The check fails closed, not counting the
+  heading, on a heading on the same line as the end of a comment
+  (`<!-- c -->## Requirement`), on headings after a code span that crosses
+  lines and contains `<!--`, and on setext headings.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve or git fails to read a changed
   feature doc at the head revision. A feature doc deleted on the head

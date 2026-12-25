@@ -304,6 +304,65 @@ class FeatureDocsGateTests(unittest.TestCase):
         text = "``<!--` not closed by one backtick\n" + full_doc() + "\n-->\n"
         self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
 
+    # B04: headings inside CommonMark raw HTML blocks are raw text, not
+    # headings. Types 1-5 run to their closing marker, across blank lines;
+    # types 6 and 7 run to a blank line.
+
+    def test_headings_only_inside_raw_html_blocks_fail(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        cases = {
+            "pre": "<pre>\n" + full_doc() + "\n</pre>\n",
+            "script": "<script>\n" + full_doc() + "\n</script>\n",
+            "style": "<STYLE type=\"text/css\">\n" + full_doc() + "\n</style>\n",
+            "textarea": "<textarea>\n" + full_doc() + "\n</textarea>\n",
+            "processing instruction": "<?x a ?\n" + full_doc() + "\n? b ?>\n",
+            "cdata": "<![CDATA[\n" + full_doc() + "\n]]>\n",
+            "declaration": "<!DOCTYPE html\n" + full_doc() + "\n>\n",
+            "div": "<div>\n" + tight + "</div>\n",
+            "details": "<details>\n<summary>More</summary>\n" + tight + "</details>\n",
+            "complete tag": "Intro.\n\n<span class=\"x\">\n" + tight + "</span>\n",
+            "closing tag": "</custom-tag>\n" + tight,
+            "unclosed pre": "<pre>\n" + full_doc(),
+        }
+        for name, text in cases.items():
+            with self.subTest(block=name):
+                self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+
+    def test_div_followed_by_a_blank_line_and_headings_passes(self):
+        text = "<div>\n\n" + full_doc() + "\n</div>\n"
+        self.assertEqual(cfd.missing_sections(text), [])
+        text = "<div align=\"center\"><img src=\"x.png\"></div>\n\n" + full_doc()
+        self.assertEqual(cfd.missing_sections(text), [])
+
+    def test_headings_after_a_closed_raw_html_block_pass(self):
+        for block in ("<pre>\ncode\n</pre>", "<pre>x</pre>", "<script>\nx\n</SCRIPT>",
+                      "<!DOCTYPE html>", "<?x ?>", "<![CDATA[ x ]]>",
+                      "<details>\n<summary>s</summary>"):
+            with self.subTest(block=block):
+                text = block + "\n" + full_doc()
+                if block.startswith("<details>"):
+                    text = block + "\n\n" + full_doc()
+                self.assertEqual(cfd.missing_sections(text), [])
+
+    def test_complete_tag_line_does_not_interrupt_a_paragraph(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        self.assertEqual(cfd.missing_sections("Some text\n<span>\n" + tight), [])
+        self.assertEqual(cfd.missing_sections("- item\n<span>\n" + tight), [])
+        # A block tag (type 6) does interrupt a paragraph.
+        self.assertEqual(cfd.missing_sections("Some text\n<div>\n" + tight),
+                         list(cfd.SECTIONS))
+
+    def test_ordinary_text_starting_with_a_tag_is_not_an_html_block(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for line in ("<span>text</span> more", "<prefix> words", "<a href=x>link</a>",
+                     "<presentation> words", "</pre>", "< div>", "    <div>"):
+            with self.subTest(line=line):
+                self.assertEqual(cfd.missing_sections("\n" + line + "\n" + tight), [])
+
+    def test_headings_only_inside_a_pre_block_fail_end_to_end(self):
+        self.assert_doc_fails_with_all_sections_missing(
+            "Intro.\n\n<pre>\n" + full_doc() + "\n</pre>\n")
+
     def test_unreadable_feature_doc_object_is_an_error(self):
         # N02: a git failure while reading a changed feature doc is ERROR, not
         # a missing document.
@@ -397,12 +456,17 @@ class FeatureDocsGateTests(unittest.TestCase):
             self.assertIn(flag, out.getvalue())
 
 
+def feature_docs(directory=ROOT / "docs" / "features"):
+    """The feature docs in `directory`, found the way the gate finds them."""
+    return sorted(p for p in directory.iterdir()
+                  if p.is_file() and cfd.is_feature_doc_path("docs/features/" + p.name))
+
+
 class RepositoryFeatureDocsTests(unittest.TestCase):
     """The feature docs committed in this repository follow the convention."""
 
     def test_real_feature_docs_have_every_section(self):
-        docs = sorted(p for p in (ROOT / "docs" / "features").glob("*.md")
-                      if cfd.is_feature_doc_path("docs/features/" + p.name))
+        docs = feature_docs()
         self.assertTrue(docs)
         for path in docs:
             with self.subTest(path=path.name):
@@ -411,9 +475,37 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
 
     def test_index_lists_every_feature_doc(self):
         index = (ROOT / "docs" / "features" / "README.md").read_text(encoding="utf-8")
-        for path in (ROOT / "docs" / "features").glob("*.md"):
-            if cfd.is_feature_doc_path("docs/features/" + path.name):
-                self.assertIn("(%s)" % path.name, index, path.name)
+        for path in feature_docs():
+            self.assertIn("(%s)" % path.name, index, path.name)
+
+    def test_feature_doc_discovery_matches_the_gate(self):
+        # N05: discovery is not limited to a lower-case .md suffix.
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("a.md", "b.MD", "c.Md", "README.md", "index.MD", "x.txt"):
+                (directory / name).write_text("x\n", encoding="utf-8")
+            (directory / "sub.md").mkdir()
+            self.assertEqual([p.name for p in feature_docs(directory)],
+                             ["a.md", "b.MD", "c.Md"])
+
+    def test_heading_rule_is_documented(self):
+        texts = {
+            "docstring": cfd.__doc__,
+            "help": cfd.build_parser().format_help(),
+            "features README": (ROOT / "docs" / "features" / "README.md").read_text(encoding="utf-8"),
+            "ci.md": (ROOT / "docs" / "ci.md").read_text(encoding="utf-8"),
+        }
+        for name, text in texts.items():
+            flat = " ".join(text.split())
+            with self.subTest(doc=name):
+                self.assertIn("column-0 ATX headings count", flat)
+                self.assertIn("raw HTML blocks", flat)
+        for name in ("docstring", "features README", "ci.md"):
+            flat = " ".join(texts[name].split())
+            with self.subTest(doc=name):
+                self.assertIn("fail", flat)
+                self.assertIn("`<!-- c -->## Requirement`", flat)
+                self.assertIn("setext headings", flat)
 
     def test_pull_request_template_names_every_section(self):
         template = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")

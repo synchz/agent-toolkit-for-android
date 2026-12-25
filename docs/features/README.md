@@ -10,7 +10,13 @@ column 0 (`## Requirement`, with no spaces before the `#`); an indented
 heading, a heading in a blockquote (`> ## Requirement`) or one in an
 indented code block does not count, even inside a list item. Headings
 inside fenced code blocks or HTML comments do not count; a `<!--` inside inline code
-does not start a comment. Files in subdirectories, such as images, index
+does not start a comment. Only column-0 ATX headings count: headings
+inside raw HTML blocks, such as `<pre>`, `<script>`, `<details>` or
+`<div>` up to their end as CommonMark defines it, do not count, and neither
+do setext headings (text underlined with `=` or `-`). A heading on the same
+line as the end of a comment (`<!-- c -->## Requirement`) and any heading
+after a code span that crosses lines and contains `<!--` also do not count;
+the check fails closed on them. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The

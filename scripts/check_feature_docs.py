@@ -39,6 +39,19 @@ Pass and fail:
   is removed before headings are looked for. A `<!--` inside an inline code span (text between two equal
   runs of backticks on one line, such as `` `<!--` ``) is code, not the start
   of a comment.
+- Only column-0 ATX headings count. Headings inside CommonMark raw HTML
+  blocks do not count: `<pre>`, `<script>`, `<style>` or `<textarea>` up to
+  the line holding `</pre>`, `</script>`, `</style>` or `</textarea>`; `<?`
+  up to `?>`; `<!` and a letter, such as `<!DOCTYPE`, up to `>`;
+  `<![CDATA[` up to `]]>`; and a block tag such as `<div>`, `<details>` or
+  `<table>`, or a complete open or closing tag alone on a line that does not
+  continue a paragraph, up to the next blank line. An HTML block that is
+  never closed runs to the end of the document.
+- These fail closed (the heading does not count, though Markdown may render
+  it): a heading on the same line as the end of a comment
+  (`<!-- c -->## Requirement`), any heading after a code span that crosses
+  lines and contains `<!--`, and setext headings (text underlined with `=`
+  or `-`).
 
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
 (a revision that does not resolve, no merge base, git missing or failing,
@@ -79,6 +92,45 @@ _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _COMMENT_OPEN, _COMMENT_CLOSE = "<!--", "-->"
 _CODE_OR_COMMENT = re.compile(r"`+|<!--")
+
+# CommonMark raw HTML blocks (spec section 4.6). Each start condition is
+# paired with its end condition: a pattern searched for on each line, from
+# the start line on. Type 2 (`<!--` ... `-->`) is the HTML comment handling
+# above. Types 6 and 7 end at a blank line; type 7 cannot interrupt a
+# paragraph.
+_BLANK = re.compile(r"^[ \t]*$")
+_RAW_TAGS = "pre|script|style|textarea"
+_BLOCK_TAGS = (
+    "address|article|aside|base|basefont|blockquote|body|caption|center|col|"
+    "colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|"
+    "footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|"
+    "legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|"
+    "param|search|section|source|summary|table|tbody|td|tfoot|th|thead|title|"
+    "tr|track|ul")
+_HTML_BLOCKS = (
+    (re.compile(r"^ {0,3}<(?:%s)(?:[ \t>]|$)" % _RAW_TAGS, re.I),
+     re.compile(r"</(?:%s)>" % _RAW_TAGS, re.I)),
+    (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>")),
+    (re.compile(r"^ {0,3}<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
+    (re.compile(r"^ {0,3}</?(?:%s)(?:[ \t]|/?>|$)" % _BLOCK_TAGS, re.I), _BLANK),
+)
+_ATTRIBUTE = (r"[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*"
+              r"(?:[ \t]*=[ \t]*(?:[^ \t\"'=<>`]+|'[^']*'|\"[^\"]*\"))?")
+_HTML_TAG_LINE = re.compile(
+    r"^ {0,3}(?:<(?P<open>[A-Za-z][A-Za-z0-9-]*)(?:%s)*[ \t]*/?>"
+    r"|</(?P<close>[A-Za-z][A-Za-z0-9-]*)[ \t]*>)[ \t]*$" % _ATTRIBUTE)
+_RAW_TAG_NAMES = frozenset(_RAW_TAGS.split("|"))
+
+# Lines that are not paragraph text, used only to decide whether a type 7
+# HTML block may start on the next line.
+_CONTAINER = re.compile(r"^ {0,3}(?:>|(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$))[ \t]?")
+_INDENTED = re.compile(r"^(?: {4}| {0,3}\t)")
+_THEMATIC_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+_TABLE_DELIMITER = re.compile(
+    r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+_ANY_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 
 
 GIT_CONFIG = ("-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
@@ -188,17 +240,73 @@ def _strip_comments(line, in_comment):
     return "".join(kept), in_comment
 
 
+def _html_block_end(line, in_paragraph):
+    """The end pattern of the raw HTML block `line` opens, or None.
+
+    `in_paragraph` says whether `line` would continue a paragraph; a type 7
+    block (a complete open or closing tag alone on its line) cannot
+    interrupt one. A line starting with `<!--` is left to the comment
+    handling.
+    """
+    for start, end in _HTML_BLOCKS:
+        if start.match(line):
+            return end
+    if not in_paragraph:
+        tag = _HTML_TAG_LINE.match(line)
+        if tag and (tag.group("open") or tag.group("close")).casefold() not in _RAW_TAG_NAMES:
+            return _BLANK
+    return None
+
+
+def _is_paragraph_text(line, in_paragraph):
+    """Whether `line`, outside fences, comments and HTML blocks, is paragraph text.
+
+    Text after block quote and list item markers counts, since a following
+    line may continue it lazily. Blank lines, headings, thematic breaks,
+    setext underlines, table delimiter rows, fence openers, HTML block
+    starts and indented code that does not continue a paragraph are not
+    paragraph text. When in doubt the answer is no, which lets a type 7 HTML
+    block start and so hides headings rather than counting them.
+    """
+    if in_paragraph and (_SETEXT_UNDERLINE.match(line)
+                         or ("|" in line and _TABLE_DELIMITER.match(line))):
+        return False
+    if not in_paragraph and _INDENTED.match(line):
+        return False
+    rest = line
+    while True:
+        if _THEMATIC_BREAK.match(rest):
+            return False
+        marker = _CONTAINER.match(rest)
+        if marker is None:
+            break
+        rest = rest[marker.end():]
+    return not (_BLANK.match(rest) or _ANY_HEADING.match(rest)
+                or _FENCE_OPEN.match(rest) or rest.lstrip(" ").startswith(_COMMENT_OPEN)
+                or _html_block_end(rest, False) is not None)
+
+
 def headings(text):
     """The Markdown ATX headings of `text`, normalized.
 
     Only headings whose `#` is in column 0 count; an indented heading is
     left out, and so is one in a block quote. Headings inside fenced code
-    blocks and HTML comments are left out. A fence is closed only by a run
-    of the opening character at least as long as the opening run with nothing but whitespace after it, so a shorter
-    run, the other fence character or a run followed by text stays inside
-    the block.
+    blocks, HTML comments and raw HTML blocks are left out. A fence is
+    closed only by a run of the opening character at least as long as the
+    opening run with nothing but whitespace after it, so a shorter run, the
+    other fence character or a run followed by text stays inside the block.
+
+    A raw HTML block follows the CommonMark start and end conditions:
+    `<pre`, `<script`, `<style` or `<textarea` runs to a line containing
+    `</pre>`, `</script>`, `</style>` or `</textarea>`; `<?` to `?>`;
+    `<!` and a letter to `>`; `<![CDATA[` to `]]>`; a block tag such as
+    `<div>`, `<details>` or `<table>`, or a complete open or closing tag
+    alone on a line that does not continue a paragraph, to a blank line. An
+    HTML block or fence that is never closed runs to the end of the document.
+    A `<!--` inside an HTML block still opens a comment.
     """
-    found, fence, in_comment = [], None, False
+    found, fence, in_comment, html_end = [], None, False, None
+    in_paragraph = in_table = False
     for line in text.splitlines():
         if fence is not None:
             close = _FENCE_CLOSE.match(line)
@@ -207,15 +315,34 @@ def headings(text):
             continue
         started_in_comment = in_comment
         visible, in_comment = _strip_comments(line, in_comment)
+        if html_end is not None:
+            if html_end.search(line):
+                html_end = None
+            continue
         if started_in_comment:
+            in_paragraph = False
+            continue
+        if _BLANK.match(line):
+            in_paragraph = in_table = False
             continue
         opening = _FENCE_OPEN.match(line)
         if opening and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
-            fence, in_comment = opening.group(1), False
+            fence, in_comment, in_paragraph = opening.group(1), False, False
+            continue
+        end = _html_block_end(line, in_paragraph)
+        if end is not None:
+            in_paragraph = False
+            if not end.search(line):
+                html_end = end
             continue
         heading = _HEADING.match(visible)
         if heading and _HEADING.match(line):
             found.append(_normalize(heading.group(1)))
+            in_paragraph = False
+            continue
+        if in_paragraph and "|" in line and _TABLE_DELIMITER.match(line):
+            in_table = True
+        in_paragraph = not in_table and _is_paragraph_text(line, in_paragraph)
     return found
 
 
@@ -324,7 +451,9 @@ def build_parser():
             "x.MD is a feature doc too. Every changed feature doc must "
             "contain the sections as Markdown headings that start at column "
             "0 (an indented or quoted heading does not count), outside code "
-            "fences and HTML comments: %s." % (
+            "fences, HTML comments and raw HTML blocks such as <pre> or "
+            "<div>; only column-0 ATX headings count, so setext headings do "
+            "not: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,
