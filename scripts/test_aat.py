@@ -38,7 +38,7 @@ from test_validate_toolkit import (  # noqa: E402
 
 TESTED = check_claude_code.TESTED_VERSIONS[0]
 UNTESTED = "0.0.1"
-COMMANDS = ("validate", "doctor", "inspect")
+COMMANDS = ("validate", "doctor", "inspect", "detect")
 RUN_COMMANDS = ("run", "status", "pause", "resume", "cancel")
 WORKFLOW_COMMANDS = ("verify", "gate", "work", "review", "refine", "schedule", "bindings",
                      "evaluate", "device-matrix", "boundaries")

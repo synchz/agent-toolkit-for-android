@@ -14,12 +14,14 @@ of DX-04 its row names exist in the toolkit today; no other item should be
 described as available until it is built and recorded in [status.md](status.md).
 DX-02 is built as `aat init`, with fixture tests only; see
 [status.md](status.md) and [cli.md](cli.md#init).
+DX-03, automatic project detection, has left the backlog: it is
+`aat detect`, described in [cli.md](cli.md#detect) and recorded in
+[status.md](status.md).
 
 | ID | Item | Intent |
 |---|---|---|
 | DX-01 | Remote marketplace distribution | Install the plugin from a remote marketplace without cloning the repository first |
 | DX-02 | Non-destructive `aat init` onboarding | A guided first setup with `--dry-run` that shows every change, and that preserves an existing `CLAUDE.md` instead of replacing it |
-| DX-03 | Automatic project detection | Detect greenfield versus brownfield, multi-module and failing-build projects, and suggest the matching golden path |
 | DX-04 | Simplified CLI entry points | Short intent commands such as `aat build`, `aat feature`, `aat fix` and `aat review` over the existing commands. `aat build`, `feature`, `fix` and `check` now exist and are structurally tested only; see [cli.md](cli.md#intent-shortcuts) and [status.md](status.md) |
 | DX-07 | Deterministic CI drop-in templates | Copyable GitHub Actions, GitLab CI and Jenkins templates that run the deterministic checks in a consumer project |
 | DX-08 | Clean external onboarding benchmark | A recorded benchmark on a clean machine: install in under 2 minutes and a first useful result in under 5 minutes. The `aat onboarding-benchmark` command (5 runs by default, with median and p95), a run on a development machine and the clean-runner job `.github/workflows/onboarding-benchmark.yml` on a fresh `ubuntu-latest` runner exist; one clean-runner run ([51667704159](https://github.com/synchz/agent-toolkit-for-android/actions/runs/51667704159)) passed both budgets and is recorded in [verification/onboarding-benchmark.md](verification/onboarding-benchmark.md#clean-runner-run) (see [status.md](status.md)). No real Claude Code plugin install or session runs in that job, because CI has no Claude Code CLI or signed-in account |
