@@ -149,6 +149,14 @@ the `RuntimeError` that Python 3.12 raises for a symbolic link loop, and
 "cannot be resolved" in `pack-leakage` instead of letting the exception
 reach `aat release-readiness`.
 
+CI timeout: the `checks` jobs in `.github/workflows/ci.yml` (Python 3.11
+and 3.13) now have `timeout-minutes: 45` instead of 30. On head `2e79630`
+the Python 3.13 job was cancelled at the 30-minute limit on its first
+attempt and passed in about 19 minutes on a rerun. The suite is not
+sharded. `docs/ci.md` states the new limit, and
+`test_ci_checks_job_timeout_is_45_minutes_and_documented` in
+`scripts/test_installation_docs.py` checks both.
+
 CLI: no new command or option. `aat release-readiness` gains the
 `marketplace-distribution` automated gate and a `distribution` object in its
 JSON output.
@@ -176,6 +184,25 @@ Schema: no file under `schemas/` is added or changed.
 - Nothing was verified on an Android project.
 
 ## Tests and evidence
+
+CI timeout change: run on Linux on commit `b223942`, on top of `7410def`;
+`origin/beta` was already an ancestor after `git fetch origin`, so nothing
+was merged. The full suite ran on the tree of `b223942`.
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_release` (Python 3.13.5) | 0 | Ran 85 tests, OK |
+| `python3.12 -m unittest scripts.test_release` (Python 3.12.16) | 0 | Ran 85 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` (Python 3.13.5) | 0 | Ran 2939 tests in 1261 s, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+The new test fails with `timeout-minutes: 30` in the workflow and passes
+with 45. The 45-minute limit has not yet run in GitHub Actions. This page
+was updated after these runs; the documentation tests and the validator
+were run again with it, see the pull request summary.
 
 Third review round (B07): run on Linux on commit `3410fdf`, on top of
 `2e79630`; `origin/beta` `149a745` was already an ancestor, so nothing was
