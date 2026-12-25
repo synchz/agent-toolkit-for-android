@@ -992,7 +992,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c5f9f474e10d1fb4e7b3dcdd9e2e7996c84240c4697302cc47b21cead2f7e42d"
+          "content": "243470ceb427de5563bb37dd73333a9cda1a60d0cd14d85d6cfd2199fb164b4e"
         }
       ],
       "licenses": [
@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "82843309376d7f71d03c347dcf98b81e61b7b29809f22514eacace26f4d03496"
+          "content": "d6bb969a025591a906bd9255bacb53f510335312994d36405d6cca346c0c5aa0"
         }
       ],
       "licenses": [
@@ -1294,6 +1294,40 @@
       "version": "0.2.0-rc.1"
     },
     {
+      "bom-ref": "script:detect_project",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "03676a5a1c96dffcf3de8aaa6dc7060b4c06273a1ee79b189b356fb97a6811c5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/detect_project.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "true"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
       "bom-ref": "script:devicematrix",
       "hashes": [
         {
@@ -1400,7 +1434,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "76ef172c7365d8c5cfab32a4dc937e630156fad67c0d5da64fd5c771315de357"
+          "content": "f27fb9038d83cf19d4709950efcc5b10bcdf98166a2e5e4b8ce4c1d1a8d278cb"
         }
       ],
       "licenses": [
@@ -4599,6 +4633,7 @@
         "script:cli_shortcuts",
         "script:contracts",
         "script:designcheck",
+        "script:detect_project",
         "script:devicematrix",
         "script:devicerunner",
         "script:discovery_build",
@@ -4757,7 +4792,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:34a56bda-e1bb-5f4d-9a5f-bef4e369acb1",
+  "serialNumber": "urn:uuid:eac6a3fe-5ee9-524a-8044-a1849af286c2",
   "specVersion": "1.5",
   "version": 1
 }
