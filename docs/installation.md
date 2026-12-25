@@ -131,8 +131,10 @@ consumer file that changed was `.claude/settings.local.json`. See
 Adding the marketplace or installing a second time exits 0 and leaves one
 entry of each.
 
-A remote marketplace from GitHub (`owner/repo`) was not run and is not
-documented here. Only Claude Code 2.1.332 was tested.
+A remote marketplace from GitHub (`owner/repo`) was not run. The steps to
+verify one before and after publication are in
+[Marketplace distribution verification](#marketplace-distribution-verification).
+Only Claude Code 2.1.332 was tested.
 
 Removal for the plugin path:
 
@@ -271,6 +273,88 @@ Tested: Claude Code 2.1.332, Linux, local scope, revisions `db11ee5` and
 - deleting the clone while the plugin is installed;
 - `/reload-plugins`, and discovery or invocation after a replacement;
 - a real Android application.
+
+## Marketplace distribution verification
+
+Run these steps before a local or remote marketplace install is offered to
+anyone. The first step needs no Claude Code session and makes no network
+call.
+
+### Step 1: Offline readiness check
+
+From the toolkit clone:
+
+```
+python3 scripts/aat.py release-readiness --root . --format json
+```
+
+The `marketplace-distribution` gate, and the `distribution` object in the
+JSON document, come from `release.check_distribution`. Before it reads or
+walks any manifest, asset or pack directory it looks at every path component
+from the toolkit root down, without following it, and refuses the path when
+any component is a symbolic link or a Windows junction, for example a linked
+`.claude`, `.claude-plugin` or `.claude/agents` directory. It then refuses a
+path whose real path lies outside the toolkit. It checks:
+
+- `plugin-manifest`: `.claude-plugin/plugin.json` is strict JSON with a
+  nonblank `name` of lowercase letters, digits and single hyphens, a
+  `version`, `description`, `license`, `author.name`, `skills`, `commands`
+  and a nonempty `agents` list. A trailing newline in the name is refused.
+- `marketplace-manifest`: `.claude-plugin/marketplace.json` is required, as
+  the structural validator requires it. It is strict JSON with a `name`, an
+  `owner.name` and exactly one `plugins` entry named like the plugin; no two
+  entries share a name. That entry's `source` must be
+  `./`, the repository root. A subdirectory source is refused, because the
+  offline archive holds only the root `.claude-plugin/plugin.json`.
+- `version-parity`: the `plugin.json` version is a strict Semantic
+  Versioning 2.0.0 version (no leading zero in a numeric part or numeric
+  prerelease identifier, no empty identifier, no trailing newline) and
+  equals the version `aat --version` reports; a `version` in the
+  marketplace entry must equal it too.
+- `asset-paths`: every `skills`, `commands` and `agents` path is a string
+  that starts with `./`, has no `..` segment or backslash, exists inside the
+  plugin and neither is nor goes through a symbolic link, so an explicit
+  `null` fails; every skill has a `SKILL.md`; every agent file next to the
+  listed ones is listed.
+- `pack-leakage`: no manifest value names `packs/`, no shipped file lies
+  under `packs/`, no listed agent and no shipped skill directory shares a
+  name with a pack agent or skill (commands and other Markdown files are not
+  compared), and every pack keeps `default_enabled` false.
+- `offline-install`: the files the manifests name are written to a
+  reproducible zip in a temporary directory, only after the checks above
+  pass and every payload file passes the path check again. The zip is
+  extracted to a second temporary directory with absolute, `..` and link
+  members refused, compared byte for byte with the source and checked again
+  with the steps above. The archive
+  sha256 and file count are reported, and both directories are removed.
+
+The gate passes only when all six checks pass. The check does not run Claude
+Code, does not contact a marketplace and does not prove that a session
+discovers the installed assets.
+
+### Step 2: Local marketplace install
+
+Run the [Plugin install (local clone)](#plugin-install-local-clone) block from
+a clean clone at the revision checked in step 1, then confirm discovery of the
+two namespaced names as described there.
+
+### Step 3: Remote marketplace install
+
+Not run. A remote marketplace from GitHub is added by its `owner/repo` name
+(Documented). After step 1 passes on the published revision, in a scratch
+app repository:
+
+```
+claude plugin marketplace add synchz/agent-toolkit-for-android --scope local
+claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local
+claude plugin list
+```
+
+Expect `agent-toolkit-for-android` in the list with the version step 1
+reported, then confirm discovery as in step 2. Remove it with the removal
+block of the plugin path. Record the Claude Code version, the revision and
+each exit code in `docs/verification/` before the remote install is
+described as working.
 
 ## Conflict handling (shadowing rules)
 

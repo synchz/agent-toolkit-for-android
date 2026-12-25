@@ -131,6 +131,8 @@ SCRIPT_JUSTIFICATIONS = {
     "perfcompare": {"processes": "reads the git HEAD of the project for a perf record"},
     "recorder": {"writes": "appends the run recording under the run directory of a store "
                            "outside the project"},
+    "release": {"writes": "writes the offline distribution archive and its install "
+                          "rehearsal only in a temporary directory it removes"},
     "reliability": {"writes": "writes fixture projects, checkpoints and installs in temporary "
                               "directories it removes",
                     "processes": "starts and kills a child Python process for the process "
