@@ -70,13 +70,21 @@ Each criterion is checked by fixture tests in `scripts/test_release.py`
    empty identifier (`1.2.3-rc..1`) is refused.
 3. The plugin version equals the version `aat --version` reports, and a
    `version` in the marketplace entry equals it too.
-4. When `marketplace.json` is present it has a `name`, an `owner.name` and
-   exactly one `plugins` entry named like the plugin; repeated names are
+4. `marketplace.json` is required, as the structural validator requires it;
+   a missing file fails `marketplace-manifest` and the install is not run.
+   It has a `name`, an `owner.name` and exactly one `plugins` entry named like the plugin; repeated names are
    refused. That entry's `source` is `./`, the repository root; a
    subdirectory, absolute, `..` or non-path source is refused.
 5. Every `skills`, `commands` and `agents` value is a `./` path string inside
-   the plugin, without `..`, backslash or symbolic link; an explicit `null`
-   fails. Every skill has a `SKILL.md`, the commands directory holds a
+   the plugin, without `..` or backslash; an explicit `null` fails. Before
+   any manifest, asset or pack directory is read or walked, every path
+   component from the toolkit root down, the last one included, is checked
+   without following it and must not be a symbolic link or a Windows
+   junction, so a linked `.claude`, `.claude-plugin`, `.claude/agents`,
+   `.claude/skills` or `commands` directory is refused whether it points
+   inside or outside the toolkit; the real path must also stay inside the
+   toolkit. Every payload file is checked again before the archive is
+   written. Every skill has a `SKILL.md`, the commands directory holds a
    command and every agent file next to a listed agent is listed.
 6. No manifest value names `packs/`, no shipped file lies under `packs/`, no
    listed agent or shipped skill directory shares a name with a pack agent or
@@ -94,7 +102,7 @@ Files and modules:
 
 - `scripts/release.py`: `check_distribution()`, `distribution_gate()`,
   `build_archive()` and `extract_archive()`, with the private helpers
-  `_load_json()`, `_plugin_problems()`, `_marketplace_problems()`,
+  `_load_json()`, `_unsafe_path()`, `_plugin_problems()`, `_marketplace_problems()`,
   `_version_problems()`, `_asset_problems()`, `_pack_problems()` and
   `_install_problems()`, and the `PLUGIN_NAME`, `VERSION`, `PLUGIN_SOURCE`
   and `DISTRIBUTION_CHECKS` constants.
@@ -117,6 +125,20 @@ plugin name and accepts only the `./` source; `_asset_problems()` validates
 an explicit `null` and returns the listed agent and skill directory names;
 `_pack_problems()` compares only those names; `check_distribution()` no
 longer resolves a subdirectory plugin root.
+
+Review fixes in the second round (B06 and N02), in `scripts/release.py`:
+`_unsafe_path()` checks every path component with the structural
+validator's `is_link_or_junction()` and then the real path;
+`_load_json()`, `_asset_problems()`, `_pack_problems()` and
+`_install_problems()` call it before reading or walking a path, so a linked
+parent directory fails the static checks and the offline install is never
+attempted. `marketplace.json` is now required, matching the structural
+validator, instead of being optional; this was the smaller change, because
+the validator already fails a tree without it and this repository ships
+one, so no consumer-visible behaviour changes. `docs/installation.md`
+describes both. `origin/beta` `d005029` was merged in; the `docs-links` gate
+it adds and the `marketplace-distribution` gate are both listed in
+`docs/cli.md` and `docs/release-watch.md`.
 
 CLI: no new command or option. `aat release-readiness` gains the
 `marketplace-distribution` automated gate and a `distribution` object in its
@@ -146,33 +168,44 @@ Schema: no file under `schemas/` is added or changed.
 
 ## Tests and evidence
 
-Run with Python 3.13.5 on Linux on commit `bef80d9` (the review fixes, on
-top of merge commit `5f00119`, the merge of `origin/beta` `300358a` into this
-branch):
+Second review round: run with Python 3.13.5 on Linux on commit `485ab1f`
+(the B06 and N02 fixes, on top of merge commit `e655738`, the merge of
+`origin/beta` `d005029` into this branch). The full suite ran on the tree of
+`485ab1f`.
 
 | Command | Exit code | Result |
 |---|---|---|
-| `python3 -m unittest scripts.test_release scripts.test_security_audit scripts.test_installation_docs scripts.test_reference_docs` | 0 | Ran 210 tests, OK (skipped=1) |
-| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2791 tests, OK (skipped=1) |
+| `python3 -m unittest scripts.test_release` | 0 | Ran 83 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2858 tests, OK (skipped=1) |
 | `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
 | `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
 | `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
 | `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
 
-Before the fixes, a script run against the code at `5f00119` reproduced
-each review finding: a trailing newline matched both patterns, `01.2.3`,
-`1.2.3-rc..1` and `1.2.3-01` were accepted as versions, a duplicate
-marketplace entry and explicit `null` `skills` and `commands` passed every
-check, a command and a skill reference file named like pack assets were
-reported as pack leakage, and a `./sub` source passed the static checks and
-failed only after install. After the fixes each case gives the expected
-result. This page was added after these runs; the documentation tests and
-validator were run again with it, see the pull request summary.
+Before the B06 fix, a script against the merged code reproduced the
+finding: with `.claude` replaced by a symbolic link to a directory inside
+the toolkit, or `.claude/agents` replaced the same way, all six checks
+passed and the offline install ran; with `.claude-plugin` linked to an
+external directory, its manifests were read and only the install's
+containment check failed. After the fix each case fails `plugin-manifest`
+or `asset-paths`, naming the linked component, and the install is not
+attempted. The new tests in `DistributionCase`
+(`test_linked_parent_directory_is_rejected_before_install`,
+`test_linked_pack_directory_is_reported`,
+`test_unsafe_path_checks_every_component_and_the_real_path`,
+`test_payload_paths_are_rechecked_before_the_archive_is_written` and
+`test_marketplace_is_required`) fail on the code before the fix and pass
+after it. This page was updated after these runs; the documentation tests
+and the validator were run again with it, see the pull request summary.
+
+The first round ran on commit `bef80d9` with the same commands: 210
+targeted tests and 2791 tests in the full suite, all OK (skipped=1).
 
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session, a remote marketplace install and an
-Android project build.
+Android project build. The symbolic link tests were run on Linux only; the
+Windows junction branch of `is_link_or_junction()` was not exercised.
 
 ## Follow-ups
 
