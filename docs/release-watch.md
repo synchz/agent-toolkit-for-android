@@ -48,7 +48,8 @@ stage and returns the log, which is how a seeded regression drill is run.
 
 `evaluate_release_readiness(results)` takes the results of the automated
 gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
-`evaluation`, `marketplace-distribution`), each `pass`, `fail` or `not-run`, and returns:
+`evaluation`, `marketplace-distribution`, `docs-links`), each `pass`, `fail` or
+`not-run`, and returns:
 
 - `automatedReady`: every automated gate passed. A missing gate or an unknown
   status counts as not run.
@@ -60,6 +61,17 @@ gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
   publication steps that are never performed: tag push, release creation,
   package, store and marketplace upload. `refuse_publication` raises for
   every one of them.
+
+`check_markdown_links(root)` supplies the `docs-links` gate. It reads
+`README.md`, `CONTRIBUTING.md` and `docs/**/*.md` and reports each relative
+link, with its file and line, whose target does not exist or is outside the
+repository. Fenced code blocks, code spans, external links and in-page
+anchors are skipped, and the fragment of a link is not checked. A source
+file whose real path is outside the repository, through a symbolic link, is
+reported and not read. A `docs` directory that is a symbolic link, or a
+symbolic link to a directory inside `docs`, is reported and never listed. A
+target that cannot be resolved, such as a link loop or a path with a NUL
+byte, is reported as a broken link. It reads files only.
 
 `aat release-readiness` runs the gates and prints this report
 ([cli.md](cli.md#release-readiness)). Its `marketplace-distribution` gate

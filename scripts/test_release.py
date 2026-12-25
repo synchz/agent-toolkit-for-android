@@ -5,13 +5,17 @@ import copy
 import io
 import json
 import os
+import re
+import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
 import unittest.mock
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -246,6 +250,361 @@ class ReadinessCase(unittest.TestCase):
             with self.subTest(step):
                 with self.assertRaises(ValueError):
                     rl.refuse_publication(step)
+
+
+def link_tree(files):
+    """A temporary repository holding `files`, a mapping of relative path to text."""
+    holder = tempfile.TemporaryDirectory()
+    root = Path(holder.name)
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return holder, root
+
+
+class MarkdownLinkCase(unittest.TestCase):
+    def check(self, files):
+        holder, root = link_tree(files)
+        self.addCleanup(holder.cleanup)
+        return rl.check_markdown_links(root)
+
+    def test_valid_links_pass(self):
+        got = self.check({
+            "README.md": "See [docs](docs/a.md), [b](docs/sub/b.md#part) and ![i](docs/i.png).\n"
+                         "[ref]: CONTRIBUTING.md\n",
+            "CONTRIBUTING.md": "[home](README.md) [dir](docs/) [space](docs/a%20b.md)\n",
+            "docs/a.md": "[up](../README.md) [sub](sub/b.md) [anchor](#top) [root](/README.md)\n",
+            "docs/a b.md": "x\n",
+            "docs/i.png": "",
+            "docs/sub/b.md": "[a](../a.md \"title\") [web](https://example.com/x.md) "
+                             "[mail](mailto:x@example.com) [angle](<../a b.md>)\n",
+        })
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["files"], 5)
+        self.assertEqual(got["links"], 12)
+
+    def test_broken_link_fails_with_file_line_and_target(self):
+        got = self.check({
+            "README.md": "fine\n\nSee [gone](docs/missing.md#x).\n",
+            "docs/a.md": "[ok](../README.md)\n[bad ref]: nowhere.md\n",
+        })
+        self.assertFalse(got["ok"])
+        self.assertEqual(
+            [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]],
+            [("README.md", 3, "docs/missing.md#x", "target does not exist"),
+             ("docs/a.md", 2, "nowhere.md", "target does not exist")])
+
+    def test_target_outside_the_repository_fails(self):
+        got = self.check({"docs/a.md": "[out](../../elsewhere.md)\n"})
+        self.assertEqual([p["reason"] for p in got["problems"]],
+                         ["target is outside the repository"])
+
+    def test_code_is_not_read_as_links(self):
+        got = self.check({"docs/a.md": "```\n[x](missing.md)\n```\n"
+                                       "~~~~\n[y](missing.md)\n```\n~~~~\n"
+                                       "Run `[z](missing.md)` here.\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def test_only_readme_contributing_and_docs_are_read(self):
+        got = self.check({"other/a.md": "[bad](missing.md)\n",
+                          "notes.md": "[bad](missing.md)\n",
+                          "docs/deep/er/a.md": "[bad](missing.md)\n"})
+        self.assertEqual([p["file"] for p in got["problems"]], ["docs/deep/er/a.md"])
+
+    def problems_of(self, files):
+        got = self.check(files)
+        return [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]]
+
+    def test_fence_indented_inside_a_list_item_is_code(self):
+        got = self.check({"docs/a.md": "- Step one:\n\n    ```\n    [x](missing.md)\n    ```\n"
+                                       "1. Step two:\n   ~~~\n   [y](missing.md)\n   ~~~\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def test_fence_indented_four_spaces_outside_a_list_is_not_a_fence(self):
+        self.assertEqual(self.problems_of({"docs/a.md": "Text.\n\n    ```\n[x](missing.md)\n"}),
+                         [("docs/a.md", 4, "missing.md", "target does not exist")])
+
+    def test_inline_link_needs_its_closing_parenthesis(self):
+        got = self.check({"docs/a.md": "See [x](missing.md for details.\n"
+                                       "[t](b.md \"A title\") [u](b.md 'single') [v](b.md (paren))\n",
+                          "docs/b.md": ""})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 3)
+
+    def test_destination_on_the_next_line_is_checked(self):
+        self.assertEqual(
+            self.problems_of({"docs/a.md": "Intro.\n\nSee [x](\n  missing.md) and [ok](\nb.md).\n\n"
+                                           "[ref]:\n    gone.md\n",
+                              "docs/b.md": ""}),
+            [("docs/a.md", 3, "missing.md", "target does not exist"),
+             ("docs/a.md", 7, "gone.md", "target does not exist")])
+
+    def test_fence_line_with_trailing_text_does_not_close_the_block(self):
+        self.assertEqual(
+            self.problems_of({"docs/a.md": "```\ncode\n```kotlin\n[in](missing.md)\n```  \n"
+                                           "[after](gone.md)\n"}),
+            [("docs/a.md", 6, "gone.md", "target does not exist")])
+
+    def test_backticks_in_a_destination_are_kept(self):
+        self.assertEqual(
+            self.problems_of({"docs/a.md": "[x](a`b`.md) `[z](missing.md)` ``[w](x`y.md)``\n",
+                              "docs/ab.md": ""}),
+            [("docs/a.md", 1, "a`b`.md", "target does not exist")])
+        got = self.check({"docs/a.md": "[x](a`b`.md)\n", "docs/a`b`.md": ""})
+        self.assertTrue(got["ok"], got["problems"])
+
+    def test_reference_definition_inside_a_code_span_is_skipped(self):
+        got = self.check({"docs/a.md": "`\n[r]: missing.md\n`\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def test_backslash_escapes_are_decoded(self):
+        got = self.check({"docs/a.md": "[x](foo\\(bar\\).md) [y](un\\(open.md) [z](sp%20\\_a.md)\n"
+                                       "[r]: foo\\(bar\\).md\n",
+                          "docs/foo(bar).md": "", "docs/un(open.md": "", "docs/sp _a.md": ""})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 4)
+
+    def link_outside(self, name):
+        """A repository whose `name` is a symbolic link to a Markdown file outside it."""
+        holder, root = link_tree({"docs/ok.md": "[home](ok.md)\n"})
+        self.addCleanup(holder.cleanup)
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        foreign = Path(outside.name).resolve() / "foreign.md"
+        foreign.write_text("[bad](missing.md)\n", encoding="utf-8")
+        link = root / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            link.symlink_to(foreign)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest("symbolic links are not available: %s" % error)
+        return root, foreign
+
+    def test_source_outside_the_repository_through_a_link_is_never_read(self):
+        original = Path.read_text
+        for name in ("README.md", "CONTRIBUTING.md", "docs/deep/linked.md"):
+            with self.subTest(name):
+                root, foreign = self.link_outside(name)
+                read = []
+
+                def recording(path, *args, **kwargs):
+                    read.append(Path(path).resolve())
+                    return original(path, *args, **kwargs)
+
+                with mock.patch.object(Path, "read_text", recording):
+                    got = rl.check_markdown_links(root)
+                self.assertNotIn(foreign, read)
+                self.assertIn((root / "docs/ok.md").resolve(), read)
+                self.assertEqual(
+                    [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]],
+                    [(name, 0, "", "source is outside the repository")])
+                self.assertFalse(got["ok"])
+
+    def test_link_to_a_source_inside_the_repository_is_read(self):
+        holder, root = link_tree({"docs/real.md": "[bad](missing.md)\n"})
+        self.addCleanup(holder.cleanup)
+        try:
+            (root / "README.md").symlink_to(root / "docs/real.md")
+        except (OSError, NotImplementedError) as error:
+            self.skipTest("symbolic links are not available: %s" % error)
+        got = rl.check_markdown_links(root)
+        self.assertEqual([(p["file"], p["reason"]) for p in got["problems"]],
+                         [("README.md", "target does not exist"),
+                          ("docs/real.md", "target does not exist")])
+
+    def test_fence_in_a_list_item_ends_when_a_line_leaves_the_item(self):
+        self.assertEqual(
+            self.problems_of({"docs/a.md": "- Example:\n\n  ```text\n  [in](inside.md)\n\n"
+                                           "Outside the list.\n\n[Broken](missing.md)\n"}),
+            [("docs/a.md", 8, "missing.md", "target does not exist")])
+
+    def test_fence_in_a_list_item_keeps_its_blank_and_indented_lines(self):
+        got = self.check({"docs/a.md": "- Example:\n\n  ```\n  [x](missing.md)\n\n"
+                                       "  [y](missing.md)\n  ```\n- Next:\n\n  ~~~\n"
+                                       "    [z](missing.md)\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def test_top_level_fence_still_runs_to_its_closing_fence(self):
+        got = self.check({"docs/a.md": "```\n[x](missing.md)\n\nText.\n[y](missing.md)\n```\n"
+                                       "~~~\nNo closing fence.\n[z](missing.md)\n"})
+        self.assertTrue(got["ok"], got["problems"])
+        self.assertEqual(got["links"], 0)
+
+    def symlinked_directory(self, name, files):
+        """A repository whose `name` is a symbolic link to a directory outside it holding `files`."""
+        holder, root = link_tree({"README.md": "[ok](CONTRIBUTING.md)\n", "CONTRIBUTING.md": ""})
+        self.addCleanup(holder.cleanup)
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        external = Path(outside.name).resolve()
+        for relative, text in files.items():
+            (external / relative).parent.mkdir(parents=True, exist_ok=True)
+            (external / relative).write_text(text, encoding="utf-8")
+        link = root / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            link.symlink_to(external, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest("symbolic links are not available: %s" % error)
+        return root, external
+
+    def scan_recorded(self, root):
+        """`check_markdown_links(root)` and every directory listed or file read meanwhile."""
+        seen = []
+        scandir, read_text = os.scandir, Path.read_text
+
+        def listing(path=".", *args, **kwargs):
+            seen.append(Path(path).resolve())
+            return scandir(path, *args, **kwargs)
+
+        def reading(path, *args, **kwargs):
+            seen.append(Path(path).resolve())
+            return read_text(path, *args, **kwargs)
+
+        with mock.patch.object(rl.os, "scandir", listing), \
+                mock.patch.object(Path, "read_text", reading), \
+                mock.patch.object(Path, "rglob", side_effect=AssertionError("rglob")):
+            got = rl.check_markdown_links(root)
+        return got, seen
+
+    def test_symlinked_docs_directory_outside_the_repository_fails_unlisted(self):
+        for label, files in (("empty", {}),
+                             ("populated", {"a.md": "[bad](missing.md)\n",
+                                            "sub/b.md": "[bad](missing.md)\n"})):
+            with self.subTest(label):
+                root, external = self.symlinked_directory("docs", files)
+                got, seen = self.scan_recorded(root)
+                self.assertFalse(got["ok"])
+                self.assertEqual(
+                    [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]],
+                    [("docs", 0, "", "source directory is outside the repository")])
+                self.assertEqual(got["files"], 2)
+                self.assertFalse([p for p in seen if p == external or external in p.parents],
+                                 seen)
+
+    def test_symlinked_directory_inside_docs_is_reported_unlisted(self):
+        root, external = self.symlinked_directory("docs/linked", {"a.md": "[bad](missing.md)\n"})
+        (root / "docs/real.md").write_text("[home](../README.md)\n", encoding="utf-8")
+        got, seen = self.scan_recorded(root)
+        self.assertFalse(got["ok"])
+        self.assertEqual(
+            [(p["file"], p["line"], p["target"], p["reason"]) for p in got["problems"]],
+            [("docs/linked", 0, "", "source directory is outside the repository")])
+        self.assertEqual(got["files"], 3)
+        self.assertIn((root / "docs/real.md").resolve(), seen)
+        self.assertFalse([p for p in seen if p == external or external in p.parents], seen)
+
+    def test_symlinked_directory_to_a_place_inside_the_repository_is_reported(self):
+        holder, root = link_tree({"docs/real/a.md": "[bad](missing.md)\n"})
+        self.addCleanup(holder.cleanup)
+        try:
+            (root / "docs/alias").symlink_to(root / "docs/real", target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest("symbolic links are not available: %s" % error)
+        self.assertEqual(
+            [(p["file"], p["reason"]) for p in rl.check_markdown_links(root)["problems"]],
+            [("docs/alias", "source directory is a symbolic link and is not followed"),
+             ("docs/real/a.md", "target does not exist")])
+
+    def test_unresolvable_targets_are_link_problems(self):
+        holder, root = link_tree({"docs/a.md": "[loop](loop)\n[nul](a%00b.md)\n"
+                                               "[ok](../README.md)\n",
+                                  "README.md": ""})
+        self.addCleanup(holder.cleanup)
+        try:
+            (root / "docs/loop").symlink_to(root / "docs/loop")
+        except (OSError, NotImplementedError) as error:
+            self.skipTest("symbolic links are not available: %s" % error)
+        got = rl.check_markdown_links(root)
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["links"], 3)
+        problems = [(p["file"], p["line"], p["target"]) for p in got["problems"]]
+        self.assertEqual(problems, [("docs/a.md", 1, "loop"), ("docs/a.md", 2, "a%00b.md")])
+        self.assertEqual(got["problems"][1]["reason"], "target path cannot be resolved")
+        self.assertIn(got["problems"][0]["reason"],
+                      ("target does not exist", "target path cannot be resolved"))
+
+    def test_unresolvable_target_errors_are_link_problems(self):
+        got_errors = []
+        for error in (RuntimeError("Symlink loop"), OSError(40, "Too many levels")):
+            holder, root = link_tree({"docs/a.md": "[x](b.md)\n"})
+            self.addCleanup(holder.cleanup)
+            original = Path.resolve
+
+            def failing(path, *args, _error=error, **kwargs):
+                if path.name == "b.md":
+                    raise _error
+                return original(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "resolve", failing):
+                got_errors.append(rl.check_markdown_links(root)["problems"])
+        for problems in got_errors:
+            self.assertEqual([(p["line"], p["target"], p["reason"]) for p in problems],
+                             [(1, "b.md", "target path cannot be resolved")])
+
+    def test_this_repository_has_no_broken_links(self):
+        got = rl.check_markdown_links(ROOT)
+        self.assertEqual(got["problems"], [])
+        self.assertGreater(got["links"], 0)
+
+
+WALKTHROUGH = ROOT / "docs" / "demo-walkthrough.md"
+
+
+def walkthrough_git_commands():
+    """The shell lines of the walkthrough that create the sample repository."""
+    text = WALKTHROUGH.read_text(encoding="utf-8")
+    start = text.index('git -C "$DEMO" init')
+    return text[start:text.index("```", start)]
+
+
+class DemoWalkthroughCase(unittest.TestCase):
+    def test_prerequisites_name_git_2_29(self):
+        before = WALKTHROUGH.read_text(encoding="utf-8").split("## 1.")[0]
+        self.assertIn("Git 2.29 or newer", before)
+        self.assertIn("--object-format", before)
+
+    def test_sample_repository_uses_sha1_and_never_signs(self):
+        commands = walkthrough_git_commands()
+        self.assertIn('git -C "$DEMO" init -q --object-format=sha1\n', commands)
+        commit = commands.split('add .\n', 1)[1]
+        self.assertIn("-c commit.gpgsign=false", commit)
+        self.assertIn('commit -qm "Demo project"', commit)
+
+    @unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git and sh are needed")
+    def test_sample_commands_give_a_40_character_revision_under_hostile_git_settings(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        demo = Path(work.name) / "demo-app"
+        demo.mkdir()
+        (demo / "file.txt").write_text("x\n", encoding="utf-8")
+        config = Path(work.name) / "gitconfig"
+        config.write_text("[init]\n\tdefaultObjectFormat = sha256\n"
+                          "[commit]\n\tgpgsign = true\n"
+                          "[gpg]\n\tprogram = %s\n" % (Path(work.name) / "no-signer"),
+                          encoding="utf-8")
+        env = dict(os.environ, DEMO=str(demo), GIT_CONFIG_GLOBAL=str(config),
+                   GIT_CONFIG_NOSYSTEM="1", HOME=work.name)
+        done = subprocess.run(["sh", "-ec", walkthrough_git_commands()], env=env,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        head = subprocess.run(["git", "-C", str(demo), "rev-parse", "HEAD"], env=env,
+                              capture_output=True, text=True, timeout=60).stdout.strip()
+        self.assertRegex(head, r"^[0-9a-f]{40}$")
+
+    def test_doctor_exit_zero_is_not_described_as_all_ok(self):
+        text = WALKTHROUGH.read_text(encoding="utf-8")
+        self.assertNotIn("every required check is OK", text)
+        explanation = text[text.index("Exit 0:"):]
+        explanation = re.sub(r"\s+", " ", explanation[:explanation.index("## 3.")])
+        self.assertIn("Exit 0: no required check failed.", explanation)
+        self.assertIn("`UNVERIFIED`", explanation)
+        self.assertIn("Read the unverified count as well as the exit code.", explanation)
 
 
 class ReadinessCliCase(unittest.TestCase):
