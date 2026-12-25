@@ -153,14 +153,22 @@ def gerund(verb):
 _VERBS = "|".join(sorted(ACTION_VERBS, key=len, reverse=True))
 _GERUNDS = "|".join(sorted((gerund(v) for v in ACTION_VERBS), key=len, reverse=True))
 ACTION_VERB_RE = re.compile(r"(?<![a-z0-9])(?:%s|%s)(?![a-z0-9])" % (_VERBS, _GERUNDS))
-# A joiner and the action verb after it. "and", "&" and "plus" also take a
-# gerund ("and adding tests"); a comma takes the plain verb only, so ", making
-# sure" or a comma between file names does not count. "drag and drop" and
-# "search and replace" name one feature.
+# A joiner and the action verb or gerund after it: "and", "&", "plus", "+",
+# "or", "then", ";", a "/" with spaces around it, a full stop that ends a
+# sentence and a comma ("fix X and add Y", "fix X; then add Y", "fix X. Add
+# Y", "fix X, adding Y"). A "/" inside a path or "and/or", a full stop inside
+# a file name or number and a comma between file names do not count, because
+# _joiner_text() keeps only the stand-alone forms and no verb follows them.
 ACTION_JOIN_RE = re.compile(
-    r"(?:(?<![a-z0-9])(?<!drag )(?<!find )(?<!search )(?:and|plus|&) "
-    r"(?:(?:also|then|please|to) )?(?:%s|%s)|, (?:(?:also|then|please) )?(?:%s))(?![a-z0-9])"
-    % (_VERBS, _GERUNDS, _VERBS))
+    r"(?:(?<![a-z0-9])(?:and|plus|or|then)|&|\+|/|;|,|(?<!e g )(?<!i e )\.) "
+    r"(?:(?:also|then|please|to) )?(?!making sure )(?:%s|%s)(?![a-z0-9])"
+    % (_VERBS, _GERUNDS))
+# Phrases that name one feature, although they read as a joiner and a verb:
+# "drag and drop", "find and replace" and "search and replace", also with "&".
+# Only these whole phrases are exempt; "search and add" still joins two tasks.
+ONE_FEATURE_PHRASES = frozenset({"drag and drop", "drag & drop", "find and replace",
+                                 "find & replace", "search and replace",
+                                 "search & replace"})
 
 # Security words that name a security boundary on their own. Each is matched
 # as a whole identifier, class name or file name (Session, Pin.kt, Otp) and as
@@ -176,8 +184,8 @@ IDENTIFIER_SECURITY_TERMS = SECURITY_NAME_WORDS | frozenset({
     "login", "logout", "signin", "passwd", "credential", "permission", "payment", "billing",
     "secret", "oauth", "passkey"})
 # Security words that are ordinary English as a lowercase prose word ("pin the
-# header", "the key point"). As one word they count only when capitalized or
-# written as a file name.
+# header", "the key point"). As one word they count only when capitalized,
+# written as a file name or written as code in backticks (`pin`, `key`).
 PROSE_SECURITY_WORDS = frozenset({"key", "keys", "pin", "pins"})
 # Parts after "key" that make it keyboard input rather than a secret, as in
 # KeyEvent or onKeyDown.
@@ -248,8 +256,11 @@ def _matches(pattern, text):
 
 
 def _joiner_text(text):
-    """Like normalize(), but "&" and "," are kept as words of their own."""
-    return re.sub(r" ,", ",", " ".join(re.findall(r"[a-z0-9]+|[&,]", str(text).casefold())))
+    """Like normalize(), but "&", ",", ";", a "/" or "+" with white space on both
+    sides and a full stop before white space are kept as words of their own.
+    "app/src/main/Foo.kt", "and/or", "c++", "1.5" and "v2.0.1" keep none."""
+    tokens = re.findall(r"[a-z0-9]+|[&,;]|(?<!\S)[/+](?!\S)|\.(?=\s)", str(text).casefold())
+    return re.sub(r" ([,;])", r"\1", " ".join(tokens))
 
 
 def action_conjunctions(text):
@@ -257,16 +268,24 @@ def action_conjunctions(text):
 
     "fix the crash and add a unit test", "fix crash in cart & add a unit
     test", "fix the crash plus add a unit test", "fix the crash, add a unit
-    test" and "fix the crash and adding tests" join two actions. "fix the
-    crash in HomeScreen.kt and HomeViewModel.kt", "fix A.kt, B.kt" or "add a
-    header and a footer" joins two objects of one action and is not reported.
+    test", "fix the crash and adding tests", "fix the crash; then add a unit
+    test", "fix the crash or add a unit test", "fix the crash / add a unit
+    test", "fix the crash. Add a unit test" and "fix the crash, adding a unit
+    test" join two actions. "fix the crash in HomeScreen.kt and
+    HomeViewModel.kt", "fix A.kt, B.kt", "add a header and a footer" or "add
+    drag and drop" joins two objects of one action, or names one feature, and
+    is not reported.
     A phrase counts only when an action verb or its gerund also comes before
     it.
     """
     joined = _joiner_text(text)
     found = set()
     for match in ACTION_JOIN_RE.finditer(joined):
-        if ACTION_VERB_RE.search(joined[:match.start()]):
+        before = joined[:match.start()]
+        previous = re.findall(r"[a-z0-9]+", before)[-1:]
+        if " ".join(previous + [match.group(0)]) in ONE_FEATURE_PHRASES:
+            continue
+        if ACTION_VERB_RE.search(before):
             found.add(match.group(0))
     return sorted(found)
 
@@ -298,17 +317,24 @@ def _security_part(parts, index):
 FILE_SUFFIX_RE = re.compile(r"\.(?:%s)(?![\w-])" % "|".join(FILE_EXTENSIONS), re.IGNORECASE)
 
 
+# A Markdown code span such as `pin` or `key`, which marks code, not prose.
+CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
+
+
 def _single_security_word(text, match):
     """Whether a one-part identifier is a security name word on its own:
-    Session, Otp, Pin.kt or auth. A lowercase "key" or "pin" counts only as a
-    file name; "Key" before a key input word (Key events) and "Tokens" after
-    "design" do not count."""
+    Session, Otp, Pin.kt, `pin` or auth. A lowercase "key" or "pin" counts
+    only as a file name or inside backticks; "Key" before a key input word
+    (Key events) and "Tokens" after "design" do not count."""
     word = match.group(0).casefold()
     base = word[:-1] if word.endswith("s") and word[:-1] in SECURITY_NAME_WORDS else word
     if base not in SECURITY_NAME_WORDS:
         return False
     as_file = bool(FILE_SUFFIX_RE.match(text, match.end()))
-    if word in PROSE_SECURITY_WORDS and not as_file and not match.group(0)[0].isupper():
+    as_code = any(span.start() < match.start() and match.end() < span.end()
+                  for span in CODE_SPAN_RE.finditer(text))
+    if (word in PROSE_SECURITY_WORDS and not as_file and not as_code
+            and not match.group(0)[0].isupper()):
         return False
     before = re.findall(r"[a-z0-9]+", text[:match.start()].casefold())[-1:]
     after = re.findall(r"[a-z0-9]+", text[match.end():].casefold())[:1]

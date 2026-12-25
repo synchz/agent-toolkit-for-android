@@ -232,6 +232,80 @@ class EscalationCase(unittest.TestCase):
                 self.assertEqual(fast_path.action_conjunctions(request), [])
                 self.assertNotIn("multiple_tasks", fast_path.escalation_hits(request))
 
+    def multiple_tasks_matched(self, request):
+        result = self.assert_escalates(request, "multiple_tasks", fast_path.ORCHESTRATE)
+        return [m for e in result["escalations"] if e["code"] == "multiple_tasks"
+                for m in e["matched"]]
+
+    def test_drag_find_and_search_before_another_action(self):
+        for request, phrase in (
+                ("Fix the crash in search and add a unit test", "and add"),
+                ("Fix the crash in drag and add a unit test", "and add"),
+                ("Fix the crash in find and add a unit test", "and add"),
+                ("fix the crash in search & add a unit test", "& add"),
+                ("fix the crash in search and remove the old banner", "and remove"),
+                ("add drag and drop and add a unit test", "and add"),
+                ("fix search and replace and add a unit test", "and add")):
+            with self.subTest(request=request):
+                self.assertIn(phrase, self.multiple_tasks_matched(request))
+
+    def test_drag_and_drop_find_and_search_and_replace_are_one_feature(self):
+        for request in ("add drag and drop to the cart list", "add drag & drop to the cart list",
+                        "add find and replace to the notes editor",
+                        "add find & replace to the notes editor",
+                        "fix search and replace in the notes editor",
+                        "fix search & replace in the notes editor"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.action_conjunctions(request), [])
+                self.assertNotIn("multiple_tasks", fast_path.escalation_hits(request))
+
+    def test_semicolon_joins_two_actions(self):
+        self.assertIn("; add", self.multiple_tasks_matched(
+            "fix the crash in cart; add a unit test"))
+
+    def test_semicolon_then_joins_two_actions(self):
+        self.assertIn("; then add", self.multiple_tasks_matched(
+            "fix the crash in cart; then add a unit test"))
+
+    def test_then_joins_two_actions(self):
+        self.assertIn("then add", self.multiple_tasks_matched(
+            "fix the crash in cart then add a unit test"))
+
+    def test_spaced_slash_joins_two_actions(self):
+        self.assertIn("/ add", self.multiple_tasks_matched(
+            "fix the crash in cart / add a unit test"))
+
+    def test_spaced_plus_sign_joins_two_actions(self):
+        self.assertIn("+ add", self.multiple_tasks_matched(
+            "fix the crash in cart + add a unit test"))
+
+    def test_or_joins_two_actions(self):
+        self.assertIn("or add", self.multiple_tasks_matched(
+            "fix the crash in cart or add a unit test"))
+
+    def test_full_stop_joins_two_actions(self):
+        self.assertIn(". add", self.multiple_tasks_matched(
+            "fix the crash in cart. Add a unit test"))
+
+    def test_gerund_after_comma_joins_two_actions(self):
+        self.assertIn(", adding", self.multiple_tasks_matched(
+            "fix the crash in cart, adding a unit test"))
+
+    def test_harmless_slash_full_stop_and_or_and_comma_list(self):
+        for request in ("fix the crash in app/src/main/Foo.kt",
+                        "fix the null check in app/src/main/java/cart/CartScreen.kt",
+                        "set the line height to 1.5 in CartScreen.kt",
+                        "fix the crash in the cart screen on version 2.0.1",
+                        "fix the crash when the user taps and/or swipes the card",
+                        "fix the padding of the title, subtitle, icon and badge",
+                        "fix the crash, e.g. a null check in CartScreen.kt",
+                        "fix the C++ crash in native_cart.cpp"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.action_conjunctions(request), [])
+                self.assertNotIn("multiple_tasks", fast_path.escalation_hits(request))
+        result = decide("fix the crash in app/src/main/Foo.kt")
+        self.assertTrue(result["eligible"], result["escalations"])
+
     def test_gerund(self):
         self.assertEqual([fast_path.gerund(v) for v in ("add", "remove", "fix", "write", "debug",
                                                         "drop", "clean up", "redo")],
@@ -321,6 +395,25 @@ class EscalationCase(unittest.TestCase):
         for request in ("apply DesignTokens to the card", "handle the KeyEvent in SearchView"):
             with self.subTest(decide=request):
                 self.assertNotIn("security_sensitive", codes(decide(request)))
+
+    def test_backticked_security_words_are_code_whatever_their_case(self):
+        for request, identifier in (
+                ("Fix the crash in `pin`", "pin"),
+                ("Fix the crash when `key` is null", "key"),
+                ("fix the crash when `keys` is empty", "keys"),
+                ("fix the crash in `pins`", "pins"),
+                ("fix the crash when `session` is null", "session")):
+            with self.subTest(request=request):
+                self.assertIn(identifier, self.security_matched(request))
+
+    def test_prose_pin_and_key_stay_prose_outside_backticks(self):
+        for request in ("pin the header to the top of the list",
+                        "the key point is the padding of the card",
+                        "fix the padding of `CartHeader` and pin the header",
+                        "fix the `Key events` handler in SearchView"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.security_identifiers(request), [])
+                self.assertNotIn("security_sensitive", fast_path.escalation_hits(request))
 
     def test_identifier_parts(self):
         self.assertEqual(fast_path.identifier_parts("LoginViewModel"),

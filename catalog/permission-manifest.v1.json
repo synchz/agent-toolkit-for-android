@@ -1118,7 +1118,7 @@
       "path": "scripts/fast_path.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "c067b9f060f6fb5288095e6de382e755d86e647b4ee2f48b9ff01e192dac7c74",
+      "sha256": "7bee4796931c3676857477afa0e11090fd2f2f60f6c9e6335d32d65f37c16182",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2957,7 +2957,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "0c8f3677007e61f88d3b7ba628ae4262e4973b62b7d6705d3ec65aac80e332c6",
+  "contentSha256": "726d07a99c5dce23dc4495c5f87833b061580b23a1b0358df16170c37f584ee6",
   "counts": {
     "agent": 17,
     "command": 11,

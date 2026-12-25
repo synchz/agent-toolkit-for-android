@@ -927,22 +927,32 @@ A request is eligible when every rule holds:
   or SDK level upgrade (`release_or_upgrade`); a new app or product brief
   (`greenfield_brief`); the whole app or every screen (`broad_scope`); several
   tasks joined by "and then", "as well as" and the like, two action clauses
-  joined by "and", "&", "plus" or a comma ("fix the crash and add a unit
-  test", "fix crash in cart & add a unit test", "fix the crash plus add a
-  unit test", "fix the crash, add a unit test": an action verb such as add,
-  remove, fix, update or improve right after the joiner, with another action
-  verb or its gerund before it; after "and", "&" and "plus" a gerund also
-  counts, as in "fix the crash and adding tests"), or more than one list item
-  (`multiple_tasks`). A joiner between two objects of one action
-  ("HomeScreen.kt and HomeViewModel.kt", "A.kt, B.kt", "a header and a
-  footer", "Tom & Jerry"), and "drag and drop", "find and replace" and
-  "search and replace", do not escalate.
+  joined by "and", "&", "plus", "+", "or", "then", ";", "; then", a "/"
+  with spaces around it, a full stop between sentences or a comma ("fix the
+  crash and add a unit test", "fix crash in cart & add a unit test", "fix
+  the crash plus add a unit test", "fix the crash in cart; then add a unit
+  test", "fix the crash in cart / add a unit test", "fix the crash in cart.
+  Add a unit test", "fix the crash, add a unit test": an action verb such
+  as add, remove, fix, update or improve, or its gerund, right after the
+  joiner, with another action verb or its gerund before it, as in "fix the
+  crash and adding tests" or "fix the crash in cart, adding a unit test"),
+  or more than one list item (`multiple_tasks`). A joiner between two
+  objects of one action ("HomeScreen.kt and HomeViewModel.kt", "A.kt, B.kt",
+  "a header and a footer", "Tom & Jerry"), a "/" inside a path such as
+  `app/src/main/Foo.kt` or in "and/or" with no action after it, a full stop
+  inside a file name, version or decimal (`Foo.kt`, `2.0.1`, `1.5`),
+  ", making sure" and ", e.g.", and the whole phrases "drag and drop",
+  "find and replace" and "search and replace" (also with "&"), do not
+  escalate. "search and add a unit test" or "drag and add a unit test"
+  still does.
 - An identifier, class name or file name that is or contains a security
   word escalates as `security_sensitive`. The words session, PIN, OTP, auth,
   token, key, crypto, keystore, biometric and password match as the whole
   name (`Session.kt`, `Pin.kt`, `Otp`, `Auth`) and as a part of a camelCase,
   PascalCase or snake_case one (`SessionManager`, `otp_input`); a lowercase
-  prose "key" or "pin" counts only as a file name. The parts of a compound
+  prose "key" or "pin" counts only as a file name or as code in backticks
+  (`` `pin` ``, `` `key` ``), so "pin the header" and "the key point" do not
+  escalate. The parts of a compound
   name are also matched against login, logout, sign-in, credential,
   permission, payment, billing, secret and passkey, singular or plural, with
   `auth`, `authent`, `authori` and `crypt` also as a prefix.
