@@ -41,21 +41,28 @@ and archived on Jenkins. No template writes, removes or publishes any other
 project path, such as an `aat-out/` directory the project uses for its own
 reports. On GitLab a job fails, without changing the directory, if the
 checkout already has `aat-toolkit-evidence/`, including as a symbolic link,
-and uploads nothing from it: the job creates the `pipeline-<CI_PIPELINE_ID>`
-folder, the only path its artifacts name, only after its own `mkdir` of
-`aat-toolkit-evidence` succeeded, and a commit cannot already hold a folder
-named after a pipeline that did not exist yet, unless a project deliberately
-commits one under that reserved name with a guessed id. The records a failed
-job wrote are still uploaded. On Jenkins the first step fails, without
+and uploads nothing from it: the job copies its records into a staging
+folder it makes only after its own `mkdir` of `aat-toolkit-evidence`
+succeeded, writes the `.aat-toolkit-complete` marker last, and only then
+renames the staging folder to `pipeline-<CI_PIPELINE_ID>`, the only path its
+artifacts name. A job that stops before the marker leaves no such folder and
+uploads nothing, and a commit cannot already hold a folder named after a
+pipeline that did not exist yet, unless a project deliberately commits one
+under that reserved name with a guessed id. The gate job fails unless the
+folder it unpacks carries the marker. The records a failed job wrote are
+still uploaded. On Jenkins the first step fails, without
 changing anything in it, if `aat-toolkit-evidence` is a symbolic link or
 holds anything the template did not create and mark with a
 `.aat-toolkit-owned` file. `post` `always` sets the pipeline variable
 `aatEvidenceCopied`, which no shell step, environment variable or build
-parameter can set, only after it created the folder and copied every record;
-it fails the build when the folder was made during the build or a copy
-failed, and nothing is archived, after a success or a failure, unless that
-variable is true. Only the two records are archived, never another file in
-the folder. A run that passes without both files fails:
+parameter can set, only after it created the folder and copied every record,
+and writes the `.aat-toolkit-complete` marker in this build's folder only
+after at least one record was copied into it; it fails the build when the
+folder was made during the build or a copy failed. Nothing is archived,
+after a success or a failure, unless that variable is true and the marker is
+then found, a regular file with this build's text in a real folder; a
+passing build without it fails. Only the two records are archived, never
+another file in the folder. A run that passes without both files fails:
 GitHub checks that both files exist and are not empty in a step that runs
 only when every check before it passed, before the upload, and Jenkins
 checks both files before it archives them. The GitHub upload runs also after
@@ -181,9 +188,14 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   only in `post`. Later steps find the run directory through `AAT_RUN_DIR`.
   A run directory is removed only when it is a real directory, not a symbolic
   link, with that mark for this job and nothing but the mark, `toolkit` and
-  `out` in it, and only `inspect.json` and `evidence.json` in `out`: this
-  build's in `post` `cleanup`, and one an earlier build of the job left, for
-  example after an abort, in the first step. Anything else in
+  `out` in it, and only `inspect.json` and `evidence.json` in `out`, and when
+  its path is absolute, its last part is `aat-toolkit-run.*` and its parent,
+  with every link resolved, is `$WORKSPACE_TMP` with every link resolved; the
+  last part itself is not resolved, so a link is not followed. An
+  `AAT_RUN_DIR` anywhere else is left even when it carries the mark. Such a
+  directory is removed in two places: this build's in `post` `cleanup`, and
+  one an earlier build of the job left, for example after an abort, in the
+  first step. Anything else in
   `$WORKSPACE_TMP`, including a consumer directory or a symbolic link whose
   name matches, and the fixed `aat-toolkit` and `aat-toolkit-out-*` names
   earlier versions of the template used, is left in place, and no link is
@@ -306,7 +318,11 @@ passing build without evidence fails. On Jenkins an `aat-toolkit-evidence`
 folder the build makes, populated with this build's `build-<BUILD_NUMBER>`
 folder, the record names and a private file, fails the build and nothing of
 it is archived, and a failed build archives only its two records, not
-another file beside them. On GitLab a checkout that already has
+another file beside them. On Jenkins and GitLab a refused directory
+publishes nothing even when it holds the exact completion marker, and a copy
+that leaves no marker publishes nothing; on Jenkins `post` `cleanup` leaves a
+marked directory whose real parent is not `$WORKSPACE_TMP`. On GitLab a
+checkout that already has
 `aat-toolkit-evidence/` with its own `notes.txt`, `inspect.json` and
 `evidence.json` fails the inspect job, and the verify job when it is
 reached, and none of those files is uploaded. On Jenkins a project's own

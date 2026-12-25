@@ -14,9 +14,10 @@
 //
 // Evidence goes to aat-toolkit-evidence/build-<BUILD_NUMBER> in the
 // workspace, and only its inspect.json and evidence.json are archived, and
-// only after post always created that folder and copied them, so a reused
-// workspace never publishes the evidence of an earlier build and a folder the
-// build made is never published. The template marks every folder
+// only after post always created that folder, copied them and wrote its
+// .aat-toolkit-complete marker, so a reused workspace never publishes the
+// evidence of an earlier build and a folder the build made is never
+// published. The template marks every folder
 // it creates there with a .aat-toolkit-owned file. A build fails before it
 // changes anything if aat-toolkit-evidence is a symbolic link, lacks the mark
 // or holds anything the template did not create; only the template's own
@@ -27,9 +28,10 @@
 // mktemp creates in WORKSPACE_TMP, named aat-toolkit-run.<BUILD_TAG>.<random>,
 // with a .aat-toolkit-owned mark naming this job. A run directory is removed
 // only when it is a real directory, not a symbolic link, with that mark and
-// nothing but the mark, toolkit and out in it: this build's in post cleanup,
-// and one an earlier build of this job left in the toolkit stage. No other
-// path in WORKSPACE_TMP is removed, and no symbolic link is followed.
+// nothing but the mark, toolkit and out in it, and whose parent is
+// WORKSPACE_TMP itself once both real paths are resolved: this build's in post
+// cleanup, and one an earlier build of this job left in the toolkit stage. No
+// other path is removed, and no symbolic link is followed.
 //
 // The shell blocks use single-quoted Groovy strings, so every $ is expanded by
 // the shell and never by Groovy.
@@ -83,6 +85,7 @@ pipeline {
                     # only after every entry has been shown to be the template's.
                     AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
                     AAT_MARK=.aat-toolkit-owned
+                    AAT_DONE=.aat-toolkit-complete
                     aat_owned() { [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$1/$AAT_MARK" ] && [ ! -L "$1/$AAT_MARK" ]; }
                     aat_foreign() {
                         echo "$1 was not created by this template; nothing in aat-toolkit-evidence is changed" >&2
@@ -99,13 +102,13 @@ pipeline {
                             for file in "$entry"/* "$entry"/.*; do
                                 case "${file##*/}" in (.|..) continue ;; esac
                                 [ -e "$file" ] || [ -L "$file" ] || continue
-                                case "${file##*/}" in ("$AAT_MARK"|inspect.json|evidence.json) ;; (*) aat_foreign "$file" ;; esac
+                                case "${file##*/}" in ("$AAT_MARK"|"$AAT_DONE"|inspect.json|evidence.json) ;; (*) aat_foreign "$file" ;; esac
                                 [ -f "$file" ] && [ ! -L "$file" ] || aat_foreign "$file"
                             done
                         done
                         for entry in "$AAT_EVIDENCE"/build-*; do
                             if [ -d "$entry" ]; then
-                                rm -f "$entry/inspect.json" "$entry/evidence.json" "$entry/$AAT_MARK"
+                                rm -f "$entry/inspect.json" "$entry/evidence.json" "$entry/$AAT_DONE" "$entry/$AAT_MARK"
                                 rmdir "$entry"
                             fi
                         done
@@ -140,13 +143,26 @@ pipeline {
                             [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
                         done
                     }
+                    # A run directory is removed only when it is an absolute path
+                    # whose last part is aat-toolkit-run.* and whose parent, with
+                    # every link in it resolved, is WORKSPACE_TMP with every link in
+                    # it resolved. The last part itself is not resolved, so a link
+                    # named like a run directory is not followed; aat_run_owned
+                    # refuses it.
+                    aat_run_inside() {
+                        case "$1" in (/*/aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                        case "${1##*/}" in (aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                        aat_parent="$(cd -P -- "${1%/*}" 2>/dev/null && pwd -P)" || return 1
+                        aat_tmp="$(cd -P -- "${WORKSPACE_TMP:-}" 2>/dev/null && pwd -P)" || return 1
+                        [ -n "${WORKSPACE_TMP:-}" ] && [ "$aat_parent" = "$aat_tmp" ]
+                    }
                     # Run directories of earlier builds of this job that post did
                     # not remove, for example after an abort, go only when each
                     # is shown to be the template's; anything else is left.
                     mkdir -p "$WORKSPACE_TMP"
                     for aat_stale in "$WORKSPACE_TMP"/aat-toolkit-run.*; do
                         [ -e "$aat_stale" ] || [ -L "$aat_stale" ] || continue
-                        if aat_run_owned "$aat_stale"; then
+                        if aat_run_inside "$aat_stale" && aat_run_owned "$aat_stale"; then
                             rm -rf -- "$aat_stale"
                         else
                             echo "$aat_stale was not created by this template for this job; it is left in place" >&2
@@ -234,10 +250,13 @@ pipeline {
             // only from this build's directory and only into a folder this
             // step creates and marks. The toolkit stage removed the template's
             // folder, so anything found there now was made by someone else.
-            // aatEvidenceCopied becomes true only when the copy succeeded.
-            // Exit status 4 means there was no run directory to copy from,
-            // after an earlier step had failed; any other failure, the
-            // refusal included, fails the build.
+            // Only after the folder was created and at least one record was
+            // copied into it does the step write the .aat-toolkit-complete
+            // marker, which success and unsuccessful check before they
+            // archive anything. aatEvidenceCopied becomes true only when the
+            // copy succeeded. Exit status 4 means there was no run directory
+            // to copy from, after an earlier step had failed; any other
+            // failure, the refusal included, fails the build.
             script {
                 def aatCopy = sh(returnStatus: true, script: '''
                     set -eu
@@ -253,9 +272,13 @@ pipeline {
                     echo "created by Jenkinsfile.aat-checks" > "$AAT_EVIDENCE/.aat-toolkit-owned"
                     mkdir "$AAT_BUILD"
                     echo "created by Jenkinsfile.aat-checks" > "$AAT_BUILD/.aat-toolkit-owned"
-                    for f in "$AAT_RUN_DIR/out"/*.json; do
-                        if [ -f "$f" ] && [ ! -L "$f" ]; then cp "$f" "$AAT_BUILD/"; fi
+                    aat_copied=no
+                    for f in "$AAT_RUN_DIR/out/inspect.json" "$AAT_RUN_DIR/out/evidence.json"; do
+                        if [ -f "$f" ] && [ ! -L "$f" ]; then cp "$f" "$AAT_BUILD/"; aat_copied=yes; fi
                     done
+                    if [ "$aat_copied" = yes ]; then
+                        echo "complete: build $BUILD_NUMBER of job $JOB_NAME" > "$AAT_BUILD/.aat-toolkit-complete"
+                    fi
                 ''')
                 aatEvidenceCopied = aatCopy == 0
                 if (aatCopy != 0 && aatCopy != 4) {
@@ -264,11 +287,21 @@ pipeline {
             }
         }
         success {
-            // A passing build must have copied and produced both records; only
-            // those two are archived.
+            // A passing build must have copied and produced both records and
+            // written the marker; only those two records are archived.
             script {
-                if (!aatEvidenceCopied) {
-                    error 'the evidence was not copied into aat-toolkit-evidence'
+                def aatComplete = aatEvidenceCopied && sh(returnStatus: true, script: '''
+                    set -u
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    [ -d "$AAT_EVIDENCE" ] && [ ! -L "$AAT_EVIDENCE" ] || exit 1
+                    [ -d "$AAT_BUILD" ] && [ ! -L "$AAT_BUILD" ] || exit 1
+                    [ -f "$AAT_BUILD/.aat-toolkit-complete" ] && [ ! -L "$AAT_BUILD/.aat-toolkit-complete" ] || exit 1
+                    IFS= read -r aat_line < "$AAT_BUILD/.aat-toolkit-complete" || exit 1
+                    [ "$aat_line" = "complete: build $BUILD_NUMBER of job $JOB_NAME" ]
+                ''') == 0
+                if (!aatComplete) {
+                    error 'the evidence of this build is not complete in aat-toolkit-evidence; nothing is archived'
                 }
             }
             sh '''
@@ -282,17 +315,29 @@ pipeline {
             // A failed build may have stopped before writing any record, or
             // before it showed that aat-toolkit-evidence is the template's.
             // Only when always copied this build's records into the folder it
-            // created are they archived, and only the two of them.
+            // created and wrote the marker are they archived, and only the two
+            // of them; without the marker nothing is archived.
             script {
-                if (aatEvidenceCopied) {
+                def aatComplete = aatEvidenceCopied && sh(returnStatus: true, script: '''
+                    set -u
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    [ -d "$AAT_EVIDENCE" ] && [ ! -L "$AAT_EVIDENCE" ] || exit 1
+                    [ -d "$AAT_BUILD" ] && [ ! -L "$AAT_BUILD" ] || exit 1
+                    [ -f "$AAT_BUILD/.aat-toolkit-complete" ] && [ ! -L "$AAT_BUILD/.aat-toolkit-complete" ] || exit 1
+                    IFS= read -r aat_line < "$AAT_BUILD/.aat-toolkit-complete" || exit 1
+                    [ "$aat_line" = "complete: build $BUILD_NUMBER of job $JOB_NAME" ]
+                ''') == 0
+                if (aatComplete) {
                     archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json", allowEmptyArchive: true, followSymlinks: false
                 }
             }
         }
         cleanup {
             // This build's run directory goes last, after every record was
-            // copied, and only when it is still the template's; a directory
-            // the build changed into something else is left in place.
+            // copied, and only when it is still the template's and still in
+            // WORKSPACE_TMP; a directory the build changed into something
+            // else, or one anywhere else, is left in place.
             sh '''
                 set -u
                 # A run directory is the template's only if it is a real
@@ -317,11 +362,24 @@ pipeline {
                         [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
                     done
                 }
+                # A run directory is removed only when it is an absolute path
+                # whose last part is aat-toolkit-run.* and whose parent, with
+                # every link in it resolved, is WORKSPACE_TMP with every link in
+                # it resolved. The last part itself is not resolved, so a link
+                # named like a run directory is not followed; aat_run_owned
+                # refuses it.
+                aat_run_inside() {
+                    case "$1" in (/*/aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                    case "${1##*/}" in (aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                    aat_parent="$(cd -P -- "${1%/*}" 2>/dev/null && pwd -P)" || return 1
+                    aat_tmp="$(cd -P -- "${WORKSPACE_TMP:-}" 2>/dev/null && pwd -P)" || return 1
+                    [ -n "${WORKSPACE_TMP:-}" ] && [ "$aat_parent" = "$aat_tmp" ]
+                }
                 if [ -n "${AAT_RUN_DIR:-}" ]; then
-                    if aat_run_owned "$AAT_RUN_DIR"; then
+                    if aat_run_inside "$AAT_RUN_DIR" && aat_run_owned "$AAT_RUN_DIR"; then
                         rm -rf -- "$AAT_RUN_DIR"
                     else
-                        echo "$AAT_RUN_DIR is no longer the template's run directory; it is left in place" >&2
+                        echo "$AAT_RUN_DIR is no longer the template's run directory in WORKSPACE_TMP; it is left in place" >&2
                     fi
                 fi
             '''

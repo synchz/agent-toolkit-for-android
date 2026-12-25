@@ -97,13 +97,19 @@ aat-inspect:
     # aat-toolkit-evidence is the template's own directory. mkdir without -p
     # fails if the checkout already has it, so no existing file is
     # overwritten; a project's own aat-out is never touched. Only the folder
-    # named after this pipeline's id is published, and it is made only after
-    # that mkdir succeeded, so a directory the checkout already had, and any
-    # file in it, is never uploaded: its id did not exist when the commit was
-    # made.
+    # named after this pipeline's id is published. The records are copied
+    # into a staging folder made after that mkdir succeeded, the
+    # .aat-toolkit-complete marker is written last, and only then is the
+    # staging folder renamed to the published name. A directory the checkout
+    # already had, and any file in it, is never uploaded: its id did not
+    # exist when the commit was made. A job that stops before the marker
+    # leaves no published folder, so nothing is uploaded.
     - mkdir aat-toolkit-evidence
-    - mkdir "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
-    - cp "$AAT_OUT/inspect.json" "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/"
+    - mkdir aat-toolkit-evidence/.aat-toolkit-staging
+    - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/.aat-toolkit-staging/
+    - |
+      echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete
+    - mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
   artifacts:
     when: always
     expire_in: 14 days
@@ -115,7 +121,8 @@ aat-verify:
   # No earlier artifact is unpacked into the checkout, so it stays clean. The
   # evidence is written outside the checkout and copied into
   # aat-toolkit-evidence only after every verify command has run, also when
-  # one of them failed, into the same per-pipeline folder as aat-inspect.
+  # one of them failed, into the same per-pipeline folder as aat-inspect, by
+  # way of a staging folder that is renamed only after the marker is written.
   needs:
     - job: aat-inspect
       artifacts: false
@@ -124,7 +131,13 @@ aat-verify:
     - |
       AAT_STATUS=0
       python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" verify --root "$CI_PROJECT_DIR" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$AAT_OUT/evidence.json" || AAT_STATUS=$?
-      { mkdir aat-toolkit-evidence && mkdir "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" && cp "$AAT_OUT"/*.json "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/"; } || AAT_STATUS=1
+      {
+        mkdir aat-toolkit-evidence &&
+          mkdir aat-toolkit-evidence/.aat-toolkit-staging &&
+          cp "$AAT_OUT"/*.json aat-toolkit-evidence/.aat-toolkit-staging/ &&
+          echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete &&
+          mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      } || AAT_STATUS=1
       exit "$AAT_STATUS"
   artifacts:
     when: always
@@ -138,6 +151,13 @@ aat-gate:
     - job: aat-verify
       artifacts: true
   script:
+    # The verify job's folder must carry the marker it writes last.
+    - |
+      AAT_DONE="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/.aat-toolkit-complete"
+      { [ -f "$AAT_DONE" ] && [ ! -L "$AAT_DONE" ] && IFS= read -r aat_line < "$AAT_DONE" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || {
+        echo "the evidence of pipeline $CI_PIPELINE_ID is not complete" >&2
+        exit 3
+      }
     - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
     - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/evidence.json" --revision "$REVISION"
 
