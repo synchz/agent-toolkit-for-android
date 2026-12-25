@@ -110,11 +110,21 @@ step environment variables. The script compares `<base>...<head>` with
   to their closing tag, `<?` to `?>`, `<!` and a letter (such as
   `<!DOCTYPE`) to `>`, `<![CDATA[` to `]]>`, and a block tag such as
   `<div>` or `<details>`, or a complete tag alone on a line that does not
-  continue a paragraph, to the next blank line. An unclosed HTML block runs
-  to the end of the document. The check fails closed, not counting the
-  heading, on a heading on the same line as the end of a comment
-  (`<!-- c -->## Requirement`), on headings after a code span that crosses
-  lines and contains `<!--`, and on setext headings.
+  continue a paragraph, to the next blank line. A tag line after a list
+  item or block quote line, indented less than the item's content (a tag
+  line never continues a block quote), ends the container and starts a
+  block, even after lazy continuation lines or a fence in the container,
+  so `- item` followed by `<span>` and headings hides those headings. An
+  unclosed HTML block runs to the end of the document. A `<!--` inside a
+  `<script>`, `<style>` or `<textarea>` block is text. The check fails
+  closed, not counting the heading, on a heading on the same line as the
+  end of a comment (`<!-- c -->## Requirement`), on headings after a code
+  span that crosses lines and contains `<!--`, on setext headings, on
+  headings after a `<!--` inside any other HTML block (a browser reads it
+  as a comment), and on headings right after a tag line that follows a
+  paragraph indented by two or more spaces, which may be in a list item.
+  Container tracking is approximate; when unsure, the check lets an HTML
+  block start, which hides headings rather than counting them.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve or git fails to read a changed
   feature doc at the head revision. A feature doc deleted on the head

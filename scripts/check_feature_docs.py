@@ -45,13 +45,22 @@ Pass and fail:
   up to `?>`; `<!` and a letter, such as `<!DOCTYPE`, up to `>`;
   `<![CDATA[` up to `]]>`; and a block tag such as `<div>`, `<details>` or
   `<table>`, or a complete open or closing tag alone on a line that does not
-  continue a paragraph, up to the next blank line. An HTML block that is
-  never closed runs to the end of the document.
+  continue a paragraph, up to the next blank line. A tag line after a list
+  item or block quote line, indented less than the item's content (a tag
+  line never continues a block quote), ends the container and starts a
+  block, even after lazy continuation lines or a fence in the container.
+  An HTML block that is never closed runs to the end of the document. A
+  `<!--` inside a `<script>`, `<style>` or `<textarea>` block is text.
 - These fail closed (the heading does not count, though Markdown may render
   it): a heading on the same line as the end of a comment
   (`<!-- c -->## Requirement`), any heading after a code span that crosses
-  lines and contains `<!--`, and setext headings (text underlined with `=`
-  or `-`).
+  lines and contains `<!--`, setext headings (text underlined with `=`
+  or `-`), headings after a `<!--` inside an HTML block other than
+  `<script>`, `<style>` or `<textarea>` (a browser reads it as a comment),
+  and headings right after a tag line that follows a paragraph indented by
+  two or more spaces (it may be in a list item). Container tracking is
+  approximate: when unsure, the check lets an HTML block start, which hides
+  headings rather than counting them.
 
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
 (a revision that does not resolve, no merge base, git missing or failing,
@@ -121,6 +130,8 @@ _HTML_TAG_LINE = re.compile(
     r"^ {0,3}(?:<(?P<open>[A-Za-z][A-Za-z0-9-]*)(?:%s)*[ \t]*/?>"
     r"|</(?P<close>[A-Za-z][A-Za-z0-9-]*)[ \t]*>)[ \t]*$" % _ATTRIBUTE)
 _RAW_TAG_NAMES = frozenset(_RAW_TAGS.split("|"))
+# Blocks whose content HTML reads as text: a `<!--` in them is not a comment.
+_RAW_TEXT_OPEN = re.compile(r"^ {0,3}<(?:script|style|textarea)(?:[ \t>]|$)", re.I)
 
 # Lines that are not paragraph text, used only to decide whether a type 7
 # HTML block may start on the next line.
@@ -131,6 +142,7 @@ _SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 _TABLE_DELIMITER = re.compile(
     r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
+_QUOTED = float("inf")
 
 
 GIT_CONFIG = ("-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
@@ -286,6 +298,58 @@ def _is_paragraph_text(line, in_paragraph):
                 or _html_block_end(rest, False) is not None)
 
 
+def _indent(line):
+    """The number of leading spaces of `line`; a tab counts as four."""
+    width = 0
+    for char in line:
+        if char == " ":
+            width += 1
+        elif char == "\t":
+            width += 4
+        else:
+            break
+    return width
+
+
+def _paragraph_reach(line, reach):
+    """The indent a later tag line needs to continue the paragraph `line` is in.
+
+    `line` is paragraph text and `reach` is the value for the paragraph open
+    before it, or None when none was open. A complete tag line indented by
+    at least the result continues the paragraph, so it cannot start a type 7
+    HTML block; a tag line indented less ends the containers of the
+    paragraph and may start one. A top-level paragraph gives 0. A paragraph
+    in a block quote gives infinity, since a tag line, which starts with
+    `<`, never continues a block quote. A paragraph in a list item gives the
+    item's content column, counting every space after the marker. A line
+    without container markers keeps the reach of the paragraph it continues,
+    lazily or not. A new paragraph indented by two or more spaces might be
+    in a list item that a blank line did not end, so its own indent is
+    used. Each estimate errs high, which lets a type 7 block start and hides
+    headings rather than counting them.
+    """
+    rest, column, quoted, content = line, 0, False, None
+    while not _THEMATIC_BREAK.match(rest):
+        marker = _CONTAINER.match(rest)
+        if marker is None:
+            break
+        after = rest[marker.end():]
+        if marker.group().lstrip(" ").startswith(">"):
+            quoted = True
+        else:
+            content = column + marker.end() + _indent(after)
+        column += marker.end()
+        rest = after
+    if quoted:
+        return _QUOTED
+    if content is not None:
+        return content
+    if reach is not None:
+        return reach
+    indent = _indent(line)
+    return indent if indent >= 2 else 0
+
+
 def headings(text):
     """The Markdown ATX headings of `text`, normalized.
 
@@ -301,17 +365,28 @@ def headings(text):
     `</pre>`, `</script>`, `</style>` or `</textarea>`; `<?` to `?>`;
     `<!` and a letter to `>`; `<![CDATA[` to `]]>`; a block tag such as
     `<div>`, `<details>` or `<table>`, or a complete open or closing tag
-    alone on a line that does not continue a paragraph, to a blank line. An
-    HTML block or fence that is never closed runs to the end of the document.
-    A `<!--` inside an HTML block still opens a comment.
+    alone on a line that does not continue a paragraph, to a blank line. A
+    tag line indented less than the content of the list item or block quote
+    holding the open paragraph ends those containers and starts a block,
+    even after lazy continuation lines (see `_paragraph_reach`). An HTML
+    block or fence that is never closed runs to the end of the document.
+    A `<!--` inside a `<script>`, `<style>` or `<textarea>` block is text.
+    A `<!--` inside any other HTML block opens a comment, since that HTML is
+    passed through and a browser reads it as one.
     """
-    found, fence, in_comment, html_end = [], None, False, None
-    in_paragraph = in_table = False
+    found, fence, in_comment, html_end, html_raw = [], None, False, None, False
+    reach, in_table = None, False
     for line in text.splitlines():
         if fence is not None:
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = None
+            continue
+        if html_end is not None and html_raw:
+            close = html_end.search(line)
+            if close:
+                html_end = None
+                in_comment = _strip_comments(line[close.end():], False)[1]
             continue
         started_in_comment = in_comment
         visible, in_comment = _strip_comments(line, in_comment)
@@ -320,29 +395,36 @@ def headings(text):
                 html_end = None
             continue
         if started_in_comment:
-            in_paragraph = False
+            reach = None
             continue
         if _BLANK.match(line):
-            in_paragraph = in_table = False
+            reach, in_table = None, False
             continue
         opening = _FENCE_OPEN.match(line)
         if opening and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
-            fence, in_comment, in_paragraph = opening.group(1), False, False
+            fence, in_comment, reach = opening.group(1), False, None
             continue
-        end = _html_block_end(line, in_paragraph)
+        end = _html_block_end(line, reach is not None and _indent(line) >= reach)
         if end is not None:
-            in_paragraph = False
-            if not end.search(line):
+            reach = None
+            close = end.search(line)
+            html_raw = bool(_RAW_TEXT_OPEN.match(line))
+            if html_raw:
+                in_comment = bool(close) and _strip_comments(line[close.end():], False)[1]
+            if not close:
                 html_end = end
             continue
         heading = _HEADING.match(visible)
         if heading and _HEADING.match(line):
             found.append(_normalize(heading.group(1)))
-            in_paragraph = False
+            reach = None
             continue
-        if in_paragraph and "|" in line and _TABLE_DELIMITER.match(line):
+        if reach is not None and "|" in line and _TABLE_DELIMITER.match(line):
             in_table = True
-        in_paragraph = not in_table and _is_paragraph_text(line, in_paragraph)
+        if not in_table and _is_paragraph_text(line, reach is not None):
+            reach = _paragraph_reach(line, reach)
+        else:
+            reach = None
     return found
 
 

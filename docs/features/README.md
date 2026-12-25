@@ -13,10 +13,13 @@ inside fenced code blocks or HTML comments do not count; a `<!--` inside inline 
 does not start a comment. Only column-0 ATX headings count: headings
 inside raw HTML blocks, such as `<pre>`, `<script>`, `<details>` or
 `<div>` up to their end as CommonMark defines it, do not count, and neither
-do setext headings (text underlined with `=` or `-`). A heading on the same
-line as the end of a comment (`<!-- c -->## Requirement`) and any heading
-after a code span that crosses lines and contains `<!--` also do not count;
-the check fails closed on them. Files in subdirectories, such as images, index
+do setext headings (text underlined with `=` or `-`). A tag line such as
+`<span>` right after a list item or block quote line, and not indented into
+it, starts such a block. A heading on the same line as the end of a comment
+(`<!-- c -->## Requirement`), any heading after a code span that crosses
+lines and contains `<!--`, and headings after a `<!--` inside an HTML block
+other than `<script>`, `<style>` or `<textarea>` also do not count; the
+check fails closed on them. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The

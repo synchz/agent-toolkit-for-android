@@ -347,10 +347,95 @@ class FeatureDocsGateTests(unittest.TestCase):
     def test_complete_tag_line_does_not_interrupt_a_paragraph(self):
         tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
         self.assertEqual(cfd.missing_sections("Some text\n<span>\n" + tight), [])
-        self.assertEqual(cfd.missing_sections("- item\n<span>\n" + tight), [])
+        self.assertEqual(cfd.missing_sections("Some text\n  more\n<span>\n" + tight), [])
         # A block tag (type 6) does interrupt a paragraph.
         self.assertEqual(cfd.missing_sections("Some text\n<div>\n" + tight),
                          list(cfd.SECTIONS))
+
+    # B05: a tag line indented less than the content of a list item or block
+    # quote ends the container, so a type 7 block starts there, even after
+    # lazy continuation lines; the paragraph in the container does not stop it.
+
+    def test_complete_tag_line_after_a_list_item_or_block_quote_starts_a_block(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        cases = {
+            "bullet": "- item\n",
+            "ordered": "1. item\n",
+            "ordered with a parenthesis": "1) item\n",
+            "block quote": "> quote\n",
+            "nested list": "- a\n  - b\n",
+            "list in a block quote": "> - item\n",
+            "list item continuation": "- item\n  more\n",
+            "lazy list line": "- item\nlazy\n",
+            "lazy block quote line": "> quote\nlazy\n",
+            "list item paragraph after a blank line": "- item\n\n  para\n",
+            "tag indented less than the content": "1. item\n ",
+            "tag indented less than a wide content": "-    item\n  ",
+        }
+        for name, prefix in cases.items():
+            with self.subTest(container=name):
+                self.assertEqual(cfd.missing_sections(prefix + "<span>\n" + tight),
+                                 list(cfd.SECTIONS))
+
+    def test_complete_tag_line_inside_a_list_item_or_block_quote_continues_it(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("- item\n  <span>\n", "> quote\n> <span>\n",
+                       "1. item\n   <span>\n", "- item\n  more\n  <span>\n",
+                       "- item\nlazy\n  <span>\n", "> - item\n>   <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), [])
+
+    def test_complete_tag_line_after_a_fence_in_a_container_starts_a_block(self):
+        # N06: a fence in a block quote or list item ends with its container;
+        # the tag line after it starts a type 7 block.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("> ```\n> code\n", "> ~~~\n> code\n", "> ```\n> code\n> ```\n",
+                       "- ```\n  code\n", "- ```\n  code\n  ```\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + "<span>\n" + tight),
+                                 list(cfd.SECTIONS))
+
+    def test_tag_line_after_a_list_item_fails_end_to_end(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        self.assert_doc_fails_with_all_sections_missing("- item\n<span>\n" + tight)
+
+    def test_type_1_tag_names_must_end(self):
+        # `<scriptx>` is not `<script>`: alone on a line it is a type 7 tag,
+        # which cannot interrupt a paragraph and ends at a blank line.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for line in ("<scriptx>", "<prex>", "<stylesheet>", "<textareas>"):
+            with self.subTest(line=line):
+                self.assertEqual(cfd.missing_sections("Text\n" + line + "\n" + tight), [])
+                self.assertEqual(cfd.missing_sections(line + "\n\n" + tight), [])
+                self.assertEqual(cfd.missing_sections(line + "\n" + tight),
+                                 list(cfd.SECTIONS))
+        for line in ("<script>", "<script type=x>", "<script\t", "<script"):
+            with self.subTest(line=line):
+                self.assertEqual(cfd.missing_sections("Text\n" + line + "\n\n" + tight),
+                                 list(cfd.SECTIONS))
+
+    def test_comment_marker_in_a_raw_text_block_is_text(self):
+        # In <script>, <style> and <textarea>, `<!--` is text; a comment opened
+        # after the closing tag on the same line still counts.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for block in ("<textarea>\n<!--\n</textarea>", "<script>x <!-- y</script>",
+                      "<style>\n<!--\n</style>", "<script>\n<!--\n</pre>"):
+            with self.subTest(block=block):
+                self.assertEqual(cfd.missing_sections(block + "\n\n" + tight), [])
+        for block in ("<textarea>a</textarea> <!--", "<style>\n</style> <!--"):
+            with self.subTest(block=block):
+                self.assertEqual(cfd.missing_sections(block + "\n\n" + tight),
+                                 list(cfd.SECTIONS))
+
+    def test_comment_marker_in_other_html_blocks_opens_a_comment(self):
+        # That HTML is passed through, and a browser reads `<!--` in it as a
+        # comment that hides what follows, so the check fails closed.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for block in ("<pre>\n<!--\n</pre>", "<div>\n<!--", "<span>\n<!--"):
+            with self.subTest(block=block):
+                self.assertEqual(cfd.missing_sections(block + "\n\n" + tight),
+                                 list(cfd.SECTIONS))
+                self.assertEqual(cfd.missing_sections(block + "\n-->\n\n" + tight), [])
 
     def test_ordinary_text_starting_with_a_tag_is_not_an_html_block(self):
         tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
@@ -506,6 +591,8 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
                 self.assertIn("fail", flat)
                 self.assertIn("`<!-- c -->## Requirement`", flat)
                 self.assertIn("setext headings", flat)
+                self.assertIn("after a list item or block quote line", flat)
+                self.assertIn("`<script>`, `<style>` or `<textarea>`", flat)
 
     def test_pull_request_template_names_every_section(self):
         template = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
