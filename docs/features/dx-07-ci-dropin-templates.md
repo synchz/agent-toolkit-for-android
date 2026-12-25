@@ -134,6 +134,9 @@ conflicted in the same four test lists, which now list both
 The generated catalog files merged without conflict, and regenerating them
 made no change.
 
+Merging `beta` at d005029 (pull request #121) into this branch, after the
+temporary-directory fix below, had no conflicts.
+
 A later review found that the Jenkins first step ran
 `rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*`,
 which removed any consumer directory or symbolic link with a matching name;
