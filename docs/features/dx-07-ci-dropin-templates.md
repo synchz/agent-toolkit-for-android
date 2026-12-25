@@ -162,6 +162,9 @@ conflicted in the same four test lists, which now list both
 `docs/roadmap.md`, which keeps both this branch's DX-07 sentence and beta's
 DX-03 sentence. Regenerating the catalog files made no change.
 
+Merging `beta` at 6da1c4b (pull request #119, DX-01) into this branch had no
+conflicts.
+
 A later review found that the Jenkins first step ran
 `rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*`,
 which removed any consumer directory or symbolic link with a matching name;
