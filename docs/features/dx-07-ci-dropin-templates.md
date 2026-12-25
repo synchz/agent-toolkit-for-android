@@ -31,13 +31,15 @@ template tests is in [ci.md](../ci.md#workflow).
      `ci/aat-checks.yml`, name it in `include:`, and override the hidden
      `.aat-toolkit` job for the stage, `AAT_TOOLKIT_SHA` and the image pinned
      by digest ([Including the GitLab template](../ci-templates.md#including-the-gitlab-template)).
+     The inspect and verify jobs upload
+     `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`.
 3. **Run the checks on Jenkins.**
    - Actor: an Android team with a Jenkins declarative pipeline.
    - Goal: archive per-build evidence without touching the project's own
      files.
    - Flow: copy `templates/ci/Jenkinsfile.aat-checks` to `Jenkinsfile` or the
      job's script path, replace the toolkit commit and the image digest, and
-     run the job. Evidence is archived from
+     run the job. `inspect.json` and `evidence.json` are archived from
      `aat-toolkit-evidence/build-<BUILD_NUMBER>/`.
 4. **Upgrade the toolkit.**
    - Actor: the team that owns a copied template.
@@ -75,6 +77,15 @@ each is checked by `scripts/test_ci_templates.py`.
 - On Jenkins, a symbolic link or unmarked content in `aat-toolkit-evidence`
   fails the build with consumer files unchanged, and a reused workspace never
   archives an earlier build's evidence.
+- No template publishes a directory whose ownership it refused. On Jenkins
+  nothing is archived, after a success or a failure, unless `post` `always`
+  created this build's folder and copied every record into it, which it
+  records in the pipeline variable `aatEvidenceCopied`; only `inspect.json`
+  and `evidence.json` are archived. On GitLab the jobs upload only
+  `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`, which they create only
+  after their own `mkdir aat-toolkit-evidence` succeeded; a checkout that
+  already has `aat-toolkit-evidence/` uploads none of its files, while the
+  records a failed verify job wrote are still uploaded.
 - On Jenkins, the toolkit copy and the records live in a run directory that
   `mktemp -d` creates per build in `$WORKSPACE_TMP`, named
   `aat-toolkit-run.<BUILD_TAG>.<random>` with an ownership mark naming the
@@ -165,6 +176,36 @@ and `GitLabStructure.test_after_script_removes_only_this_jobs_directory`.
 Each of the new pipeline and structural tests fails or errors against the
 previous templates.
 
+A seventh review found that both templates could still publish consumer
+files after refusing their directory. On Jenkins, `post` `unsuccessful`
+archived `aat-toolkit-evidence/build-<BUILD_NUMBER>/*.json` whenever the run
+directory existed, also after `post` `always` had refused a folder the build
+made, so a file such as `private.json` there was archived; this was
+reproduced with the template's own steps. On GitLab, `artifacts: when:
+always` with `paths: aat-toolkit-evidence/` uploaded a directory the checkout
+already had after `mkdir` refused it, `notes.txt`, `inspect.json` and
+`evidence.json` included; this was reproduced in the simulated pipeline.
+Jenkins now archives only the two records, and only when the pipeline
+variable `aatEvidenceCopied`, which `post` `always` sets after a successful
+copy and which no shell step, environment variable or build parameter can
+set, is true; the copy runs with `set -eu`, so a failed copy fails the build
+and archives nothing. GitLab now writes each job's records into
+`aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/`, created only after its
+`mkdir aat-toolkit-evidence` succeeded, uploads only that folder, and the
+gate reads its `evidence.json` from there. The ownership checks of the
+previous round are unchanged, and the structural test that the two Jenkins
+`aat_run_owned` checks are identical is kept. Regression tests in
+`scripts/test_ci_templates.py`:
+`JenkinsPipelineRun.test_evidence_directory_made_by_the_build_is_not_archived`,
+`JenkinsPipelineRun.test_only_the_two_records_are_archived_after_a_failure`,
+`GitLabPipelineRun.test_refused_evidence_directory_is_not_uploaded_by_inspect`,
+`GitLabPipelineRun.test_refused_evidence_directory_is_not_uploaded_by_verify`,
+the updated `GitLabPipelineRun.test_existing_toolkit_evidence_directory_is_not_overwritten`,
+and the structural checks in
+`JenkinsStructure.test_evidence_is_per_build_and_removed_only_when_owned`
+and `EvidenceDirectory.test_each_template_publishes_only_the_toolkit_directory`.
+Each of the four new pipeline tests failed against the previous templates.
+
 ## Out of scope and known limits
 
 - No real provider pipeline run: the templates have not been run on GitHub
@@ -172,8 +213,15 @@ previous templates.
   commands locally with a stub `gradlew`, so they do not show that the
   complete pipelines work on a real runner, executor or Jenkins controller.
   In particular, the Jenkins `script { env.AAT_RUN_DIR = sh(returnStdout:
-  true, ...) }` step and the `post` `cleanup` condition are simulated by the
-  test harness, not run by Jenkins.
+  true, ...) }` step, the `post` `always` step that sets `aatEvidenceCopied`
+  from an `sh(returnStatus: true, ...)` status and calls `error`, the guard
+  in `post` `unsuccessful`, the comma-separated `archiveArtifacts` patterns
+  and the `post` `cleanup` condition are simulated by the test harness, not
+  run by Jenkins. The GitLab runner's expansion of `$CI_PIPELINE_ID` in
+  `artifacts:paths`, which GitLab documents, is also simulated.
+- On GitLab, a project that deliberately commits
+  `aat-toolkit-evidence/pipeline-<id>/` for the id a future pipeline will get
+  would have that folder uploaded by that pipeline, although the job fails.
 - No native provider linter has run: `glab ci lint` for the GitLab template
   and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
   locally or in the toolkit's CI. Their tests are skipped unless the tool is
@@ -195,14 +243,14 @@ previous templates.
 
 ## Tests and evidence
 
-Run on 8c103fe (tree c0dee71), which holds the temporary-directory fix on top
-of the merge of `beta` at 6e1a4ed, with Python 3.13.5, Linux:
+Run on 1fbaaf1 (tree 1714ae9), which holds the evidence publication fix on
+top of 3745051, with Python 3.13.5, Linux:
 
-- `python3 -m unittest scripts.test_ci_templates`: exit 0, 96 tests, OK,
+- `python3 -m unittest scripts.test_ci_templates`: exit 0, 100 tests, OK,
   3 skipped (actionlint was not on `PATH` and `AAT_CI_PROVIDER_LINT` was not
   set, so the three provider linter tests did not run).
-- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 2900
-  tests, OK, 4 skipped; the skipped tests were not listed by name.
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 3010 tests, OK, 4 skipped; the skipped
+  tests were not listed by name.
 - `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
 - `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`,
   0 errors, 0 warnings.
