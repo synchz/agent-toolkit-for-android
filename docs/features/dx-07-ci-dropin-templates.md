@@ -341,10 +341,18 @@ there.
 
 ## Out of scope and known limits
 
-- No real provider pipeline run: the templates have not been run on GitHub
-  Actions, GitLab CI/CD or Jenkins infrastructure. The tests run their shell
-  commands locally with a stub `gradlew`, so they do not show that the
-  complete pipelines work on a real runner, executor or Jenkins controller.
+- GitHub Actions has two successful real runs, GitLab CI/CD and Jenkins
+  have none. The GitHub template, copied unchanged apart from the toolkit
+  commit, passed on a GitHub-hosted runner in the consumer Focus Garden on
+  toolkit `fb6d55a`: run 51847641208 is documented in detail, and for the
+  later run 51848570835 only its conclusion, success, is recorded; see
+  [dx-07-ci-templates-real-runs.md](../verification/dx-07-ci-templates-real-runs.md).
+  Both runs took the passing path only; the template's failure paths on
+  GitHub are covered by the local simulation alone. The GitLab template and
+  the Jenkinsfile have not run on a GitLab runner or a Jenkins controller.
+  The tests run their shell commands locally with a stub `gradlew`, so they
+  do not show that those pipelines work on a real runner, executor or
+  controller.
   In particular, the Jenkins `script { env.AAT_RUN_DIR = sh(returnStdout:
   true, ...) }` step, the `post` `always` step that sets `aatEvidenceCopied`
   from an `sh(returnStatus: true, ...)` status and calls `error`, the
@@ -368,11 +376,20 @@ there.
   and the upload are separate steps, so a process the build left running
   could still create or change the folder in between; on a shell executor
   that is outside the trust model.
-- No native provider linter has run: `glab ci lint` for the GitLab template
-  and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
-  locally or in the toolkit's CI. Their tests are skipped unless the tool is
-  installed and `AAT_CI_PROVIDER_LINT=1` is set. actionlint runs in the
-  toolkit's CI and is skipped locally when it is not on `PATH`.
+- Native linters ran locally on `fb6d55a`, outside the toolkit's tests:
+  actionlint 1.7.7 with shellcheck on the GitHub template (no findings),
+  shellcheck 0.10.0 on the run and script blocks of the GitHub and GitLab
+  templates (no findings for GitHub; one info-level SC2015 note for GitLab,
+  on the guard at template line 113, whose behaviour is intended), yamllint 1.38.0 in relaxed mode
+  (line-length warnings only) and the Jenkins `declarative-linter` on
+  Jenkins 2.580.3 (`Jenkinsfile successfully validated.`). The Jenkins
+  linter needs the Docker Pipeline plugin, which provides the `docker` agent
+  type; without it the linter reports `Invalid agent type docker`, so a
+  consumer controller needs that plugin. `glab ci lint` for the GitLab
+  template has not run. In the toolkit's own tests, the `glab ci lint` and
+  `declarative-linter` tests are still skipped unless the tool is installed
+  and `AAT_CI_PROVIDER_LINT=1` is set; actionlint runs in the toolkit's CI
+  and is skipped locally when it is not on `PATH`.
 - A GitLab job directory whose `after_script` never ran, for example because
   the runner stopped, is not removed by a later job.
 - No record is signed: the evidence seal is a digest, not authenticated
@@ -414,6 +431,9 @@ and publication check on top of 91654d5, with Python 3.13.5, Linux:
   `test_failing_gradle_task_fails_verify_and_uploads_nothing`.
 - Not run: any real GitHub Actions, GitLab CI/CD or Jenkins execution,
   `glab ci lint` and the Jenkins `declarative-linter`.
+  Later, on `fb6d55a`, the GitHub template ran on GitHub Actions and the
+  Jenkins `declarative-linter` and other native linters ran locally; see
+  [dx-07-ci-templates-real-runs.md](../verification/dx-07-ci-templates-real-runs.md).
 
 Earlier round:
 
@@ -454,9 +474,12 @@ CI run: see the pull request checks.
 
 ## Follow-ups
 
-- Run each template once on its real CI system and record the commands and
-  results in a record under `docs/verification/`.
-- Run `glab ci lint` on the GitLab template and the Jenkins
-  `declarative-linter` on the Jenkinsfile, and record the results.
+- Run the GitLab template in a GitLab project with a runner, and the
+  Jenkinsfile on a Jenkins controller with Pipeline: Declarative and Docker
+  Pipeline installed, and record the commands and results in
+  [dx-07-ci-templates-real-runs.md](../verification/dx-07-ci-templates-real-runs.md).
+  The GitHub Actions runs and the native linter results are recorded there.
+- Run `glab ci lint` on the GitLab template, which needs a GitLab project and
+  a signed-in `glab`, and record the result.
 - Add a `scripts.test_ci_templates` row to the test module table in
   [development.md](../development.md).
