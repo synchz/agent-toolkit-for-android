@@ -365,4 +365,11 @@ GitLab template and the Jenkins `declarative-linter` command
 Otherwise each test is skipped with the reason. The tests download no tool.
 The toolkit's own CI installs actionlint and requires that test to run (see
 [ci.md](ci.md#workflow)); the GitLab and Jenkins linters are not run there.
-The templates have not been run on GitHub Actions, GitLab CI/CD or Jenkins.
+The GitHub Actions template, copied unchanged apart from the toolkit commit,
+ran on a GitHub-hosted runner in a real consumer repository, the Focus Garden
+Android app, with the Gradle JVM unit test task `:app:testDebugUnitTest`; see
+[verification/dx-07-ci-templates-real-runs.md](verification/dx-07-ci-templates-real-runs.md).
+That run took the passing path only: the negative paths of the template were
+not exercised on GitHub and are covered only by the local simulation. No
+emulator or device took part. The GitLab template and the Jenkinsfile have
+not been run on GitLab CI/CD or Jenkins.

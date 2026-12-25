@@ -28,8 +28,13 @@ Observed.
 | Emulator action | `reactivecircus/android-emulator-runner` pinned to `a421e43855164a8197daf9d8d40fe71c6996bb0d`; `api-level` 34, `target` `google_apis`, `arch` `x86_64`, `profile` `pixel_6`, 4 cores, `-no-snapshot`, SwiftShader graphics, KVM enabled |
 | Device (`device.txt`) | `sdk_gphone64_x86_64`, API 34, ABI `x86_64`, fingerprint `google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.050/12077443:userdebug/dev-keys` |
 | Baseline APK | `./gradlew :app:assembleDebug` in a worktree at Focus Garden `875ce00851a07010b493d74f1ec49d82518d9988` (`875ce00`) |
-| Candidate APK | `./gradlew :app:assembleDebug` at the checked-out revision of `a82d566` |
+| Candidate APK | `./gradlew :app:assembleDebug` at `a46dc53`, the merge revision the job checked out for head `a82d566` |
 | APK SHA-256 (`apk-sha256.txt`) | both `a5ed6a135a0d46199d4c8c0b1a7f3d5b602605d6fa017049d4c2383913e7e283` |
+| Evidence artifact | `perf-compare-evidence`, artifact ID 17872923983, expires on 8 January 2027 (GitHub value `2027-01-08T21:15:03Z`) |
+
+The GitHub artifact expires on 8 January 2027. The sanitized JSON evidence
+of this run is also kept outside GitHub in the project evidence folder, so it
+remains available after the artifact expires.
 
 The two APKs are identical because the commits between `875ce00` and
 `a82d566` change only CI scripts, workflow files, verification documents and
@@ -95,9 +100,11 @@ From `compare.json`:
 
 ## Interpretation
 
-The -31.14% median delta is not a real change: the APKs are byte-identical.
-It comes from emulator noise and launch order, since the baseline was
-measured first, shortly after boot, and its first launches are the slowest.
+The -31.14% median delta between the baseline at `875ce00` and the candidate
+at `a46dc53` is not a real change: the APKs are byte-identical. It is
+emulator noise. Launch order is a likely cause: the baseline was measured
+first, shortly after boot, and its first launches are the slowest. This run
+does not prove that cause, because the order was not varied.
 `perf-compare` correctly did not report an improvement: the baseline
 coefficient of variation is above the 20.0% limit, so the metric is
 `insufficient` and the verdict is `warn`.

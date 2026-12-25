@@ -341,12 +341,13 @@ there.
 
 ## Out of scope and known limits
 
-- GitHub Actions has one real run, GitLab CI/CD and Jenkins have none. The
-  GitHub template, copied unchanged apart from the toolkit commit, passed on
-  a GitHub-hosted runner in the consumer Focus Garden (run 51847641208, on
-  toolkit `fb6d55a`); see
+- GitHub Actions has two successful real runs, GitLab CI/CD and Jenkins
+  have none. The GitHub template, copied unchanged apart from the toolkit
+  commit, passed on a GitHub-hosted runner in the consumer Focus Garden on
+  toolkit `fb6d55a`: run 51847641208 is documented in detail, and for the
+  later run 51848570835 only its conclusion, success, is recorded; see
   [dx-07-ci-templates-real-runs.md](../verification/dx-07-ci-templates-real-runs.md).
-  That run took the passing path only; the template's failure paths on
+  Both runs took the passing path only; the template's failure paths on
   GitHub are covered by the local simulation alone. The GitLab template and
   the Jenkinsfile have not run on a GitLab runner or a Jenkins controller.
   The tests run their shell commands locally with a stub `gradlew`, so they
@@ -378,8 +379,8 @@ there.
 - Native linters ran locally on `fb6d55a`, outside the toolkit's tests:
   actionlint 1.7.7 with shellcheck on the GitHub template (no findings),
   shellcheck 0.10.0 on the run and script blocks of the GitHub and GitLab
-  templates (no findings for GitHub; two info-level SC2015 notes for GitLab,
-  on a guard whose behaviour is intended), yamllint 1.38.0 in relaxed mode
+  templates (no findings for GitHub; one info-level SC2015 note for GitLab,
+  on the guard at template line 113, whose behaviour is intended), yamllint 1.38.0 in relaxed mode
   (line-length warnings only) and the Jenkins `declarative-linter` on
   Jenkins 2.580.3 (`Jenkinsfile successfully validated.`). The Jenkins
   linter needs the Docker Pipeline plugin, which provides the `docker` agent
@@ -477,7 +478,7 @@ CI run: see the pull request checks.
   Jenkinsfile on a Jenkins controller with Pipeline: Declarative and Docker
   Pipeline installed, and record the commands and results in
   [dx-07-ci-templates-real-runs.md](../verification/dx-07-ci-templates-real-runs.md).
-  The GitHub Actions run and the native linter results are recorded there.
+  The GitHub Actions runs and the native linter results are recorded there.
 - Run `glab ci lint` on the GitLab template, which needs a GitLab project and
   a signed-in `glab`, and record the result.
 - Add a `scripts.test_ci_templates` row to the test module table in

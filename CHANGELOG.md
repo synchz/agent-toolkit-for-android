@@ -25,7 +25,7 @@ under [docs/features/](docs/features/README.md).
 
 ### Changed
 
-- Record the real GitHub Actions run of the DX-07 CI template, the native linter results for the three templates and an emulator perf-compare run for issue #50 ([feature doc](docs/features/dx-07-ci-dropin-templates.md); [CI templates record](docs/verification/dx-07-ci-templates-real-runs.md); [perf record](docs/verification/issue-50-emulator-perf-compare.md)).
+- Record the real GitHub Actions runs of the DX-07 CI template, the native linter results for the three templates and an emulator perf-compare run for issue #50 ([feature doc](docs/features/dx-07-ci-dropin-templates.md); [CI templates record](docs/verification/dx-07-ci-templates-real-runs.md); [perf record](docs/verification/issue-50-emulator-perf-compare.md)).
 
 ### Deprecated
 

@@ -1,8 +1,9 @@
 # DX-07 CI templates: real runs and native linters
 
 Record for [DX-07](../features/dx-07-ci-dropin-templates.md), the CI drop-in
-templates under `templates/ci/`. It records one real GitHub Actions run of
-`templates/ci/github-actions-aat-checks.yml` in a consumer project, the native
+templates under `templates/ci/`. It records two successful real GitHub
+Actions runs of `templates/ci/github-actions-aat-checks.yml` in a consumer
+project, the first in detail and the second by its conclusion only, the native
 linter results for the three templates, and the provider runs that are still
 outstanding. Evidence words: Observed means a command was run and its result
 was seen. Documented means the provider documentation or the template itself
@@ -111,22 +112,111 @@ asset exercised in Claude.
 
 ## Native linters
 
-Observed, run locally on `beta` at `fb6d55a`.
+Observed, run locally on `beta` at `fb6d55a`, from the root of a toolkit
+checkout.
 
 | Tool and version | Target | Exit | Result |
 |---|---|---|---|
 | actionlint 1.7.7, with its shellcheck integration | `templates/ci/github-actions-aat-checks.yml` | 0 | no findings |
 | shellcheck 0.10.0 | the 7 `run` blocks extracted from the GitHub template | 0 | no findings |
-| shellcheck 0.10.0 | the 27 script blocks extracted from `templates/ci/gitlab-ci-aat-checks.yml` | 1 | two info-level SC2015 notes, at lines 113 and 177 of the template |
+| shellcheck 0.10.0 | the 27 script list items extracted from `templates/ci/gitlab-ci-aat-checks.yml` | 1 | one info-level SC2015 note, for the guard at line 113 of the template |
 | yamllint 1.38.0, `-d relaxed` | the GitHub and GitLab templates | 0 | line-length warnings only (lines longer than 80 characters) |
 | Jenkins `declarative-linter` through `jenkins-cli` over HTTP, on a local Jenkins 2.580.3 with Pipeline: Declarative 2.2296 and Docker Pipeline 711 | `templates/ci/Jenkinsfile.aat-checks` | 0 | `Jenkinsfile successfully validated.` |
 
-The two SC2015 notes are on the guard
-`[ ! -e PATH ] && [ ! -L PATH ] || { ... exit 1; }`. SC2015 warns that
-`A && B || C` is not an if-then-else, because `C` also runs when `B` fails.
-Here that is the wanted behaviour: the brace block must run, and fail the
-job, when either test fails, that is, when the path exists or is a symbolic
-link. The notes are not a defect, and the template was not changed.
+### Extraction of the shell blocks
+
+shellcheck reads shell files, not YAML, so the shell code of the GitHub and
+GitLab templates was first extracted with a short Python script. It loads
+each template with PyYAML (`yaml.safe_load`), walks the loaded document and
+collects every string under the keys `run`, `script`, `before_script` and
+`after_script`, taking a string value as one block and each string item of a
+list value as one block. That gives 7 `run` blocks for the GitHub template
+and 27 script list items for the GitLab template. The blocks of each template
+are joined, in document order and separated by new lines, into one shell file
+per template that starts with `#!/bin/bash`. The two files were written to a
+scratch directory outside the toolkit checkout and are named below as
+`<github-blocks>.sh` and `<gitlab-blocks>.sh`. Because the 27 GitLab items
+become one file, shellcheck reports line numbers of that file, not of the
+template.
+
+### Commands and output
+
+`<shellcheck>` is the path of the shellcheck 0.10.0 binary, and
+`jenkins-cli.jar` is the Jenkins command line client jar; the local Jenkins
+controller listened on port 18080.
+
+```
+actionlint -shellcheck=<shellcheck> templates/ci/github-actions-aat-checks.yml
+```
+
+Exit 0, no output.
+
+```
+shellcheck -s bash <github-blocks>.sh
+```
+
+Exit 0, no output.
+
+```
+shellcheck -s bash <gitlab-blocks>.sh
+```
+
+Exit 1. The complete output, with the scratch path shortened:
+
+```
+In <gitlab-blocks>.sh line 45:
+[ ! -e "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] && [ ! -L "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] || {
+                                                         ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2015 -- Note that A && B || C is not if-t...
+```
+
+Line 45 of the extracted file is the guard at line 113 of the template.
+
+```
+python3 -m yamllint -d relaxed templates/ci/github-actions-aat-checks.yml templates/ci/gitlab-ci-aat-checks.yml
+```
+
+Exit 0. Every reported item is a `line-length` warning: 19 for the GitHub
+template and 27 for the GitLab template. The first lines of the output:
+
+```
+templates/ci/github-actions-aat-checks.yml
+  28:81     warning  line too long (82 > 80 characters)  (line-length)
+  50:81     warning  line too long (81 > 80 characters)  (line-length)
+```
+
+```
+java -jar jenkins-cli.jar -s http://localhost:18080/ -http declarative-linter < templates/ci/Jenkinsfile.aat-checks
+```
+
+Exit 0, output:
+
+```
+Jenkinsfile successfully validated.
+```
+
+### The two existence guards in the GitLab template
+
+The GitLab template refuses to rename its staging folder onto a published
+path that already exists, in two places, with the same test
+`[ ! -e PATH ] && [ ! -L PATH ] || { ... }`. SC2015 warns that `A && B || C`
+is not an if-then-else, because `C` also runs when `B` fails. Here that is
+the wanted behaviour: the brace block must run, and fail the job, when
+either test fails, that is, when the path exists or is a symbolic link.
+
+- Line 113, in `aat-inspect`, is a script list item of its own. Its brace
+  block prints the message and ends with `exit 1`, which fails the job.
+  shellcheck reported the SC2015 note for this guard.
+- Line 177, in `aat-verify`, is nested inside a brace group that is part of
+  an `&&` chain. Its brace block prints the message and ends with `false`;
+  the chain then fails, and the `|| AAT_STATUS=1` after the outer group
+  sets `AAT_STATUS`, and the job then fails through
+  `[ "$AAT_STATUS" = 0 ] || exit "$AAT_STATUS"`.
+  shellcheck 0.10.0 did not report SC2015 for this guard.
+
+The note is not a defect, and the template was not changed.
 
 Observed: without the Docker Pipeline plugin, the same Jenkins
 `declarative-linter` reports `Invalid agent type docker`. The `docker` agent
