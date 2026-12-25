@@ -17,6 +17,7 @@ under [docs/features/](docs/features/README.md).
 - Add automatic project detection and golden-path recommendations ([#115](https://github.com/synchz/agent-toolkit-for-android/pull/115); [feature doc](docs/features/dx-03-automatic-project-detection.md)).
 - Add fast-path routing for small well-scoped Android tasks ([#116](https://github.com/synchz/agent-toolkit-for-android/pull/116); [feature doc](docs/features/dx-05-fast-path-routing.md)).
 - Add aat studio-config for Android Studio External Tools and terminal presets ([#117](https://github.com/synchz/agent-toolkit-for-android/pull/117)).
+- Add deterministic CI drop-in templates for GitHub Actions, GitLab CI and Jenkins ([#118](https://github.com/synchz/agent-toolkit-for-android/pull/118); [feature doc](docs/features/dx-07-ci-dropin-templates.md)).
 - Add marketplace distribution manifest validation and offline install readiness checks ([#119](https://github.com/synchz/agent-toolkit-for-android/pull/119); [feature doc](docs/features/dx-01-marketplace-distribution-readiness.md)).
 - Add end-to-end demo walkthrough and release-readiness link verification ([#121](https://github.com/synchz/agent-toolkit-for-android/pull/121); [feature doc](docs/features/aat-12-demo-walkthrough-and-link-check.md)).
 - Add clean external onboarding timing benchmark and verification record ([#122](https://github.com/synchz/agent-toolkit-for-android/pull/122); [feature doc](docs/features/dx-08-onboarding-benchmark.md)).
