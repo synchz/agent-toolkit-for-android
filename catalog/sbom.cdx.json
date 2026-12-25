@@ -1128,7 +1128,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "39328354376940299a4f0129e2845924ab4eb103d28c43b3759f8c12dda6cef3"
+          "content": "22384077d4f2a0779d1aa7fb5f1fbc82d7dce0077d41df67d69255f25e4698ea"
         }
       ],
       "licenses": [
@@ -4827,7 +4827,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:38f40aeb-cbaa-5a83-92c2-95b836d08d5b",
+  "serialNumber": "urn:uuid:922c29b6-7fda-547a-b0cd-dcac04155c46",
   "specVersion": "1.5",
   "version": 1
 }

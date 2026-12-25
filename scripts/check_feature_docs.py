@@ -15,18 +15,30 @@ not from the working tree. Usage:
 Pass and fail:
 
 - A feature doc is a Markdown file (`.md`) directly under `docs/features/`,
-  other than the index `docs/features/README.md`. Files in subdirectories of
-  `docs/features/` and files of other types are not feature docs.
+  other than an index file: `README.md` or `INDEX.md` in any case (for
+  example `readme.md` or `index.md`). Files in subdirectories of
+  `docs/features/` and files of other types are not feature docs. The `.md`
+  suffix is matched case-sensitively and fails closed: a file named `x.MD`
+  or `x.Md` is not a feature doc, so it neither satisfies the gate nor is
+  checked for sections.
 - A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
   case (for example `Feat/` or `FIX/`), fails unless at least one changed
   feature doc exists at HEAD. Other branches are not required to change a
   feature doc.
 - On every branch, each changed feature doc that exists at HEAD must contain
   the seven section headings as Markdown headings (any level,
-  case-insensitive). Fenced code blocks are ignored.
+  case-insensitive). Headings inside fenced code blocks and inside HTML
+  comments do not count. A fence opens with three or more backticks or
+  tildes and closes only on a line of the same character, at least as long
+  as the opening run, followed by nothing but whitespace; an unclosed fence
+  runs to the end of the document. An HTML comment runs from `<!--` to the
+  next `-->`, across lines if need be, and is removed before headings are
+  looked for.
 
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
-(a revision that does not resolve, no merge base, git missing or failing).
+(a revision that does not resolve, no merge base, git missing or failing,
+including a failure to read a changed feature doc at HEAD; a feature doc
+that was deleted on HEAD is not an error).
 
 Only the standard library is used. git runs without a shell, with read-only
 commands only, isolated from the system and global git configuration, from
@@ -43,6 +55,7 @@ import sys
 
 FEATURE_DIR = "docs/features/"
 INDEX = FEATURE_DIR + "README.md"
+INDEX_NAMES = ("readme.md", "index.md")
 GATED_PREFIXES = ("feat/", "feature/", "fix/")
 SECTIONS = (
     "Requirement",
@@ -57,7 +70,9 @@ SECTIONS = (
 PASS, FAIL, ERROR = 0, 1, 2
 
 _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
-_FENCE = re.compile(r"^ {0,3}(```|~~~)")
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+_COMMENT_OPEN, _COMMENT_CLOSE = "<!--", "-->"
 
 
 GIT_CONFIG = ("-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
@@ -109,36 +124,80 @@ def changed_paths(root, base, head):
 
 
 def read_at(root, rev, path):
-    """The text of `path` at `rev`, or None when it does not exist there."""
-    try:
-        kind = _git(root, "cat-file", "-t", "%s:%s" % (rev, path))
-    except GitError:
-        return None
-    if kind.strip() != b"blob":
-        return None
-    return _git(root, "cat-file", "blob", "%s:%s" % (rev, path)).decode(
-        "utf-8", "replace")
+    """The text of `path` at `rev`, or None when no file is there.
+
+    A path absent from the tree of `rev` (deleted on HEAD) and a path that
+    names something other than a file give None. Any git failure, such as an
+    unreadable object, raises GitError so that it is not mistaken for a
+    missing document.
+    """
+    out = _git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree",
+               rev, "--", path)
+    for entry in out.split(b"\0"):
+        meta, sep, name = entry.partition(b"\t")
+        if not sep or name.decode("utf-8", "surrogateescape") != path:
+            continue
+        fields = meta.split()
+        if len(fields) != 3 or fields[1] != b"blob":
+            return None
+        return _git(root, "cat-file", "blob", fields[2].decode("ascii")).decode(
+            "utf-8", "replace")
+    return None
 
 
 def _normalize(text):
     return " ".join(text.split()).casefold()
 
 
+def _strip_comments(line, in_comment):
+    """`line` without HTML comment text, and whether a comment is still open.
+
+    `in_comment` says whether the line starts inside a comment.
+    """
+    kept = []
+    while line:
+        if in_comment:
+            end = line.find(_COMMENT_CLOSE)
+            if end < 0:
+                return "".join(kept), True
+            line, in_comment = line[end + len(_COMMENT_CLOSE):], False
+        else:
+            start = line.find(_COMMENT_OPEN)
+            if start < 0:
+                kept.append(line)
+                break
+            kept.append(line[:start])
+            line, in_comment = line[start + len(_COMMENT_OPEN):], True
+    return "".join(kept), in_comment
+
+
 def headings(text):
-    """The Markdown ATX headings of `text`, normalized, outside code fences."""
-    found, fence = [], None
+    """The Markdown ATX headings of `text`, normalized.
+
+    Headings inside fenced code blocks and HTML comments are left out. A
+    fence is closed only by a run of the opening character at least as long
+    as the opening run with nothing but whitespace after it, so a shorter
+    run, the other fence character or a run followed by text stays inside
+    the block.
+    """
+    found, fence, in_comment = [], None, False
     for line in text.splitlines():
-        match = _FENCE.match(line)
-        if match:
-            if fence is None:
-                fence = match.group(1)
-            elif match.group(1) == fence:
+        if fence is not None:
+            close = _FENCE_CLOSE.match(line)
+            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = None
             continue
-        if fence is None:
-            heading = _HEADING.match(line)
-            if heading:
-                found.append(_normalize(heading.group(1)))
+        started_in_comment = in_comment
+        visible, in_comment = _strip_comments(line, in_comment)
+        if started_in_comment:
+            continue
+        opening = _FENCE_OPEN.match(line)
+        if opening and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
+            fence, in_comment = opening.group(1), False
+            continue
+        heading = _HEADING.match(visible)
+        if heading and _HEADING.match(line):
+            found.append(_normalize(heading.group(1)))
     return found
 
 
@@ -154,15 +213,19 @@ def is_gated(branch):
 
 
 def is_feature_doc_path(path):
-    """A feature doc: a Markdown file directly under docs/features/, not the index.
+    """A feature doc: a Markdown file directly under docs/features/, not an index.
 
     Only these paths satisfy the gate, and every one of them is checked for
-    the seven sections.
+    the seven sections. Index names (README.md, INDEX.md) are excluded in
+    any case. The `.md` suffix is matched case-sensitively, so `x.MD` is not
+    a feature doc: it fails closed rather than counting unchecked.
     """
-    if not path.startswith(FEATURE_DIR) or path == INDEX:
+    if not path.startswith(FEATURE_DIR):
         return False
     rest = path[len(FEATURE_DIR):]
-    return "/" not in rest and rest.endswith(".md") and rest != ".md"
+    if "/" in rest or rest.casefold() in INDEX_NAMES:
+        return False
+    return rest.endswith(".md") and rest != ".md"
 
 
 def _prefixes():
@@ -184,7 +247,11 @@ def check(root, base, head, branch):
     failed = False
 
     candidates = [p for p in paths if is_feature_doc_path(p)]
-    present = {p: read_at(root, head_sha, p) for p in candidates}
+    try:
+        present = {p: read_at(root, head_sha, p) for p in candidates}
+    except GitError as exc:
+        return ERROR, lines + ["ERROR: cannot read a changed feature doc at %s: %s"
+                               % (head, exc)]
     present = {p: text for p, text in present.items() if text is not None}
 
     if is_gated(branch):
@@ -195,8 +262,8 @@ def check(root, base, head, branch):
             failed = True
             lines.append(
                 "FAIL: branch %r starts with %s, but no feature doc (a .md "
-                "file directly under %s other than %s) was added or changed "
-                "(and still exists at %s). Add or update "
+                "file directly under %s other than an index such as %s) was "
+                "added or changed (and still exists at %s). Add or update "
                 "%s<story-id>-<slug>.md with the sections: %s." % (
                     branch, _prefixes(), FEATURE_DIR, INDEX,
                     head, FEATURE_DIR, ", ".join(SECTIONS)))
@@ -233,8 +300,11 @@ def build_parser():
             "Check the feature-documentation convention of docs/features/README.md "
             "for the changes in BASE...HEAD. A feat/, feature/ or fix/ branch "
             "(prefix in any case) must add or update a feature doc, a .md file "
-            "directly under docs/features/ other than README.md, and every "
-            "changed feature doc must contain the sections: %s." % (
+            "directly under docs/features/ other than an index (README.md or "
+            "INDEX.md, in any case). The .md suffix is case-sensitive and "
+            "fails closed: x.MD is not a feature doc. Every changed feature "
+            "doc must contain the sections as Markdown headings outside code "
+            "fences and HTML comments: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,

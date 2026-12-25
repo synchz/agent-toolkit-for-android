@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -186,6 +187,108 @@ class FeatureDocsGateTests(unittest.TestCase):
         text = full_doc(skip=("Follow-ups",)) + "\nFollow-ups\n\n```\n## Follow-ups\n```\n"
         self.assertEqual(cfd.missing_sections(text), ["Follow-ups"])
 
+    def assert_doc_fails_with_all_sections_missing(self, text):
+        self.branch("feat/x", {"docs/features/x.md": text})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, out)
+        self.assertIn("docs/features/x.md is missing section heading(s): %s"
+                      % ", ".join(cfd.SECTIONS), out)
+        self.assertNotIn("has all 7 sections", out)
+
+    def test_headings_only_inside_a_four_backtick_fence_fail(self):
+        # B02: a ``` line inside a ```` block does not close it.
+        self.assert_doc_fails_with_all_sections_missing(
+            "Intro.\n\n````markdown\n```\n" + full_doc() + "\n```\n````\n")
+
+    def test_three_backtick_line_does_not_close_a_four_backtick_fence(self):
+        text = "````\n```\n## Requirement\n````\n" + full_doc(skip=("Requirement",))
+        self.branch("feat/x", {"docs/features/x.md": text})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, out)
+        self.assertIn("missing section heading(s): Requirement", out)
+
+    def test_headings_only_inside_a_backtick_fence_fail(self):
+        self.assert_doc_fails_with_all_sections_missing("```\n" + full_doc() + "\n```\n")
+
+    def test_headings_only_inside_a_tilde_fence_fail(self):
+        self.assert_doc_fails_with_all_sections_missing("~~~~\n~~~\n" + full_doc() + "\n~~~~\n")
+
+    def test_one_fence_character_does_not_close_the_other(self):
+        self.assert_doc_fails_with_all_sections_missing(
+            "```\n~~~\n" + full_doc() + "\n```\n")
+        self.assertEqual(cfd.missing_sections("~~~\n```\n" + full_doc() + "\n~~~\n"),
+                         list(cfd.SECTIONS))
+
+    def test_closing_fence_with_trailing_text_does_not_close_the_fence(self):
+        self.assert_doc_fails_with_all_sections_missing(
+            "```\ncode\n``` not a close\n" + full_doc() + "\n")
+
+    def test_headings_only_inside_an_html_comment_fail(self):
+        self.assert_doc_fails_with_all_sections_missing("<!--\n" + full_doc() + "\n-->\n")
+
+    def test_headings_inside_single_line_html_comments_fail(self):
+        text = "\n".join("<!-- ## %s -->" % s for s in cfd.SECTIONS) + "\n"
+        text += "\n".join("<!-- c -->## %s" % s for s in cfd.SECTIONS) + "\n"
+        self.assert_doc_fails_with_all_sections_missing(text)
+
+    def test_valid_closing_fence_followed_by_headings_passes(self):
+        text = ("Example:\n\n````md\n```\n## Requirement\n```\n````  \n\n"
+                "~~~\n## Use cases\n~~~~\n\n<!-- note\n## Follow-ups\n-->\n"
+                + full_doc().replace("## Requirement", "## Requirement <!-- r -->"))
+        self.branch("feat/x", {"docs/features/x.md": text})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, out)
+        self.assertIn("OK: docs/features/x.md has all 7 sections.", out)
+
+    def test_backtick_line_with_a_backtick_info_string_is_not_a_fence(self):
+        text = "``` inline ` code ```\n" + full_doc()
+        self.assertEqual(cfd.missing_sections(text), [])
+
+    def test_unreadable_feature_doc_object_is_an_error(self):
+        # N02: a git failure while reading a changed feature doc is ERROR, not
+        # a missing document.
+        self.branch("feat/x", {"docs/features/x.md": full_doc()})
+        sha = git(self.repo, "rev-parse", "HEAD:docs/features/x.md").strip()
+        (self.repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.ERROR, text)
+        self.assertIn("ERROR: cannot read a changed feature doc", text)
+        self.assertNotIn("Feature docs check", text)
+
+    def test_failing_tree_lookup_is_an_error(self):
+        self.branch("feat/x", {"docs/features/x.md": full_doc()})
+        real = cfd._git
+
+        def failing(root, *args):
+            if "ls-tree" in args:
+                raise cfd.GitError("git ls-tree failed (exit 128): simulated")
+            return real(root, *args)
+
+        with mock.patch.object(cfd, "_git", failing):
+            code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.ERROR, text)
+        self.assertIn("simulated", text)
+
+    def test_index_names_are_excluded_in_any_case(self):
+        for name in ("README.md", "readme.md", "Readme.md", "INDEX.md", "index.md", "Index.md"):
+            with self.subTest(name=name):
+                self.assertFalse(cfd.is_feature_doc_path("docs/features/" + name))
+        self.branch("feat/x", {"docs/features/readme.md": "# Index\n",
+                               "docs/features/INDEX.md": "# Index\n",
+                               "docs/features/index.md": "# Index\n"})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertIn("FAIL: branch 'feat/x'", text)
+        self.assertNotIn("missing section heading", text)
+
+    def test_upper_case_md_suffix_is_not_a_feature_doc(self):
+        for name in ("x.MD", "x.Md", "x.mD"):
+            self.assertFalse(cfd.is_feature_doc_path("docs/features/" + name), name)
+        self.branch("feat/x", {"docs/features/x.MD": full_doc()})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.FAIL, text)
+        self.assertNotIn("OK: feature doc changed", text)
+
     def test_deleted_feature_doc_does_not_satisfy_the_gate(self):
         self.commit({"docs/features/old.md": full_doc()}, "old doc")
         self.branch("feat/x", {"scripts/x.py": "x = 1\n"}, remove=("docs/features/old.md",))
@@ -230,7 +333,7 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
 
     def test_real_feature_docs_have_every_section(self):
         docs = sorted(p for p in (ROOT / "docs" / "features").glob("*.md")
-                      if p.name != "README.md")
+                      if cfd.is_feature_doc_path("docs/features/" + p.name))
         self.assertTrue(docs)
         for path in docs:
             with self.subTest(path=path.name):
@@ -240,7 +343,7 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
     def test_index_lists_every_feature_doc(self):
         index = (ROOT / "docs" / "features" / "README.md").read_text(encoding="utf-8")
         for path in (ROOT / "docs" / "features").glob("*.md"):
-            if path.name != "README.md":
+            if cfd.is_feature_doc_path("docs/features/" + path.name):
                 self.assertIn("(%s)" % path.name, index, path.name)
 
     def test_pull_request_template_names_every_section(self):
