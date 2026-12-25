@@ -699,11 +699,13 @@ class DistributionCase(unittest.TestCase):
         self.assertEqual(gate["status"], "pass")
         self.assertIn("offline install of 6 file(s)", gate["detail"])
 
-    def test_marketplace_is_optional(self):
+    def test_marketplace_is_required(self):
+        # The structural validator requires marketplace.json too.
         self.marketplace.unlink()
-        got = self.check()
-        self.assertTrue(got["ok"], self.failing(got))
-        self.assertEqual(got["archive"]["files"], 5)
+        got = self.failing(self.check())
+        self.assertEqual(sorted(got), ["marketplace-manifest", "offline-install"])
+        self.assertIn("missing", got["marketplace-manifest"][0])
+        self.assertIn("not run", got["offline-install"][0])
 
     def test_incomplete_plugin_manifest_is_rejected(self):
         for key in ("name", "version", "description", "license", "author", "skills", "commands",
@@ -887,6 +889,127 @@ class DistributionCase(unittest.TestCase):
         except OSError:
             self.skipTest("symbolic links cannot be created here")
         self.assertIn("symbolic link", " | ".join(self.failing(self.check())["asset-paths"]))
+
+    def link_directory(self, relative, external):
+        """Move the directory `relative` away and put a symbolic link to it in
+        its place, pointing inside the toolkit or, with `external`, outside."""
+        source = self.root / relative
+        if external:
+            outside = tempfile.TemporaryDirectory()
+            self.addCleanup(outside.cleanup)
+            target = Path(outside.name) / "moved"
+        else:
+            target = self.root / ("moved-" + relative.replace("/", "-"))
+        shutil.move(str(source), str(target))
+        try:
+            os.symlink(str(target), str(source), target_is_directory=True)
+        except OSError:
+            self.skipTest("symbolic links cannot be created here")
+        return target
+
+    def check_without_install(self):
+        """Run the check with the install steps recorded; fail if one runs."""
+        calls = []
+
+        def record(name):
+            def refuse(*args, **kwargs):
+                calls.append(name)
+                raise AssertionError("%s ran although a path check failed" % name)
+            return refuse
+
+        reads = []
+        read_text, read_bytes = Path.read_text, Path.read_bytes
+
+        def spy_text(path, *args, **kwargs):
+            reads.append(os.path.realpath(str(path)))
+            return read_text(path, *args, **kwargs)
+
+        def spy_bytes(path, *args, **kwargs):
+            reads.append(os.path.realpath(str(path)))
+            return read_bytes(path, *args, **kwargs)
+
+        with unittest.mock.patch.object(rl, "_install_problems", record("_install_problems")), \
+                unittest.mock.patch.object(rl, "build_archive", record("build_archive")), \
+                unittest.mock.patch.object(rl, "extract_archive", record("extract_archive")), \
+                unittest.mock.patch.object(Path, "read_text", spy_text), \
+                unittest.mock.patch.object(Path, "read_bytes", spy_bytes):
+            got = self.check()
+        self.assertEqual(calls, [])
+        return got, reads
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_linked_parent_directory_is_rejected_before_install(self):
+        # Each case links a parent directory of a manifest or an asset; the
+        # last path component is a plain file or directory.
+        cases = (
+            (".claude", False, "asset-paths"),
+            (".claude", True, "asset-paths"),
+            (".claude-plugin", False, "plugin-manifest"),
+            (".claude-plugin", True, "plugin-manifest"),
+            (".claude/agents", False, "asset-paths"),
+            (".claude/agents", True, "asset-paths"),
+            (".claude/skills", False, "asset-paths"),
+            ("commands", True, "asset-paths"),
+        )
+        for relative, external, check in cases:
+            with self.subTest(relative=relative, external=external):
+                work = tempfile.TemporaryDirectory()
+                self.addCleanup(work.cleanup)
+                self.root = write_toolkit(work.name)
+                target = self.link_directory(relative, external)
+                got, reads = self.check_without_install()
+                self.assertFalse(got["ok"])
+                failing = self.failing(got)
+                self.assertIn(check, failing)
+                self.assertIn("symbolic link %s" % relative, " | ".join(failing[check]))
+                self.assertIn("not run", failing["offline-install"][0])
+                self.assertEqual(got["archive"], {})
+                real = os.path.realpath(str(target))
+                self.assertEqual([r for r in reads if r == real or r.startswith(real + os.sep)],
+                                 [], "a file below the linked directory was read")
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_linked_pack_directory_is_reported(self):
+        self.link_directory("packs/pack-extra/agents", True)
+        got, _ = self.check_without_install()
+        self.assertIn("symbolic link packs/pack-extra/agents",
+                      " | ".join(self.failing(got)["pack-leakage"]))
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_unsafe_path_checks_every_component_and_the_real_path(self):
+        self.link_directory(".claude", False)
+        self.assertEqual(rl._unsafe_path(self.root, self.root / ".claude/agents/reviewer.md"),
+                         "goes through the symbolic link .claude")
+        self.assertIsNone(rl._unsafe_path(self.root, self.root / "commands/doctor.md"))
+        self.assertIsNone(rl._unsafe_path(self.root, self.root / "commands/absent.md"))
+        self.assertEqual(rl._unsafe_path(self.root, self.root / "../elsewhere.md"),
+                         "is outside the toolkit")
+
+    def test_payload_paths_are_rechecked_before_the_archive_is_written(self):
+        # A link that appears between the static checks and the install is
+        # still refused before any archive is built.
+        real = rl._unsafe_path
+        state = {"install": False}
+
+        def unsafe_once_installing(root, path):
+            if state["install"] and Path(path).name == "doctor.md":
+                return "goes through the symbolic link commands"
+            return real(root, path)
+
+        original = rl._install_problems
+
+        def install(*args, **kwargs):
+            state["install"] = True
+            return original(*args, **kwargs)
+
+        with unittest.mock.patch.object(rl, "_unsafe_path", unsafe_once_installing), \
+                unittest.mock.patch.object(rl, "_install_problems", install), \
+                unittest.mock.patch.object(rl, "build_archive",
+                                           side_effect=AssertionError("archived")):
+            got = self.failing(self.check())
+        self.assertEqual(got["offline-install"],
+                         ["payload file commands/doctor.md goes through the symbolic link "
+                          "commands"])
 
     def test_pack_leakage_is_rejected(self):
         cases = (

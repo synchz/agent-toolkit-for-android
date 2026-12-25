@@ -1542,7 +1542,7 @@
       "path": "scripts/release.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "b654858efa36fee7dce2929b4fc62d615fb927c9a109dcb4ec06eefab6d021b5",
+      "sha256": "1ed222033cb86b8baff2076862026e01260f298265f85636f76b96b213e04eba",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2923,7 +2923,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "54f5ed28355976e97e83a42251741280d84e8e4e5630b6dac992ccb0ae9749eb",
+  "contentSha256": "c59bf13cdd1a3f2fcb5e3674faee9108a11a34e32e5e25ed339ae479b280a30e",
   "counts": {
     "agent": 17,
     "command": 11,

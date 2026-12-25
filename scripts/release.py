@@ -38,6 +38,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
+from validate_toolkit import is_link_or_junction
+
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STAGES = ("internal", "closed", "staged", "full")
 IMPACTS = ("none", "additive", "destructive")
@@ -342,9 +344,16 @@ def _refuse_constant(name):
     raise ValueError("non-standard JSON constant %s" % name)
 
 
-def _load_json(path, where, found):
-    """Strict JSON object at `path`, or None with a problem in `found`."""
-    if path.is_symlink() or not path.is_file():
+def _load_json(root, path, where, found):
+    """Strict JSON object at `path`, or None with a problem in `found`.
+
+    The path is checked with `_unsafe_path` before anything is read.
+    """
+    unsafe = _unsafe_path(root, path)
+    if unsafe:
+        found.append("%s %s" % (where, unsafe))
+        return None
+    if not path.is_file():
         found.append("%s is missing or not a regular file" % where)
         return None
     try:
@@ -388,6 +397,37 @@ def _resolves_inside(path, root):
     except (OSError, ValueError):
         return False
     return True
+
+
+def _unsafe_path(root, path):
+    """Why `path` may not be read or walked as part of the plugin, or None.
+
+    Every component from `root` down to `path`, the last one included, is
+    looked at without following it and must not be a symbolic link or a
+    Windows junction, so a linked `.claude`, `.claude-plugin` or nested
+    directory is refused. Then the real path of `path` must lie inside the
+    real path of `root`. Nothing is read.
+    """
+    root, path = Path(root), Path(path)
+    try:
+        relative = Path(os.path.relpath(os.path.normpath(str(path)), str(root)))
+    except ValueError:
+        return "is outside the toolkit"
+    if relative.parts[:1] == ("..",):
+        return "is outside the toolkit"
+    current = root
+    for part in relative.parts:
+        if part == ".":
+            continue
+        current = current / part
+        if is_link_or_junction(current):
+            return "goes through the symbolic link %s" % current.relative_to(root).as_posix()
+    real, top = os.path.realpath(str(path)), os.path.realpath(str(root))
+    try:
+        inside = os.path.commonpath([real, top]) == top
+    except ValueError:  # different drives on Windows
+        inside = False
+    return None if inside else "resolves outside the toolkit"
 
 
 def _plugin_problems(plugin):
@@ -488,7 +528,7 @@ def _payload_files(directory):
         relative = path.relative_to(directory).parts
         if SKIPPED_PARTS.intersection(relative) or path.name.endswith(SKIPPED_SUFFIXES):
             continue
-        if path.is_symlink():
+        if is_link_or_junction(path):
             links.append(path)
         elif path.is_file():
             files.append(path)
@@ -498,7 +538,7 @@ def _payload_files(directory):
 def _asset_problems(root, plugin_root, plugin):
     """Problems of the manifest asset paths, the files they ship and the
     names of the shipped agents and skills."""
-    found, shipped, names = [], [], set()
+    found, shipped, names, agent_dirs = [], [], set(), set()
     agent_paths = plugin.get("agents") if isinstance(plugin.get("agents"), list) else []
     for key in ("skills", "commands"):
         if key not in plugin:
@@ -509,7 +549,11 @@ def _asset_problems(root, plugin_root, plugin):
             found.append("plugin.json '%s' %s" % (key, problem))
             continue
         directory = plugin_root / value
-        if directory.is_symlink() or not directory.is_dir() or not _resolves_inside(directory, plugin_root):
+        unsafe = _unsafe_path(root, directory)
+        if unsafe:
+            found.append("plugin.json '%s' %s %s" % (key, value, unsafe))
+            continue
+        if not directory.is_dir():
             found.append("plugin.json '%s' %s is not a directory inside the plugin" % (key, value))
             continue
         files, links = _payload_files(directory)
@@ -537,14 +581,17 @@ def _asset_problems(root, plugin_root, plugin):
             continue
         listed.add(value)
         path = plugin_root / value
+        unsafe = _unsafe_path(root, path)
         if not value.endswith(".md"):
             found.append("plugin.json agent %s is not a .md file" % value)
-        elif path.is_symlink() or not path.is_file() or not _resolves_inside(path, plugin_root):
+        elif unsafe:
+            found.append("plugin.json agent %s %s" % (value, unsafe))
+        elif not path.is_file():
             found.append("plugin.json agent %s is missing" % value)
         else:
             shipped.append(path)
             names.add(path.stem)
-    agent_dirs = {(plugin_root / v).parent for v in listed}
+            agent_dirs.add(path.parent)
     for directory in sorted(agent_dirs):
         if directory.is_dir():
             for path in sorted(directory.glob("*.md")):
@@ -570,12 +617,21 @@ def _pack_problems(root, plugin_root, plugin, marketplace, shipped, shipped_name
     for path in shipped:
         if _resolves_inside(path, packs):
             found.append("%s is a pack file in the plugin" % path.relative_to(root).as_posix())
-    if not packs.is_dir() or packs.is_symlink():
+    unsafe = _unsafe_path(root, packs)
+    if unsafe:
+        found.append("%s %s" % (PACKS_DIR, unsafe))
         return found
-    for pack in sorted(d for d in packs.iterdir() if d.is_dir() and not d.is_symlink()):
+    if not packs.is_dir():
+        return found
+    for pack in sorted(d for d in packs.iterdir() if d.is_dir() or is_link_or_junction(d)):
+        unsafe = [(d, _unsafe_path(root, d)) for d in (pack, pack / "agents", pack / "skills")]
+        unsafe = ["%s %s" % (d.relative_to(root).as_posix(), why) for d, why in unsafe if why]
+        if unsafe:
+            found += unsafe
+            continue
         manifest = pack / "pack.json"
-        if manifest.is_file():
-            data = _load_json(manifest, "%s/%s/pack.json" % (PACKS_DIR, pack.name), found)
+        if manifest.is_file() or is_link_or_junction(manifest):
+            data = _load_json(root, manifest, "%s/%s/pack.json" % (PACKS_DIR, pack.name), found)
             if data is not None and data.get("default_enabled", False) is not False:
                 found.append("pack %s is enabled by default" % pack.name)
         names = {p.stem for p in (pack / "agents").glob("*.md")}
@@ -633,13 +689,13 @@ def extract_archive(archive_path, destination):
 def _install_problems(root, plugin_root, shipped, expected_version, rerun):
     """Archive the payload, install it in a temporary directory and recheck it."""
     found = []
-    manifests = [root / PLUGIN_MANIFEST]
-    if (root / MARKETPLACE_MANIFEST).is_file():
-        manifests.append(root / MARKETPLACE_MANIFEST)
+    manifests = [root / PLUGIN_MANIFEST, root / MARKETPLACE_MANIFEST]
     payload = sorted(set(shipped) | set(manifests))
-    outside = [p for p in payload if not _resolves_inside(p, root)]
-    if outside:
-        return ["the payload has files outside the toolkit"], {}
+    unsafe = [(p, _unsafe_path(root, p)) for p in payload]
+    unsafe = ["payload file %s %s" % (p.relative_to(root).as_posix(), why)
+              for p, why in unsafe if why]
+    if unsafe:
+        return unsafe, {}
     with tempfile.TemporaryDirectory(prefix="aat-distribution-") as work:
         work = Path(work)
         archive = work / "plugin.zip"
@@ -674,14 +730,16 @@ def check_distribution(root, expected_version, install=True):
     root = Path(root)
     results = {name: [] for name in DISTRIBUTION_CHECKS}
     archive = {}
-    plugin = _load_json(root / PLUGIN_MANIFEST, PLUGIN_MANIFEST, results["plugin-manifest"])
+    plugin = _load_json(root, root / PLUGIN_MANIFEST, PLUGIN_MANIFEST,
+                        results["plugin-manifest"])
     marketplace, entry = None, None
     plugin_root = root
     if plugin is not None:
         results["plugin-manifest"] += _plugin_problems(plugin)
-        if (root / MARKETPLACE_MANIFEST).exists() or (root / MARKETPLACE_MANIFEST).is_symlink():
-            marketplace = _load_json(root / MARKETPLACE_MANIFEST, MARKETPLACE_MANIFEST,
-                                     results["marketplace-manifest"])
+        # The marketplace manifest is required, as the structural validator
+        # requires it: a marketplace cannot offer the plugin without it.
+        marketplace = _load_json(root, root / MARKETPLACE_MANIFEST, MARKETPLACE_MANIFEST,
+                                 results["marketplace-manifest"])
         if marketplace is not None:
             problems, entry = _marketplace_problems(marketplace, plugin)
             # The source must be the repository root, so the plugin root is `root`.
