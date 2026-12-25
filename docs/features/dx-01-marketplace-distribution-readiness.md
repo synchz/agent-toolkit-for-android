@@ -201,6 +201,10 @@ and the validator were run again with it, see the pull request summary.
 The first round ran on commit `bef80d9` with the same commands: 210
 targeted tests and 2791 tests in the full suite, all OK (skipped=1).
 
+Merged `origin/beta` at `149a745` (#115) in `7945d1c`; only the two catalog
+files conflicted and were regenerated. The full suite ran on that commit: 2936
+tests, OK (skipped=1).
+
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session, a remote marketplace install and an
