@@ -102,7 +102,12 @@ step environment variables. The script compares `<base>...<head>` with
   blockquote, such as `> ## Requirement`, does not count either. Headings
   inside fenced code blocks and HTML comments do not count. A fence of backticks or
   tildes closes only on a line of the same character, at least as long as
-  the opening run, with nothing but whitespace after it. HTML comments,
+  the opening run, with nothing but whitespace after it. A fence opened
+  inside a list item known to be open ends at the first non-blank line
+  indented less than the item's content, and a column-0 fence line there
+  opens a new fence; a fence indented one to three spaces at the top level
+  closes on a closing fence of any indent up to three spaces. Lines end
+  only at LF, CR or CR LF, not at U+2028, U+0085 or a form feed. HTML comments,
   including ones spanning several lines, are removed before headings are
   looked for; a `<!--` inside an inline code span does not open a comment.
 - Only column-0 ATX headings count. Headings inside CommonMark raw HTML
@@ -143,16 +148,28 @@ step environment variables. The script compares `<base>...<head>` with
   leaves the item, so the check fails closed on the headings right after
   it. HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`,
   `<textarea>`, `<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end
-  conditions, inside a list item or not. A line that leaves a list item
-  known to be open and starts with a closing or self-closing tag of `pre`,
-  `script`, `style` or `textarea`, such as `</pre>` or `<pre/>`, starts an
-  HTML block that runs to the next blank line, so the headings right after
-  it do not count. That covers a
-  block tag such as `<div>` in a list item and a tag line in a list item
-  that the check does not know to be open, for example one whose first
-  line follows paragraph text.
+  conditions, inside a list item or not. That covers a block tag such as
+  `<div>` in a list item and a tag line in a list item that the check does
+  not know to be open, for example one whose first line follows paragraph
+  text. A closing or self-closing tag of `pre`, `script`, `style` or
+  `textarea` alone on a line, such as `</pre>` or `<pre/>`, is a tag line
+  like any other, as in the CommonMark reference implementations: where it
+  does not continue a paragraph, at the top level or on a line that leaves
+  a list item, it starts an HTML block that runs to the next blank line.
+  Only spaces and tabs count as whitespace after a list marker, so a
+  no-break space or other Unicode space there is item content.
   Container tracking is approximate; when unsure, the check lets an HTML
-  block start, which hides headings rather than counting them.
+  block start, which hides headings rather than counting them. Where that
+  guess may differ from Markdown about later fences and blocks, the check
+  stops counting headings for the rest of the document: on a line
+  indented less than a fence indented two or three spaces whose list item
+  is not known, on a line opening a fence or an HTML block with its own
+  end condition inside an HTML block that Markdown may end sooner or not
+  have at all, on a line opening a fence or any HTML block inside a
+  comment that Markdown may end sooner (one opened inside a line of text,
+  or an indented comment block in a list item that is not known to be
+  open), and at the end of an HTML block with a comment still open in it.
+  A heading that leaves a `<!--` open does not count.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve or git fails to read a changed
   feature doc at the head revision. A feature doc deleted on the head

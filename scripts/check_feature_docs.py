@@ -34,7 +34,15 @@ Pass and fail:
   code blocks and inside HTML comments do not count. A fence opens with
   three or more backticks or tildes and closes only on a line of the same
   character, at least as long as the opening run, followed by nothing but
-  whitespace; an unclosed fence runs to the end of the document. An HTML
+  whitespace; an unclosed fence runs to the end of the document. A fence
+  opened inside a list item known to be open (see below) ends at the first
+  non-blank line indented less than the item's content column, and that
+  line is read as usual, so a column-0 fence line there opens a new fence.
+  A fence indented one to three spaces at the top level closes on a closing
+  fence indented up to three spaces, whatever its own indent. Lines end
+  only at LF, CR or CR LF, as in CommonMark; U+2028, U+0085, a form feed
+  and the other characters Python also treats as line breaks do not end a
+  line. An HTML
   comment runs from `<!--` to the next `-->`, across lines if need be, and
   is removed before headings are looked for. A `<!--` inside an inline code span (text between two equal
   runs of backticks on one line, such as `` `<!--` ``) is code, not the start
@@ -45,7 +53,11 @@ Pass and fail:
   up to `?>`; `<!` and a letter, such as `<!DOCTYPE`, up to `>`;
   `<![CDATA[` up to `]]>`; and a block tag such as `<div>`, `<details>` or
   `<table>`, or a complete open or closing tag alone on a line that does not
-  continue a paragraph, up to the next blank line. A tag line after a list
+  continue a paragraph, up to the next blank line. A closing or
+  self-closing tag of `pre`, `script`, `style` or `textarea` alone on a
+  line, such as `</pre>` or `<pre/>`, is such a tag line, as in the
+  CommonMark reference implementations, at the top level and on a line
+  that leaves a list item alike. A tag line after a list
   item or block quote line, indented less than the item's content (a tag
   line never continues a block quote), ends the container and starts a
   block, even after lazy continuation lines or a fence in the container.
@@ -67,8 +79,10 @@ Pass and fail:
   the marker when the item is empty (`-` alone) or when five or more columns
   of whitespace follow the marker (`-     item`, `-<tab><tab>item` or
   `-<tab>   item`), since the item then starts with an indented code block.
-  For example, `  <span>` after `- a` and `  -<tab>b`, or after
-  `-<tab><tab>item`, is inside the outer item.
+  Only spaces and tabs count as whitespace there: a no-break space or other
+  Unicode space after the marker is item content. For example, `  <span>`
+  after `- a` and `  -<tab>b`, or after `-<tab><tab>item`, is inside the
+  outer item.
 - These fail closed (the heading does not count, though Markdown may render
   it): a heading on the same line as the end of a comment
   (`<!-- c -->## Requirement`), any heading after a code span that crosses
@@ -81,17 +95,27 @@ Pass and fail:
   Markdown ends it at the first line that leaves the item, so headings
   right after it do not count. HTML blocks of types 1 to 5 (`<pre>`,
   `<script>`, `<style>`, `<textarea>`, `<!-- -->`, `<? ?>`, `<!X >` and
-  CDATA) keep their own end conditions, inside a list item or not. A line
-  that leaves a list item known to be open and starts with a closing or
-  self-closing tag of `pre`, `script`, `style` or `textarea`, such as
-  `</pre>` or `<pre/>`, starts an HTML block that runs to the next blank
-  line, so headings right after it do not count. That covers a block tag such as `<div>` in a list item, and a
-  tag line in a list item that the check does not know to be open: one
-  whose first line follows paragraph text, or with a blank line, fence,
-  HTML block, HTML comment or lazy continuation line between the item's
-  first line and the tag line. Container tracking is approximate: when
-  unsure, the check lets an HTML block start, which hides headings rather
-  than counting them.
+  CDATA) keep their own end conditions, inside a list item or not. That
+  covers a block tag such as `<div>` in a list item, and a tag line in a
+  list item that the check does not know to be open: one whose first line
+  follows paragraph text, or with a blank line, fence, HTML block, HTML
+  comment or lazy continuation line between the item's first line and the
+  tag line. Container tracking is approximate: when unsure, the check lets
+  an HTML block start, which hides headings rather than counting them.
+  Where that guess may differ from Markdown, the check stops counting
+  headings for the rest of the document on these lines, since every later
+  fence and block could be read differently: a line indented less than a
+  fence indented two or three spaces whose container is not known (it may
+  be in a list item); a line opening a fence or an HTML block of types 1
+  to 5 inside an HTML block that Markdown may not read as one (it starts
+  with a tag line that may continue a paragraph, or is indented in a list
+  item that is not known to be open); a line opening a fence or any HTML
+  block inside an HTML comment that Markdown may end sooner (one opened
+  inside a line of text, or a comment block indented in a list item that
+  is not known to be open); and the end of an HTML block with a comment
+  still open in it, which a later `-->` in Markdown text cannot close. A
+  heading that leaves a `<!--` open does not count either, since the
+  `<!--` is text in the heading.
 
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
 (a revision that does not resolve, no merge base, git missing or failing,
@@ -131,6 +155,7 @@ _HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _COMMENT_OPEN, _COMMENT_CLOSE = "<!--", "-->"
+_COMMENT_START = re.compile(r"^ {0,3}<!--")
 _CODE_OR_COMMENT = re.compile(r"`+|<!--")
 
 # CommonMark raw HTML blocks (spec section 4.6). Each start condition is
@@ -160,16 +185,11 @@ _ATTRIBUTE = (r"[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*"
 _HTML_TAG_LINE = re.compile(
     r"^ {0,3}(?:<(?P<open>[A-Za-z][A-Za-z0-9-]*)(?:%s)*[ \t]*/?>"
     r"|</(?P<close>[A-Za-z][A-Za-z0-9-]*)[ \t]*>)[ \t]*$" % _ATTRIBUTE)
-_RAW_TAG_NAMES = frozenset(_RAW_TAGS.split("|"))
 # Blocks whose content HTML reads as text: a `<!--` in them is not a comment.
 _RAW_TEXT_OPEN = re.compile(r"^ {0,3}<(?:script|style|textarea)(?:[ \t>]|$)", re.I)
-# A line that starts with a closing or self-closing tag of a type 1 name,
-# such as `</pre>` or `<pre/>`. It is neither a type 1 nor a type 7 start,
-# but where it leaves a list item it is taken to start an HTML block that
-# runs to the next blank line, which hides headings rather than counting
-# them.
-_RAW_TAG_EDGE = re.compile(
-    r"^ {0,3}(?:</(?:%s)(?:[ \t>]|$)|<(?:%s)[ \t]*/)" % (_RAW_TAGS, _RAW_TAGS), re.I)
+# Line endings: CommonMark ends a line only at LF, CR or CR LF, unlike
+# `str.splitlines`, which also splits at U+2028, U+0085, form feed and others.
+_LINE_END = re.compile(r"\r\n|\r|\n")
 
 # Lines that are not paragraph text, used only to decide whether a type 7
 # HTML block may start on the next line.
@@ -297,15 +317,17 @@ def _html_block_end(line, in_paragraph):
     `in_paragraph` says whether `line` would continue a paragraph; a type 7
     block (a complete open or closing tag alone on its line) cannot
     interrupt one. A line starting with `<!--` is left to the comment
-    handling.
+    handling. Any tag name may form a type 7 line, as in the CommonMark
+    reference implementations: `<pre>`, `<script>`, `<style>` and
+    `<textarea>` open a type 1 block first, so this only affects a closing
+    or self-closing tag of those names, such as `</pre>` or `<pre/>`, which
+    then starts a block that runs to the next blank line.
     """
     for start, end in _HTML_BLOCKS:
         if start.match(line):
             return end
-    if not in_paragraph:
-        tag = _HTML_TAG_LINE.match(line)
-        if tag and (tag.group("open") or tag.group("close")).casefold() not in _RAW_TAG_NAMES:
-            return _BLANK
+    if not in_paragraph and _HTML_TAG_LINE.match(line):
+        return _BLANK
     return None
 
 
@@ -316,8 +338,24 @@ def _is_tag_line(line):
     """
     if any(start.match(line) for start, _ in _HTML_BLOCKS):
         return False
-    tag = _HTML_TAG_LINE.match(line)
-    return bool(tag) and (tag.group("open") or tag.group("close")).casefold() not in _RAW_TAG_NAMES
+    return bool(_HTML_TAG_LINE.match(line))
+
+
+def _opens_block(line, any_html=False):
+    """Whether `line` opens a fence or an HTML block of types 1 to 5.
+
+    Such a block does not end at a blank line, so where the check and
+    Markdown disagree about whether the line is inside an HTML block, they
+    disagree about the lines after it too. With `any_html`, a line that
+    starts an HTML block of type 6 or 7 also counts.
+    """
+    opening = _FENCE_OPEN.match(line)
+    if opening and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
+        return True
+    if any_html and _html_block_end(line, False) is not None:
+        return True
+    return bool(_COMMENT_START.match(line)
+                or any(start.match(line) for start, _ in _HTML_BLOCKS[:4]))
 
 
 def _is_paragraph_text(line, in_paragraph):
@@ -389,7 +427,7 @@ def _item_column(line):
         return None
     after = line[marker.end():]
     spaces = _indent(after)
-    if after.strip() == "" or spaces >= 5:
+    if _BLANK.fullmatch(after) or spaces >= 5:
         return marker.end() + 1
     return marker.end() + spaces
 
@@ -457,14 +495,19 @@ def headings(text):
     even after lazy continuation lines (see `_paragraph_reach`). A tag line
     indented at least to the content column of a list item known to be open
     (see `_item_column`) is inside the item: the block it starts ends at the
-    first line indented less, which is then read as usual, except that a
-    line starting with a closing or self-closing tag of a type 1 name, such
-    as `</pre>` or `<pre/>`, starts an HTML block that runs to the next
-    blank line. Any other type 6 or type 7 HTML block inside a list item
-    runs to the next blank line, which fails closed; blocks of types 1 to 5
-    keep their own end conditions. A blank line that ends an HTML block
-    leaves no paragraph open, like any other blank line. An HTML block or fence that is
-    never closed runs to the end of the document.
+    first line indented less, which is then read as usual and may start a
+    new block; a closing or self-closing tag of a type 1 name, such as
+    `</pre>` or `<pre/>`, is a type 7 tag line there as anywhere. Any other
+    type 6 or type 7 HTML block inside a list item runs to the next blank
+    line, which fails closed; blocks of types 1 to 5 keep their own end
+    conditions. A blank line that ends an HTML block leaves no paragraph
+    open, like any other blank line. An HTML block or fence that is never
+    closed runs to the end of the document. A fence opened inside a list
+    item known to be open ends at the first non-blank line indented less
+    than the item's content column, which is then read as usual. Where the
+    check cannot tell how Markdown reads a fence, HTML block or comment and
+    the readings would differ about later fences and blocks, it returns
+    the headings found so far (see the module docstring).
     A `<!--` inside a `<script>`, `<style>` or `<textarea>` block is text.
     A `<!--` inside any other HTML block opens a comment, since that HTML is
     passed through and a browser reads it as one.
@@ -473,43 +516,111 @@ def headings(text):
     reach, in_table = None, False
     # `item` is the content column of the outermost list item known to be
     # open, or None; `html_item` is that column for a type 7 HTML block that
-    # started inside the item; `fresh` says that no paragraph can be open.
-    item, html_item, fresh = None, None, True
-    for line in text.splitlines():
+    # started inside the item; `fresh` says that no paragraph can be open;
+    # `top` says that no list item or block quote can be open.
+    item, html_item, fresh, top = None, None, True, True
+    # For an open fence, `fence_leave` is the column a non-blank line must
+    # reach to stay inside it, or None when no indent ends it;
+    # `fence_unknown` says that the fence's container is not known;
+    # `fence_top` says that the fence is at the top level.
+    fence_leave, fence_unknown, fence_top = None, False, False
+    # `settled` says that the line before ended with no paragraph open for
+    # sure. `html_unsure` says that Markdown may not read the open HTML
+    # block as one: its first line may continue a paragraph, or it may end
+    # earlier with a list item it is in.
+    settled, html_unsure = True, False
+    # For an open HTML comment, `comment_block` says that a line starting
+    # with `<!--` opened it, an HTML block that ends at the first line with
+    # `-->`; `comment_unsure` says that Markdown may end it sooner: a block
+    # indented in a list item that is not known to be open ends with the
+    # item, and a comment opened inside a line of text is no comment at all
+    # unless it closes inside the same paragraph.
+    comment_block, comment_unsure = False, False
+    for line in _LINE_END.split(text):
+        if _CONTAINER.match(line):
+            top = False
         if fence is not None:
-            close = _FENCE_CLOSE.match(line)
-            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
-                fence = None
-            continue
+            if (fence_leave is not None and not _BLANK.match(line)
+                    and _indent(line) < fence_leave):
+                if fence_unknown:
+                    # Markdown may end the fence here, with the list item
+                    # it is in, or keep it open at the top level. The two
+                    # readings disagree about every later line, so no later
+                    # heading counts.
+                    return found
+                # The line leaves the list item, which ends the fence in
+                # it; the line itself is read as usual and may open a new
+                # fence or HTML block.
+                fence = fence_leave = None
+                settled = True
+            else:
+                close = _FENCE_CLOSE.match(line)
+                if (close and close.group(1)[0] == fence[0]
+                        and len(close.group(1)) >= len(fence)):
+                    fence = fence_leave = None
+                    settled = True
+                    if fence_top:
+                        top = True
+                continue
+        if html_end is not None and html_unsure and _opens_block(line):
+            # Where Markdown does not read the HTML block as one, this line
+            # opens a fence or an HTML block with its own end condition, and
+            # the two readings disagree about the lines after it, so no
+            # later heading counts.
+            if html_item is None or _BLANK.match(line) or _indent(line) >= html_item:
+                return found
         if html_end is not None and html_raw:
             close = html_end.search(line)
             if close:
                 html_end = None
+                settled = not html_unsure
                 in_comment = _strip_comments(line[close.end():], False)[1]
+                if in_comment:
+                    return found
             continue
         started_in_comment = in_comment
         visible, in_comment = _strip_comments(line, in_comment)
         if html_end is not None:
             if html_item is None or _BLANK.match(line) or _indent(line) >= html_item:
                 if html_end.search(line):
+                    if in_comment:
+                        return found
                     html_end = html_item = None
+                    settled = not html_unsure
                     if _BLANK.match(line):
                         # A blank line ends the block: no paragraph is open.
-                        reach, in_table, item, fresh = None, False, None, True
+                        reach, in_table, item, fresh, settled = None, False, None, True, True
                 continue
             # The line leaves the list item, which ends the HTML block in it;
-            # the line itself is read as usual, except that a line such as
-            # `</pre>` or `<pre/>` starts an HTML block to the next blank line.
+            # the line itself is read as usual and may start a new block.
+            if started_in_comment:
+                return found
             html_end = html_item = None
-            if _html_block_end(line, False) is None and _RAW_TAG_EDGE.match(line):
-                html_end, html_raw, reach, item, fresh = _BLANK, False, None, None, False
-                continue
+            settled = not html_unsure
+        if started_in_comment:
+            if comment_unsure and _opens_block(line, any_html=True):
+                # Where Markdown has ended the comment, this line opens a
+                # block it does not end where the check expects.
+                return found
+            if comment_block and in_comment and _COMMENT_CLOSE in line:
+                # The HTML block ends at this line, but its last `<!--` is
+                # passed through and hides what follows up to a `-->` the
+                # check cannot place.
+                return found
+        elif in_comment:
+            if _COMMENT_START.match(line):
+                if _COMMENT_CLOSE in line:
+                    return found
+                comment_block = True
+                comment_unsure = _indent(line) > 0 and not top
+            else:
+                comment_block, comment_unsure = False, True
         if started_in_comment:
             reach = item = None
-            fresh = False
+            fresh = settled = False
             continue
         if _BLANK.match(line):
-            reach, in_table, item, fresh = None, False, None, True
+            reach, in_table, item, fresh, settled = None, False, None, True, True
             continue
         indent = _indent(line)
         if fresh:
@@ -519,27 +630,58 @@ def headings(text):
         fresh = False
         opening = _FENCE_OPEN.match(line)
         if opening and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
-            fence, in_comment, reach, item = opening.group(1), False, None, None
+            fence, in_comment, reach = opening.group(1), False, None
+            if indent <= 1:
+                # No list item has its content before column 2, and a fence
+                # never continues a paragraph lazily: this is the top level.
+                fence_leave, fence_unknown, fence_top = None, False, True
+            elif item is not None and indent >= item:
+                # Inside the list item known to be open. A fence indented at
+                # most three spaces cannot be in a deeper item, whose content
+                # starts at column 4 or later.
+                fence_leave, fence_unknown, fence_top = item, False, False
+            elif top:
+                fence_leave, fence_unknown, fence_top = None, False, True
+            else:
+                # Maybe inside a list item whose content column is not known
+                # (2 up to the fence's indent), maybe at the top level.
+                fence_leave, fence_unknown, fence_top = indent, True, False
+            item = None
             continue
         end = _html_block_end(line, reach is not None and indent >= reach)
         if end is not None:
-            if item is not None and indent >= item and _is_tag_line(line):
+            tag_line = _is_tag_line(line)
+            if item is not None and indent >= item and tag_line:
                 html_item = item
+            # A type 7 block is not sure to start where a paragraph may be
+            # open, and a block indented in a list item that is not known
+            # to be open may end before its own end condition.
+            html_unsure = ((tag_line and not settled)
+                           or (indent > 0 and not top and html_item is None))
             reach = item = None
             close = end.search(line)
             html_raw = bool(_RAW_TEXT_OPEN.match(line))
             if html_raw:
                 in_comment = bool(close) and _strip_comments(line[close.end():], False)[1]
             if close:
+                if in_comment:
+                    return found
                 html_item = None
+                settled = not html_unsure
             else:
                 html_end = end
             continue
         heading = _HEADING.match(visible)
         if heading and _HEADING.match(line):
-            found.append(_normalize(heading.group(1)))
-            reach, item, fresh = None, None, True
+            if not in_comment:
+                # A `<!--` that a heading leaves open is text in the heading
+                # (a comment cannot span lines there), so the heading's name
+                # is not what is left once it is removed.
+                found.append(_normalize(heading.group(1)))
+            # A column-0 heading ends every list item and block quote.
+            reach, item, fresh, top, settled = None, None, True, True, True
             continue
+        settled = False
         if reach is not None and "|" in line and _TABLE_DELIMITER.match(line):
             in_table = True
         if not in_table and _is_paragraph_text(line, reach is not None):
@@ -662,8 +804,11 @@ def build_parser():
             "the headings after it (the check fails closed). HTML blocks of "
             "types 1 to 5 (<pre>, <script>, <style>, <textarea>, <!-- -->, "
             "<? ?>, <!X > and CDATA) keep their own end conditions. A line "
-            "such as </pre> or <pre/> that leaves such a list item starts an "
-            "HTML block that runs to the next blank line. Sections: %s." % (
+            "such as </pre> or <pre/> alone starts an HTML block that runs to "
+            "the next blank line, as any other tag line does. A fence opened "
+            "inside a list item that is known to be open ends with the item. "
+            "Where it cannot tell how Markdown reads a fence, HTML block or "
+            "comment, the check stops counting headings. Sections: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,

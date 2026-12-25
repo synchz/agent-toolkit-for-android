@@ -31,10 +31,23 @@ runs to the next blank line, though Markdown ends it at the first line that
 leaves the item, so the check fails closed on the headings right after it.
 HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`, `<textarea>`,
 `<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end conditions,
-inside a list item or not. A line that leaves a list item known to be open
-and starts with a closing or self-closing tag of `pre`, `script`, `style`
-or `textarea`, such as `</pre>` or `<pre/>`, starts an HTML block that runs
-to the next blank line, so the headings right after it do not count. Files in subdirectories, such as images, index
+inside a list item or not. A closing or self-closing tag of `pre`,
+`script`, `style` or `textarea` alone on a line, such as `</pre>` or
+`<pre/>`, is a tag line like any other: where it does not continue a
+paragraph, at the top level or on a line that leaves a list item, it starts
+an HTML block that runs to the next blank line. Only spaces and tabs count
+as whitespace after a list marker, so a no-break space there is item
+content. A fence opened inside a list item known to be open ends at the
+first non-blank line indented less than the item's content, and a column-0
+fence line there opens a new fence. Lines end only at LF, CR or CR LF, not
+at U+2028, U+0085 or a form feed. Where the check cannot tell how Markdown
+reads a fence, HTML block or comment, so that later fences and blocks could
+be read differently, it fails closed: no heading after that point counts.
+That covers a line indented less than an indented fence whose list item is
+not known, a fence or HTML block opened inside an HTML block or comment
+that Markdown may end sooner or not have at all, and an HTML block that
+ends with a comment still open in it. A heading that leaves a `<!--` open
+does not count. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The

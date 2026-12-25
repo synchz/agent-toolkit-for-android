@@ -678,7 +678,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "68cd8f1c613d862401aa9b4b2da4d5cb1d57945e72ba7d3c35bbb575469e7045",
+      "sha256": "49f38258628255df5c9a39094513d5f3f1faec7111e33875a7edc5913d9a801c",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "39de85ebc03929442b49aa9defa22749026091d78caea594485da04bc1109e35",
+  "contentSha256": "af942af7e5668b13a6ef2c4c94cf25bc7c286b1240b498582fc1a322c2be85ee",
   "counts": {
     "agent": 17,
     "command": 11,
