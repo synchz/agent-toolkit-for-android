@@ -630,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "7d88506bb576118fc02ed91bdb4f86d2a80024be96b5a76d2eca6de0bc55106a",
+      "sha256": "3c54e7bafd521502bba6cc0fecd168164da607a14cf2694fd00e1e8c763ca6da",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -655,6 +655,30 @@
       ],
       "readOnly": false,
       "sha256": "efa65c1fe6d03eab9faa259604787dd4b8647d659f0234d7f2be84cd6088d438",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "process",
+      "id": "script:check_feature_docs",
+      "inheritsAllTools": false,
+      "justification": {
+        "processes": "runs read-only git commands (rev-parse, diff, ls-tree, cat-file) with no shell to compare two revisions"
+      },
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/check_feature_docs.py",
+      "processEvidence": [
+        "subprocess"
+      ],
+      "readOnly": false,
+      "sha256": "7ad2973cfdd860b528c833031cb27e1ee3ec9812444c910e8c6d792f274992e6",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1741,7 +1765,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "8ed06fa8c777e753a74221304eb2e65dc6645a239353d8ea285ad506f859df0c",
+      "sha256": "245d3f0443cd161d578b34f9556ef64760a6a921e7233c137e6c3d42236cd48f",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2963,13 +2987,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "669e3daf5eaa52ea9f1d94f2d316eaa4e1365ead1d07348533e5d72de8723ef3",
+  "contentSha256": "cff93df96ff8d70e1f49bb87d89158450a2731b2396f31ce3eac9a882bcf9aed",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 60,
+    "script": 61,
     "skill": 47,
-    "total": 135
+    "total": 136
   },
   "kind": "permission-manifest",
   "policy": {

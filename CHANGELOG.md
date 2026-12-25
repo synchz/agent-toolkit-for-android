@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Each line links its pull request and, where one exists, its feature document
+under [docs/features/](docs/features/README.md).
+
+## [Unreleased]
+
+### Added
+
+- Expand evaluation harness benchmark scenarios across all 9 Android workflows ([#104](https://github.com/synchz/agent-toolkit-for-android/pull/104)).
+- Add end-to-end perf-compare and specialist pack verification tests ([#106](https://github.com/synchz/agent-toolkit-for-android/pull/106)).
+- Add non-destructive aat init onboarding command with dry-run support ([#110](https://github.com/synchz/agent-toolkit-for-android/pull/110); [feature doc](docs/features/dx-02-aat-init-onboarding.md)).
+- Add simplified intent CLI entry points (build, feature, fix, check) ([#114](https://github.com/synchz/agent-toolkit-for-android/pull/114)).
+- Add automatic project detection and golden-path recommendations ([#115](https://github.com/synchz/agent-toolkit-for-android/pull/115); [feature doc](docs/features/dx-03-automatic-project-detection.md)).
+- Add fast-path routing for small well-scoped Android tasks ([#116](https://github.com/synchz/agent-toolkit-for-android/pull/116); [feature doc](docs/features/dx-05-fast-path-routing.md)).
+- Add aat studio-config for Android Studio External Tools and terminal presets ([#117](https://github.com/synchz/agent-toolkit-for-android/pull/117)).
+- Add deterministic CI drop-in templates for GitHub Actions, GitLab CI and Jenkins ([#118](https://github.com/synchz/agent-toolkit-for-android/pull/118); [feature doc](docs/features/dx-07-ci-dropin-templates.md)).
+- Add marketplace distribution manifest validation and offline install readiness checks ([#119](https://github.com/synchz/agent-toolkit-for-android/pull/119); [feature doc](docs/features/dx-01-marketplace-distribution-readiness.md)).
+- Add end-to-end demo walkthrough and release-readiness link verification ([#121](https://github.com/synchz/agent-toolkit-for-android/pull/121); [feature doc](docs/features/aat-12-demo-walkthrough-and-link-check.md)).
+- Add clean external onboarding timing benchmark and verification record ([#122](https://github.com/synchz/agent-toolkit-for-android/pull/122); [feature doc](docs/features/dx-08-onboarding-benchmark.md)).
+- Add the feature documentation convention, the feature docs index in [docs/features/README.md](docs/features/README.md), a pull request template, this changelog and the `feature docs` CI check, `scripts/check_feature_docs.py`.
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+- Match gitleaks test-fixture allowlist on relative and absolute paths ([#105](https://github.com/synchz/agent-toolkit-for-android/pull/105)).
+- Require evidence for a passing T07 verdict in aat ui-test ([#107](https://github.com/synchz/agent-toolkit-for-android/pull/107)).
+- Correct doctor prerequisite checks and inspect module counting ([#108](https://github.com/synchz/agent-toolkit-for-android/pull/108)).
+- Align skill allowed-tools and command references with the runnable CLI ([#109](https://github.com/synchz/agent-toolkit-for-android/pull/109)).
+
+### Security

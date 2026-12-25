@@ -1060,7 +1060,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7d88506bb576118fc02ed91bdb4f86d2a80024be96b5a76d2eca6de0bc55106a"
+          "content": "3c54e7bafd521502bba6cc0fecd168164da607a14cf2694fd00e1e8c763ca6da"
         }
       ],
       "licenses": [
@@ -1105,6 +1105,40 @@
         }
       ],
       "name": "scripts/check_claude_code.py",
+      "properties": [
+        {
+          "name": "aat:kind",
+          "value": "script"
+        },
+        {
+          "name": "aat:pack",
+          "value": "core"
+        },
+        {
+          "name": "aat:readOnly",
+          "value": "false"
+        }
+      ],
+      "scope": "required",
+      "type": "file",
+      "version": "0.2.0-rc.1"
+    },
+    {
+      "bom-ref": "script:check_feature_docs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7ad2973cfdd860b528c833031cb27e1ee3ec9812444c910e8c6d792f274992e6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "scripts/check_feature_docs.py",
       "properties": [
         {
           "name": "aat:kind",
@@ -2658,7 +2692,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8ed06fa8c777e753a74221304eb2e65dc6645a239353d8ea285ad506f859df0c"
+          "content": "245d3f0443cd161d578b34f9556ef64760a6a921e7233c137e6c3d42236cd48f"
         }
       ],
       "licenses": [
@@ -4662,6 +4696,7 @@
         "script:background",
         "script:boundaries",
         "script:check_claude_code",
+        "script:check_feature_docs",
         "script:checkpoint",
         "script:clarification",
         "script:cli_shortcuts",
@@ -4827,7 +4862,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:458e8a83-bf62-5e83-8d20-1a28dc055098",
+  "serialNumber": "urn:uuid:cf9e1c01-2a23-5ce3-b536-95c863c61fe1",
   "specVersion": "1.5",
   "version": 1
 }

@@ -95,6 +95,9 @@ SCRIPT_JUSTIFICATIONS = {
                       "state, the two security catalog files with --write-manifests)",
             "processes": "runs git and doctor probes with an argument array and no shell"},
     "check_claude_code": {"processes": "runs `claude --version` to read the installed version"},
+    "check_feature_docs": {"processes": "runs read-only git commands (rev-parse, diff, "
+                                        "ls-tree, cat-file) with no shell to compare two "
+                                        "revisions"},
     "checkpoint": {"writes": "writes run state, events and artifacts under a store root "
                              "outside the project"},
     "cli_shortcuts": {"writes": "only `aat build --execute`, through verifier.verify: the Gradle "

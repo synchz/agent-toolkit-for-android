@@ -11,7 +11,7 @@ Run from the repository root, with Python 3.11 and with Python 3.13:
 ```
 ruff check --no-cache .
 python -c "from scripts.test_validate_toolkit import HAS_GIT; raise SystemExit(not HAS_GIT)"
-python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_onboarding_benchmark scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts scripts.test_fast_path scripts.test_ci_templates
+python -m unittest scripts.test_validate_toolkit scripts.test_check_claude_code scripts.test_aat scripts.test_schemas scripts.test_installation_docs scripts.test_live_smoke scripts.test_discovery_workspace scripts.test_discovery_modules scripts.test_discovery_environment scripts.test_discovery_build scripts.test_discovery_sources scripts.test_discovery_test_sources scripts.test_discovery_indicators scripts.test_inspect_project scripts.test_detect scripts.test_init scripts.test_contracts scripts.test_runstore scripts.test_verifier scripts.test_refine scripts.test_worker scripts.test_scheduler scripts.test_worksource scripts.test_review scripts.test_designcheck scripts.test_background scripts.test_devicematrix scripts.test_maintenance scripts.test_release scripts.test_evaluation scripts.test_boundaries scripts.test_devicerunner scripts.test_aat_workflow scripts.test_inventory scripts.test_registry scripts.test_discovery_commands scripts.test_runtime scripts.test_checkpoint scripts.test_orchestrator scripts.test_ui_pipeline scripts.test_packs scripts.test_perfcompare scripts.test_orchestration_patterns scripts.test_specialist_workflows scripts.test_security_audit scripts.test_reliability scripts.test_onboarding_benchmark scripts.test_clarification scripts.test_recorder scripts.test_exporter scripts.test_vibe scripts.test_vibe_acceptance scripts.test_reference_docs scripts.test_studio_config scripts.test_cli_shortcuts scripts.test_feature_docs scripts.test_fast_path scripts.test_ci_templates
 python scripts/validate_toolkit.py
 python scripts/validate_toolkit.py --format json
 python scripts/aat.py security-audit --root . --format text
@@ -41,8 +41,10 @@ Each command must exit 0.
 
 ## Workflow
 
-- Runs on `ubuntu-latest`, once for Python 3.11 and once for 3.13, with a
-  45-minute limit per job.
+- The `checks` job runs on `ubuntu-latest`, once for Python 3.11 and once
+  for 3.13, with a 45-minute limit per job.
+- The `feature docs` job runs on pull requests only; see
+  [Feature docs check](#feature-docs-check).
 - Runs on pull requests to `beta`, `develop` and `main`, and on pushes to
   `beta`, `develop` and `main`.
 - Has `contents: read` permission and uses no repository secrets, including on
@@ -64,6 +66,81 @@ Each command must exit 0.
 A failed step fails the check on the pull request. Making the check required
 on `beta` is a GitHub repository setting; the workflow file cannot enforce it.
 
+## Feature docs check
+
+The `feature docs` job of `.github/workflows/ci.yml` runs only on
+`pull_request` events, on `ubuntu-latest` with Python 3.13 and a 10-minute
+limit. It checks out with `fetch-depth: 0`, so the base branch is present,
+and runs:
+
+```
+python3 scripts/check_feature_docs.py --base origin/<base branch> --head HEAD --branch <head branch>
+```
+
+The branch names come from `github.base_ref` and `github.head_ref` through
+step environment variables. The script compares `<base>...<head>` with
+`git diff --name-only` and reads files from the head revision:
+
+- A feature doc is a Markdown file directly under `docs/features/`, named
+  `<story-id>-<slug>.md`, other than an index file: `README.md` or
+  `INDEX.md` in any case, such as `readme.md` or `index.md`. Files in
+  subdirectories of `docs/features/`, such as images, and files that do not
+  end in `.md` are not feature docs. The `.md` suffix is matched in any
+  case: a file named `x.MD` or `x.Md` is a feature doc, satisfies the gate
+  and is checked for the sections like `x.md`.
+- A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
+  case (for example `Feat/`, `FIX/` or `Feature/`), fails unless it adds or
+  changes a feature doc that still exists at the head revision. Other
+  branches do not need one.
+- On every branch, each changed feature doc must contain the headings
+  Requirement, Use cases, Acceptance criteria, What was implemented, Out of
+  scope and known limits, Tests and evidence, and Follow-ups, at any level
+  and in any case. Each heading must start at column 0, with `#` as the
+  first character of the line; a heading indented by any number of spaces
+  does not count, even where Markdown would render it, so a heading cannot
+  be hidden in a code block nested in a list item. A heading in a
+  blockquote, such as `> ## Requirement`, does not count either. Headings
+  inside fenced code blocks and HTML comments do not count. A fence of backticks or
+  tildes closes only on a line of the same character, at least as long as
+  the opening run, with nothing but whitespace after it. HTML comments,
+  including ones spanning several lines, are removed before headings are
+  looked for; a `<!--` inside an inline code span does not open a comment.
+- Only column-0 ATX headings count. Headings inside CommonMark raw HTML
+  blocks do not count: `<pre>`, `<script>`, `<style>` and `<textarea>` run
+  to their closing tag, `<?` to `?>`, `<!` and a letter (such as
+  `<!DOCTYPE`) to `>`, `<![CDATA[` to `]]>`, and a block tag such as
+  `<div>` or `<details>`, or a complete tag alone on a line that does not
+  continue a paragraph, to the next blank line. A tag line after a list
+  item or block quote line, indented less than the item's content (a tag
+  line never continues a block quote), ends the container and starts a
+  block, even after lazy continuation lines or a fence in the container,
+  so `- item` followed by `<span>` and headings hides those headings.
+  Columns are counted with tab stops of four from the start of the line,
+  so after `-<tab>item` the content is at column 4 and a `<span>` indented
+  2 or 3 spaces ends the item. An
+  unclosed HTML block runs to the end of the document. A `<!--` inside a
+  `<script>`, `<style>` or `<textarea>` block is text. The check fails
+  closed, not counting the heading, on a heading on the same line as the
+  end of a comment (`<!-- c -->## Requirement`), on headings after a code
+  span that crosses lines and contains `<!--`, on setext headings, on
+  headings after a `<!--` inside any other HTML block (a browser reads it
+  as a comment), and on headings right after a tag line that follows a
+  paragraph indented by two or more spaces, which may be in a list item.
+  It also fails closed on headings right after an HTML block that starts
+  inside a list item, such as a tag line in a nested list item, after
+  `-     item` (five or more spaces after the marker) or after an empty
+  `-` item: the check runs that block to the next blank line, though
+  Markdown ends it at the first line that leaves the item.
+  Container tracking is approximate; when unsure, the check lets an HTML
+  block start, which hides headings rather than counting them.
+- Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
+  example when the base does not resolve or git fails to read a changed
+  feature doc at the head revision. A feature doc deleted on the head
+  branch is not an error; it is simply not counted.
+
+The convention and the index of feature documents are in
+[features/README.md](features/README.md). Its tests,
+`scripts.test_feature_docs`, are part of the suite above.
 ## Templates for Android projects
 
 `templates/ci/` holds GitHub Actions, GitLab CI and Jenkins templates that run
