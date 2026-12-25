@@ -392,9 +392,18 @@ def _relative_problem(value):
 
 
 def _resolves_inside(path, root):
+    """Whether the real path of `path` lies inside the real path of `root`.
+
+    None when either cannot be resolved, such as a symbolic link loop, which
+    Python 3.12 and older raise as RuntimeError and newer versions as OSError.
+    """
     try:
-        path.resolve().relative_to(root.resolve())
-    except (OSError, ValueError):
+        real, top = path.resolve(), root.resolve()
+    except (OSError, RuntimeError):
+        return None
+    try:
+        real.relative_to(top)
+    except ValueError:
         return False
     return True
 
@@ -614,13 +623,18 @@ def _pack_problems(root, plugin_root, plugin, marketplace, shipped, shipped_name
                                                     value.replace("\\", "/")):
                 found.append("%s %s names the optional packs directory" % (where, path or "/"))
     packs = root / PACKS_DIR
-    for path in shipped:
-        if _resolves_inside(path, packs):
-            found.append("%s is a pack file in the plugin" % path.relative_to(root).as_posix())
+    # The packs directory is checked before anything resolves a path against
+    # it, so a linked or looping packs directory is refused, not followed.
     unsafe = _unsafe_path(root, packs)
     if unsafe:
         found.append("%s %s" % (PACKS_DIR, unsafe))
         return found
+    for path in shipped:
+        inside = _resolves_inside(path, packs)
+        if inside is None:
+            found.append("%s cannot be resolved" % path.relative_to(root).as_posix())
+        elif inside:
+            found.append("%s is a pack file in the plugin" % path.relative_to(root).as_posix())
     if not packs.is_dir():
         return found
     for pack in sorted(d for d in packs.iterdir() if d.is_dir() or is_link_or_junction(d)):

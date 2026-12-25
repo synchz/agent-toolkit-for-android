@@ -976,6 +976,44 @@ class DistributionCase(unittest.TestCase):
                       " | ".join(self.failing(got)["pack-leakage"]))
 
     @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
+    def test_looping_pack_directory_is_refused_without_an_exception(self):
+        # Python 3.12 raises RuntimeError when it resolves a symbolic link
+        # loop and Python 3.13 does not; both must give a failed report.
+        for loop in ("self", "through another link"):
+            with self.subTest(loop=loop):
+                work = tempfile.TemporaryDirectory()
+                self.addCleanup(work.cleanup)
+                self.root = write_toolkit(work.name)
+                shutil.rmtree(str(self.root / "packs"))
+                try:
+                    if loop == "self":
+                        os.symlink("packs", str(self.root / "packs"), target_is_directory=True)
+                    else:
+                        os.symlink("other", str(self.root / "packs"), target_is_directory=True)
+                        os.symlink("packs", str(self.root / "other"), target_is_directory=True)
+                except OSError:
+                    self.skipTest("symbolic links cannot be created here")
+                got, _ = self.check_without_install()
+                self.assertFalse(got["ok"])
+                failing = self.failing(got)
+                self.assertEqual(failing["pack-leakage"],
+                                 ["packs goes through the symbolic link packs"])
+                self.assertEqual(failing["offline-install"],
+                                 ["not run: the manifest checks failed"])
+                self.assertEqual(got["archive"], {})
+
+    def test_unresolvable_shipped_path_is_a_pack_leakage_problem(self):
+        # A resolution error, RuntimeError on Python 3.12 or OSError, is a
+        # structured problem and not an exception.
+        for error in (RuntimeError("Symlink loop"), OSError(40, "Too many levels")):
+            with self.subTest(error=type(error).__name__):
+                with unittest.mock.patch.object(Path, "resolve", side_effect=error):
+                    self.assertIsNone(rl._resolves_inside(self.root / "a.md", self.root))
+                    found = rl._pack_problems(self.root, self.root, {}, {},
+                                              [self.root / "commands/doctor.md"], set())
+                self.assertEqual(found, ["commands/doctor.md cannot be resolved"])
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links are not available")
     def test_unsafe_path_checks_every_component_and_the_real_path(self):
         self.link_directory(".claude", False)
         self.assertEqual(rl._unsafe_path(self.root, self.root / ".claude/agents/reviewer.md"),
