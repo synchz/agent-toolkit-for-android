@@ -48,7 +48,8 @@ stage and returns the log, which is how a seeded regression drill is run.
 
 `evaluate_release_readiness(results)` takes the results of the automated
 gates (`validator`, `boundaries`, `security-audit`, `reliability-drills`,
-`evaluation`, `docs-links`), each `pass`, `fail` or `not-run`, and returns:
+`evaluation`, `marketplace-distribution`, `docs-links`), each `pass`, `fail` or
+`not-run`, and returns:
 
 - `automatedReady`: every automated gate passed. A missing gate or an unknown
   status counts as not run.
@@ -73,7 +74,12 @@ target that cannot be resolved, such as a link loop or a path with a NUL
 byte, is reported as a broken link. It reads files only.
 
 `aat release-readiness` runs the gates and prints this report
-([cli.md](cli.md#release-readiness)). A person completes the manual gates and
+([cli.md](cli.md#release-readiness)). Its `marketplace-distribution` gate
+comes from `check_distribution`, which checks the plugin and marketplace
+manifests and rehearses an offline install from a local archive in a
+temporary directory; see
+[installation.md](installation.md#marketplace-distribution-verification).
+A person completes the manual gates and
 publishes.
 
 ## Status
