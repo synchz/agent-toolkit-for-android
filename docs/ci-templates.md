@@ -45,17 +45,21 @@ and uploads nothing from it: the job copies its records into a staging
 folder it makes only after its own `mkdir` of `aat-toolkit-evidence`
 succeeded, writes the `.aat-toolkit-complete` marker last, and only then
 renames the staging folder to `pipeline-<CI_PIPELINE_ID>`, the only path its
-artifacts name. It then checks that this folder is a real folder holding
-exactly its marker and records, byte for byte, and fails otherwise. The
+artifacts name. It fails before the rename, leaving the path as it is, if
+that path already exists, because `mv` would otherwise move the staging
+folder into a consumer folder. It then checks that this folder is a real
+folder holding exactly its marker and records, byte for byte, and fails
+otherwise. The
 artifacts use `when: on_success`: GitLab collects `artifacts:paths` when the
 job ends and cannot make that depend on the marker, and the build runs with
 `CI_PIPELINE_ID` set, so it could make a folder at that path itself. A job
 that fails for any reason, a consumer folder at `aat-toolkit-evidence/` or
 at `pipeline-<CI_PIPELINE_ID>/` included, uploads nothing, and no consumer
-file is moved or removed. The verify job keeps the status of `aat verify`,
+file or folder is moved, removed or written into. The verify job keeps the status of `aat verify`,
 so a failed Gradle task fails it; its log shows the verdict, failure class
 and exit code, but its records are not uploaded, and the gate job, which
-needs it, does not run. The gate job fails unless the folder it unpacks
+needs it, does not run, so the pipeline fails without evidence artifacts.
+The gate job fails unless the folder it unpacks
 carries the marker. On Jenkins the first step fails, without
 changing anything in it, if `aat-toolkit-evidence` is a symbolic link or
 holds anything the template did not create and mark with a
@@ -331,8 +335,9 @@ marked directory whose real parent is not `$WORKSPACE_TMP`. On GitLab a
 folder at the exact published path
 `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/` with a private file,
 committed, made by the stub `gradlew` or made after the job's own `mkdir`,
-with the exact marker text or without a marker, fails the job and nothing
-is uploaded, as does a job that writes no marker; a failed Gradle task
+without a marker, with the exact marker text in a regular file or with a
+symbolic link named `.aat-toolkit-complete` to a file holding that text,
+fails the job, nothing is uploaded and the folder is left as it was, as does a job that writes no marker; a failed Gradle task
 uploads nothing either. On GitLab a
 checkout that already has
 `aat-toolkit-evidence/` with its own `notes.txt`, `inspect.json` and

@@ -287,7 +287,12 @@ it; its log keeps the verdict, failure class and exit code, but its records
 are no longer uploaded. `aat-gate` needs `aat-verify`, so GitLab does not
 run it when verify fails, and the pipeline fails; if a project made verify
 `allow_failure`, the gate would run without the folder and fail at the
-marker check. No consumer file is moved, removed or overwritten. Regression
+marker check. (d) Before the rename each job also fails, with "already
+exists" and "nothing is uploaded", if `pipeline-$CI_PIPELINE_ID` already
+exists as a folder, file or symbolic link, because `mv` into an existing
+folder would move the staging folder inside it and so change the consumer's
+folder. No consumer file or folder is moved, removed, overwritten or written
+into. Regression
 tests in `scripts/test_ci_templates.py`, all on the real
 `pipeline-4242` path, each asserting that no consumer file is uploaded and
 that every consumer file is unchanged, with uploads modelled as GitLab does
@@ -298,13 +303,41 @@ them (paths collected when the job ends, only on success with
 `test_missing_completion_marker_uploads_nothing`,
 `test_forged_completion_marker_uploads_nothing` (it replaces
 `test_refused_directory_with_a_forged_marker_publishes_nothing`, which
-planted the marker in `.aat-toolkit-staging`),
+planted the marker in `.aat-toolkit-staging`; the forged marker is a
+regular file with the exact text in one pass and a symbolic link to a file
+with that text in the other),
 `test_publication_check_is_the_same_in_both_jobs`, the renamed
 `test_failing_gradle_task_fails_verify_and_uploads_nothing`, and the
 updated `test_gate_refuses_evidence_without_the_marker`, which now replaces
 the verify job with one that passes without writing the marker. The four
 new pipeline tests failed against the template of 91654d5. The Jenkins and
 GitHub templates are unchanged.
+
+A follow-up commit on top of 8c0aac6 adds the refusal before the rename
+described in (d) to both jobs, and the symbolic-link forged marker: the
+`consumer_folder` helper can make `.aat-toolkit-complete` as a link to a
+file holding the marker text, a committed link is made with the `Link`
+fixture of `make_project`, and
+`test_consumer_folder_made_during_the_gradle_run_uploads_nothing` and
+`test_forged_completion_marker_uploads_nothing` run with both forms.
+`assert_no_consumer_upload` now also checks that a consumer folder at the
+published path holds only its own files, that is, that the template moved
+nothing into it, and that a forged link is still the same link. Before this
+commit, a folder that appeared after the template's `mkdir` received the
+staging folder from `mv`, and the job then failed at the check after the
+rename; with it the job fails before the rename and the folder is left
+exactly as it was. The marker is never required to come from the job: a
+failed job uploads nothing at all, whatever the folder holds. `aat-inspect`
+runs no Gradle task, so the "made during the Gradle run" case reaches only
+`aat-verify`; the other cases run against both jobs. Against the template
+of 8c0aac6, with the new test file, six subtests failed, all of them a
+folder made after the template's `mkdir`:
+`test_missing_completion_marker_uploads_nothing` for both jobs and
+`test_forged_completion_marker_uploads_nothing` for both jobs and both
+marker forms, each because the consumer folder then also held the
+template's staging folder. Nothing was uploaded in any of them, and the
+symbolic-link cases made by the Gradle task or committed already passed
+there.
 
 ## Out of scope and known limits
 
@@ -328,10 +361,13 @@ GitHub templates are unchanged.
   and only the job log shows the verdict, failure class and exit code. This
   is deliberate, because `artifacts:paths` cannot depend on the marker, and
   a consumer folder at the published path, which a build can make because
-  `CI_PIPELINE_ID` is in its environment, would otherwise be uploaded. The
-  check after the rename and the upload are separate steps of the runner,
-  so a process the build left running could still change the folder in
-  between; on a shell executor that is outside the trust model.
+  `CI_PIPELINE_ID` is in its environment, would otherwise be uploaded. A
+  verify job whose Gradle task failed therefore leaves `aat-gate` and
+  `aat-security-audit` unrun, and the pipeline fails without evidence
+  artifacts. The refusal before the rename, the rename, the check after it
+  and the upload are separate steps, so a process the build left running
+  could still create or change the folder in between; on a shell executor
+  that is outside the trust model.
 - No native provider linter has run: `glab ci lint` for the GitLab template
   and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
   locally or in the toolkit's CI. Their tests are skipped unless the tool is

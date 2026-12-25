@@ -106,6 +106,14 @@ aat-inspect:
     - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/.aat-toolkit-staging/
     - |
       echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete
+    # mv into an existing folder would move the staging folder inside it,
+    # so a path that already exists, as a folder, file or symbolic link,
+    # fails the job before the rename and is left unchanged.
+    - |
+      [ ! -e "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] && [ ! -L "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] || {
+        echo "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID already exists and is left as it is; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
     - mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
     # The published folder must hold exactly what this job staged: a real
     # folder, not a symbolic link, with this pipeline's marker and, for each
@@ -165,6 +173,11 @@ aat-verify:
           mkdir aat-toolkit-evidence/.aat-toolkit-staging &&
           cp "$AAT_OUT"/*.json aat-toolkit-evidence/.aat-toolkit-staging/ &&
           echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete &&
+          # As in aat-inspect, an existing published path is never renamed into.
+          { [ ! -e "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] && [ ! -L "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] || {
+            echo "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID already exists and is left as it is; the job fails and nothing is uploaded" >&2
+            false
+          }; } &&
           mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
       } || AAT_STATUS=1
       # Every script item runs in one shell, so exit only on a failure; on

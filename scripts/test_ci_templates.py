@@ -939,6 +939,13 @@ def jenkins_shell(block):
 @unittest.skipUnless(os.name == "posix" and has_git() and shutil.which("sh")
                      and shutil.which("bash") and (ROOT / ".git").exists(),
                      "needs git, sh, bash and a git checkout of the toolkit")
+class Link:
+    """A committed symbolic link to `target`, for PipelineRun.make_project."""
+
+    def __init__(self, target):
+        self.target = target
+
+
 class PipelineRun(unittest.TestCase):
     """Base of the end-to-end runs: a temporary Android-like project whose
     `gradlew` is a stub, `python` and `python3` on PATH and a local toolkit
@@ -973,7 +980,10 @@ class PipelineRun(unittest.TestCase):
         for name, value in files.items():
             target = path / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(value, encoding="utf-8")
+            if isinstance(value, Link):
+                target.symlink_to(value.target)
+            else:
+                target.write_text(value, encoding="utf-8")
         (path / "gradlew").chmod(0o755)
         git(path, "init", "-q")
         git(path, "add", "-A")
@@ -1347,6 +1357,9 @@ class GitLabPipelineRun(PipelineRun):
     # aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID, with a private file.
     CONSUMER_PRIVATE = '{"consumer": "private"}\n'
     FORGED_MARKER = "complete: pipeline %s\n" % GITLAB_PIPELINE_ID
+    # The file a forged marker that is a symbolic link points at, in the
+    # consumer folder, holding the exact marker text.
+    MARKER_SOURCE = GITLAB_RECORDS + "/marker-source.txt"
     # The inspect job replaced by a no-op, so the checkout reaches verify.
     # Its artifacts name another path, so only the template's verify job can
     # upload anything from the published path.
@@ -1355,15 +1368,32 @@ class GitLabPipelineRun(PipelineRun):
 
     def consumer_folder(self, root, forged):
         """Shell that makes the consumer folder at the published path under
-        root, with a private file and, when forged, the exact marker text."""
+        root, with a private file and, when forged is "file", the exact
+        marker text as a regular .aat-toolkit-complete or, when it is
+        "symlink", that name as a link to a file holding the marker text."""
         folder = '"%s/pipeline-$CI_PIPELINE_ID"' % root
         lines = ["mkdir -p %s" % folder,
                  "printf '%%s\\n' '%s' > %s/private.json"
                  % (self.CONSUMER_PRIVATE.strip(), folder)]
-        if forged:
+        if forged == "file":
             lines.append("printf '%%s\\n' 'complete: pipeline %s' > %s/.aat-toolkit-complete"
                          % (GITLAB_PIPELINE_ID, folder))
+        elif forged == "symlink":
+            lines.append("printf '%%s\\n' 'complete: pipeline %s' > %s/marker-source.txt"
+                         % (GITLAB_PIPELINE_ID, folder))
+            lines.append("ln -s marker-source.txt %s/.aat-toolkit-complete" % folder)
         return " && ".join(lines)
+
+    def consumer_files(self, forged):
+        """The consumer files consumer_folder(forged) makes, relative path
+        to text; a Link stands for the forged symbolic link."""
+        private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE}
+        if forged == "file":
+            private[GITLAB_DONE] = self.FORGED_MARKER
+        elif forged == "symlink":
+            private[self.MARKER_SOURCE] = self.FORGED_MARKER
+            private[GITLAB_DONE] = Link("marker-source.txt")
+        return private
 
     def assert_no_consumer_upload(self, artifacts, private):
         """No uploaded file is a consumer file, and each consumer file in
@@ -1381,7 +1411,20 @@ class GitLabPipelineRun(PipelineRun):
                     self.assertNotIn("consumer", body)
         for relative, value in private.items():
             with self.subTest(kept=relative):
-                self.assertEqual((self.project / relative).read_text(encoding="utf-8"), value)
+                path = self.project / relative
+                if isinstance(value, Link):
+                    self.assertTrue(path.is_symlink())
+                    self.assertEqual(os.readlink(path), value.target)
+                else:
+                    self.assertFalse(path.is_symlink())
+                    self.assertEqual(path.read_text(encoding="utf-8"), value)
+        # The consumer folder at the published path holds only its own
+        # files: the template moved, copied or wrote nothing into it.
+        if any(relative.startswith(GITLAB_RECORDS + "/") for relative in private):
+            folder = self.project / GITLAB_RECORDS
+            self.assertFalse(folder.is_symlink())
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                             sorted(relative[len(GITLAB_RECORDS) + 1:] for relative in private))
         for relative, value in CONSUMER_AAT_OUT.items():
             with self.subTest(kept=relative):
                 self.assertEqual((self.project / relative).read_text(encoding="utf-8"), value)
@@ -1402,7 +1445,7 @@ class GitLabPipelineRun(PipelineRun):
         # Test 1: the checkout already has aat-toolkit-evidence/pipeline-<id>/
         # with a private file. Inspect, and verify when it is reached, fails
         # at its mkdir and uploads nothing, the private file included.
-        private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE}
+        private = self.consumer_files(False)
         for name, consumer in (("inspect", None), ("verify", self.SKIP_INSPECT)):
             with self.subTest(job=name):
                 self.setUp()
@@ -1418,7 +1461,7 @@ class GitLabPipelineRun(PipelineRun):
         # Test 2: the Gradle task, which runs with CI_PIPELINE_ID set, makes
         # aat-toolkit-evidence/pipeline-<id>/private.json. The verify job's
         # mkdir fails, the job fails and uploads nothing; the gate is not run.
-        for forged in (False, True):
+        for forged in (False, "file", "symlink"):
             with self.subTest(forged=forged):
                 self.setUp()
                 order, results, artifacts = self.run_pipeline(
@@ -1430,17 +1473,15 @@ class GitLabPipelineRun(PipelineRun):
                 self.assertIn("File exists", self.output["aat-verify"])
                 self.assertEqual(artifacts["aat-verify"], [])
                 self.assertIsNone(results["aat-gate"])
-                private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE}
-                if forged:
-                    private[GITLAB_DONE] = self.FORGED_MARKER
-                self.assert_no_consumer_upload(artifacts, private)
+                self.assert_no_consumer_upload(artifacts, self.consumer_files(forged))
 
     def test_missing_completion_marker_uploads_nothing(self):
         # Test 3: no marker at the published path. (a) The template's marker
-        # is not written; (b) a consumer folder without a marker appears at
-        # the published path after the template's mkdir, so the rename moves
-        # the staging folder into it. The check after the rename fails the
-        # job, so nothing is uploaded and the consumer folder is left as is.
+        # is not written, and the check after the rename fails the job;
+        # (b) a consumer folder without a marker appears at the published
+        # path after the template's mkdir, and the job fails before the
+        # rename, so nothing is moved into it. Nothing is uploaded and the
+        # consumer folder is left as it is.
         jobs = gitlab_pipeline({})[1]
         for name in ("inspect", "verify"):
             job = "aat-" + name
@@ -1459,34 +1500,42 @@ class GitLabPipelineRun(PipelineRun):
                     self.assertIsNone(results["aat-gate"])
                     private = {}
                     if case == "consumer folder":
-                        private[GITLAB_RECORDS + "/private.json"] = self.CONSUMER_PRIVATE
+                        self.assertIn("already exists", self.output[job])
+                        private = self.consumer_files(False)
                         self.assertFalse((self.project / GITLAB_DONE).exists())
                     self.assert_no_consumer_upload(artifacts, private)
 
     def test_forged_completion_marker_uploads_nothing(self):
-        # Test 4: a consumer folder at the published path that holds the
-        # exact marker text and a private file, (a) committed, (b) made by
-        # the Gradle task, which test 2 covers, and (c) made after the
-        # template's mkdir. No job uploads anything of it and nothing of it
-        # changes. The old version of this test planted the marker in
-        # .aat-toolkit-staging; the published path is the one that matters.
-        private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE,
-                   GITLAB_DONE: self.FORGED_MARKER}
-        for name in ("inspect", "verify"):
-            job = "aat-" + name
+        # Test 4: a consumer folder at the published path
+        # aat-toolkit-evidence/pipeline-<id>/ with a private file and a
+        # forged .aat-toolkit-complete, either a regular file with the exact
+        # marker text or a symbolic link to a file holding it, (a) committed,
+        # (b) made by the Gradle task, which test 2 covers, and (c) made
+        # after the template's mkdir. No job uploads anything of it and
+        # nothing of it changes.
+        for forged in ("file", "symlink"):
+            private = self.consumer_files(forged)
             committed = dict(CONSUMER_AAT_OUT, **private)
-            for case, kwargs in (
-                    ("committed", {"committed": committed,
-                                   "consumer": self.SKIP_INSPECT if name == "verify" else None}),
-                    ("after mkdir", {"committed": CONSUMER_AAT_OUT,
-                                     "consumer": self.injected(job, True)})):
-                with self.subTest(job=name, case=case):
-                    self.setUp()
-                    order, results, artifacts = self.run_pipeline(**kwargs)
-                    self.assertNotEqual(results[job], 0)
-                    self.assertEqual(artifacts[job], [])
-                    self.assertIsNone(results["aat-gate"])
-                    self.assert_no_consumer_upload(artifacts, private)
+            for name in ("inspect", "verify"):
+                job = "aat-" + name
+                for case, kwargs in (
+                        ("committed", {"committed": committed,
+                                       "consumer": self.SKIP_INSPECT if name == "verify"
+                                       else None}),
+                        ("after mkdir", {"committed": CONSUMER_AAT_OUT,
+                                         "consumer": self.injected(job, forged)})):
+                    self.check_forged(forged, job, case, kwargs, private)
+
+    def check_forged(self, forged, job, case, kwargs, private):
+        with self.subTest(forged=forged, job=job, case=case):
+            self.setUp()
+            order, results, artifacts = self.run_pipeline(**kwargs)
+            self.assertNotEqual(results[job], 0)
+            self.assertIn("nothing is uploaded" if case == "after mkdir" else "File exists",
+                          self.output[job])
+            self.assertEqual(artifacts[job], [])
+            self.assertIsNone(results["aat-gate"])
+            self.assert_no_consumer_upload(artifacts, private)
 
     def test_job_that_stops_before_the_marker_uploads_nothing(self):
         # A copy that fails leaves only the staging folder, without the
