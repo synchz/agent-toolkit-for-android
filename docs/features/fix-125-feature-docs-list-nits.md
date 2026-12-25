@@ -298,6 +298,24 @@ does not render.
 - All 167 Markdown files of the repository give the same headings as with
   the check at `9d08d10`.
 
+The new tests fail against the script at `c68c8d3` (101 failures, counting
+subtests), and pass on the fix.
+
+On commit `cceb727` (tree `afde612`), the fix of the reviews of `c68c8d3`,
+with Python 3.13.5 on Linux:
+
+- `python3 -m unittest scripts.test_feature_docs`: exit 0, `Ran 91 tests`,
+  `OK`.
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0,
+  `Ran 3214 tests`, `OK (skipped=4)`.
+- `python3 scripts/validate_toolkit.py`: exit 0, `0 warning(s)`.
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
+- `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
+  passed.
+- `ruff check --no-cache .` (ruff 0.17.6): exit 0, `All checks passed!`.
+- `python3 scripts/check_feature_docs.py --base origin/beta`: exit 0,
+  `Feature docs check passed.`
+
 On commit `6d63eaa`, the fix of the review of #126, with Python 3.13.5 on
 Linux:
 
