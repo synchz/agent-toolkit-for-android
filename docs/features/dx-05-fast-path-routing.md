@@ -258,6 +258,8 @@ The commit that adds this table changes only this page; after it,
 `python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
 `validate_toolkit.py` and `security-audit` were run again.
 
+`origin/beta` then moved to `6da1c4b`, which was merged as `fc3cc29` (only the regenerated manifest and SBOM conflicted; both were regenerated with `security-audit --write-manifests`); on its tree the full suite ran 3011 tests, OK (skipped=1), and the validator, security audit and Ruff passed.
+
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session and an Android project build.
