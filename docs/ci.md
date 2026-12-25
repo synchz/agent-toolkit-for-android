@@ -79,9 +79,9 @@ step environment variables. The script compares `<base>...<head>` with
   `<story-id>-<slug>.md`, other than an index file: `README.md` or
   `INDEX.md` in any case, such as `readme.md` or `index.md`. Files in
   subdirectories of `docs/features/`, such as images, and files that do not
-  end in `.md` are not feature docs. The `.md` suffix is matched
-  case-sensitively and fails closed: a file named `x.MD` is not counted as
-  a feature doc, so it does not satisfy the gate.
+  end in `.md` are not feature docs. The `.md` suffix is matched in any
+  case: a file named `x.MD` or `x.Md` is a feature doc, satisfies the gate
+  and is checked for the sections like `x.md`.
 - A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
   case (for example `Feat/`, `FIX/` or `Feature/`), fails unless it adds or
   changes a feature doc that still exists at the head revision. Other
@@ -89,11 +89,15 @@ step environment variables. The script compares `<base>...<head>` with
 - On every branch, each changed feature doc must contain the headings
   Requirement, Use cases, Acceptance criteria, What was implemented, Out of
   scope and known limits, Tests and evidence, and Follow-ups, at any level
-  and in any case. Headings inside fenced code blocks and HTML comments do
-  not count. A fence of backticks or tildes closes only on a line of the
-  same character, at least as long as the opening run, with nothing but
-  whitespace after it. HTML comments, including ones spanning several
-  lines, are removed before headings are looked for.
+  and in any case. Each heading must start at column 0, with `#` as the
+  first character of the line; a heading indented by any number of spaces
+  does not count, even where Markdown would render it, so a heading cannot
+  be hidden in a code block nested in a list item. Headings inside fenced
+  code blocks and HTML comments do not count. A fence of backticks or
+  tildes closes only on a line of the same character, at least as long as
+  the opening run, with nothing but whitespace after it. HTML comments,
+  including ones spanning several lines, are removed before headings are
+  looked for; a `<!--` inside an inline code span does not open a comment.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve or git fails to read a changed
   feature doc at the head revision. A feature doc deleted on the head

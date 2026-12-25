@@ -18,22 +18,26 @@ Pass and fail:
   other than an index file: `README.md` or `INDEX.md` in any case (for
   example `readme.md` or `index.md`). Files in subdirectories of
   `docs/features/` and files of other types are not feature docs. The `.md`
-  suffix is matched case-sensitively and fails closed: a file named `x.MD`
-  or `x.Md` is not a feature doc, so it neither satisfies the gate nor is
-  checked for sections.
+  suffix is matched in any case: `x.MD` and `x.Md` are feature docs, so they
+  satisfy the gate and are checked for sections like `x.md`.
 - A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
   case (for example `Feat/` or `FIX/`), fails unless at least one changed
   feature doc exists at HEAD. Other branches are not required to change a
   feature doc.
 - On every branch, each changed feature doc that exists at HEAD must contain
-  the seven section headings as Markdown headings (any level,
-  case-insensitive). Headings inside fenced code blocks and inside HTML
-  comments do not count. A fence opens with three or more backticks or
+  the seven section headings as Markdown ATX headings (any level,
+  case-insensitive) that start at column 0: the `#` is the first character
+  of the line. A heading indented by any number of spaces does not count,
+  even where Markdown would render it as a heading, so a heading cannot be
+  hidden in a code block nested in a list item or a block quote. Headings
+  inside fenced code blocks and inside HTML comments do not count. A fence opens with three or more backticks or
   tildes and closes only on a line of the same character, at least as long
   as the opening run, followed by nothing but whitespace; an unclosed fence
   runs to the end of the document. An HTML comment runs from `<!--` to the
   next `-->`, across lines if need be, and is removed before headings are
-  looked for.
+  looked for. A `<!--` inside an inline code span (text between two equal
+  runs of backticks on one line, such as `` `<!--` ``) is code, not the start
+  of a comment.
 
 Exit codes: 0 when the check passes, 1 when it fails, 2 when it cannot run
 (a revision that does not resolve, no merge base, git missing or failing,
@@ -69,10 +73,11 @@ SECTIONS = (
 
 PASS, FAIL, ERROR = 0, 1, 2
 
-_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+_HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _COMMENT_OPEN, _COMMENT_CLOSE = "<!--", "-->"
+_CODE_OR_COMMENT = re.compile(r"`+|<!--")
 
 
 GIT_CONFIG = ("-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
@@ -152,30 +157,42 @@ def _normalize(text):
 def _strip_comments(line, in_comment):
     """`line` without HTML comment text, and whether a comment is still open.
 
-    `in_comment` says whether the line starts inside a comment.
+    `in_comment` says whether the line starts inside a comment. Outside a
+    comment, an inline code span, a run of backticks closed by a run of the
+    same length on the same line, is kept as it is, so a `<!--` inside it
+    does not open a comment. A backtick run with no closing run is literal
+    text. Inside a comment, backticks have no meaning.
     """
-    kept = []
-    while line:
+    kept, pos = [], 0
+    while pos < len(line):
         if in_comment:
-            end = line.find(_COMMENT_CLOSE)
+            end = line.find(_COMMENT_CLOSE, pos)
             if end < 0:
                 return "".join(kept), True
-            line, in_comment = line[end + len(_COMMENT_CLOSE):], False
-        else:
-            start = line.find(_COMMENT_OPEN)
-            if start < 0:
-                kept.append(line)
-                break
-            kept.append(line[:start])
-            line, in_comment = line[start + len(_COMMENT_OPEN):], True
+            pos, in_comment = end + len(_COMMENT_CLOSE), False
+            continue
+        found = _CODE_OR_COMMENT.search(line, pos)
+        if found is None:
+            kept.append(line[pos:])
+            break
+        if found.group() == _COMMENT_OPEN:
+            kept.append(line[pos:found.start()])
+            pos, in_comment = found.end(), True
+            continue
+        run, end = found.group(), found.end()
+        closing = re.compile(r"(?<!`)%s(?!`)" % run).search(line, end)
+        stop = closing.end() if closing else end
+        kept.append(line[pos:stop])
+        pos = stop
     return "".join(kept), in_comment
 
 
 def headings(text):
     """The Markdown ATX headings of `text`, normalized.
 
-    Headings inside fenced code blocks and HTML comments are left out. A
-    fence is closed only by a run of the opening character at least as long
+    Only headings whose `#` is in column 0 count; an indented heading is
+    left out. Headings inside fenced code blocks and HTML comments are left
+    out. A fence is closed only by a run of the opening character at least as long
     as the opening run with nothing but whitespace after it, so a shorter
     run, the other fence character or a run followed by text stays inside
     the block.
@@ -217,15 +234,16 @@ def is_feature_doc_path(path):
 
     Only these paths satisfy the gate, and every one of them is checked for
     the seven sections. Index names (README.md, INDEX.md) are excluded in
-    any case. The `.md` suffix is matched case-sensitively, so `x.MD` is not
-    a feature doc: it fails closed rather than counting unchecked.
+    any case. The `.md` suffix is matched in any case, so `x.MD` and `x.Md`
+    are feature docs and are checked like `x.md`.
     """
     if not path.startswith(FEATURE_DIR):
         return False
     rest = path[len(FEATURE_DIR):]
     if "/" in rest or rest.casefold() in INDEX_NAMES:
         return False
-    return rest.endswith(".md") and rest != ".md"
+    name = rest.casefold()
+    return name.endswith(".md") and name != ".md"
 
 
 def _prefixes():
@@ -301,10 +319,11 @@ def build_parser():
             "for the changes in BASE...HEAD. A feat/, feature/ or fix/ branch "
             "(prefix in any case) must add or update a feature doc, a .md file "
             "directly under docs/features/ other than an index (README.md or "
-            "INDEX.md, in any case). The .md suffix is case-sensitive and "
-            "fails closed: x.MD is not a feature doc. Every changed feature "
-            "doc must contain the sections as Markdown headings outside code "
-            "fences and HTML comments: %s." % (
+            "INDEX.md, in any case). The .md suffix matches in any case, so "
+            "x.MD is a feature doc too. Every changed feature doc must "
+            "contain the sections as Markdown headings that start at column "
+            "0 (an indented heading does not count), outside code fences "
+            "and HTML comments: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,

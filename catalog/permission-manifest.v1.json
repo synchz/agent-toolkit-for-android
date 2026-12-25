@@ -667,7 +667,7 @@
       "id": "script:check_feature_docs",
       "inheritsAllTools": false,
       "justification": {
-        "processes": "runs read-only git commands (rev-parse, diff, cat-file) with no shell to compare two revisions"
+        "processes": "runs read-only git commands (rev-parse, diff, ls-tree, cat-file) with no shell to compare two revisions"
       },
       "kind": "script",
       "network": "none",
@@ -678,7 +678,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "22384077d4f2a0779d1aa7fb5f1fbc82d7dce0077d41df67d69255f25e4698ea",
+      "sha256": "4b364a9cbadb17162c50791c2d5acd6e3a2fcd06036a195edf050bcc4fb578e0",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1765,7 +1765,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "19e6bf0ece501c1374419dcee41bc47640a4702f7c261d0939867c776f08b47a",
+      "sha256": "245d3f0443cd161d578b34f9556ef64760a6a921e7233c137e6c3d42236cd48f",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "b9c139184c6d11789157a5a6b352d52ead5d599b5969161df9edaf219c6f8aae",
+  "contentSha256": "5795f191f0bd6b422ba866882e368bb0c0b99c9122a1d37de179b72dccf62801",
   "counts": {
     "agent": 17,
     "command": 11,

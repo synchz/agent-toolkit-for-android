@@ -244,6 +244,38 @@ class FeatureDocsGateTests(unittest.TestCase):
         text = "``` inline ` code ```\n" + full_doc()
         self.assertEqual(cfd.missing_sections(text), [])
 
+    def test_headings_in_a_fence_indented_under_a_list_item_fail(self):
+        # B03: a fence indented four spaces under a list item is code in
+        # Markdown, though not a top-level fence; its indented headings must
+        # not count.
+        text = ("- Example\n\n    ```markdown\n"
+                + "".join("  ## %s\n" % s for s in cfd.SECTIONS) + "    ```\n")
+        self.assert_doc_fails_with_all_sections_missing(text)
+
+    def test_indented_headings_do_not_count(self):
+        for indent in (1, 2, 3):
+            with self.subTest(indent=indent):
+                text = full_doc().replace("## Requirement", " " * indent + "## Requirement")
+                self.assertEqual(cfd.missing_sections(text), ["Requirement"])
+        self.assertEqual(cfd.missing_sections(full_doc()), [])
+
+    def test_comment_marker_in_inline_code_does_not_hide_headings(self):
+        # N03: a `<!--` inside a code span is code, not a comment opener.
+        text = ("Write `<!--` to start a comment and ``a ` <!-- b`` too.\n\n"
+                + full_doc())
+        self.branch("feat/x", {"docs/features/x.md": text})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, out)
+        self.assertIn("OK: docs/features/x.md has all 7 sections.", out)
+
+    def test_real_comment_after_inline_code_is_still_stripped(self):
+        text = ("Use `x` here <!-- start\n" + full_doc() + "\n-->\n")
+        self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+        text = "An unclosed ` backtick <!--\n" + full_doc() + "\n-->\n"
+        self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+        text = "``<!--` not closed by one backtick\n" + full_doc() + "\n-->\n"
+        self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+
     def test_unreadable_feature_doc_object_is_an_error(self):
         # N02: a git failure while reading a changed feature doc is ERROR, not
         # a missing document.
@@ -281,13 +313,22 @@ class FeatureDocsGateTests(unittest.TestCase):
         self.assertIn("FAIL: branch 'feat/x'", text)
         self.assertNotIn("missing section heading", text)
 
-    def test_upper_case_md_suffix_is_not_a_feature_doc(self):
+    def test_upper_case_md_suffix_is_a_feature_doc(self):
         for name in ("x.MD", "x.Md", "x.mD"):
+            self.assertTrue(cfd.is_feature_doc_path("docs/features/" + name), name)
+        for name in ("README.MD", "Index.Md", ".MD"):
             self.assertFalse(cfd.is_feature_doc_path("docs/features/" + name), name)
         self.branch("feat/x", {"docs/features/x.MD": full_doc()})
         code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, text)
+        self.assertIn("OK: feature doc changed: docs/features/x.MD", text)
+        self.assertIn("OK: docs/features/x.MD has all 7 sections.", text)
+
+    def test_incomplete_upper_case_md_doc_fails(self):
+        self.branch("feat/x", {"docs/features/x.Md": full_doc(skip=("Follow-ups",))})
+        code, text = self.run_check("feat/x")
         self.assertEqual(code, cfd.FAIL, text)
-        self.assertNotIn("OK: feature doc changed", text)
+        self.assertIn("docs/features/x.Md is missing section heading(s): Follow-ups", text)
 
     def test_deleted_feature_doc_does_not_satisfy_the_gate(self):
         self.commit({"docs/features/old.md": full_doc()}, "old doc")
