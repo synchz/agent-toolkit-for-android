@@ -16,6 +16,7 @@ under [docs/features/](docs/features/README.md).
 - Add simplified intent CLI entry points (build, feature, fix, check) ([#114](https://github.com/synchz/agent-toolkit-for-android/pull/114)).
 - Add automatic project detection and golden-path recommendations ([#115](https://github.com/synchz/agent-toolkit-for-android/pull/115); [feature doc](docs/features/dx-03-automatic-project-detection.md)).
 - Add aat studio-config for Android Studio External Tools and terminal presets ([#117](https://github.com/synchz/agent-toolkit-for-android/pull/117)).
+- Add marketplace distribution manifest validation and offline install readiness checks ([#119](https://github.com/synchz/agent-toolkit-for-android/pull/119); [feature doc](docs/features/dx-01-marketplace-distribution-readiness.md)).
 - Add end-to-end demo walkthrough and release-readiness link verification ([#121](https://github.com/synchz/agent-toolkit-for-android/pull/121); [feature doc](docs/features/aat-12-demo-walkthrough-and-link-check.md)).
 - Add clean external onboarding timing benchmark and verification record ([#122](https://github.com/synchz/agent-toolkit-for-android/pull/122); [feature doc](docs/features/dx-08-onboarding-benchmark.md)).
 - Add the feature documentation convention, the feature docs index in [docs/features/README.md](docs/features/README.md), a pull request template, this changelog and the `feature docs` CI check, `scripts/check_feature_docs.py`.
