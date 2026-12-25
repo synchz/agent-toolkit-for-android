@@ -69,22 +69,29 @@ Each criterion is checked by fixture tests in `scripts/test_fast_path.py`.
    platform upgrade, a greenfield brief, a broad scope, several tasks, more
    than 60 words, no clear match, a multi-step best match, too many files or a
    sensitive named file.
-3. Two action clauses joined by "and" ("fix the crash in the cart screen and
-   add a unit test", "update X and remove Y", "fix X and improve Y") escalate
-   as `multiple_tasks`; an "and" between two objects of one action ("fix the
-   crash in HomeScreen.kt and HomeViewModel.kt", "add a header and a footer")
-   does not.
+3. Two action clauses joined by "and", "&", "plus" or a comma ("fix the
+   crash in the cart screen and add a unit test", "fix crash in cart & add a
+   unit test", "fix the crash plus add a unit test", "fix the crash, add a
+   unit test"), or by "and" before a gerund ("fix the crash and adding
+   tests"), escalate as `multiple_tasks`; a joiner between two objects of one
+   action ("fix the crash in HomeScreen.kt and HomeViewModel.kt", "fix the
+   crash in HomeScreen.kt, HomeViewModel.kt", "add a header and a footer",
+   "the Tom & Jerry card", "drag & drop") does not.
 4. File counts in digits or number words are read above twenty, including
    compounds: 21, 30, 40, 50 and 100, "twenty-one", "thirty five", "one
    hundred and five", "2,000". An open count ("several", "a few", "hundreds
    of") or a count that is not understood ("50k", "fourty") is taken as one
    more than the limit; "files" with no count is taken as at least two. The
    comparison honours a custom `--max-files`.
-5. A camelCase, PascalCase or snake_case identifier or file name with a
-   security part (for example `LoginViewModel.kt`, `AuthRepository.kt`,
-   `SessionManager`, `user_session_store.kt`) escalates as
-   `security_sensitive`; `DesignTokens`, `KeyEvent` and `ProfileViewModel` do
-   not.
+5. An identifier, class name or file name that is or contains a security
+   word escalates as `security_sensitive` and names
+   `android-security-reviewer`. The explicit word list (session, PIN, OTP,
+   auth, token, key, crypto, keystore, biometric, password) matches as the
+   whole name, with or without a file extension (`Session.kt`, `Pin.kt`,
+   `Otp.kt`, `Session`, `Pin`, `Otp`), and as a part of a compound name
+   (`SessionManager`, `user_otp_store.kt`); compound names also match
+   further parts (for example `LoginViewModel.kt`, `AuthRepository.kt`).
+   `DesignTokens`, `KeyEvent`, `onKeyDown` and `ProfileViewModel` do not.
 6. The file, word and score limits are inclusive; empty, over-long or
    wordless requests and a `--max-files` outside 1 to 50 are refused with
    exit 2.
@@ -97,10 +104,14 @@ Files and modules:
 
 - `scripts/fast_path.py` (new): `evaluate()`, `render()`, `check_request()`,
   `escalation_hits()`, `file_references()`, `file_estimate()`, and, in this
-  review round, `action_conjunctions()` (action clauses joined by "and"),
-  `number_value()` (digits, number words and compounds),
+  first review round, `action_conjunctions()` (action clauses joined by
+  "and"), `number_value()` (digits, number words and compounds),
   `identifier_parts()` and `security_identifiers()` (security parts of
-  identifiers and file names).
+  identifiers and file names). In the second review round,
+  `SECURITY_NAME_WORDS` (the explicit security word list, matched as a whole
+  identifier, class name or file name and as a part of one), `gerund()` and
+  `ACTION_JOIN_RE` (actions joined by "&", "plus" or a comma, and gerunds
+  after a joiner).
 - `scripts/test_fast_path.py` (new): fixture tests over the real registry and
   fixed candidate lists, and command-line tests.
 - `scripts/aat.py`: the `fast-path` subcommand, its handler `_fast_path()` and
@@ -131,13 +142,15 @@ only.
 - Evidence is fixture tests only. No live Claude Code session has followed a
   fast-path route, and no Android project was used.
 - The escalation rules are word and pattern heuristics, not an understanding
-  of the request. Two actions joined by a comma ("fix X, add Y") or by a verb
-  outside the action list are not detected; an "and" before a listed verb
-  that is used as a noun can escalate a single task.
+  of the request. Two actions whose second verb is outside the action list
+  are not detected; a joiner before a listed verb that is used as a noun can
+  escalate a single task.
 - Identifier matching splits only identifiers that carry case or underscore
   boundaries; an all-lowercase compound such as `loginviewmodel` is not split.
   Any identifier with a `key` part escalates except the listed keyboard input
-  parts, so some harmless names escalate.
+  parts, so some harmless names escalate. A capitalized security word in
+  prose, such as "Pin" or "Key" at the start of a sentence, is read as a
+  class name and escalates.
 - The file estimate comes from the request text only; the project is not read.
 - `--root` must be a readable directory, but nothing in it is read; the
   candidates come from the toolkit holding the script.
@@ -177,5 +190,5 @@ Not run: a live Claude Code session and an Android project build.
 
 - Exercise `aat fast-path` in a live Claude Code session and record it in
   `docs/verification/`.
-- Consider comma-joined action clauses and an all-lowercase identifier split
-  if real requests show they matter.
+- Consider an all-lowercase identifier split if real requests show it
+  matters.

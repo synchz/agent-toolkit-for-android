@@ -11,9 +11,10 @@ A request is eligible when every rule below holds:
                      multi-module or architecture, security-sensitive,
                      release or platform upgrade, greenfield or open-ended
                      brief, broad scope, several tasks in one request,
-                     including two action clauses joined by "and"; a
-                     camelCase or snake_case identifier or file name with a
-                     security part such as LoginViewModel or AuthRepository)
+                     including two action clauses joined by "and", "&",
+                     "plus" or a comma; an identifier, class name or file
+                     name that is or contains a security word, such as
+                     Session.kt, Otp, LoginViewModel or AuthRepository)
     bounded files    the files the request names or counts (digits or number
                      words such as "thirty five" or "one hundred") do not
                      exceed max_files; an open or unreadable count exceeds
@@ -131,18 +132,53 @@ ACTION_VERBS = ("add", "remove", "delete", "fix", "update", "improve", "create",
                 "clean up", "drop", "insert", "redesign", "upgrade", "bump", "translate",
                 "localize", "localise", "support", "integrate", "wire up", "hook up",
                 "redo", "restyle", "debug", "investigate", "speed up")
-_VERBS = "|".join(sorted(ACTION_VERBS, key=len, reverse=True))
-ACTION_VERB_RE = re.compile(r"(?<![a-z0-9])(?:%s)(?![a-z0-9])" % _VERBS)
-ACTION_AND_RE = re.compile(r"(?<![a-z0-9])and (?:(?:also|then|please|to) )?(?:%s)(?![a-z0-9])"
-                           % _VERBS)
+# Gerunds whose first word does not follow the plain "+ing" or "e" to "ing"
+# rules of gerund().
+DOUBLED_GERUNDS = {"debug": "debugging", "drop": "dropping"}
 
-# Security terms matched against the parts of a camelCase or snake_case
-# identifier or file name, singular or plural; "auth", "authent", "authori" and
-# "crypt" also match as a prefix of a part.
-IDENTIFIER_SECURITY_TERMS = frozenset({
-    "auth", "login", "logout", "signin", "token", "session", "password", "passwd",
-    "credential", "crypto", "key", "keystore", "permission", "payment", "billing", "secret",
-    "oauth", "passkey", "biometric", "pin", "otp"})
+
+def gerund(verb):
+    """The -ing form of an action verb: "add" "adding", "remove" "removing",
+    "clean up" "cleaning up"."""
+    first, _, rest = verb.partition(" ")
+    if first in DOUBLED_GERUNDS:
+        first = DOUBLED_GERUNDS[first]
+    elif first.endswith("e") and not first.endswith("ee"):
+        first = first[:-1] + "ing"
+    else:
+        first += "ing"
+    return first + (" " + rest if rest else "")
+
+
+_VERBS = "|".join(sorted(ACTION_VERBS, key=len, reverse=True))
+_GERUNDS = "|".join(sorted((gerund(v) for v in ACTION_VERBS), key=len, reverse=True))
+ACTION_VERB_RE = re.compile(r"(?<![a-z0-9])(?:%s|%s)(?![a-z0-9])" % (_VERBS, _GERUNDS))
+# A joiner and the action verb after it. "and", "&" and "plus" also take a
+# gerund ("and adding tests"); a comma takes the plain verb only, so ", making
+# sure" or a comma between file names does not count. "drag and drop" and
+# "search and replace" name one feature.
+ACTION_JOIN_RE = re.compile(
+    r"(?:(?<![a-z0-9])(?<!drag )(?<!find )(?<!search )(?:and|plus|&) "
+    r"(?:(?:also|then|please|to) )?(?:%s|%s)|, (?:(?:also|then|please) )?(?:%s))(?![a-z0-9])"
+    % (_VERBS, _GERUNDS, _VERBS))
+
+# Security words that name a security boundary on their own. Each is matched
+# as a whole identifier, class name or file name (Session, Pin.kt, Otp) and as
+# a part of a camelCase, PascalCase or snake_case one (SessionManager,
+# otp_input), singular or plural.
+SECURITY_NAME_WORDS = frozenset({
+    "session", "pin", "otp", "auth", "token", "key", "crypto", "keystore", "biometric",
+    "password"})
+# Security terms matched against the parts of an identifier or file name,
+# singular or plural; "auth", "authent", "authori" and "crypt" also match as a
+# prefix of a part.
+IDENTIFIER_SECURITY_TERMS = SECURITY_NAME_WORDS | frozenset({
+    "login", "logout", "signin", "passwd", "credential", "permission", "payment", "billing",
+    "secret", "oauth", "passkey"})
+# Security words that are ordinary English as a lowercase prose word ("pin the
+# header", "the key point"). As one word they count only when capitalized or
+# written as a file name.
+PROSE_SECURITY_WORDS = frozenset({"key", "keys", "pin", "pins"})
 # Parts after "key" that make it keyboard input rather than a secret, as in
 # KeyEvent or onKeyDown.
 KEY_INPUT_PARTS = frozenset({"event", "events", "down", "up", "press", "pressed", "code",
@@ -211,18 +247,26 @@ def _matches(pattern, text):
     return [m.group(0) for m in re.finditer(_WORD % pattern, text)]
 
 
-def action_conjunctions(text):
-    """Sorted "and <action>" phrases that join a second, independent action.
+def _joiner_text(text):
+    """Like normalize(), but "&" and "," are kept as words of their own."""
+    return re.sub(r" ,", ",", " ".join(re.findall(r"[a-z0-9]+|[&,]", str(text).casefold())))
 
-    "fix the crash and add a unit test" joins two actions; "fix the crash in
-    HomeScreen.kt and HomeViewModel.kt" or "add a header and a footer" joins
-    two objects of one action and is not reported. A phrase counts only when
-    an action verb also comes before it.
+
+def action_conjunctions(text):
+    """Sorted joiner phrases that start a second, independent action.
+
+    "fix the crash and add a unit test", "fix crash in cart & add a unit
+    test", "fix the crash plus add a unit test", "fix the crash, add a unit
+    test" and "fix the crash and adding tests" join two actions. "fix the
+    crash in HomeScreen.kt and HomeViewModel.kt", "fix A.kt, B.kt" or "add a
+    header and a footer" joins two objects of one action and is not reported.
+    A phrase counts only when an action verb or its gerund also comes before
+    it.
     """
-    normalized = normalize(text)
+    joined = _joiner_text(text)
     found = set()
-    for match in ACTION_AND_RE.finditer(normalized):
-        if ACTION_VERB_RE.search(normalized[:match.start()]):
+    for match in ACTION_JOIN_RE.finditer(joined):
+        if ACTION_VERB_RE.search(joined[:match.start()]):
             found.add(match.group(0))
     return sorted(found)
 
@@ -251,13 +295,41 @@ def _security_part(parts, index):
                                                  and part[:-1] in IDENTIFIER_SECURITY_TERMS)
 
 
+FILE_SUFFIX_RE = re.compile(r"\.(?:%s)(?![\w-])" % "|".join(FILE_EXTENSIONS), re.IGNORECASE)
+
+
+def _single_security_word(text, match):
+    """Whether a one-part identifier is a security name word on its own:
+    Session, Otp, Pin.kt or auth. A lowercase "key" or "pin" counts only as a
+    file name; "Key" before a key input word (Key events) and "Tokens" after
+    "design" do not count."""
+    word = match.group(0).casefold()
+    base = word[:-1] if word.endswith("s") and word[:-1] in SECURITY_NAME_WORDS else word
+    if base not in SECURITY_NAME_WORDS:
+        return False
+    as_file = bool(FILE_SUFFIX_RE.match(text, match.end()))
+    if word in PROSE_SECURITY_WORDS and not as_file and not match.group(0)[0].isupper():
+        return False
+    before = re.findall(r"[a-z0-9]+", text[:match.start()].casefold())[-1:]
+    after = re.findall(r"[a-z0-9]+", text[match.end():].casefold())[:1]
+    if as_file:
+        after = []
+    return _security_part(before + [word] + after, len(before))
+
+
 def security_identifiers(text):
-    """Sorted identifiers and file names whose camelCase or snake_case parts name a
-    security term, such as LoginViewModel.kt, AuthRepository or session_store."""
+    """Sorted identifiers, class names and file names that are or contain a
+    security word, such as Session.kt, Otp, LoginViewModel.kt, AuthRepository
+    or session_store."""
+    text = str(text)
     found = set()
-    for token in IDENTIFIER_RE.findall(str(text)):
+    for match in IDENTIFIER_RE.finditer(text):
+        token = match.group(0)
         parts = identifier_parts(token)
-        if len(parts) > 1 and any(_security_part(parts, i) for i in range(len(parts))):
+        if len(parts) > 1:
+            if any(_security_part(parts, i) for i in range(len(parts))):
+                found.add(token)
+        elif _single_security_word(text, match):
             found.add(token)
     return sorted(found)
 

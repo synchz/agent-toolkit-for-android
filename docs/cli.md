@@ -862,19 +862,28 @@ A request is eligible when every rule holds:
   or SDK level upgrade (`release_or_upgrade`); a new app or product brief
   (`greenfield_brief`); the whole app or every screen (`broad_scope`); several
   tasks joined by "and then", "as well as" and the like, two action clauses
-  joined by "and" ("fix the crash and add a unit test": an action verb such
-  as add, remove, fix, update or improve right after "and", with another
-  action verb before it), or more than one list item (`multiple_tasks`). An
-  "and" between two objects of one action ("HomeScreen.kt and
-  HomeViewModel.kt", "a header and a footer") does not escalate.
-- A camelCase, PascalCase or snake_case identifier or file name with a
-  security part escalates as `security_sensitive`: the parts are matched
-  against auth, login, logout, sign-in, token, session, password,
-  credential, crypto, key, keystore, permission, payment, billing, secret,
-  passkey, biometric, PIN and OTP, singular or plural, with `auth`,
-  `authent`, `authori` and `crypt` also as a prefix. `LoginViewModel.kt`,
-  `AuthRepository.kt` and `user_session_store.kt` escalate; `DesignTokens`
-  and key input such as `KeyEvent` or `onKeyDown` do not.
+  joined by "and", "&", "plus" or a comma ("fix the crash and add a unit
+  test", "fix crash in cart & add a unit test", "fix the crash plus add a
+  unit test", "fix the crash, add a unit test": an action verb such as add,
+  remove, fix, update or improve right after the joiner, with another action
+  verb or its gerund before it; after "and", "&" and "plus" a gerund also
+  counts, as in "fix the crash and adding tests"), or more than one list item
+  (`multiple_tasks`). A joiner between two objects of one action
+  ("HomeScreen.kt and HomeViewModel.kt", "A.kt, B.kt", "a header and a
+  footer", "Tom & Jerry"), and "drag and drop", "find and replace" and
+  "search and replace", do not escalate.
+- An identifier, class name or file name that is or contains a security
+  word escalates as `security_sensitive`. The words session, PIN, OTP, auth,
+  token, key, crypto, keystore, biometric and password match as the whole
+  name (`Session.kt`, `Pin.kt`, `Otp`, `Auth`) and as a part of a camelCase,
+  PascalCase or snake_case one (`SessionManager`, `otp_input`); a lowercase
+  prose "key" or "pin" counts only as a file name. The parts of a compound
+  name are also matched against login, logout, sign-in, credential,
+  permission, payment, billing, secret and passkey, singular or plural, with
+  `auth`, `authent`, `authori` and `crypt` also as a prefix.
+  `LoginViewModel.kt`, `AuthRepository.kt` and `user_session_store.kt`
+  escalate; `DesignTokens` and key input such as `KeyEvent`, `onKeyDown` or
+  "Key events" do not.
 - The files the request names (paths with a source, resource or build file
   extension) or counts are at most `--max-files` (`too_many_files`). A count
   is digits ("30 files", "2,000 files"), number words including compounds

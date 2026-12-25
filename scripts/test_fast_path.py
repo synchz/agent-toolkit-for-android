@@ -205,6 +205,39 @@ class EscalationCase(unittest.TestCase):
                            for m in e["matched"]]
                 self.assertIn(phrase, matched)
 
+    def test_action_clauses_joined_by_ampersand_plus_comma_or_gerund(self):
+        for request, phrase in (
+                ("fix crash in cart & add a unit test", "& add"),
+                ("fix the crash plus add a unit test", "plus add"),
+                ("fix the crash, add a unit test", ", add"),
+                ("fix the crash and adding tests", "and adding"),
+                ("fixing the crash and removing the banner", "and removing"),
+                ("fix the crash, then add a unit test", ", then add")):
+            with self.subTest(request=request):
+                result = self.assert_escalates(request, "multiple_tasks", fast_path.ORCHESTRATE)
+                matched = [m for e in result["escalations"] if e["code"] == "multiple_tasks"
+                           for m in e["matched"]]
+                self.assertIn(phrase, matched)
+
+    def test_harmless_ampersand_plus_and_comma(self):
+        for request in ("fix the crash in HomeScreen.kt, HomeViewModel.kt",
+                        "fix the padding of the Tom & Jerry card",
+                        "fix the crash in the Disney Plus banner",
+                        "add drag & drop to the cart list",
+                        "add drag and drop to the cart list",
+                        "fix the crash, making sure the list scrolls",
+                        "add a header, a footer and a title to the cart screen",
+                        "in HomeScreen.kt, fix the crash"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.action_conjunctions(request), [])
+                self.assertNotIn("multiple_tasks", fast_path.escalation_hits(request))
+
+    def test_gerund(self):
+        self.assertEqual([fast_path.gerund(v) for v in ("add", "remove", "fix", "write", "debug",
+                                                        "drop", "clean up", "redo")],
+                         ["adding", "removing", "fixing", "writing", "debugging", "dropping",
+                          "cleaning up", "redoing"])
+
     def test_one_action_with_and_is_not_several_tasks(self):
         for request in ("fix the crash in HomeScreen.kt and HomeViewModel.kt",
                         "add a header and a footer to the cart screen",
@@ -242,6 +275,52 @@ class EscalationCase(unittest.TestCase):
                 matched = [m for e in result["escalations"] if e["code"] == "security_sensitive"
                            for m in e["matched"]]
                 self.assertIn(identifier, matched)
+
+    def security_matched(self, request):
+        result = self.assert_escalates(request, "security_sensitive", fast_path.ORCHESTRATE,
+                                       "android-security-reviewer")
+        return [m for e in result["escalations"] if e["code"] == "security_sensitive"
+                for m in e["matched"]]
+
+    def test_single_part_security_file_and_class_names(self):
+        for request, identifier in (
+                ("fix the crash in Session.kt", "Session"),
+                ("fix the crash in Pin.kt", "Pin"),
+                ("fix the crash in Otp.kt", "Otp"),
+                ("fix the null check in Session", "Session"),
+                ("fix the padding of the Pin class", "Pin"),
+                ("fix the crash in Otp", "Otp")):
+            with self.subTest(request=request):
+                self.assertIn(identifier, self.security_matched(request))
+
+    def test_every_security_name_word_alone_and_as_a_part(self):
+        words = ("Session", "Pin", "Otp", "Auth", "Token", "Key", "Crypto", "Keystore",
+                 "Biometric", "Password")
+        self.assertEqual({w.casefold() for w in words}, set(fast_path.SECURITY_NAME_WORDS))
+        for word in words:
+            for request, identifier in (
+                    ("fix the crash in %s" % word, word),
+                    ("fix the crash in %s.kt" % word, word),
+                    ("fix the crash in %sManager" % word, word + "Manager"),
+                    ("fix the crash in %sManager.kt" % word, word + "Manager"),
+                    ("fix the crash in Cached%sStore.kt" % word, "Cached%sStore" % word),
+                    ("fix the crash in user_%s_store.kt" % word.casefold(),
+                     "user_%s_store" % word.casefold())):
+                with self.subTest(request=request):
+                    self.assertIn(identifier, self.security_matched(request))
+
+    def test_security_name_word_exceptions(self):
+        for request in ("apply DesignTokens to the card", "apply Design Tokens to the card",
+                        "handle the KeyEvent in SearchView", "fix the onKeyDown handler",
+                        "Key events are dropped in SearchView", "fix the KeyboardHelper close",
+                        "pin the header to the top of the list",
+                        "the key point is the padding of the card"):
+            with self.subTest(request=request):
+                self.assertEqual(fast_path.security_identifiers(request), [])
+                self.assertNotIn("security_sensitive", fast_path.escalation_hits(request))
+        for request in ("apply DesignTokens to the card", "handle the KeyEvent in SearchView"):
+            with self.subTest(decide=request):
+                self.assertNotIn("security_sensitive", codes(decide(request)))
 
     def test_identifier_parts(self):
         self.assertEqual(fast_path.identifier_parts("LoginViewModel"),
