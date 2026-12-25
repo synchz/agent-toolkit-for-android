@@ -42,7 +42,7 @@ Each command must exit 0.
 ## Workflow
 
 - Runs on `ubuntu-latest`, once for Python 3.11 and once for 3.13, with a
-  30-minute limit per job.
+  45-minute limit per job.
 - Runs on pull requests to `beta`, `develop` and `main`, and on pushes to
   `beta`, `develop` and `main`.
 - Has `contents: read` permission and uses no repository secrets, including on

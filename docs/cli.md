@@ -1074,12 +1074,16 @@ lists those that never started. They are harness runs, not live model trials;
 
 `aat release-readiness [--root PATH]` runs the automated gates (the
 validator, `boundaries`, `security-audit`, `reliability-drills`,
-`eval-scorecard` and `docs-links`) and passes their results to
+`eval-scorecard`, the offline marketplace distribution check
+`marketplace-distribution` and `docs-links`) and passes their results to
 `release.evaluate_release_readiness`. It lists the manual gates that only a
 person can complete: physical-device verification, branch protection,
 signing, and owner approval. It never publishes: `autoPublish` is false,
 `publishBlocked` is true, and it stops before any tag push, release creation
-or package upload. The `docs-links` gate, `release.check_markdown_links`,
+or package upload. The `distribution` object of the JSON document holds each
+distribution check and the archive facts; see
+[installation.md](installation.md#marketplace-distribution-verification).
+The `docs-links` gate, `release.check_markdown_links`,
 reads `README.md`, `CONTRIBUTING.md` and every `docs/**/*.md` file and fails
 on a relative link whose target file does not exist or lies outside the
 repository; links in code blocks, external links and in-page anchors are not
