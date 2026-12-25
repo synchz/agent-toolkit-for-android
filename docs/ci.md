@@ -76,9 +76,12 @@ step environment variables. The script compares `<base>...<head>` with
 `git diff --name-only` and reads files from the head revision:
 
 - A feature doc is a Markdown file directly under `docs/features/`, named
-  `<story-id>-<slug>.md`, other than the index `docs/features/README.md`.
-  Files in subdirectories of `docs/features/`, such as images, and files
-  that do not end in `.md` are not feature docs.
+  `<story-id>-<slug>.md`, other than an index file: `README.md` or
+  `INDEX.md` in any case, such as `readme.md` or `index.md`. Files in
+  subdirectories of `docs/features/`, such as images, and files that do not
+  end in `.md` are not feature docs. The `.md` suffix is matched
+  case-sensitively and fails closed: a file named `x.MD` is not counted as
+  a feature doc, so it does not satisfy the gate.
 - A branch whose name starts with `feat/`, `feature/` or `fix/`, in any
   case (for example `Feat/`, `FIX/` or `Feature/`), fails unless it adds or
   changes a feature doc that still exists at the head revision. Other
@@ -86,9 +89,15 @@ step environment variables. The script compares `<base>...<head>` with
 - On every branch, each changed feature doc must contain the headings
   Requirement, Use cases, Acceptance criteria, What was implemented, Out of
   scope and known limits, Tests and evidence, and Follow-ups, at any level
-  and in any case.
+  and in any case. Headings inside fenced code blocks and HTML comments do
+  not count. A fence of backticks or tildes closes only on a line of the
+  same character, at least as long as the opening run, with nothing but
+  whitespace after it. HTML comments, including ones spanning several
+  lines, are removed before headings are looked for.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
-  example when the base does not resolve.
+  example when the base does not resolve or git fails to read a changed
+  feature doc at the head revision. A feature doc deleted on the head
+  branch is not an error; it is simply not counted.
 
 The convention and the index of feature documents are in
 [features/README.md](features/README.md). Its tests,

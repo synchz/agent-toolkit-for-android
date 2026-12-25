@@ -5,8 +5,11 @@ in any case, for example `Feat/` or `FIX/`) adds or updates one feature
 document, `docs/features/<story-id>-<slug>.md`, directly in this directory,
 with these sections as Markdown headings: Requirement, Use cases,
 Acceptance criteria, What was implemented, Out of scope and known limits,
-Tests and evidence, and Follow-ups. Files in subdirectories, such as images,
-and files that do not end in `.md` are not feature documents. The
+Tests and evidence, and Follow-ups. Headings inside fenced code blocks or
+HTML comments do not count. Files in subdirectories, such as images, index
+files (`README.md` or `INDEX.md`, in any case) and files that do not end in
+`.md` are not feature documents. The `.md` suffix is case-sensitive and
+fails closed: `x.MD` is not counted. The
 `feature docs` job of `.github/workflows/ci.yml` runs
 `scripts/check_feature_docs.py` on each pull request to check this; see
 [ci.md](../ci.md#feature-docs-check). Add a row to the table below for each
