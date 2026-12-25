@@ -102,7 +102,12 @@ step environment variables. The script compares `<base>...<head>` with
   blockquote, such as `> ## Requirement`, does not count either. Headings
   inside fenced code blocks and HTML comments do not count. A fence of backticks or
   tildes closes only on a line of the same character, at least as long as
-  the opening run, with nothing but whitespace after it. HTML comments,
+  the opening run, with nothing but whitespace after it. A fence opened
+  inside a list item known to be open ends at the first non-blank line
+  indented less than the item's content, and a column-0 fence line there
+  opens a new fence; a fence indented one to three spaces at the top level
+  closes on a closing fence of any indent up to three spaces. Lines end
+  only at LF, CR or CR LF, not at U+2028, U+0085 or a form feed. HTML comments,
   including ones spanning several lines, are removed before headings are
   looked for; a `<!--` inside an inline code span does not open a comment.
 - Only column-0 ATX headings count. Headings inside CommonMark raw HTML
@@ -126,13 +131,45 @@ step environment variables. The script compares `<base>...<head>` with
   headings after a `<!--` inside any other HTML block (a browser reads it
   as a comment), and on headings right after a tag line that follows a
   paragraph indented by two or more spaces, which may be in a list item.
-  It also fails closed on headings right after an HTML block that starts
-  inside a list item, such as a tag line in a nested list item, after
-  `-     item` (five or more spaces after the marker) or after an empty
-  `-` item: the check runs that block to the next blank line, though
-  Markdown ends it at the first line that leaves the item.
+  A complete tag line such as `<span>` inside a list item that is known
+  to be open does not hide the headings after the item: the block it
+  starts ends at the first line indented less than the item's content,
+  such as a column-0 heading. The item is known to be open when its first
+  line follows a blank line, a column-0 heading or the start of the
+  document, and every line since then is indented at least to its content
+  column, with no blank line, fence, HTML block or HTML comment between.
+  The content column follows the CommonMark list item rules: one column
+  after the marker when the item is empty (`-` alone) or when five or more
+  columns of whitespace follow the marker (`-     item`,
+  `-<tab><tab>item` or `-<tab>   item`), so `  <span>` after
+  `-<tab><tab>item`, or after `- a` and `  -<tab>b`, is inside the outer
+  item. Any other type 6 or type 7 HTML block inside a list item runs to
+  the next blank line, though Markdown ends it at the first line that
+  leaves the item, so the check fails closed on the headings right after
+  it. HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`,
+  `<textarea>`, `<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end
+  conditions, inside a list item or not. That covers a block tag such as
+  `<div>` in a list item and a tag line in a list item that the check does
+  not know to be open, for example one whose first line follows paragraph
+  text. A closing or self-closing tag of `pre`, `script`, `style` or
+  `textarea` alone on a line, such as `</pre>` or `<pre/>`, is a tag line
+  like any other, as in the CommonMark reference implementations: where it
+  does not continue a paragraph, at the top level or on a line that leaves
+  a list item, it starts an HTML block that runs to the next blank line.
+  Only spaces and tabs count as whitespace after a list marker, so a
+  no-break space or other Unicode space there is item content.
   Container tracking is approximate; when unsure, the check lets an HTML
-  block start, which hides headings rather than counting them.
+  block start, which hides headings rather than counting them. Where that
+  guess may differ from Markdown about later fences and blocks, the check
+  stops counting headings for the rest of the document: on a line
+  indented less than a fence indented two or three spaces whose list item
+  is not known, on a line opening a fence or an HTML block with its own
+  end condition inside an HTML block that Markdown may end sooner or not
+  have at all, on a line opening a fence or any HTML block inside a
+  comment that Markdown may end sooner (one opened inside a line of text,
+  or an indented comment block in a list item that is not known to be
+  open), and at the end of an HTML block with a comment still open in it.
+  A heading that leaves a `<!--` open does not count.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for
   example when the base does not resolve or git fails to read a changed
   feature doc at the head revision. A feature doc deleted on the head

@@ -35,5 +35,6 @@ under [docs/features/](docs/features/README.md).
 - Require evidence for a passing T07 verdict in aat ui-test ([#107](https://github.com/synchz/agent-toolkit-for-android/pull/107)).
 - Correct doctor prerequisite checks and inspect module counting ([#108](https://github.com/synchz/agent-toolkit-for-android/pull/108)).
 - Align skill allowed-tools and command references with the runnable CLI ([#109](https://github.com/synchz/agent-toolkit-for-android/pull/109)).
+- Count headings after a tag line inside an open list item in the feature docs check, a follow-up to [#125](https://github.com/synchz/agent-toolkit-for-android/pull/125), in [#126](https://github.com/synchz/agent-toolkit-for-android/pull/126) ([feature doc](docs/features/fix-125-feature-docs-list-nits.md)).
 
 ### Security

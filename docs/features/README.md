@@ -19,9 +19,35 @@ it, starts such a block; a tab counts to the next tab stop of four columns,
 so after `-<tab>item` a `<span>` indented 2 or 3 spaces is not in the item. A heading on the same line as the end of a comment
 (`<!-- c -->## Requirement`), any heading after a code span that crosses
 lines and contains `<!--`, and headings after a `<!--` inside an HTML block
-other than `<script>`, `<style>` or `<textarea>` also do not count, and
-neither do headings right after an HTML block that starts inside a list
-item; the check fails closed on them. Files in subdirectories, such as images, index
+other than `<script>`, `<style>` or `<textarea>` also do not count; the
+check fails closed on them. A tag line such as `<span>` inside a list item
+that is known to be open (its first line follows a blank line, a column-0
+heading or the start of the document, and every line since is indented to
+its content) ends with the item, so it does not hide the headings after
+it. An item that is empty, or whose marker is followed by five or more
+columns of whitespace (`-<tab><tab>item`), has its content one column
+after the marker. Any other type 6 or type 7 HTML block inside a list item
+runs to the next blank line, though Markdown ends it at the first line that
+leaves the item, so the check fails closed on the headings right after it.
+HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`, `<textarea>`,
+`<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end conditions,
+inside a list item or not. A closing or self-closing tag of `pre`,
+`script`, `style` or `textarea` alone on a line, such as `</pre>` or
+`<pre/>`, is a tag line like any other: where it does not continue a
+paragraph, at the top level or on a line that leaves a list item, it starts
+an HTML block that runs to the next blank line. Only spaces and tabs count
+as whitespace after a list marker, so a no-break space there is item
+content. A fence opened inside a list item known to be open ends at the
+first non-blank line indented less than the item's content, and a column-0
+fence line there opens a new fence. Lines end only at LF, CR or CR LF, not
+at U+2028, U+0085 or a form feed. Where the check cannot tell how Markdown
+reads a fence, HTML block or comment, so that later fences and blocks could
+be read differently, it fails closed: no heading after that point counts.
+That covers a line indented less than an indented fence whose list item is
+not known, a fence or HTML block opened inside an HTML block or comment
+that Markdown may end sooner or not have at all, and an HTML block that
+ends with a comment still open in it. A heading that leaves a `<!--` open
+does not count. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The
@@ -39,3 +65,4 @@ new document.
 | DX-05 | Fast-path routing for simple tasks | [dx-05-fast-path-routing.md](dx-05-fast-path-routing.md) | [#116](https://github.com/synchz/agent-toolkit-for-android/pull/116) |
 | DX-07 | Deterministic CI drop-in templates | [dx-07-ci-dropin-templates.md](dx-07-ci-dropin-templates.md) | [#118](https://github.com/synchz/agent-toolkit-for-android/pull/118) |
 | DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |
+| FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | [#126](https://github.com/synchz/agent-toolkit-for-android/pull/126) |
