@@ -137,6 +137,12 @@ made no change.
 Merging `beta` at d005029 (pull request #121) into this branch, after the
 temporary-directory fix below, had no conflicts.
 
+Merging `beta` at 149a745 (pull request #115, DX-03) into this branch
+conflicted in the same four test lists, which now list both
+`scripts.test_detect` and `scripts.test_ci_templates`, and in
+`docs/roadmap.md`, which keeps both this branch's DX-07 sentence and beta's
+DX-03 sentence. Regenerating the catalog files made no change.
+
 A later review found that the Jenkins first step ran
 `rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*`,
 which removed any consumer directory or symbolic link with a matching name;
