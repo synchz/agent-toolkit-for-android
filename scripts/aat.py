@@ -6,6 +6,7 @@ Usage:
     python scripts/aat.py validate --root PATH [--format text|json]
     python scripts/aat.py doctor --root PATH [--format text|json]
     python scripts/aat.py inspect --root PATH [--format text|json]
+    python scripts/aat.py detect --root PATH [--format text|json]
     python scripts/aat.py init --root PATH [--dry-run] [--format text|json]
     python scripts/aat.py run|status|pause|resume|cancel ...
     python scripts/aat.py verify|gate|work|review|refine|schedule|bindings ...
@@ -44,7 +45,7 @@ Usage:
     python scripts/aat.py fix --root PATH --request TEXT [--log FILE] [--dry-run]
     python scripts/aat.py check --root PATH
 
-Nothing is installed or fetched. validate, doctor, inspect, inventory and the
+Nothing is installed or fetched. validate, doctor, inspect, detect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
 discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
 perf-compare, workflow-plan, pattern, the intent shortcuts feature, fix and
@@ -220,6 +221,7 @@ def build_parser():
                "  aat validate --root PATH [--format text|json]\n"
                "  aat doctor --root PATH [--format text|json] [--tools]\n"
                "  aat inspect --root PATH [--format text|json]\n"
+               "  aat detect --root PATH [--format text|json]\n"
                "  aat init --root PATH [--dry-run] [--format text|json]\n"
                "  aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]\n"
                "  aat status|pause|resume|cancel --root PATH [--store FILE] RUN_ID\n"
@@ -296,7 +298,9 @@ def build_parser():
             ("doctor", run_doctor, "report prerequisites without changing anything",
              "workspace root directory"),
             ("inspect", run_inspect, "print a static profile of an Android project",
-             "project directory to inspect")):
+             "project directory to inspect"),
+            ("detect", run_detect, "classify a project and suggest the matching golden path",
+             "project directory to detect")):
         command = commands.add_parser(name, help=summary, description=summary)
         command.add_argument("--root", required=True, metavar="PATH", help=root_help)
         command.add_argument("--format", choices=FORMATS, default="text",
@@ -1269,6 +1273,13 @@ def run_inspect(args):
     inspector = _sibling("inspect_project")
     # Exit 0 whenever a profile is printed, whatever its support status.
     print(inspector.render(inspector.inspect(args.root), args.format))
+    return 0
+
+
+def run_detect(args):
+    detector = _sibling("detect_project")
+    # Exit 0 whenever a result is printed, whatever the archetype or health.
+    print(detector.render(detector.detect(args.root), args.format))
     return 0
 
 
@@ -2325,6 +2336,13 @@ def _release_readiness(args):
             scorecard["tasks"] - len(scorecard["notRun"]) - len(scorecard["unscored"]),
             ", ".join("%s=%s" % (k, "pass" if v else "fail")
                       for k, v in sorted(scorecard["gates"].items())))}
+    links = release.check_markdown_links(root)
+    results["docs-links"] = {
+        "status": "pass" if links["ok"] else "fail",
+        "detail": "%d file(s), %d relative link(s), %d broken%s" % (
+            links["files"], links["links"], len(links["problems"]),
+            "".join("; %s:%d %s" % (p["file"], p["line"], p["target"])
+                    for p in links["problems"][:5]))}
     report = release.evaluate_release_readiness(results)
     report["toolkitVersion"] = toolkit_version()
     lines = ["release readiness: automated gates %s; release NOT authorized"

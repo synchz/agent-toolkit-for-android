@@ -23,6 +23,7 @@ it from text read from the project.
 | `aat validate --root PATH [--format text\|json]` | Runs the structural validator on `PATH` |
 | `aat doctor --root PATH [--format text\|json]` | Reports prerequisites |
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
+| `aat detect --root PATH [--format text\|json]` | Classifies a project as greenfield, single-module or multi-module, detects its UI stack and build health, and suggests a golden path with the next commands; see [detect](#detect) |
 | `aat init --root PATH [--dry-run] [--format text\|json]` | Adds a managed section to the project's `CLAUDE.md` and a missing `.aat/config.json`, keeping all existing text; see [init](#init) |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
@@ -70,7 +71,7 @@ it from text read from the project.
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `detect`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
 | `--format` | `text` (default) or `json`; `studio-config` also takes `xml`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
@@ -92,7 +93,7 @@ it from text read from the project.
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
-by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
+by the CLI itself. `validate`, `doctor`, `inspect`, `detect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
 `discovery-benchmark`) and the UI commands (`ui`, `ui-test`, `visual-diff`)
 write no file and never run Gradle; the intent shortcuts `feature`, `fix`,
@@ -369,6 +370,70 @@ no test source set, does not change the status.
   `aat: internal error (<class>)`. Messages never repeat the root path.
 - A directory that is not a Gradle project still gives a profile, with
   unknown values and a support status other than `supported`.
+
+## detect
+
+`aat detect --root PATH [--format text|json]` classifies a project and
+suggests the golden path that fits it. `python scripts/detect_project.py
+--root PATH [--format text|json]` prints the same bytes. `PATH` is the project
+directory. It runs the same static discovery as [inspect](#inspect) and adds
+four conclusions; like `inspect` it never runs Gradle, `gradlew`, a JVM or a
+project script, starts no process, reads no environment variable, opens no
+network connection and writes no file.
+
+- **Archetype.** `greenfield` when no Gradle settings or build file is found
+  at the root or up to two levels below it (an empty directory included);
+  `brownfield_single_module` for a Gradle root with at most one declared
+  subproject that has a build file; `brownfield_multi_module` for two or
+  more; `unsupported` for a non-Gradle build file, several Gradle roots or a
+  root that could not be read. Intermediate directories such as `:core`
+  without a build file are not counted.
+- **UI stack.** `compose` when a module shows Compose evidence (the
+  `compose = true` build feature, the Compose compiler plugin or an
+  `androidx.compose` import), `xml_views` when a module has layout resources,
+  `hybrid` when both appear in the project, and `unknown` otherwise.
+- **Build health.** Indicators found from files alone, each with a severity
+  and a path relative to the root. Errors: `missing-gradlew`,
+  `missing-wrapper-jar`, `missing-wrapper-properties`, `missing-settings`,
+  `broken-settings` (both settings files), `module-directory-missing`,
+  `build-file-missing`, `conflicting-build-files`,
+  `unresolved-catalog-alias` and `broken-version-catalog`. Warnings:
+  `gradlew-not-executable`, `wrapper-distribution-unknown`,
+  `wrapper-file-unreadable` (a wrapper file that could not be examined), an
+  unsupported Gradle, Android Gradle plugin or Kotlin version, and the other
+  discovery warnings. Information: `missing-gradlew-bat`,
+  `sdk-location-not-recorded`, `local-properties-link`,
+  `local-properties-unreadable` and `sdk-dir-not-set` (only the presence of
+  `sdk.dir` in `local.properties` is checked; its value is never printed),
+  and the other discovery notes. `wrapper-file-link` reports a `gradlew`,
+  `gradlew.bat`, `gradle-wrapper.jar` or `gradle-wrapper.properties` that is
+  a symbolic link or lies under one, such as a linked `gradle/` or
+  `gradle/wrapper/`, and `wrapper-file-not-regular` reports one that is a
+  directory, FIFO, socket or device rather than a regular file. Both keep
+  the severity of the matching missing-file indicator: an error for
+  `gradlew`, the JAR and the properties file, information for `gradlew.bat`.
+  These files are examined with the same descriptor-relative, no-follow
+  access as `aat inspect`: only a regular file counts as present, a link is
+  never followed, and a file that cannot be examined is reported as
+  `wrapper-file-unreadable`, not as missing. The status is `broken` with any error, `degraded` with a
+  warning, `healthy` otherwise, and `not-applicable` for `greenfield` and
+  `unsupported`.
+- **Recommendation.** `greenfield-vibe` for `greenfield`; `build-recovery`
+  for a `broken` Gradle project, with the path to take after recovery as
+  `followUp`; `multi-module-architecture` for `brownfield_multi_module`;
+  `brownfield-feature` for `brownfield_single_module`, with the UI skill
+  that matches the stack; `project-triage` for `unsupported`. Each comes
+  with the exact `aat` commands to run next from the project directory
+  (`--root .`); values in angle brackets, such as `<product prompt>` or
+  `<failing-build-log>`, are for the user to fill in.
+
+`--format json` prints one document (sorted keys, ASCII only) with
+`schemaVersion` 1, `tool` `aat detect`, `detection`, `support` (as in the
+project profile), `archetype`, `uiStack`, `health` and `recommendation`.
+`--format text` prints a short summary; its wording is not a contract. The
+output holds no absolute path, time stamp or host information. Exit codes are
+those of `inspect`: 0 whenever a result is printed, whatever the archetype or
+health; 2 for usage errors and a bad root; 3 for an internal error.
 
 ## Workflow commands
 
@@ -921,13 +986,17 @@ lists those that never started. They are harness runs, not live model trials;
 ## Release readiness
 
 `aat release-readiness [--root PATH]` runs the automated gates (the
-validator, `boundaries`, `security-audit`, `reliability-drills` and
-`eval-scorecard`) and passes their results to
+validator, `boundaries`, `security-audit`, `reliability-drills`,
+`eval-scorecard` and `docs-links`) and passes their results to
 `release.evaluate_release_readiness`. It lists the manual gates that only a
 person can complete: physical-device verification, branch protection,
 signing, and owner approval. It never publishes: `autoPublish` is false,
 `publishBlocked` is true, and it stops before any tag push, release creation
-or package upload. Exit 0 when every automated gate passed (the release is
+or package upload. The `docs-links` gate, `release.check_markdown_links`,
+reads `README.md`, `CONTRIBUTING.md` and every `docs/**/*.md` file and fails
+on a relative link whose target file does not exist or lies outside the
+repository; links in code blocks, external links and in-page anchors are not
+checked. Exit 0 when every automated gate passed (the release is
 still not authorized), 1 when one failed. See
 [release-watch.md](release-watch.md#release-readiness).
 
@@ -991,7 +1060,7 @@ when `CI` is set.
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when every check, automated gate or budget passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `detect` (a result was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when every check, automated gate or budget passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
 | 1 | Validation findings indicate failure, or the check a command reports failed | `build` with a blocker or a failed verdict, `check` with a failed required check, `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when a check, drill, gate, step or budget failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
