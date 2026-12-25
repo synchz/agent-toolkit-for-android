@@ -392,6 +392,10 @@ CONSUMER_AAT_OUT = {
 }
 CONSUMER_IGNORED = ("aat-out/local/report.xml", "<testsuite/>\n")
 EVIDENCE_DIR = "aat-toolkit-evidence"
+# The GitLab jobs publish only the folder named after the pipeline id, which
+# the simulated pipeline sets to GITLAB_PIPELINE_ID.
+GITLAB_PIPELINE_ID = "4242"
+GITLAB_RECORDS = EVIDENCE_DIR + "/pipeline-" + GITLAB_PIPELINE_ID
 
 
 def add_ignored_consumer_file(project):
@@ -421,7 +425,8 @@ class EvidenceDirectory(unittest.TestCase):
         jobs = gitlab_pipeline({})[1]
         for name in ("aat-inspect", "aat-verify"):
             with self.subTest(job=name):
-                self.assertEqual(jobs[name]["artifacts"]["paths"], [EVIDENCE_DIR + "/"])
+                self.assertEqual(jobs[name]["artifacts"]["paths"],
+                                 [EVIDENCE_DIR + "/pipeline-$CI_PIPELINE_ID/"])
         archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)"', text(JENKINS))
         self.assertEqual(len(archives), 2)
         for pattern in archives:
@@ -634,7 +639,8 @@ class JenkinsStructure(unittest.TestCase):
 
     def test_declarative_sections(self):
         code = "\n".join(code_lines(JENKINS))
-        self.assertTrue(code.lstrip().startswith("pipeline {"))
+        # Only the pipeline variable that gates archiving comes before it.
+        self.assertTrue(code.lstrip().startswith("def aatEvidenceCopied = false\n\npipeline {"))
         for section in ("agent {", "options {", "environment {", "stages {", "post {"):
             with self.subTest(section=section):
                 self.assertIn(section, code)
@@ -681,11 +687,25 @@ class JenkinsStructure(unittest.TestCase):
         every = [line.strip() for line in code_lines(JENKINS)
                  if re.match(r"\s*(rm|rmdir)\s", line)]
         self.assertEqual(len(every), 6, every)
+        # Only the two records of this build are archived, and only after
+        # post always set aatEvidenceCopied, which nothing else sets.
+        records = ("aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, "
+                   "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json")
         archives = re.findall(r'archiveArtifacts artifacts: "([^"]+)", allowEmptyArchive: (\w+)'
                               r', followSymlinks: false', self.body)
-        self.assertEqual(archives,
-                         [("aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", "false"),
-                          ("aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", "true")])
+        self.assertEqual(archives, [(records, "false"), (records, "true")])
+        post = self.body[self.body.index("\n    post {"):]
+        always = post[:post.index("\n        success {")]
+        self.assertEqual(re.findall(r"aatEvidenceCopied = .*", self.body),
+                         ["aatEvidenceCopied = false", "aatEvidenceCopied = aatCopy == 0"])
+        self.assertIn("aatEvidenceCopied = aatCopy == 0", always)
+        self.assertNotIn("AAT_EVIDENCE_COPIED", self.body)
+        success = post[post.index("\n        success {"):post.index("\n        unsuccessful {")]
+        self.assertLess(success.index("if (!aatEvidenceCopied) {"),
+                        success.index("archiveArtifacts"))
+        unsuccessful = post[post.index("\n        unsuccessful {"):post.index("\n        cleanup {")]
+        self.assertRegex(unsuccessful, r"if \(aatEvidenceCopied\) \{\s*archiveArtifacts ")
+        self.assertIn("set -eu", always)
         for line in code_lines(JENKINS):
             if "scripts/aat.py" in line and ("--out" in line or "> " in line):
                 with self.subTest(line=line.strip()):
@@ -698,8 +718,7 @@ class JenkinsStructure(unittest.TestCase):
     def test_shell_steps_are_not_interpolated_by_groovy(self):
         self.assertNotRegex(self.body, r'\bsh\s+"')
         self.assertEqual(len(re.findall(r"\bsh\s+'''", self.body))
-                         + len(re.findall(r"\bsh\(returnStatus: true, script: '[^']*'\)",
-                                          self.body))
+                         + len(re.findall(r"\bsh\(returnStatus: true, script: '''", self.body))
                          + len(re.findall(r"\bsh\(returnStdout: true, script: '''", self.body)),
                          len(re.findall(r"\bsh\b", self.body)))
 
@@ -766,7 +785,7 @@ class Commands(unittest.TestCase):
                     # Written outside the checkout, then copied into the
                     # aat-toolkit-evidence artifact that the gate job unpacks.
                     self.assertEqual(out, "$AAT_OUT/evidence.json")
-                    out = "aat-toolkit-evidence/evidence.json"
+                    out = "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/evidence.json"
                 self.assertEqual(gate[gate.index("--evidence") + 1], out)
                 self.assertEqual(verify[verify.index("--root") + 1],
                                  gate[gate.index("--root") + 1])
@@ -1146,7 +1165,7 @@ class GitLabPipelineRun(PipelineRun):
             env = dict(self.env, **job.get("variables", {}))
             env.update(AAT_TOOLKIT_URL=self.url, AAT_TOOLKIT_SHA=sha or self.sha,
                        CI_PROJECT_DIR=str(project), TMPDIR=str(runner_tmp),
-                       CI_JOB_ID=str(1000 + len(order)))
+                       CI_JOB_ID=str(1000 + len(order)), CI_PIPELINE_ID=GITLAB_PIPELINE_ID)
             script = "\n".join(job.get("before_script", []) + job["script"])
             code, out = self.shell(script, project, env)
             results[name] = code
@@ -1161,8 +1180,10 @@ class GitLabPipelineRun(PipelineRun):
             kept.mkdir(parents=True)
             artifacts[name] = []
             if "artifacts" in job and (code == 0 or job["artifacts"].get("when") == "always"):
-                # Only what the job's artifacts:paths name, as GitLab uploads.
+                # Only what the job's artifacts:paths name, as GitLab uploads,
+                # with the runner's expansion of the job's variables.
                 for declared in job["artifacts"]["paths"]:
+                    declared = re.sub(r"\$(\w+)", lambda v: env.get(v.group(1), ""), declared)
                     matched = [project / declared.rstrip("/")]
                     if matched[0].is_dir():
                         matched = sorted(p for p in matched[0].rglob("*") if p.is_file())
@@ -1179,8 +1200,8 @@ class GitLabPipelineRun(PipelineRun):
         order, results, artifacts = self.run_pipeline()
         self.assertEqual(order, ["aat-" + stage for stage in STAGES])
         self.assertEqual(results, dict.fromkeys(order, 0), self.output)
-        self.assertEqual(artifacts["aat-inspect"], ["aat-toolkit-evidence/inspect.json"])
-        self.assertEqual(artifacts["aat-verify"], ["aat-toolkit-evidence/evidence.json"])
+        self.assertEqual(artifacts["aat-inspect"], [GITLAB_RECORDS + "/inspect.json"])
+        self.assertEqual(artifacts["aat-verify"], [GITLAB_RECORDS + "/evidence.json"])
         self.assertIn("gate accepted", self.output["aat-gate"])
         self.assertIn("security audit passed", self.output["aat-security-audit"])
         # One new toolkit copy per job, named after the job, never a shared
@@ -1236,14 +1257,14 @@ class GitLabPipelineRun(PipelineRun):
     def test_consumer_aat_out_is_kept_and_not_published(self):
         order, results, artifacts = self.run_pipeline(committed=CONSUMER_AAT_OUT)
         self.assertEqual(results, dict.fromkeys(order, 0), self.output)
-        self.assertEqual(artifacts["aat-inspect"], [EVIDENCE_DIR + "/inspect.json"])
-        self.assertEqual(artifacts["aat-verify"], [EVIDENCE_DIR + "/evidence.json"])
+        self.assertEqual(artifacts["aat-inspect"], [GITLAB_RECORDS + "/inspect.json"])
+        self.assertEqual(artifacts["aat-verify"], [GITLAB_RECORDS + "/evidence.json"])
         self.assertEqual(artifacts["aat-gate"], [])
         for name, value in CONSUMER_AAT_OUT.items():
             with self.subTest(kept=name):
                 self.assertEqual((self.project / name).read_text(encoding="utf-8"), value)
         # The published records are the template's, not the consumer's.
-        kept = self.tmp / "artifacts" / "aat-verify" / EVIDENCE_DIR / "evidence.json"
+        kept = self.tmp / "artifacts" / "aat-verify" / GITLAB_RECORDS / "evidence.json"
         self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["revision"],
                          self.revision)
 
@@ -1254,9 +1275,46 @@ class GitLabPipelineRun(PipelineRun):
         order, results, artifacts = self.run_pipeline(committed=committed)
         self.assertNotEqual(results["aat-inspect"], 0)
         self.assertIn("File exists", self.output["aat-inspect"])
-        self.assertNotIn(EVIDENCE_DIR + "/inspect.json", artifacts["aat-inspect"])
+        self.assertEqual(artifacts["aat-inspect"], [])
         self.assertEqual((self.project / EVIDENCE_DIR / "notes.txt").read_text(
             encoding="utf-8"), "consumer\n")
+
+    CONSUMER_EVIDENCE = {EVIDENCE_DIR + "/notes.txt": "consumer notes\n",
+                         EVIDENCE_DIR + "/inspect.json": '{"consumer": "inspect"}\n',
+                         EVIDENCE_DIR + "/evidence.json": '{"consumer": "evidence"}\n'}
+
+    def assert_nothing_of_the_consumer_uploaded(self, artifacts):
+        for job, paths in artifacts.items():
+            for relative in paths:
+                with self.subTest(job=job, path=relative):
+                    self.assertNotIn(relative, self.CONSUMER_EVIDENCE)
+                    body = (self.tmp / "artifacts" / job / relative).read_text(encoding="utf-8")
+                    self.assertNotIn("consumer", body)
+        for name, value in self.CONSUMER_EVIDENCE.items():
+            with self.subTest(kept=name):
+                self.assertEqual((self.project / name).read_text(encoding="utf-8"), value)
+
+    def test_refused_evidence_directory_is_not_uploaded_by_inspect(self):
+        # The checkout already has aat-toolkit-evidence with the consumer's
+        # notes.txt, inspect.json and evidence.json. The inspect job fails and
+        # uploads none of them, although its artifacts are kept on failure.
+        order, results, artifacts = self.run_pipeline(committed=self.CONSUMER_EVIDENCE)
+        self.assertNotEqual(results["aat-inspect"], 0)
+        self.assertEqual(artifacts["aat-inspect"], [])
+        self.assert_nothing_of_the_consumer_uploaded(artifacts)
+
+    def test_refused_evidence_directory_is_not_uploaded_by_verify(self):
+        # The same checkout reaching the verify job, here because a project
+        # replaced the inspect job's script: verify fails and uploads nothing.
+        consumer = {"aat-inspect": {"script": ["true"]}}
+        order, results, artifacts = self.run_pipeline(committed=self.CONSUMER_EVIDENCE,
+                                                      consumer=consumer)
+        self.assertEqual(results["aat-inspect"], 0)
+        self.assertNotEqual(results["aat-verify"], 0)
+        self.assertIn("File exists", self.output["aat-verify"])
+        self.assertEqual(artifacts["aat-verify"], [])
+        self.assertIsNone(results["aat-gate"])
+        self.assert_nothing_of_the_consumer_uploaded(artifacts)
 
     def test_symlinked_toolkit_evidence_directory_is_refused(self):
         # A committed link named aat-toolkit-evidence: mkdir without -p fails
@@ -1294,7 +1352,7 @@ class GitLabPipelineRun(PipelineRun):
         order, results, artifacts = self.run_pipeline(gradlew_extra="exit 1")
         self.assertEqual(results["aat-inspect"], 0)
         self.assertEqual(results["aat-verify"], 1)
-        self.assertEqual(artifacts["aat-verify"], ["aat-toolkit-evidence/evidence.json"])
+        self.assertEqual(artifacts["aat-verify"], [GITLAB_RECORDS + "/evidence.json"])
         self.assertIsNone(results["aat-gate"])
         # The cleanup ran after the failure and did not hide it.
         self.assertEqual(self.after["aat-verify"][0], 0)
@@ -1322,11 +1380,11 @@ class GitLabPipelineRun(PipelineRun):
     def test_inspect_record_is_kept_when_the_build_deletes_copies(self):
         # The Gradle task runs in a later job than the one that wrote
         # inspect.json, whose artifact was kept when that job ended.
-        change = ('rm -f "$TMPDIR"/aat-*/out/inspect.json aat-toolkit-evidence/inspect.json')
+        change = ('rm -f "$TMPDIR"/aat-*/out/inspect.json aat-toolkit-evidence/*/inspect.json')
         order, results, artifacts = self.run_pipeline(gradlew_extra=change)
         self.assertEqual(results, dict.fromkeys(order, 0), self.output)
-        kept = self.tmp / "artifacts" / "aat-inspect" / "aat-toolkit-evidence" / "inspect.json"
-        self.assertEqual(artifacts["aat-inspect"], ["aat-toolkit-evidence/inspect.json"])
+        kept = self.tmp / "artifacts" / "aat-inspect" / GITLAB_RECORDS / "inspect.json"
+        self.assertEqual(artifacts["aat-inspect"], [GITLAB_RECORDS + "/inspect.json"])
         self.assertGreater(kept.stat().st_size, 0)
 
     def test_verify_records_stay_outside_the_checkout_until_copied(self):
@@ -1341,10 +1399,10 @@ class GitLabPipelineRun(PipelineRun):
                                               script.replace(line, line + "\n" + second)]}}
         order, results, artifacts = self.run_pipeline(consumer=consumer)
         self.assertEqual(results, dict.fromkeys(order, 0), self.output)
-        self.assertEqual(artifacts["aat-verify"], ["aat-toolkit-evidence/evidence-2.json",
-                                                "aat-toolkit-evidence/evidence.json"])
+        self.assertEqual(artifacts["aat-verify"], [GITLAB_RECORDS + "/evidence-2.json",
+                                                GITLAB_RECORDS + "/evidence.json"])
         # The two records, combined as the documentation shows, pass one gate.
-        kept = self.tmp / "artifacts" / "aat-verify" / "aat-toolkit-evidence"
+        kept = self.tmp / "artifacts" / "aat-verify" / GITLAB_RECORDS
         command = re.search(r"`(python3 -c 'import json.*?> all\.json)`", text(DOC)).group(1)
         code, out = self.shell(command.replace("a.json b.json", "evidence.json evidence-2.json"),
                                kept, self.env)
@@ -1359,8 +1417,11 @@ class GitLabPipelineRun(PipelineRun):
 class JenkinsPipelineRun(PipelineRun):
     """The sh steps of the Jenkins template in stage order, with `sh -e` as
     the sh step uses, followed by the post conditions: always, then success
-    or unsuccessful. archiveArtifacts is a glob in the workspace; with
-    allowEmptyArchive false and no match the build fails, as in Jenkins."""
+    or unsuccessful. archiveArtifacts takes comma-separated globs in the
+    workspace; with allowEmptyArchive false and no match the build fails, as
+    in Jenkins. A pipeline variable set from an sh exit status is kept
+    outside every shell's environment, so no shell step can set it; `error`
+    fails the build and ends the steps of its post condition."""
 
     def steps(self, body):
         """(section, kind, value) in file order: section is a stage name or a
@@ -1373,22 +1434,32 @@ class JenkinsPipelineRun(PipelineRun):
                                        body)
                   if m.start() > post]
         found = []
-        for m in re.finditer(r"sh '''(.*?)'''|archiveArtifacts artifacts: \"([^\"]+)\", "
+        for m in re.finditer(r"(?<!\()sh '''(.*?)'''|archiveArtifacts artifacts: \"([^\"]+)\", "
                              r"allowEmptyArchive: (true|false)|"
-                             r"if \(sh\(returnStatus: true, script: '([^']*)'\) == 0\)|"
+                             r"def (\w+) = sh\(returnStatus: true, script: '''(.*?)'''\)\s*"
+                             r"(\w+) = \4 == 0\s*if \(\4 != 0 && \4 != 4\) \{\s*error |"
+                             r"if \(!(\w+)\) \{\s*error |"
+                             r"if \((\w+)\) \{|"
                              r"env\.(\w+) = sh\(returnStdout: true, script: '''(.*?)'''\)\.trim\(\)",
                              body, re.S):
             section = max((mark for mark in marks if mark[0] < m.start()))
-            if m.group(5) is not None:
+            if m.group(9) is not None:
                 # Its trimmed standard output becomes an environment variable
                 # of every later step, as env.NAME = sh(...) does in Jenkins.
-                found.append((section[1:], "capture", (m.group(5), jenkins_shell(m.group(6)))))
+                found.append((section[1:], "capture", (m.group(9), jenkins_shell(m.group(10)))))
             elif m.group(1) is not None:
                 found.append((section[1:], "sh", jenkins_shell(m.group(1))))
             elif m.group(4) is not None:
+                # The pipeline variable is true only when the shell exits 0;
+                # any status but 0 and 4 fails the build.
+                found.append((section[1:], "copy", (m.group(6), jenkins_shell(m.group(5)))))
+            elif m.group(7) is not None:
+                # The build fails and the condition ends unless it is true.
+                found.append((section[1:], "require", m.group(7)))
+            elif m.group(8) is not None:
                 # A guard: the archive after it in the same section runs
-                # only when this shell exits 0.
-                found.append((section[1:], "guard", m.group(4)))
+                # only when the pipeline variable is true.
+                found.append((section[1:], "guard", m.group(8)))
             else:
                 found.append((section[1:], "archive", (m.group(2), m.group(3) == "true")))
         return found
@@ -1427,29 +1498,39 @@ class JenkinsPipelineRun(PipelineRun):
             if code:
                 result = "FAILURE"
         self.run_dir = env.get("AAT_RUN_DIR")
+        variables = {}
         for condition in ("always", "success", "unsuccessful", "cleanup"):
             if condition == "success" and result != "SUCCESS":
                 continue
             if condition == "unsuccessful" and result == "SUCCESS":
                 continue
-            guarded = True
+            guarded, ended = True, False
             for (kind, name), step, value in steps:
-                if (kind, name) != ("post", condition):
+                if (kind, name) != ("post", condition) or ended:
                     continue
                 if step == "guard":
-                    guarded = self.shell(value, workspace, env)[0] == 0
+                    guarded = variables.get(value, False)
                 elif not guarded:
                     continue
-                elif step == "sh":
-                    code, out = self.shell(value, workspace, env)
+                elif step == "require":
+                    if not variables.get(value, False):
+                        result, ended = "FAILURE", True
+                elif step in ("sh", "copy"):
+                    code, out = self.shell(value if step == "sh" else value[1], workspace, env)
                     log["post-" + condition] = out
-                    if code:
+                    if step == "copy":
+                        variables[value[0]] = code == 0
+                        if code not in (0, 4):
+                            result, ended = "FAILURE", True
+                    elif code:
                         result = "FAILURE"
                 else:
-                    pattern, allow_empty = value
-                    pattern = pattern.replace("${env.BUILD_NUMBER}", str(number))
-                    matched = sorted(str(p.relative_to(workspace))
-                                     for p in workspace.glob(pattern))
+                    patterns, allow_empty = value
+                    matched = sorted(
+                        str(p.relative_to(workspace))
+                        for pattern in patterns.replace("${env.BUILD_NUMBER}",
+                                                        str(number)).split(", ")
+                        for p in workspace.glob(pattern) if not p.is_symlink())
                     if not matched and not allow_empty:
                         result = "FAILURE"
                     archived.extend(matched)
@@ -1595,6 +1676,46 @@ class JenkinsPipelineRun(PipelineRun):
         self.assertIn("was made during the build, not by this template", log["post-always"])
         self.assertEqual(archived, [])
         self.assertEqual(list((workspace / "reports").iterdir()), [])
+
+    def test_evidence_directory_made_by_the_build_is_not_archived(self):
+        # The Gradle task makes a real, populated aat-toolkit-evidence with
+        # this build's folder: the template's record names, its mark and a
+        # private file. post refuses it, fails the build and archives none of
+        # it, and every file stays as the build left it.
+        folder = '"$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER"'
+        change = ('mkdir -p %(f)s && echo consumer > "$WORKSPACE/aat-toolkit-evidence/'
+                  '.aat-toolkit-owned" && echo consumer > %(f)s/.aat-toolkit-owned && '
+                  'echo \'{"consumer": "private"}\' > %(f)s/private.json && '
+                  'echo \'{"consumer": "inspect"}\' > %(f)s/inspect.json && '
+                  'echo \'{"consumer": "evidence"}\' > %(f)s/evidence.json') % {"f": folder}
+        workspace = self.tmp / "workspace"
+        result, ran, archived, log = self.build(42, workspace, gradlew_extra=change)
+        self.assertEqual((result, ran), ("FAILURE", ["toolkit"] + STAGES))
+        self.assertIn("was made during the build, not by this template", log["post-always"])
+        self.assertEqual(archived, [])
+        build = workspace / EVIDENCE_DIR / "build-42"
+        self.assertEqual(sorted(p.name for p in build.iterdir()),
+                         [".aat-toolkit-owned", "evidence.json", "inspect.json", "private.json"])
+        for name in ("evidence.json", "inspect.json", "private.json"):
+            with self.subTest(kept=name):
+                self.assertIn('"consumer"', (build / name).read_text(encoding="utf-8"))
+
+    def test_only_the_two_records_are_archived_after_a_failure(self):
+        # A failed build whose own folder holds the two records archives them
+        # and nothing else, even a json file a later step adds beside them.
+        change = "exit 1"
+        workspace = self.tmp / "workspace"
+        body = text(JENKINS)
+        always = body.index("\n        always {")
+        copy = body.index('cp "$f" "$AAT_BUILD/"', always)
+        line_end = body.index("\n", copy)
+        body = (body[:line_end] + '\n                        '
+                'echo \'{"other": 1}\' > "$AAT_BUILD/other.json"' + body[line_end:])
+        result, ran, archived, log = self.build(5, workspace, gradlew_extra=change, body=body)
+        self.assertEqual((result, ran[-1]), ("FAILURE", "verify"), log)
+        self.assertTrue((workspace / EVIDENCE_DIR / "build-5" / "other.json").is_file())
+        self.assertEqual(archived, ["aat-toolkit-evidence/build-5/evidence.json",
+                                    "aat-toolkit-evidence/build-5/inspect.json"])
 
     def test_early_failure_archives_nothing(self):
         result, ran, archived, _ = self.build(1, self.tmp / "workspace", sha=PLACEHOLDER_SHA)

@@ -13,8 +13,10 @@
 // docs/ci-templates.md.
 //
 // Evidence goes to aat-toolkit-evidence/build-<BUILD_NUMBER> in the
-// workspace, and only that folder is archived, so a reused workspace never
-// publishes the evidence of an earlier build. The template marks every folder
+// workspace, and only its inspect.json and evidence.json are archived, and
+// only after post always created that folder and copied them, so a reused
+// workspace never publishes the evidence of an earlier build and a folder the
+// build made is never published. The template marks every folder
 // it creates there with a .aat-toolkit-owned file. A build fails before it
 // changes anything if aat-toolkit-evidence is a symbolic link, lacks the mark
 // or holds anything the template did not create; only the template's own
@@ -31,6 +33,13 @@
 //
 // The shell blocks use single-quoted Groovy strings, so every $ is expanded by
 // the shell and never by Groovy.
+
+// Set only by post always, to true once it has created this build's evidence
+// folder and copied every record into it. It is a pipeline variable, so no
+// shell step, environment variable or build parameter can set it, and nothing
+// is archived while it is false.
+def aatEvidenceCopied = false
+
 pipeline {
     agent {
         docker {
@@ -225,11 +234,18 @@ pipeline {
             // only from this build's directory and only into a folder this
             // step creates and marks. The toolkit stage removed the template's
             // folder, so anything found there now was made by someone else.
-            sh '''
-                set -u
-                AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
-                AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
-                if [ -n "${AAT_RUN_DIR:-}" ] && [ -d "$AAT_RUN_DIR/out" ] && [ ! -L "$AAT_RUN_DIR/out" ]; then
+            // aatEvidenceCopied becomes true only when the copy succeeded.
+            // Exit status 4 means there was no run directory to copy from,
+            // after an earlier step had failed; any other failure, the
+            // refusal included, fails the build.
+            script {
+                def aatCopy = sh(returnStatus: true, script: '''
+                    set -eu
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    if [ -z "${AAT_RUN_DIR:-}" ] || [ ! -d "$AAT_RUN_DIR/out" ] || [ -L "$AAT_RUN_DIR/out" ]; then
+                        exit 4
+                    fi
                     if [ -e "$AAT_EVIDENCE" ] || [ -L "$AAT_EVIDENCE" ] || ! mkdir "$AAT_EVIDENCE"; then
                         echo "$AAT_EVIDENCE was made during the build, not by this template; no evidence is copied" >&2
                         exit 5
@@ -240,25 +256,36 @@ pipeline {
                     for f in "$AAT_RUN_DIR/out"/*.json; do
                         if [ -f "$f" ] && [ ! -L "$f" ]; then cp "$f" "$AAT_BUILD/"; fi
                     done
-                fi
-            '''
+                ''')
+                aatEvidenceCopied = aatCopy == 0
+                if (aatCopy != 0 && aatCopy != 4) {
+                    error "the evidence was not copied into aat-toolkit-evidence (exit status ${aatCopy})"
+                }
+            }
         }
         success {
-            // A passing build must have produced both records.
+            // A passing build must have copied and produced both records; only
+            // those two are archived.
+            script {
+                if (!aatEvidenceCopied) {
+                    error 'the evidence was not copied into aat-toolkit-evidence'
+                }
+            }
             sh '''
                 set -eu
                 test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/inspect.json"
                 test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/evidence.json"
             '''
-            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: false, followSymlinks: false
+            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json", allowEmptyArchive: false, followSymlinks: false
         }
         unsuccessful {
             // A failed build may have stopped before writing any record, or
-            // before it showed that aat-toolkit-evidence is the template's;
-            // then nothing is archived.
+            // before it showed that aat-toolkit-evidence is the template's.
+            // Only when always copied this build's records into the folder it
+            // created are they archived, and only the two of them.
             script {
-                if (sh(returnStatus: true, script: 'test -n "${AAT_RUN_DIR:-}" && test -d "$AAT_RUN_DIR/out"') == 0) {
-                    archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/*.json", allowEmptyArchive: true, followSymlinks: false
+                if (aatEvidenceCopied) {
+                    archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json", allowEmptyArchive: true, followSymlinks: false
                 }
             }
         }

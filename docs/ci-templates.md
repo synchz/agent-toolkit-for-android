@@ -32,17 +32,30 @@ The checks run in this order. A failing check fails the pipeline.
 Android project. The evidence, `inspect.json` and `evidence.json`, is
 published from a directory the templates own, `aat-toolkit-evidence`: the
 GitHub artifact `aat-toolkit-evidence`, built from
-`$RUNNER_TEMP/aat-toolkit-evidence/`; `aat-toolkit-evidence/` in the GitLab
-project directory; and `aat-toolkit-evidence/build-<BUILD_NUMBER>/` in the
-Jenkins workspace. Only that directory is published, kept as a build
-artifact for 14 days on GitHub and GitLab and archived on Jenkins. No
-template writes, removes or publishes any other project path, such as an
-`aat-out/` directory the project uses for its own reports. On GitLab a job
-fails, without changing the directory, if the checkout already has
-`aat-toolkit-evidence/`, including as a symbolic link. On Jenkins the first
-step fails, without changing anything in it, if `aat-toolkit-evidence` is a
-symbolic link or holds anything the template did not create and mark with a
-`.aat-toolkit-owned` file. A run that passes without both files fails:
+`$RUNNER_TEMP/aat-toolkit-evidence/`;
+`aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/` in the GitLab project
+directory; and `inspect.json` and `evidence.json` in
+`aat-toolkit-evidence/build-<BUILD_NUMBER>/` in the Jenkins workspace. Only
+that is published, kept as a build artifact for 14 days on GitHub and GitLab
+and archived on Jenkins. No template writes, removes or publishes any other
+project path, such as an `aat-out/` directory the project uses for its own
+reports. On GitLab a job fails, without changing the directory, if the
+checkout already has `aat-toolkit-evidence/`, including as a symbolic link,
+and uploads nothing from it: the job creates the `pipeline-<CI_PIPELINE_ID>`
+folder, the only path its artifacts name, only after its own `mkdir` of
+`aat-toolkit-evidence` succeeded, and a commit cannot already hold a folder
+named after a pipeline that did not exist yet, unless a project deliberately
+commits one under that reserved name with a guessed id. The records a failed
+job wrote are still uploaded. On Jenkins the first step fails, without
+changing anything in it, if `aat-toolkit-evidence` is a symbolic link or
+holds anything the template did not create and mark with a
+`.aat-toolkit-owned` file. `post` `always` sets the pipeline variable
+`aatEvidenceCopied`, which no shell step, environment variable or build
+parameter can set, only after it created the folder and copied every record;
+it fails the build when the folder was made during the build or a copy
+failed, and nothing is archived, after a success or a failure, unless that
+variable is true. Only the two records are archived, never another file in
+the folder. A run that passes without both files fails:
 GitHub checks that both files exist and are not empty in a step that runs
 only when every check before it passed, before the upload, and Jenkins
 checks both files before it archives them. The GitHub upload runs also after
@@ -139,7 +152,8 @@ repository. `aat verify` runs `./gradlew <task>` and nothing else.
   `python3 -c 'import json, sys; print(json.dumps([json.load(open(f)) for f in sys.argv[1:]]))' a.json b.json > all.json`,
   and gate that file; every record in it must be accepted. On GitLab, write
   every record to `$AAT_OUT`, outside the project directory, and copy them
-  into `aat-toolkit-evidence/` only after the last verify command has run, as the
+  into `aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/` only after the last
+  verify command has run, as the
   template does for one: a record written into the checkout makes it dirty
   for the next verify command. The GitHub and Jenkins templates already
   write outside the checkout.
@@ -288,7 +302,14 @@ SHA is not a full commit or the Gradle task fails. On GitHub and Jenkins it
 fails at the gate when the stub `gradlew` changes, deletes or adds a toolkit
 file; on GitLab the gate and the audit still pass on copies of their own. On
 Jenkins a reused workspace never archives an earlier build's evidence, and a
-passing build without evidence fails. On Jenkins a project's own
+passing build without evidence fails. On Jenkins an `aat-toolkit-evidence`
+folder the build makes, populated with this build's `build-<BUILD_NUMBER>`
+folder, the record names and a private file, fails the build and nothing of
+it is archived, and a failed build archives only its two records, not
+another file beside them. On GitLab a checkout that already has
+`aat-toolkit-evidence/` with its own `notes.txt`, `inspect.json` and
+`evidence.json` fails the inspect job, and the verify job when it is
+reached, and none of those files is uploaded. On Jenkins a project's own
 `aat-toolkit-evidence/build-*` folders, a symbolic link in place of
 `aat-toolkit-evidence`, of a `build-*` folder or of a record, and a link the
 build puts there make the build fail with every consumer file unchanged; on
@@ -296,7 +317,7 @@ GitLab a linked `aat-toolkit-evidence` fails the inspect job and leaves the
 link target unchanged. On each provider a project's own
 `aat-out/` files, committed or ignored and including `inspect.json` and
 `evidence.json`, are left unchanged and are not published; only the two
-records in `aat-toolkit-evidence` are. On GitHub and Jenkins it also fails at
+records the template wrote in `aat-toolkit-evidence` are. On GitHub and Jenkins it also fails at
 the gate when the stub marks a changed toolkit file assume-unchanged or
 skip-worktree, and it fails when the stub deletes `inspect.json` while
 `evidence.json` stays valid. On GitLab each job's temporary directory is

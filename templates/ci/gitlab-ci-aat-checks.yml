@@ -94,23 +94,28 @@ aat-inspect:
   script:
     - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format text
     - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format json > "$AAT_OUT/inspect.json"
-    # aat-toolkit-evidence is the template's own directory, and only it is
-    # published. mkdir without -p fails if the checkout already has it, so no
-    # existing file is overwritten; a project's own aat-out is never touched.
+    # aat-toolkit-evidence is the template's own directory. mkdir without -p
+    # fails if the checkout already has it, so no existing file is
+    # overwritten; a project's own aat-out is never touched. Only the folder
+    # named after this pipeline's id is published, and it is made only after
+    # that mkdir succeeded, so a directory the checkout already had, and any
+    # file in it, is never uploaded: its id did not exist when the commit was
+    # made.
     - mkdir aat-toolkit-evidence
-    - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/
+    - mkdir "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+    - cp "$AAT_OUT/inspect.json" "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/"
   artifacts:
     when: always
     expire_in: 14 days
     paths:
-      - aat-toolkit-evidence/
+      - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/
 
 aat-verify:
   extends: .aat-toolkit
   # No earlier artifact is unpacked into the checkout, so it stays clean. The
   # evidence is written outside the checkout and copied into
   # aat-toolkit-evidence only after every verify command has run, also when
-  # one of them failed.
+  # one of them failed, into the same per-pipeline folder as aat-inspect.
   needs:
     - job: aat-inspect
       artifacts: false
@@ -119,13 +124,13 @@ aat-verify:
     - |
       AAT_STATUS=0
       python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" verify --root "$CI_PROJECT_DIR" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$AAT_OUT/evidence.json" || AAT_STATUS=$?
-      { mkdir aat-toolkit-evidence && cp "$AAT_OUT"/*.json aat-toolkit-evidence/; } || AAT_STATUS=1
+      { mkdir aat-toolkit-evidence && mkdir "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" && cp "$AAT_OUT"/*.json "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/"; } || AAT_STATUS=1
       exit "$AAT_STATUS"
   artifacts:
     when: always
     expire_in: 14 days
     paths:
-      - aat-toolkit-evidence/
+      - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/
 
 aat-gate:
   extends: .aat-toolkit
@@ -134,7 +139,7 @@ aat-gate:
       artifacts: true
   script:
     - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
-    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence aat-toolkit-evidence/evidence.json --revision "$REVISION"
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/evidence.json" --revision "$REVISION"
 
 aat-security-audit:
   extends: .aat-toolkit
