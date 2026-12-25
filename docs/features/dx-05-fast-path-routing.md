@@ -241,6 +241,23 @@ The commit after the merge changes only this page; after it,
 
 `origin/beta` then moved to `149a745`, which was merged as `867ec45` (test lists, `docs/cli.md` and the regenerated manifest and SBOM conflicted; both sides were kept); on its tree the full suite ran 2969 tests, OK (skipped=1), and the validator, security audit and Ruff passed.
 
+Third review round. `origin/beta` had not moved (`149a745` is already an
+ancestor), so nothing was merged. The fixes are commit `0b5a67e`. Run with
+Python 3.13.5 on Linux on the tree of `0b5a67e`:
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_fast_path` | 0 | Ran 72 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` | 0 | Ran 2982 tests, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+The commit that adds this table changes only this page; after it,
+`python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
+`validate_toolkit.py` and `security-audit` were run again.
+
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session and an Android project build.
