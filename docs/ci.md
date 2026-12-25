@@ -138,9 +138,16 @@ step environment variables. The script compares `<base>...<head>` with
   columns of whitespace follow the marker (`-     item`,
   `-<tab><tab>item` or `-<tab>   item`), so `  <span>` after
   `-<tab><tab>item`, or after `- a` and `  -<tab>b`, is inside the outer
-  item. Any other HTML block inside a list item runs to the next blank
-  line, though Markdown ends it at the first line that leaves the item, so
-  the check fails closed on the headings right after it. That covers a
+  item. Any other type 6 or type 7 HTML block inside a list item runs to
+  the next blank line, though Markdown ends it at the first line that
+  leaves the item, so the check fails closed on the headings right after
+  it. HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`,
+  `<textarea>`, `<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end
+  conditions, inside a list item or not. A line that leaves a list item
+  known to be open and starts with a closing or self-closing tag of `pre`,
+  `script`, `style` or `textarea`, such as `</pre>` or `<pre/>`, starts an
+  HTML block that runs to the next blank line, so the headings right after
+  it do not count. That covers a
   block tag such as `<div>` in a list item and a tag line in a list item
   that the check does not know to be open, for example one whose first
   line follows paragraph text.

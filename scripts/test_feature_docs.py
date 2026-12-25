@@ -491,6 +491,63 @@ class FeatureDocsGateTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
 
+    def test_raw_tag_line_leaving_a_list_item_starts_a_block(self):
+        # B01: a closing or self-closing tag of a type 1 name, such as
+        # `</pre>` or `<pre/>`, on the line that leaves the item starts an
+        # HTML block that runs to the next blank line, so the headings right
+        # after it do not count. A type 1 to 5 start on that line keeps its
+        # own end condition.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("-\t\titem\n  <span>\n</pre>\n",
+                       "- a\n  -\tb\n  <span>\n</pre>\n",
+                       "-\t\titem\n  <span>\n</script>\n",
+                       "-\t\titem\n  <span>\n</style>\n",
+                       "-\t\titem\n  <span>\n</textarea>\n",
+                       "-\t\titem\n  <span>\n<pre/>\n",
+                       "-\t\titem\n  <span>\n</PRE>\n",
+                       "-\t\titem\n  <span>\n<pre />\n",
+                       "-\t\titem\n  <span>\n </pre> text\n",
+                       "-\n  <span>\n</pre>\n",
+                       "-\t\titem\n  <span>\n<pre>\n",
+                       "-\t\titem\n  <span>\n<script>\n",
+                       "-\t\titem\n  <span>\n<?x\n",
+                       "-\t\titem\n  <span>\n<!DOCTYPE html\n",
+                       "-\t\titem\n  <span>\n<![CDATA[\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+        # The block ends at the next blank line, and the headings after it
+        # count.
+        for prefix in ("-\t\titem\n  <span>\n</pre>\n\n",
+                       "-\t\titem\n  <span>\n<pre/>\n\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), [])
+
+    def test_raw_tag_line_leaving_a_list_item_fails_end_to_end(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        self.branch("fix/x", {"docs/features/x.md":
+                              "-\t\titem\n  <span>\n</pre>\n" + tight})
+        code, out = self.run_check("fix/x")
+        self.assertEqual(code, cfd.FAIL, out)
+        self.assertIn("docs/features/x.md is missing section heading(s): %s"
+                      % ", ".join(cfd.SECTIONS), out)
+        self.assertNotIn("has all 7 sections", out)
+
+    def test_blank_line_ending_an_html_block_lets_a_list_item_start(self):
+        # A blank line that ends a type 6 or 7 HTML block leaves no paragraph
+        # open, so the list item on the next line is known to be open.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("<span>\n\n-\n  <span>\n", "<div>\n\n- a\n  -\tb\n  <span>\n",
+                       "- a\n  <div>\n\n-\t\titem\n  <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), [])
+        # Controls: the blank line does not end a type 1 to 5 block, and a
+        # tag line after the blank line but outside an item still hides.
+        for prefix in ("<pre>\n\n-\n  <span>\n", "<?x\n\n-\n  <span>\n",
+                       "<span>\n\n<span>\n", "<span>\n\n-\titem\n  <span>\n",
+                       "- a\n  <div>\n\n  <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+
     def test_tag_line_not_inside_an_open_list_item_still_starts_a_block(self):
         # Controls: the tag line is indented less than the content of every
         # open list item, or no list item is open, or the line before the
@@ -726,8 +783,11 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
             with self.subTest(doc=name):
                 self.assertIn("column-0 ATX headings count", flat)
                 self.assertIn("raw HTML blocks", flat)
-                self.assertIn("HTML block inside a list item runs to the next blank line",
-                              flat)
+                self.assertIn("type 6 or type 7 HTML block inside a list item runs to "
+                              "the next blank line", flat)
+                self.assertIn("types 1 to 5", flat)
+                self.assertIn("keep their own end conditions", flat)
+                self.assertIn("<pre/>", flat)
                 self.assertIn("known to be open", flat)
         for name in ("docstring", "features README", "ci.md"):
             flat = " ".join(texts[name].split())

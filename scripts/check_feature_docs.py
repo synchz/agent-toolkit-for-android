@@ -76,10 +76,16 @@ Pass and fail:
   or `-`), headings after a `<!--` inside an HTML block other than
   `<script>`, `<style>` or `<textarea>` (a browser reads it as a comment),
   and headings right after a tag line that follows a paragraph indented by
-  two or more spaces (it may be in a list item). Any other HTML block
-  inside a list item runs to the next blank line, though Markdown ends it
-  at the first line that leaves the item, so headings right after it do
-  not count. That covers a block tag such as `<div>` in a list item, and a
+  two or more spaces (it may be in a list item). Any other type 6 or
+  type 7 HTML block inside a list item runs to the next blank line, though
+  Markdown ends it at the first line that leaves the item, so headings
+  right after it do not count. HTML blocks of types 1 to 5 (`<pre>`,
+  `<script>`, `<style>`, `<textarea>`, `<!-- -->`, `<? ?>`, `<!X >` and
+  CDATA) keep their own end conditions, inside a list item or not. A line
+  that leaves a list item known to be open and starts with a closing or
+  self-closing tag of `pre`, `script`, `style` or `textarea`, such as
+  `</pre>` or `<pre/>`, starts an HTML block that runs to the next blank
+  line, so headings right after it do not count. That covers a block tag such as `<div>` in a list item, and a
   tag line in a list item that the check does not know to be open: one
   whose first line follows paragraph text, or with a blank line, fence,
   HTML block, HTML comment or lazy continuation line between the item's
@@ -157,6 +163,13 @@ _HTML_TAG_LINE = re.compile(
 _RAW_TAG_NAMES = frozenset(_RAW_TAGS.split("|"))
 # Blocks whose content HTML reads as text: a `<!--` in them is not a comment.
 _RAW_TEXT_OPEN = re.compile(r"^ {0,3}<(?:script|style|textarea)(?:[ \t>]|$)", re.I)
+# A line that starts with a closing or self-closing tag of a type 1 name,
+# such as `</pre>` or `<pre/>`. It is neither a type 1 nor a type 7 start,
+# but where it leaves a list item it is taken to start an HTML block that
+# runs to the next blank line, which hides headings rather than counting
+# them.
+_RAW_TAG_EDGE = re.compile(
+    r"^ {0,3}(?:</(?:%s)(?:[ \t>]|$)|<(?:%s)[ \t]*/)" % (_RAW_TAGS, _RAW_TAGS), re.I)
 
 # Lines that are not paragraph text, used only to decide whether a type 7
 # HTML block may start on the next line.
@@ -444,9 +457,13 @@ def headings(text):
     even after lazy continuation lines (see `_paragraph_reach`). A tag line
     indented at least to the content column of a list item known to be open
     (see `_item_column`) is inside the item: the block it starts ends at the
-    first line indented less, which is then read as usual. Any other HTML
-    block inside a list item runs to its own end condition, such as the
-    next blank line, which fails closed. An HTML block or fence that is
+    first line indented less, which is then read as usual, except that a
+    line starting with a closing or self-closing tag of a type 1 name, such
+    as `</pre>` or `<pre/>`, starts an HTML block that runs to the next
+    blank line. Any other type 6 or type 7 HTML block inside a list item
+    runs to the next blank line, which fails closed; blocks of types 1 to 5
+    keep their own end conditions. A blank line that ends an HTML block
+    leaves no paragraph open, like any other blank line. An HTML block or fence that is
     never closed runs to the end of the document.
     A `<!--` inside a `<script>`, `<style>` or `<textarea>` block is text.
     A `<!--` inside any other HTML block opens a comment, since that HTML is
@@ -476,10 +493,17 @@ def headings(text):
             if html_item is None or _BLANK.match(line) or _indent(line) >= html_item:
                 if html_end.search(line):
                     html_end = html_item = None
+                    if _BLANK.match(line):
+                        # A blank line ends the block: no paragraph is open.
+                        reach, in_table, item, fresh = None, False, None, True
                 continue
             # The line leaves the list item, which ends the HTML block in it;
-            # the line itself is read as usual.
+            # the line itself is read as usual, except that a line such as
+            # `</pre>` or `<pre/>` starts an HTML block to the next blank line.
             html_end = html_item = None
+            if _html_block_end(line, False) is None and _RAW_TAG_EDGE.match(line):
+                html_end, html_raw, reach, item, fresh = _BLANK, False, None, None, False
+                continue
         if started_in_comment:
             reach = item = None
             fresh = False
@@ -633,9 +657,13 @@ def build_parser():
             "fences, HTML comments and raw HTML blocks such as <pre> or "
             "<div>; only column-0 ATX headings count, so setext headings do "
             "not. A tag line such as <span> inside a list item that is known "
-            "to be open ends with the item; any other HTML block inside a list "
-            "item runs to the next blank line, which hides the headings after "
-            "it (the check fails closed). Sections: %s." % (
+            "to be open ends with the item; any other type 6 or type 7 HTML "
+            "block inside a list item runs to the next blank line, which hides "
+            "the headings after it (the check fails closed). HTML blocks of "
+            "types 1 to 5 (<pre>, <script>, <style>, <textarea>, <!-- -->, "
+            "<? ?>, <!X > and CDATA) keep their own end conditions. A line "
+            "such as </pre> or <pre/> that leaves such a list item starts an "
+            "HTML block that runs to the next blank line. Sections: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,

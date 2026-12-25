@@ -26,9 +26,15 @@ heading or the start of the document, and every line since is indented to
 its content) ends with the item, so it does not hide the headings after
 it. An item that is empty, or whose marker is followed by five or more
 columns of whitespace (`-<tab><tab>item`), has its content one column
-after the marker. Any other HTML block inside a list item runs to the next
-blank line, though Markdown ends it at the first line that leaves the
-item, so the check fails closed on the headings right after it. Files in subdirectories, such as images, index
+after the marker. Any other type 6 or type 7 HTML block inside a list item
+runs to the next blank line, though Markdown ends it at the first line that
+leaves the item, so the check fails closed on the headings right after it.
+HTML blocks of types 1 to 5 (`<pre>`, `<script>`, `<style>`, `<textarea>`,
+`<!-- -->`, `<? ?>`, `<!X >` and CDATA) keep their own end conditions,
+inside a list item or not. A line that leaves a list item known to be open
+and starts with a closing or self-closing tag of `pre`, `script`, `style`
+or `textarea`, such as `</pre>` or `<pre/>`, starts an HTML block that runs
+to the next blank line, so the headings right after it do not count. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The
@@ -46,4 +52,4 @@ new document.
 | DX-05 | Fast-path routing for simple tasks | [dx-05-fast-path-routing.md](dx-05-fast-path-routing.md) | [#116](https://github.com/synchz/agent-toolkit-for-android/pull/116) |
 | DX-07 | Deterministic CI drop-in templates | [dx-07-ci-dropin-templates.md](dx-07-ci-dropin-templates.md) | [#118](https://github.com/synchz/agent-toolkit-for-android/pull/118) |
 | DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |
-| FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | Not opened yet; follows [#125](https://github.com/synchz/agent-toolkit-for-android/pull/125) |
+| FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | [#126](https://github.com/synchz/agent-toolkit-for-android/pull/126) |
