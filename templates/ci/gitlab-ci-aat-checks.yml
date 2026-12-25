@@ -1,0 +1,241 @@
+# Agent Toolkit for Android: deterministic checks for an Android project.
+#
+# Copy this file into the Android project, for example as ci/aat-checks.yml,
+# include it from .gitlab-ci.yml and replace every value in angle brackets.
+# How to include it and customize it is described in docs/ci-templates.md of
+# the toolkit. No model, no interactive session and no CI/CD variable marked as
+# a secret is used.
+#
+# Jobs: aat-inspect (static project profile), aat-verify (one allowed Gradle
+# task, sealed evidence), aat-gate (accept the evidence for the revision) and
+# aat-security-audit (policy checks of the pinned toolkit copy). Each job
+# fetches its own toolkit copy into a new temporary directory and removes it in
+# after_script. A separate job is not a security boundary by itself. Only an
+# isolated, short-lived executor, one that starts each job in a new
+# environment and discards it afterwards, such as a Docker or virtual machine
+# executor, keeps the Gradle task away from a later job's copy. On a shell
+# executor, jobs run as the same user and a leftover process from the Gradle
+# task can still write to a later job's copy. Untrusted builds need an
+# isolated, short-lived executor; the trust model is in docs/ci-templates.md.
+#
+# The file sets no global keyword: no image, no stages and no variables. The
+# four jobs run in the test stage, which GitLab defines by default, in the
+# order their needs give. Everything else lives in the hidden .aat-toolkit job,
+# so an including pipeline keeps its own image, stages and variables.
+
+.aat-toolkit:
+  stage: test
+  # An image pinned by digest that holds JDK 17, the Android SDK, git and
+  # Python 3.11 or newer. Never use a moving tag such as latest.
+  image: "<android-ci-image>@sha256:<image-digest>"
+  timeout: 45 minutes
+  variables:
+    # The toolkit is fetched at one full commit id, never a branch or a tag.
+    AAT_TOOLKIT_URL: "https://github.com/synchz/agent-toolkit-for-android.git"
+    AAT_TOOLKIT_SHA: "<toolkit-commit-sha>"
+    # One task the verifier allows: :<module>:test<Variant>UnitTest, :<module>:test,
+    # :<module>:lint<Variant>, :<module>:assemble<Variant> or
+    # :<module>:connected<Variant>AndroidTest.
+    AAT_GRADLE_TASK: ":app:testDebugUnitTest"
+    AAT_CRITERION: "unit-tests"
+    # No __pycache__ is written into the toolkit copy.
+    PYTHONDONTWRITEBYTECODE: "1"
+  before_script:
+    - |
+      printf '%s\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
+        echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
+        exit 2
+      }
+    # A new directory for this job, outside the project directory, so the
+    # checkout verify tests stays clean. Its name holds the job id so that
+    # after_script, which runs in a new shell, can remove it.
+    - AAT_JOB_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aat-$CI_JOB_ID.XXXXXXXXXX")"
+    - echo "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" > "$AAT_JOB_TMP/.aat-toolkit-owned"
+    - AAT_TOOLKIT_DIR="$AAT_JOB_TMP/toolkit"
+    - AAT_OUT="$AAT_JOB_TMP/out"
+    - mkdir "$AAT_OUT"
+    - git init --quiet "$AAT_TOOLKIT_DIR"
+    - git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
+    - git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
+    - test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+  # Removes this job's temporary directory on a persistent runner, and only
+  # a directory shown to be it: a real directory, not a symbolic link, with
+  # the mark before_script wrote for this job and nothing but the mark,
+  # toolkit and out in it. Anything else that matches the name is left, and
+  # no symbolic link is followed. GitLab ignores the exit status of
+  # after_script, so the job keeps the status of its script, and the
+  # artifacts are in the project directory.
+  after_script:
+    - |
+      for aat_dir in "${TMPDIR:-/tmp}/aat-$CI_JOB_ID".*; do
+        [ -e "$aat_dir" ] || [ -L "$aat_dir" ] || continue
+        aat_owned=yes
+        { [ -d "$aat_dir" ] && [ ! -L "$aat_dir" ] && [ -f "$aat_dir/.aat-toolkit-owned" ] && [ ! -L "$aat_dir/.aat-toolkit-owned" ]; } || aat_owned=no
+        if [ "$aat_owned" = yes ]; then
+          { IFS= read -r aat_line < "$aat_dir/.aat-toolkit-owned" && [ "$aat_line" = "created by gitlab-ci-aat-checks.yml for job $CI_JOB_ID" ]; } || aat_owned=no
+        fi
+        if [ "$aat_owned" = yes ]; then
+          for aat_entry in "$aat_dir"/* "$aat_dir"/.*; do
+            case "${aat_entry##*/}" in (.|..|.aat-toolkit-owned) continue ;; esac
+            [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+            case "${aat_entry##*/}" in (toolkit|out) ;; (*) aat_owned=no ;; esac
+            { [ -d "$aat_entry" ] && [ ! -L "$aat_entry" ]; } || aat_owned=no
+          done
+        fi
+        if [ "$aat_owned" = yes ]; then
+          rm -rf -- "$aat_dir"
+        else
+          echo "$aat_dir was not created by this template for this job; it is left in place" >&2
+        fi
+      done
+
+aat-inspect:
+  extends: .aat-toolkit
+  script:
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format text
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" inspect --root "$CI_PROJECT_DIR" --format json > "$AAT_OUT/inspect.json"
+    # aat-toolkit-evidence is the template's own directory. mkdir without -p
+    # fails if the checkout already has it, so no existing file is
+    # overwritten; a project's own aat-out is never touched. Only the folder
+    # named after this pipeline's id is published. The record is copied into
+    # a staging folder made after that mkdir succeeded, the
+    # .aat-toolkit-complete marker is written last, and only then is the
+    # staging folder renamed to the published name.
+    - mkdir aat-toolkit-evidence
+    - mkdir aat-toolkit-evidence/.aat-toolkit-staging
+    - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/.aat-toolkit-staging/
+    - |
+      echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete
+    # mv into an existing folder would move the staging folder inside it,
+    # so a path that already exists, as a folder, file or symbolic link,
+    # fails the job before the rename and is left unchanged.
+    - |
+      [ ! -e "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] && [ ! -L "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] || {
+        echo "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID already exists and is left as it is; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
+    - mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+    # The published folder must hold exactly what this job staged: a real
+    # folder, not a symbolic link, with this pipeline's marker and, for each
+    # record in $AAT_OUT, a regular file with the same bytes, and nothing
+    # else. A consumer folder at that path, from the checkout, the build or a
+    # process the build left running, fails the job here. Artifacts are
+    # uploaded only when the job succeeds, so it is never uploaded.
+    - |
+      AAT_PUBLISHED="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      aat_owned=yes
+      { [ -d "$AAT_PUBLISHED" ] && [ ! -L "$AAT_PUBLISHED" ]; } || aat_owned=no
+      if [ "$aat_owned" = yes ]; then
+        { [ -f "$AAT_PUBLISHED/.aat-toolkit-complete" ] && [ ! -L "$AAT_PUBLISHED/.aat-toolkit-complete" ] && IFS= read -r aat_line < "$AAT_PUBLISHED/.aat-toolkit-complete" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || aat_owned=no
+        for aat_record in "$AAT_OUT"/*.json; do
+          [ -f "$AAT_PUBLISHED/${aat_record##*/}" ] || aat_owned=no
+        done
+        for aat_entry in "$AAT_PUBLISHED"/* "$AAT_PUBLISHED"/.*; do
+          aat_name="${aat_entry##*/}"
+          case "$aat_name" in (.|..|.aat-toolkit-complete) continue ;; esac
+          [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+          { [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] && [ -f "$AAT_OUT/$aat_name" ] && cmp -s "$aat_entry" "$AAT_OUT/$aat_name"; } || aat_owned=no
+        done
+      fi
+      [ "$aat_owned" = yes ] || {
+        echo "$AAT_PUBLISHED does not hold exactly the records and marker this job wrote; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
+  # on_success, not always: artifacts:paths cannot depend on a file, so a
+  # job that failed, for example because a consumer folder was at the
+  # published path, uploads nothing at all.
+  artifacts:
+    when: on_success
+    expire_in: 14 days
+    paths:
+      - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/
+
+aat-verify:
+  extends: .aat-toolkit
+  # No earlier artifact is unpacked into the checkout, so it stays clean. The
+  # evidence is written outside the checkout and copied into
+  # aat-toolkit-evidence only after every verify command has run, into the
+  # same per-pipeline folder as aat-inspect, by way of a staging folder that
+  # is renamed only after the marker is written. The job keeps the status of
+  # the verify command, so a failed Gradle task fails it; a failed job,
+  # whatever the reason, uploads nothing, and aat-gate, which needs this
+  # job, is not run. Its log keeps the verdict, failure class and exit code.
+  needs:
+    - job: aat-inspect
+      artifacts: false
+  script:
+    - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
+    - |
+      AAT_STATUS=0
+      python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" verify --root "$CI_PROJECT_DIR" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$AAT_OUT/evidence.json" || AAT_STATUS=$?
+      {
+        mkdir aat-toolkit-evidence &&
+          mkdir aat-toolkit-evidence/.aat-toolkit-staging &&
+          cp "$AAT_OUT"/*.json aat-toolkit-evidence/.aat-toolkit-staging/ &&
+          echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete &&
+          # As in aat-inspect, an existing published path is never renamed into.
+          { [ ! -e "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] && [ ! -L "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID" ] || {
+            echo "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID already exists and is left as it is; the job fails and nothing is uploaded" >&2
+            false
+          }; } &&
+          mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      } || AAT_STATUS=1
+      # Every script item runs in one shell, so exit only on a failure; on
+      # success the check below must still run.
+      [ "$AAT_STATUS" = 0 ] || exit "$AAT_STATUS"
+    # The published folder must hold exactly what this job staged: a real
+    # folder, not a symbolic link, with this pipeline's marker and, for each
+    # record in $AAT_OUT, a regular file with the same bytes, and nothing
+    # else. A consumer folder at that path, from the checkout, the build or a
+    # process the build left running, fails the job here. Artifacts are
+    # uploaded only when the job succeeds, so it is never uploaded.
+    - |
+      AAT_PUBLISHED="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      aat_owned=yes
+      { [ -d "$AAT_PUBLISHED" ] && [ ! -L "$AAT_PUBLISHED" ]; } || aat_owned=no
+      if [ "$aat_owned" = yes ]; then
+        { [ -f "$AAT_PUBLISHED/.aat-toolkit-complete" ] && [ ! -L "$AAT_PUBLISHED/.aat-toolkit-complete" ] && IFS= read -r aat_line < "$AAT_PUBLISHED/.aat-toolkit-complete" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || aat_owned=no
+        for aat_record in "$AAT_OUT"/*.json; do
+          [ -f "$AAT_PUBLISHED/${aat_record##*/}" ] || aat_owned=no
+        done
+        for aat_entry in "$AAT_PUBLISHED"/* "$AAT_PUBLISHED"/.*; do
+          aat_name="${aat_entry##*/}"
+          case "$aat_name" in (.|..|.aat-toolkit-complete) continue ;; esac
+          [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+          { [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] && [ -f "$AAT_OUT/$aat_name" ] && cmp -s "$aat_entry" "$AAT_OUT/$aat_name"; } || aat_owned=no
+        done
+      fi
+      [ "$aat_owned" = yes ] || {
+        echo "$AAT_PUBLISHED does not hold exactly the records and marker this job wrote; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
+  # on_success, not always, for the same reason as aat-inspect.
+  artifacts:
+    when: on_success
+    expire_in: 14 days
+    paths:
+      - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/
+
+aat-gate:
+  extends: .aat-toolkit
+  needs:
+    - job: aat-verify
+      artifacts: true
+  script:
+    # The verify job's folder must carry the marker it writes last.
+    - |
+      AAT_DONE="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/.aat-toolkit-complete"
+      { [ -f "$AAT_DONE" ] && [ ! -L "$AAT_DONE" ] && IFS= read -r aat_line < "$AAT_DONE" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || {
+        echo "the evidence of pipeline $CI_PIPELINE_ID is not complete" >&2
+        exit 3
+      }
+    - REVISION="$(git -C "$CI_PROJECT_DIR" rev-parse HEAD)"
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" gate --root "$CI_PROJECT_DIR" --evidence "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/evidence.json" --revision "$REVISION"
+
+aat-security-audit:
+  extends: .aat-toolkit
+  needs:
+    - job: aat-gate
+      artifacts: false
+  script:
+    - python3 "$AAT_TOOLKIT_DIR/scripts/aat.py" security-audit --root "$AAT_TOOLKIT_DIR" --format text

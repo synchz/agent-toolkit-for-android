@@ -22,6 +22,8 @@ separate is recorded in
 - Skills under `.claude/skills/<name>/` and agents under
   `.claude/agents/<name>.md` that a consumer installs.
 - Text under `templates/` that a consumer merges into their own files.
+- CI configurations under `templates/ci/` that a consumer copies into its own
+  CI setup and then owns; see [ci-templates.md](ci-templates.md).
 - Plugin commands under `commands/<name>.md`, listed as `commands` in the
   plugin manifest. They run read-only `aat` subcommands from
   `${CLAUDE_PLUGIN_ROOT}`, so they work only through a plugin install and are
@@ -170,7 +172,10 @@ For manual copy, a consumer copies exactly:
 
 Nothing else is copied: not this repository's `.claude/CLAUDE.md`, `docs/`,
 `scripts/`, `.gitignore` or any other file under `templates/`. Everything a
-skill needs therefore has to live inside its own directory.
+skill needs therefore has to live inside its own directory. The CI templates
+in `templates/ci/` are not assets a consumer installs: a team may copy one
+into its own CI configuration and edit it ([ci-templates.md](ci-templates.md)),
+and they are not part of the distributable set.
 
 The validator derives the distributable set from exactly this table. Every
 entry under a skill directory or `.claude/agents/` counts, including caches
