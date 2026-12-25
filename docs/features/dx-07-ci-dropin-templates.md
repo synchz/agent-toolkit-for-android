@@ -353,6 +353,34 @@ GitHub templates are unchanged.
 
 ## Tests and evidence
 
+Run on 000ccf7 (tree e6232c1), which holds the GitLab success-only upload
+and publication check on top of 91654d5, with Python 3.13.5, Linux:
+
+- `python3 -m unittest scripts.test_ci_templates`: exit 0, 112 tests, OK,
+  3 skipped (actionlint was not on `PATH` and `AAT_CI_PROVIDER_LINT` was not
+  set, so the three provider linter tests did not run). It ran on the
+  working tree whose staged tree was e6232c1, just before the commit.
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 3123
+  tests in 1600 s, OK, 4 skipped; the skipped tests were not listed by name.
+- `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`,
+  0 errors, 0 warnings.
+- `python3 scripts/aat.py security-audit --root . --format text`: exit 0,
+  7 of 7 checks passed. `--write-manifests` made no change to the permission
+  manifest or the SBOM.
+- `ruff check --no-cache .` (ruff 0.17.6): exit 0, all checks passed.
+- The feature docs check, `check_feature_docs.py --base origin/beta`, is not
+  in this branch or in `beta`; the copy from the unmerged
+  `chore/feature-docs-gate` branch passed (exit 0, all 7 sections).
+- Against the template of 91654d5, with the new test file, 14 subtests and
+  tests failed: the four new pipeline tests in each of their cases,
+  `test_publication_check_is_the_same_in_both_jobs` and
+  `test_failing_gradle_task_fails_verify_and_uploads_nothing`.
+- Not run: any real GitHub Actions, GitLab CI/CD or Jenkins execution,
+  `glab ci lint` and the Jenkins `declarative-linter`.
+
+Earlier round:
+
 Run on 2c857cf (tree f56045f), which holds the run-directory containment and
 completion-marker changes on top of 2d6cd8d, with Python 3.13.5, Linux:
 
