@@ -165,6 +165,11 @@ DX-03 sentence. Regenerating the catalog files made no change.
 Merging `beta` at 6da1c4b (pull request #119, DX-01) into this branch had no
 conflicts.
 
+Merging `beta` at c961fd3 (pull request #116, DX-05) into this branch
+conflicted in the four test lists, which now list both `scripts.test_fast_path`
+and `scripts.test_ci_templates`, and in `README.md` and `docs/roadmap.md`,
+which keep both this branch's DX-07 text and beta's DX-05 text.
+
 A later review found that the Jenkins first step ran
 `rm -rf "$WORKSPACE_TMP/aat-toolkit" "$WORKSPACE_TMP"/aat-toolkit-out-*`,
 which removed any consumer directory or symbolic link with a matching name;
