@@ -2364,6 +2364,13 @@ def _release_readiness(args):
             scorecard["tasks"] - len(scorecard["notRun"]) - len(scorecard["unscored"]),
             ", ".join("%s=%s" % (k, "pass" if v else "fail")
                       for k, v in sorted(scorecard["gates"].items())))}
+    links = release.check_markdown_links(root)
+    results["docs-links"] = {
+        "status": "pass" if links["ok"] else "fail",
+        "detail": "%d file(s), %d relative link(s), %d broken%s" % (
+            links["files"], links["links"], len(links["problems"]),
+            "".join("; %s:%d %s" % (p["file"], p["line"], p["target"])
+                    for p in links["problems"][:5]))}
     report = release.evaluate_release_readiness(results)
     report["toolkitVersion"] = toolkit_version()
     lines = ["release readiness: automated gates %s; release NOT authorized"

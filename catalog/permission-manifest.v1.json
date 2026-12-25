@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "3e03f8c976e70bd8df64103adcd32e1265bb918a74100c6a6871dcce0034c031",
+      "sha256": "bd510589e82e5526ac67541b1bf73580ad70cf6521b01f0b6b276f1f406118f5",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1560,7 +1560,7 @@
       "path": "scripts/release.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "6398936d4c3283188f123485d9afcb5fb9180d7551b630f46806c2bf9a6c5ac9",
+      "sha256": "e119602dc5b7a819b4fcdb2d1bcb0dceaca9e1164eca0f1dfd84fb62c703d095",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2937,7 +2937,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "08c14dc1b193075924f0f14386330d547708e55283de5bc065afdd41eda56240",
+  "contentSha256": "d297c23bd77c77e3256d2f64b6cab83119e76176d53732795ae8fda52ec79d38",
   "counts": {
     "agent": 17,
     "command": 11,

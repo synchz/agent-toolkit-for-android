@@ -172,6 +172,9 @@ outside the Android-only scope of this release candidate.
 ### Level 4: full catalog and CLI reference
 
 - [docs/cli.md](docs/cli.md) - every `aat` command.
+- [docs/demo-walkthrough.md](docs/demo-walkthrough.md) - a reproducible
+  terminal walkthrough from `doctor` to `release-readiness` on a sample
+  project.
 - `python3 scripts/aat.py find --all` - the full catalog, with routing
   summaries; `aat agents` and `aat skills` list each kind.
 - [catalog/](catalog/) - the inventory, the routing metadata, the discovery
