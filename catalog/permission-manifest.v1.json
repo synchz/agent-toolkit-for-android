@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "c5f9f474e10d1fb4e7b3dcdd9e2e7996c84240c4697302cc47b21cead2f7e42d",
+      "sha256": "243470ceb427de5563bb37dd73333a9cda1a60d0cd14d85d6cfd2199fb164b4e",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -630,7 +630,7 @@
       "path": "scripts/boundaries.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "82843309376d7f71d03c347dcf98b81e61b7b29809f22514eacace26f4d03496",
+      "sha256": "d6bb969a025591a906bd9255bacb53f510335312994d36405d6cca346c0c5aa0",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -783,6 +783,26 @@
     {
       "declaresTools": true,
       "executes": "none",
+      "id": "script:detect_project",
+      "inheritsAllTools": false,
+      "justification": null,
+      "kind": "script",
+      "network": "none",
+      "networkEvidence": [],
+      "pack": "core",
+      "path": "scripts/detect_project.py",
+      "processEvidence": [],
+      "readOnly": true,
+      "sha256": "03676a5a1c96dffcf3de8aaa6dc7060b4c06273a1ee79b189b356fb97a6811c5",
+      "spawnsAgents": false,
+      "tools": [],
+      "unknownTools": [],
+      "writeEvidence": [],
+      "writes": false
+    },
+    {
+      "declaresTools": true,
+      "executes": "none",
       "id": "script:devicematrix",
       "inheritsAllTools": false,
       "justification": null,
@@ -862,7 +882,7 @@
       "path": "scripts/discovery_core.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "76ef172c7365d8c5cfab32a4dc937e630156fad67c0d5da64fd5c771315de357",
+      "sha256": "f27fb9038d83cf19d4709950efcc5b10bcdf98166a2e5e4b8ce4c1d1a8d278cb",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2917,13 +2937,13 @@
       "writes": false
     }
   ],
-  "contentSha256": "eba0f6bf0e08780105cb8b2c3437ede3f691a111764281ab3ab4858723b450e6",
+  "contentSha256": "6fa38cf3613f494fd42a374de5e8b09ff1b1aa040667a136f7e084af3e824913",
   "counts": {
     "agent": 17,
     "command": 11,
-    "script": 58,
+    "script": 59,
     "skill": 47,
-    "total": 133
+    "total": 134
   },
   "kind": "permission-manifest",
   "policy": {
@@ -2937,7 +2957,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 106,
+  "readOnlyComponents": 107,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",

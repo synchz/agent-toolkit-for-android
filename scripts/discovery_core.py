@@ -240,6 +240,13 @@ class Context:
             return "link", None
         return "ok", result
 
+    def lstat(self, rel):
+        """(outcome, stat result) of rel, never following a link at any
+        component: "ok" with the result, or "link", "missing" or "error"
+        with None. "link" means rel or a directory above it is a symbolic
+        link; "error" means it could not be examined. Records no finding."""
+        return self._lstat(rel)
+
     def kind(self, rel):
         """"file", "dir", "link", "other", "unreadable" or None, never
         following a link. None means the path is absent; "unreadable" means
@@ -295,7 +302,12 @@ class Context:
             self._texts[key] = (text, reason)
         return self._texts[key]
 
-    def _read(self, rel, max_bytes):
+    def read_bytes(self, rel, max_bytes):
+        """(bytes, "") or (None, reason) of the regular file rel, read with
+        the same no-follow rules as read_text but not decoded, not cached
+        and without recording a finding. reason is "file-missing",
+        "symbolic-link", "not-regular-file", "file-too-large" or
+        "unreadable"."""
         parts = self._parts(rel)
         if not parts:
             return None, "not-regular-file"
@@ -304,11 +316,21 @@ class Context:
             return None, {"link": "symbolic-link", "missing": "file-missing"}.get(
                 outcome, "unreadable")
         try:
-            return self._read_in(parent, parts[-1], max_bytes)
+            return self._bytes_in(parent, parts[-1], max_bytes)
         finally:
             self._release(parent)
 
-    def _read_in(self, parent, name, max_bytes):
+    def _read(self, rel, max_bytes):
+        data, reason = self.read_bytes(rel, max_bytes)
+        if data is None:
+            return None, reason
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return None, "not-utf8"
+        return text.replace("\r\n", "\n").replace("\r", "\n"), ""
+
+    def _bytes_in(self, parent, name, max_bytes):
         try:
             result = os.stat(name, dir_fd=parent, follow_symlinks=False)
         except (FileNotFoundError, NotADirectoryError):
@@ -337,11 +359,7 @@ class Context:
             return None, "unreadable"
         if len(data) > max_bytes:
             return None, "file-too-large"
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            return None, "not-utf8"
-        return text.replace("\r\n", "\n").replace("\r", "\n"), ""
+        return data, ""
 
     def entries(self, rel_dir, limit=None):
         """Sorted (name, kind) of the entries directly in a directory.
