@@ -80,17 +80,25 @@ each is checked by `scripts/test_ci_templates.py`.
 - No template publishes a directory whose ownership it refused. On Jenkins
   nothing is archived, after a success or a failure, unless `post` `always`
   created this build's folder and copied every record into it, which it
-  records in the pipeline variable `aatEvidenceCopied`; only `inspect.json`
-  and `evidence.json` are archived. On GitLab the jobs upload only
-  `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`, which they create only
-  after their own `mkdir aat-toolkit-evidence` succeeded; a checkout that
-  already has `aat-toolkit-evidence/` uploads none of its files, while the
-  records a failed verify job wrote are still uploaded.
+  records in the pipeline variable `aatEvidenceCopied`, and the
+  `.aat-toolkit-complete` marker that `always` writes only after that is
+  then found with this build's text; only `inspect.json` and
+  `evidence.json` are archived. On GitLab the jobs upload only
+  `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`, which exists only after
+  their own `mkdir aat-toolkit-evidence` succeeded, the records were copied
+  into a staging folder and the `.aat-toolkit-complete` marker was written
+  there, when the staging folder is renamed to it; the gate job requires the
+  marker. A checkout that already has `aat-toolkit-evidence/` uploads none of
+  its files, a forged marker in it included, while the records a failed
+  verify job wrote are still uploaded.
 - On Jenkins, the toolkit copy and the records live in a run directory that
   `mktemp -d` creates per build in `$WORKSPACE_TMP`, named
   `aat-toolkit-run.<BUILD_TAG>.<random>` with an ownership mark naming the
   job. Only a run directory verified as the template's (mark present, not a
-  symbolic link, expected contents) is removed: this build's in `post`
+  symbolic link, expected contents) and whose real parent is the real
+  `$WORKSPACE_TMP` (the last part of its path not resolved) is removed; a
+  marked directory anywhere else survives. It is removed in two places: this
+  build's in `post`
   `cleanup`, and an earlier build's stale one in the first step. A consumer
   directory or a symbolic link whose name matches `aat-toolkit-run.*` or the
   old `aat-toolkit-out-*`, and the link's target, survive; no link is
@@ -206,6 +214,42 @@ and the structural checks in
 and `EvidenceDirectory.test_each_template_publishes_only_the_toolkit_directory`.
 Each of the four new pipeline tests failed against the previous templates.
 
+A second review of the same head added three requirements, folded into this
+round. (a) The Jenkins `post` `cleanup` removed `AAT_RUN_DIR` when it carried
+this job's mark and only template files, wherever it was. Both Jenkins
+removals now also require `aat_run_inside`: an absolute path whose last part
+is `aat-toolkit-run.*` and whose parent, resolved with `cd -P` and `pwd -P`,
+equals `$WORKSPACE_TMP` resolved the same way; the last part is not
+resolved, so a link named like a run directory is not followed. The stale
+cleanup only scans `"$WORKSPACE_TMP"/aat-toolkit-run.*`, so it cannot be
+pointed elsewhere, but it applies the same check. (b) Publication now needs a
+completion marker. On Jenkins `post` `always` copies only `inspect.json` and
+`evidence.json` and then writes `build-<BUILD_NUMBER>/.aat-toolkit-complete`
+when it copied at least one of them; `success` and `unsuccessful` check, only
+when `aatEvidenceCopied` is true, that the marker is a regular file with this
+build's text in real, unlinked folders, and archive nothing without it; a
+passing build without it fails. The first step of a later build accepts and
+removes that marker with the other records. On GitLab each job copies its
+records into `aat-toolkit-evidence/.aat-toolkit-staging/`, writes the marker
+there and only then renames the folder to `pipeline-$CI_PIPELINE_ID/`, the
+only uploaded path, so a job that stops before the marker uploads nothing;
+GitLab's `artifacts:paths` cannot test a file, so the rename is the gate. The
+gate job checks the marker before it reads the evidence. (c) One test per CI
+system shows that a refused directory publishes nothing even when it holds
+the exact marker text. The structural test that the two Jenkins
+`aat_run_owned` checks are identical now also covers the two
+`aat_run_inside` checks and the two marker checks. Regression tests in
+`scripts/test_ci_templates.py`:
+`JenkinsPipelineRun.test_cleanup_keeps_an_owned_directory_outside_workspace_tmp`,
+`test_cleanup_removes_its_directory_through_a_linked_workspace_tmp`,
+`test_stale_run_directory_in_a_linked_workspace_tmp_is_removed`,
+`test_refused_directory_with_a_forged_marker_publishes_nothing`,
+`test_build_without_the_completion_marker_archives_nothing`,
+`GitLabPipelineRun.test_refused_directory_with_a_forged_marker_publishes_nothing`,
+`test_job_that_stops_before_the_marker_uploads_nothing`,
+`test_gate_refuses_evidence_without_the_marker`, and the updated
+`JenkinsStructure.test_evidence_is_per_build_and_removed_only_when_owned`.
+
 ## Out of scope and known limits
 
 - No real provider pipeline run: the templates have not been run on GitHub
@@ -214,14 +258,22 @@ Each of the four new pipeline tests failed against the previous templates.
   complete pipelines work on a real runner, executor or Jenkins controller.
   In particular, the Jenkins `script { env.AAT_RUN_DIR = sh(returnStdout:
   true, ...) }` step, the `post` `always` step that sets `aatEvidenceCopied`
-  from an `sh(returnStatus: true, ...)` status and calls `error`, the guard
-  in `post` `unsuccessful`, the comma-separated `archiveArtifacts` patterns
-  and the `post` `cleanup` condition are simulated by the test harness, not
-  run by Jenkins. The GitLab runner's expansion of `$CI_PIPELINE_ID` in
-  `artifacts:paths`, which GitLab documents, is also simulated.
+  from an `sh(returnStatus: true, ...)` status and calls `error`, the
+  `def aatComplete = aatEvidenceCopied && sh(returnStatus: true, ...) == 0`
+  marker checks in `post` `success` and `unsuccessful`, the guard in
+  `unsuccessful`, the comma-separated `archiveArtifacts` patterns and the
+  `post` `cleanup` condition are simulated by the test harness, not run by
+  Jenkins. The GitLab runner's expansion of `$CI_PIPELINE_ID` in
+  `artifacts:paths`, which GitLab documents, its upload of the dot-named
+  marker inside that folder and the order of `after_script` before the
+  upload are also simulated.
 - On GitLab, a project that deliberately commits
   `aat-toolkit-evidence/pipeline-<id>/` for the id a future pipeline will get
-  would have that folder uploaded by that pipeline, although the job fails.
+  would have that folder uploaded by that pipeline, although the job fails:
+  the marker gate cannot stop it, because `artifacts:paths` cannot depend on
+  a file and the template does not move or remove a consumer's files. The
+  gate job would refuse such a folder without the marker, but it is not
+  reached because the job fails.
 - No native provider linter has run: `glab ci lint` for the GitLab template
   and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
   locally or in the toolkit's CI. Their tests are skipped unless the tool is
@@ -243,26 +295,38 @@ Each of the four new pipeline tests failed against the previous templates.
 
 ## Tests and evidence
 
-Run on 1fbaaf1 (tree 1714ae9), which holds the evidence publication fix on
-top of 3745051, with Python 3.13.5, Linux:
+Run on 2c857cf (tree f56045f), which holds the run-directory containment and
+completion-marker changes on top of 2d6cd8d, with Python 3.13.5, Linux:
 
-- `python3 -m unittest scripts.test_ci_templates`: exit 0, 100 tests, OK,
+- `python3 -m unittest scripts.test_ci_templates`: exit 0, 108 tests, OK,
   3 skipped (actionlint was not on `PATH` and `AAT_CI_PROVIDER_LINT` was not
-  set, so the three provider linter tests did not run).
-- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 3010 tests, OK, 4 skipped; the skipped
-  tests were not listed by name.
+  set, so the three provider linter tests did not run). It ran on the staged
+  tree f56045f just before the commit.
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0, 3018
+  tests in 1530 s, OK, 4 skipped; the skipped tests were not listed by name.
+  A draft of this page was in the working tree for part of that run.
 - `python3 scripts/validate_toolkit.py`: exit 0, 0 warning(s).
 - `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`,
   0 errors, 0 warnings.
-- `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
-  passed. `--write-manifests` made no change to the permission manifest or
-  the SBOM.
+- `python3 scripts/aat.py security-audit --root . --format text`: exit 0,
+  7 of 7 checks passed. `--write-manifests` made no change to the permission
+  manifest or the SBOM.
 - `ruff check --no-cache .` (ruff 0.17.6): exit 0, all checks passed.
+- Against the templates of 2d6cd8d, with the new test file, the new
+  `test_cleanup_keeps_an_owned_directory_outside_workspace_tmp` removed the
+  marked directory in six of its seven cases (the seventh, a link named like
+  a run directory, was already refused and failed only on the new message),
+  `test_build_without_the_completion_marker_archives_nothing`,
+  `test_job_that_stops_before_the_marker_uploads_nothing` and
+  `test_gate_refuses_evidence_without_the_marker` failed, and the updated
+  structural test failed. The two forged-marker tests and the two
+  tests with a linked `WORKSPACE_TMP` passed there too: they show behaviour the
+  previous templates already had and that the change keeps.
 
-The commit that updates this page changes only this page; the validator, the
-security audit, Ruff and `scripts.test_ci_templates` were run again against
-it, and those results go in the pull request's Verification section. The
-full suite was not run again on that commit.
+The commit that updates this page changes only this page; the full suite,
+the validator, the security audit, Ruff and `scripts.test_ci_templates` were
+run again against it, and those results go in the pull request's
+Verification section.
 
 CI run: see the pull request checks.
 
