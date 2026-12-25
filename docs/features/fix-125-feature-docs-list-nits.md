@@ -91,8 +91,9 @@ in Android, and neither applies to a documentation check.
     than `item`, and that line is then read as usual.
   - The module docstring, the `headings()` docstring and the `--help`
     description state the new rule and the remaining limits.
-- `scripts/test_feature_docs.py`: six new tests and one updated test,
-  listed under Tests and evidence, and a documentation assertion that the
+- `scripts/test_feature_docs.py`: seven tests, one of which replaces an
+  earlier test, listed under Tests and evidence, and a documentation
+  assertion that the
   docstring, `--help`, [ci.md](../ci.md) and [README.md](README.md) state
   that an HTML block inside a list item runs to the next blank line.
 - [ci.md](../ci.md#feature-docs-check) and [README.md](README.md) describe
@@ -162,15 +163,29 @@ also run through the check at `9d08d10`.
   at 11 indents and a following line, then the headings): the new check has
   no false pass that the check at `9d08d10` does not also have, and no
   reject where the old check passed.
-- Random documents built from a vocabulary of list, quote, tag, fence and
-  comment lines, with the section headings either at the end or between
-  the lines: see the pull request Verification section for the counts. The
-  only new false passes found involve the two existing false passes listed
-  under Follow-ups. The earlier part of the document no longer hides the
-  headings, so those cases now show.
+- 13,500 random documents built from a vocabulary of list, quote, tag,
+  fence and comment lines, with the section headings either at the end or
+  between the lines: no reject where the old check passed. Four documents
+  pass the new check while a renderer hides a heading and the old check
+  rejected them. Each of them has a column-0 `</pre>` line, the existing
+  false pass listed under Follow-ups, which the old check did not reach
+  because an earlier tag line already hid the rest of the document. With
+  `</pre>` replaced by plain text, the check and all four renderers agree.
 
-The commands, exit codes and commit of each check are recorded in the pull
-request Verification section.
+On commit `9803d7a`, with Python 3.13.5 on Linux:
+
+- `python3 -m unittest scripts.test_feature_docs`: exit 0, `Ran 76 tests`,
+  `OK` (70 tests at `9d08d10`).
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0,
+  `Ran 3199 tests`, `OK (skipped=4)`.
+- `python3 scripts/validate_toolkit.py`: exit 0, `OK: structural checks
+  passed, 0 warning(s), file set: git`.
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
+- `python3 scripts/aat.py security-audit --root .`: exit 0, `security audit
+  passed (7 of 7 checks passed)`.
+- `ruff check --no-cache .`: exit 0, `All checks passed!`.
+- `python3 scripts/check_feature_docs.py --base origin/beta`: exit 0,
+  `Feature docs check passed.`
 
 Not run: no Claude Code session, no Gradle build, no Android device or
 emulator. CI run: see the pull request checks.
