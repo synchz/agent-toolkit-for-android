@@ -399,6 +399,64 @@ class FeatureDocsGateTests(unittest.TestCase):
         tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
         self.assert_doc_fails_with_all_sections_missing("- item\n<span>\n" + tight)
 
+    # B06: a tab after a list marker advances to the next tab stop (a multiple
+    # of four columns from the start of the line), so `-<tab>item` has its
+    # content at column 4 and a tag line indented 2 or 3 spaces ends the item.
+
+    def test_tag_line_after_a_tab_after_the_list_marker_starts_a_block(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for marker in ("-", "*", "+", "1.", "1)"):
+            for indent in ("  ", "   "):
+                for middle in ("", "lazy\n", "  more\n"):
+                    text = "%s\titem\n%s%s<span>\n%s" % (marker, middle, indent, tight)
+                    with self.subTest(text=text):
+                        self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+        # The tab stop is counted from the start of the line, not the marker.
+        for prefix in ("-\t item\n   ", " -\titem\n   ", "-\t-item\n  "):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + "<span>\n" + tight),
+                                 list(cfd.SECTIONS))
+
+    def test_tag_line_after_a_tab_after_the_list_marker_controls(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for marker in ("-", "*", "+", "1."):
+            for indent in ("", " "):
+                with self.subTest(marker=marker, indent=indent):
+                    self.assertEqual(cfd.missing_sections(
+                        "%s\titem\n%s<span>\n%s" % (marker, indent, tight)),
+                        list(cfd.SECTIONS))
+            for indent in ("\t", "    "):
+                for middle in ("", "lazy\n"):
+                    with self.subTest(marker=marker, indent=indent, middle=middle):
+                        self.assertEqual(cfd.missing_sections(
+                            "%s\titem\n%s%s<span>\n%s" % (marker, middle, indent, tight)),
+                            [])
+
+    def test_indent_uses_tab_stops(self):
+        self.assertEqual(cfd._indent("\tx"), 4)
+        self.assertEqual(cfd._indent(" \tx"), 4)
+        self.assertEqual(cfd._indent("   \tx"), 4)
+        self.assertEqual(cfd._indent("    \tx"), 8)
+        self.assertEqual(cfd._indent("\t\tx"), 8)
+        self.assertEqual(cfd._paragraph_reach("-\titem", None), 4)
+        self.assertEqual(cfd._paragraph_reach("1.\titem", None), 4)
+        self.assertEqual(cfd._paragraph_reach(" -\titem", None), 4)
+        self.assertEqual(cfd._paragraph_reach("-\t item", None), 5)
+
+    def test_html_block_inside_a_list_item_fails_closed(self):
+        # Known limit: Markdown ends these blocks at the first line that leaves
+        # the item, so the headings render, but the check runs each block to
+        # the next blank line and does not count them.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("- a\n  - b\n  <span>\n", "-     item\n  <span>\n",
+                       "-\n  <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+
+    def test_tag_line_after_a_tab_after_the_list_marker_fails_end_to_end(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        self.assert_doc_fails_with_all_sections_missing("-\titem\n  <span>\n" + tight)
+
     def test_type_1_tag_names_must_end(self):
         # `<scriptx>` is not `<script>`: alone on a line it is a type 7 tag,
         # which cannot interrupt a paragraph and ends at a blank line.

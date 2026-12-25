@@ -114,7 +114,10 @@ step environment variables. The script compares `<base>...<head>` with
   item or block quote line, indented less than the item's content (a tag
   line never continues a block quote), ends the container and starts a
   block, even after lazy continuation lines or a fence in the container,
-  so `- item` followed by `<span>` and headings hides those headings. An
+  so `- item` followed by `<span>` and headings hides those headings.
+  Columns are counted with tab stops of four from the start of the line,
+  so after `-<tab>item` the content is at column 4 and a `<span>` indented
+  2 or 3 spaces ends the item. An
   unclosed HTML block runs to the end of the document. A `<!--` inside a
   `<script>`, `<style>` or `<textarea>` block is text. The check fails
   closed, not counting the heading, on a heading on the same line as the
@@ -123,6 +126,11 @@ step environment variables. The script compares `<base>...<head>` with
   headings after a `<!--` inside any other HTML block (a browser reads it
   as a comment), and on headings right after a tag line that follows a
   paragraph indented by two or more spaces, which may be in a list item.
+  It also fails closed on headings right after an HTML block that starts
+  inside a list item, such as a tag line in a nested list item, after
+  `-     item` (five or more spaces after the marker) or after an empty
+  `-` item: the check runs that block to the next blank line, though
+  Markdown ends it at the first line that leaves the item.
   Container tracking is approximate; when unsure, the check lets an HTML
   block start, which hides headings rather than counting them.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for

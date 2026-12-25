@@ -49,8 +49,11 @@ Pass and fail:
   item or block quote line, indented less than the item's content (a tag
   line never continues a block quote), ends the container and starts a
   block, even after lazy continuation lines or a fence in the container.
-  An HTML block that is never closed runs to the end of the document. A
-  `<!--` inside a `<script>`, `<style>` or `<textarea>` block is text.
+  Columns are counted with tab stops of four from the start of the line,
+  so after `-<tab>item` the item's content is at column 4 and a tag line
+  indented 2 or 3 spaces ends it. An HTML block that is never closed runs
+  to the end of the document. A `<!--` inside a `<script>`, `<style>` or
+  `<textarea>` block is text.
 - These fail closed (the heading does not count, though Markdown may render
   it): a heading on the same line as the end of a comment
   (`<!-- c -->## Requirement`), any heading after a code span that crosses
@@ -58,7 +61,12 @@ Pass and fail:
   or `-`), headings after a `<!--` inside an HTML block other than
   `<script>`, `<style>` or `<textarea>` (a browser reads it as a comment),
   and headings right after a tag line that follows a paragraph indented by
-  two or more spaces (it may be in a list item). Container tracking is
+  two or more spaces (it may be in a list item). An HTML block that starts
+  inside a list item, such as a tag line in a nested list item, after
+  `-     item` (a marker followed by five or more spaces) or after an
+  empty `-` item, is run to the next blank line, though Markdown ends it
+  at the first line that leaves the item, so headings right after it do
+  not count. Container tracking is
   approximate: when unsure, the check lets an HTML block start, which hides
   headings rather than counting them.
 
@@ -299,13 +307,17 @@ def _is_paragraph_text(line, in_paragraph):
 
 
 def _indent(line):
-    """The number of leading spaces of `line`; a tab counts as four."""
+    """The column of the first non-blank character of `line`.
+
+    A tab advances to the next tab stop, a multiple of four columns counted
+    from the start of the line, as in CommonMark.
+    """
     width = 0
     for char in line:
         if char == " ":
             width += 1
         elif char == "\t":
-            width += 4
+            width += 4 - width % 4
         else:
             break
     return width
@@ -326,8 +338,11 @@ def _paragraph_reach(line, reach):
     lazily or not. A new paragraph indented by two or more spaces might be
     in a list item that a blank line did not end, so its own indent is
     used. Each estimate errs high, which lets a type 7 block start and hides
-    headings rather than counting them.
+    headings rather than counting them. Tabs are expanded to tab stops of
+    four columns from the start of the line first, so `-<tab>item` has its
+    content at column 4.
     """
+    line = line.expandtabs(4)
     rest, column, quoted, content = line, 0, False, None
     while not _THEMATIC_BREAK.match(rest):
         marker = _CONTAINER.match(rest)
