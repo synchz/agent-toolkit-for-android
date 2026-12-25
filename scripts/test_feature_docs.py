@@ -443,15 +443,98 @@ class FeatureDocsGateTests(unittest.TestCase):
         self.assertEqual(cfd._paragraph_reach(" -\titem", None), 4)
         self.assertEqual(cfd._paragraph_reach("-\t item", None), 5)
 
-    def test_html_block_inside_a_list_item_fails_closed(self):
-        # Known limit: Markdown ends these blocks at the first line that leaves
-        # the item, so the headings render, but the check runs each block to
-        # the next blank line and does not count them.
+    # A tag line indented at least to the content column of a list item that
+    # is still open is inside the item. Whatever it starts there, an HTML
+    # block or a lazy paragraph line, ends at the first line that leaves the
+    # item, so column-0 headings right after it render and count. A list
+    # item whose first line is followed by five or more columns of
+    # whitespace, or that is empty, has its content one column after the
+    # marker.
+
+    def test_tag_line_inside_an_open_list_item_does_not_hide_headings(self):
         tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
-        for prefix in ("- a\n  - b\n  <span>\n", "-     item\n  <span>\n",
-                       "-\n  <span>\n"):
+        for prefix in ("- a\n  -\tb\n", "-\t\titem\n", "-\t   item\n"):
+            for indent in ("  ", "   ", "    "):
+                text = prefix + indent + "<span>\n" + tight
+                with self.subTest(text=text):
+                    self.assertEqual(cfd.missing_sections(text), [])
+        for prefix in ("-     item\n  <span>\n", "-      item\n   <span>\n",
+                       "-\n  <span>\n", "-   \n  <span>\n", "-\n    <span>\n",
+                       "- a\n  - b\n  <span>\n", "1.\t\titem\n   <span>\n",
+                       "1.\n   </span>\n", "Intro.\n\n- a\n  -\tb\n  <span>\n",
+                       "# Title\n-\t\titem\n  <span>\n", "-\t\titem\n\t<span>\n",
+                       "-\t\titem\n  <span>\n  more\n",
+                       "-\t\titem\n  <span>\nlazy\n<span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), [])
+
+    def test_item_column_follows_the_list_item_rules(self):
+        cases = {"- a": 2, "-\titem": 4, " -\titem": 4, "-\t item": 5,
+                 "-\t\titem": 2, "-\t   item": 2, "-     item": 2, "-    item": 5,
+                 "-": 2, "-   ": 2, "-\t": 2, "1.\t\titem": 3, "10.\titem": 4,
+                 "1) x": 3, "   -     a": 5, "- a\t": 2,
+                 "> - a": None, "- - -": None, "* * *": None, "text": None,
+                 "-x": None, "    - a": None}
+        for line, column in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(cfd._item_column(line), column)
+
+    def test_html_block_inside_a_list_item_ends_at_the_first_line_leaving_it(self):
+        # The line that leaves the item is read as usual, so a fence or a tag
+        # line there still hides the headings after it.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("-\t\titem\n  <span>\n  ```\n```\n",
+                       "-\t\titem\n  <span>\n <span>\n",
+                       "-\t\titem\n  <span>\n<span>\n",
+                       "- a\n  -\tb\n  <span>\n <span>\n",
+                       "-\n  <span>\n<div>\n"):
             with self.subTest(prefix=prefix):
                 self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+
+    def test_tag_line_not_inside_an_open_list_item_still_starts_a_block(self):
+        # Controls: the tag line is indented less than the content of every
+        # open list item, or no list item is open, or the line before the
+        # item may be paragraph text, so a type 7 block starts and hides the
+        # headings.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("-\titem\n", "-\titem\nlazy\n", "> quote\n", "- a\n  -\tb\n",
+                       "-\t\titem\n", "-\n", "1.\t\titem\n"):
+            for indent in ("", " "):
+                text = prefix + indent + "<span>\n" + tight
+                with self.subTest(text=text):
+                    self.assertEqual(cfd.missing_sections(text), list(cfd.SECTIONS))
+        for prefix in ("-\titem\n  <span>\n", "-\titem\n   <span>\n",
+                       "1.\t\titem\n  <span>\n", "> quote\n  <span>\n",
+                       "text\n-\n  <span>\n", "a | b\n--|--\nc\n-\n  <span>\n",
+                       "-\n\n  <span>\n", "- a\n\n  <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+
+    def test_html_block_inside_a_list_item_fails_closed_when_the_item_is_unknown(self):
+        # Known limit: Markdown renders these headings, but the check cannot
+        # tell that the list item is still open, so it runs the HTML block to
+        # the next blank line and does not count them.
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        for prefix in ("Text\n- a\n  - b\n  <span>\n", "- a\n\n  - b\n  <span>\n",
+                       "- a\n  <div>\n", "-\t\titem\n  <span>\n\n  <span>\n",
+                       "- a\n  <!--\n  -->\n  <span>\n", "-\t\titem\nlazy\n <span>\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(cfd.missing_sections(prefix + tight), list(cfd.SECTIONS))
+
+    def test_tag_line_inside_an_open_list_item_passes_end_to_end(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        doc = ("# X-01: Example\n\n- a\n  -\tb\n  <span>\n" + tight
+               + "\n-\t\titem\n   <span>\n" + tight
+               + "\n-\t   item\n    <span>\n" + tight)
+        self.branch("feat/x", {"docs/features/x.md": doc})
+        code, text = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, text)
+        self.assertIn("OK: docs/features/x.md has all 7 sections.", text)
+
+    def test_tag_line_inside_a_list_item_without_its_content_column_fails_end_to_end(self):
+        tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
+        self.assert_doc_fails_with_all_sections_missing(
+            "# X-01: Example\n\n-\t\titem\n <span>\n" + tight)
 
     def test_tag_line_after_a_tab_after_the_list_marker_fails_end_to_end(self):
         tight = "".join("## %s\n" % s for s in cfd.SECTIONS)
@@ -643,6 +726,9 @@ class RepositoryFeatureDocsTests(unittest.TestCase):
             with self.subTest(doc=name):
                 self.assertIn("column-0 ATX headings count", flat)
                 self.assertIn("raw HTML blocks", flat)
+                self.assertIn("HTML block inside a list item runs to the next blank line",
+                              flat)
+                self.assertIn("known to be open", flat)
         for name in ("docstring", "features README", "ci.md"):
             flat = " ".join(texts[name].split())
             with self.subTest(doc=name):

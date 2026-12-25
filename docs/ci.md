@@ -126,11 +126,24 @@ step environment variables. The script compares `<base>...<head>` with
   headings after a `<!--` inside any other HTML block (a browser reads it
   as a comment), and on headings right after a tag line that follows a
   paragraph indented by two or more spaces, which may be in a list item.
-  It also fails closed on headings right after an HTML block that starts
-  inside a list item, such as a tag line in a nested list item, after
-  `-     item` (five or more spaces after the marker) or after an empty
-  `-` item: the check runs that block to the next blank line, though
-  Markdown ends it at the first line that leaves the item.
+  A complete tag line such as `<span>` inside a list item that is known
+  to be open does not hide the headings after the item: the block it
+  starts ends at the first line indented less than the item's content,
+  such as a column-0 heading. The item is known to be open when its first
+  line follows a blank line, a column-0 heading or the start of the
+  document, and every line since then is indented at least to its content
+  column, with no blank line, fence, HTML block or HTML comment between.
+  The content column follows the CommonMark list item rules: one column
+  after the marker when the item is empty (`-` alone) or when five or more
+  columns of whitespace follow the marker (`-     item`,
+  `-<tab><tab>item` or `-<tab>   item`), so `  <span>` after
+  `-<tab><tab>item`, or after `- a` and `  -<tab>b`, is inside the outer
+  item. Any other HTML block inside a list item runs to the next blank
+  line, though Markdown ends it at the first line that leaves the item, so
+  the check fails closed on the headings right after it. That covers a
+  block tag such as `<div>` in a list item and a tag line in a list item
+  that the check does not know to be open, for example one whose first
+  line follows paragraph text.
   Container tracking is approximate; when unsure, the check lets an HTML
   block start, which hides headings rather than counting them.
 - Exit 0 passes and 1 fails. Exit 2 means the check could not run, for

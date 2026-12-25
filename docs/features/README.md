@@ -19,9 +19,16 @@ it, starts such a block; a tab counts to the next tab stop of four columns,
 so after `-<tab>item` a `<span>` indented 2 or 3 spaces is not in the item. A heading on the same line as the end of a comment
 (`<!-- c -->## Requirement`), any heading after a code span that crosses
 lines and contains `<!--`, and headings after a `<!--` inside an HTML block
-other than `<script>`, `<style>` or `<textarea>` also do not count, and
-neither do headings right after an HTML block that starts inside a list
-item; the check fails closed on them. Files in subdirectories, such as images, index
+other than `<script>`, `<style>` or `<textarea>` also do not count; the
+check fails closed on them. A tag line such as `<span>` inside a list item
+that is known to be open (its first line follows a blank line, a column-0
+heading or the start of the document, and every line since is indented to
+its content) ends with the item, so it does not hide the headings after
+it. An item that is empty, or whose marker is followed by five or more
+columns of whitespace (`-<tab><tab>item`), has its content one column
+after the marker. Any other HTML block inside a list item runs to the next
+blank line, though Markdown ends it at the first line that leaves the
+item, so the check fails closed on the headings right after it. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so
 `x.MD` is a feature document and is checked like `x.md`. The
@@ -39,3 +46,4 @@ new document.
 | DX-05 | Fast-path routing for simple tasks | [dx-05-fast-path-routing.md](dx-05-fast-path-routing.md) | [#116](https://github.com/synchz/agent-toolkit-for-android/pull/116) |
 | DX-07 | Deterministic CI drop-in templates | [dx-07-ci-dropin-templates.md](dx-07-ci-dropin-templates.md) | [#118](https://github.com/synchz/agent-toolkit-for-android/pull/118) |
 | DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |
+| FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | Not opened yet; follows [#125](https://github.com/synchz/agent-toolkit-for-android/pull/125) |
