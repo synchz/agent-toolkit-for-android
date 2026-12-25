@@ -42,7 +42,7 @@ Each command must exit 0.
 ## Workflow
 
 - The `checks` job runs on `ubuntu-latest`, once for Python 3.11 and once
-  for 3.13, with a 30-minute limit per job.
+  for 3.13, with a 45-minute limit per job.
 - The `feature docs` job runs on pull requests only; see
   [Feature docs check](#feature-docs-check).
 - Runs on pull requests to `beta`, `develop` and `main`, and on pushes to

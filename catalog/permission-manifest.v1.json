@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "243470ceb427de5563bb37dd73333a9cda1a60d0cd14d85d6cfd2199fb164b4e",
+      "sha256": "e9abdf1182da9044197a01b462fe3f1b8f60d4e807408301cc94eba76e450a97",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1576,20 +1576,26 @@
       "executes": "none",
       "id": "script:release",
       "inheritsAllTools": false,
-      "justification": null,
+      "justification": {
+        "writes": "writes the offline distribution archive and its install rehearsal only in a temporary directory it removes"
+      },
       "kind": "script",
       "network": "none",
       "networkEvidence": [],
       "pack": "core",
       "path": "scripts/release.py",
       "processEvidence": [],
-      "readOnly": true,
-      "sha256": "e119602dc5b7a819b4fcdb2d1bcb0dceaca9e1164eca0f1dfd84fb62c703d095",
+      "readOnly": false,
+      "sha256": "8cf4f2877c974c0070c7a011c27f8fce368e837e300f47008fb655e37d498026",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
-      "writeEvidence": [],
-      "writes": false
+      "writeEvidence": [
+        "path.mkdir",
+        "path.write_bytes",
+        "tempfile.TemporaryDirectory"
+      ],
+      "writes": true
     },
     {
       "declaresTools": true,
@@ -1739,7 +1745,7 @@
       "path": "scripts/security_audit.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "1591b0021a532fd20ed13086ac43a46ec8249b73d98f057319e5168afedc755e",
+      "sha256": "19e6bf0ece501c1374419dcee41bc47640a4702f7c261d0939867c776f08b47a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2961,7 +2967,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "cca4c17274633445c1573ebad92703b4083e7a7afd8fe645ca06f61380879736",
+  "contentSha256": "1ead5eca0fbbc8eea199c518cb0a578eefcc2f1e0492453bd4b23d8971be1ecd",
   "counts": {
     "agent": 17,
     "command": 11,
@@ -2981,7 +2987,7 @@
     ],
     "scripts": "writes, processes and network access each need a justification"
   },
-  "readOnlyComponents": 107,
+  "readOnlyComponents": 106,
   "schemaVersion": 1,
   "toolkit": {
     "name": "agent-toolkit-for-android",
