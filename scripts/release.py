@@ -13,11 +13,18 @@ with the manual gates a person must complete. It never authorizes
 publication: `autoPublish` is always False and `publishBlocked` always True,
 and `refuse_publication` rejects every publication step (tag push, release
 creation, package upload).
+
+`check_markdown_links` reads README.md, CONTRIBUTING.md and docs/**/*.md and
+reports every relative link whose target file does not exist. It reads files
+only and never contacts the network.
 """
 
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
+from urllib.parse import unquote
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STAGES = ("internal", "closed", "staged", "full")
@@ -215,6 +222,7 @@ AUTOMATED_GATES = (
     ("reliability-drills", "process death, interrupted builds, corrupt checkpoints, permission "
                            "denial, install, upgrade and rollback with zero false passes"),
     ("evaluation", "13-dimension evaluation harness run locally"),
+    ("docs-links", "relative Markdown links in README.md, CONTRIBUTING.md and docs/ resolve"),
 )
 MANUAL_GATES = (
     ("physical-device-verification", "run the release candidate on real Android hardware and "
@@ -273,3 +281,257 @@ def refuse_publication(step):
     raise ValueError("publication step %s is not performed by the toolkit; a person "
                      "publishes after the manual gates" % (step if step in PUBLICATION_STEPS
                                                           else "unknown"))
+
+
+# Markdown link consistency
+
+LINK_SOURCES = ("README.md", "CONTRIBUTING.md")
+LINK_SOURCE_DIRS = ("docs",)
+# A fence line: indentation, the fence run and the rest of the line. A backtick
+# fence's info string may not hold a backtick; such a line is inline code.
+FENCE = re.compile(r"^( *)(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^( *)([-+*]|\d{1,9}[.)])( +|$)")
+PARAGRAPH = re.compile(r"(?:[^\n]*\S[^\n]*(?:\n|$))+")
+BACKTICKS = re.compile(r"`+")
+_DESTINATION = (r"(<(?:\\.|[^<>\n\\])*>"
+                r"|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*)")
+_TITLE = r"""(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?"""
+# An inline link or image: the destination may start on the next line, and the
+# closing parenthesis, after an optional title, is required.
+INLINE_LINK = re.compile(r"!?\[(?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\])*\]\(\s*"
+                         + _DESTINATION + _TITLE + r"\s*\)")
+# A reference definition: the destination may be on the line after the label.
+REFERENCE_DEF = re.compile(r"^ {0,3}\[(?:\\.|[^\[\]\\])+\]:[ \t]*(?:\n[ \t]*)?"
+                           r"(<(?:\\.|[^<>\n\\])*>|\S+)", re.MULTILINE)
+BACKSLASH_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def _link_source_scan(root):
+    """`(files, problems)`: the Markdown files whose links are checked, and source problems.
+
+    A source directory, or a directory inside one, that is a symbolic link is
+    never listed or followed. It is reported as a problem instead, so a link
+    to a directory outside the repository cannot be read and cannot hide
+    files from the check.
+    """
+    root = Path(root)
+    found = [root / name for name in LINK_SOURCES if (root / name).is_file()]
+    problems, pending = [], []
+
+    def linked_directory(path):
+        relative = path.relative_to(root).as_posix()
+        try:
+            outside = not _inside(root.resolve(), path.resolve())
+        except (OSError, RuntimeError, ValueError):
+            outside = True
+        reason = ("source directory is outside the repository" if outside
+                  else "source directory is a symbolic link and is not followed")
+        problems.append({"file": relative, "line": 0, "target": "", "reason": reason})
+
+    for directory in LINK_SOURCE_DIRS:
+        base = root / directory
+        if base.is_symlink():
+            if base.is_dir():
+                linked_directory(base)
+        elif base.is_dir():
+            pending.append(base)
+    docs = []
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if entry.is_symlink():
+                    # Path.is_dir and is_file report a link loop as False.
+                    if path.is_dir():
+                        linked_directory(path)
+                    elif entry.name.endswith(".md") and path.is_file():
+                        docs.append(path)
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+                elif entry.name.endswith(".md") and entry.is_file(follow_symlinks=False):
+                    docs.append(path)
+    problems.sort(key=lambda p: p["file"])
+    return found + sorted(docs), problems
+
+
+def markdown_link_sources(root):
+    """The Markdown files whose links are checked, sorted, as paths under `root`.
+
+    A file name may be a symbolic link; `check_markdown_links` resolves each
+    one and reads it only when its real path is inside `root`. A directory
+    that is a symbolic link is never listed.
+    """
+    return _link_source_scan(root)[0]
+
+
+def _without_fenced_code(text):
+    """`text` with every line of a fenced code block emptied; lines keep their numbers.
+
+    A fence opens with up to three spaces of indentation, or up to three
+    spaces beyond the content indentation of an enclosing list item. It closes
+    with a run of the same character, at least as long, followed only by
+    whitespace. A fence inside a list item also ends at the first nonblank
+    line indented less than that item's content, which is then read as text.
+    """
+    lines = text.split("\n")
+    items, fence = [], None
+    for index, raw in enumerate(lines):
+        line = raw.expandtabs(4)
+        found = FENCE.match(line)
+        indent = len(line) - len(line.lstrip(" "))
+        if fence is not None:
+            run, base = fence
+            if line.strip() and indent < base:
+                # The line leaves the list item that holds the fence, which
+                # ends the block; the line itself is read as ordinary text.
+                fence = None
+            else:
+                if (found and found.group(2)[0] == run[0] and len(found.group(2)) >= len(run)
+                        and not found.group(3).strip() and len(found.group(1)) <= base + 3):
+                    fence = None
+                lines[index] = ""
+                continue
+        if not line.strip():
+            continue
+        item = LIST_ITEM.match(line)
+        while items and indent < items[-1]:
+            items.pop()
+        if item:
+            items.append(len(item.group(1)) + len(item.group(2)) + max(len(item.group(3)), 1))
+            continue
+        if found:
+            base = next((c for c in reversed([0] + items) if c <= indent <= c + 3), None)
+            if base is not None:
+                fence = (found.group(2), base)
+                lines[index] = ""
+    return "\n".join(lines)
+
+
+def _inline_links(paragraph):
+    """`(offset, target)` of each inline link in `paragraph` that is not inside a code span."""
+    found, pos = [], 0
+    while pos < len(paragraph):
+        link = INLINE_LINK.search(paragraph, pos)
+        tick = BACKTICKS.search(paragraph, pos)
+        if tick and (link is None or tick.start() < link.start()):
+            run = tick.group(0)
+            close = re.compile(r"(?<!`)" + run + r"(?!`)").search(paragraph, tick.end())
+            pos = close.end() if close else tick.end()
+            continue
+        if link is None:
+            break
+        found.append((link.start(), link.group(1)))
+        pos = link.end()
+    return found
+
+
+def _code_spans(paragraph):
+    """`(start, end)` of each code span in `paragraph`, ignoring those inside link destinations."""
+    spans, pos = [], 0
+    while pos < len(paragraph):
+        link = INLINE_LINK.search(paragraph, pos)
+        tick = BACKTICKS.search(paragraph, pos)
+        if tick is None:
+            break
+        if link and link.start() < tick.start():
+            pos = link.end()
+            continue
+        close = re.compile(r"(?<!`)" + tick.group(0) + r"(?!`)").search(paragraph, tick.end())
+        if close:
+            spans.append((tick.start(), close.end()))
+            pos = close.end()
+        else:
+            pos = tick.end()
+    return spans
+
+
+def markdown_links(text):
+    """`(line, target)` for each inline link, image and reference definition.
+
+    Fenced code blocks, including fences indented inside list items, and
+    links inside code spans are skipped, so commands and examples are not
+    read as links. A destination may start on the line after the link text or
+    label; the line reported is the one where the link starts.
+    """
+    text = _without_fenced_code(text)
+    links = []
+    for block in PARAGRAPH.finditer(text):
+        paragraph, start = block.group(0), block.start()
+        targets = _inline_links(paragraph)
+        spans = _code_spans(paragraph)
+        for definition in REFERENCE_DEF.finditer(paragraph):
+            if not any(a <= definition.start() < b for a, b in spans):
+                targets.append((definition.start(), definition.group(1)))
+        for offset, target in sorted(targets):
+            if target.startswith("<") and target.endswith(">"):
+                target = target[1:-1]
+            if target:
+                links.append((text.count("\n", 0, start + offset) + 1, target))
+    return links
+
+
+def _local_path(target):
+    """The file part of a relative link target, or None for an external or anchor link.
+
+    Backslash escapes and percent-encoding are decoded, in that order.
+    """
+    if SCHEME.match(target) or target.startswith(("#", "//")):
+        return None
+    path = re.split(r"[#?]", target, maxsplit=1)[0]
+    return unquote(BACKSLASH_ESCAPE.sub(r"\1", path)) if path else None
+
+
+def _inside(root, path):
+    return path == root or root in path.parents
+
+
+def check_markdown_links(root):
+    """Broken relative links in the toolkit's Markdown files.
+
+    Returns `{"ok", "files", "links", "problems"}`. Each problem names the
+    source file relative to `root`, the line, the target and the reason. A
+    target outside `root` is a problem as well, because consumers and readers
+    of the repository cannot follow it. A source whose real path is outside
+    `root`, through a symbolic link, is reported and never read. A source
+    directory that is a symbolic link, or a symbolic link to a directory
+    inside one, is reported and never listed. A target that cannot be
+    resolved, such as a link loop or a path holding a NUL byte, is a problem.
+    Only files are read.
+    """
+    root = Path(root).resolve()
+    files, problems = _link_source_scan(root)
+    checked = 0
+    for source in files:
+        relative = source.relative_to(root).as_posix()
+        real = source.resolve()
+        if not _inside(root, real):
+            problems.append({"file": relative, "line": 0, "target": "",
+                             "reason": "source is outside the repository"})
+            continue
+        try:
+            text = real.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            problems.append({"file": relative, "line": 0, "target": "",
+                             "reason": "file cannot be read as UTF-8"})
+            continue
+        for number, target in markdown_links(text):
+            path = _local_path(target)
+            if path is None:
+                continue
+            checked += 1
+            base = root if path.startswith("/") else source.parent
+            try:
+                resolved = (base / path.lstrip("/")).resolve()
+                if not _inside(root, resolved):
+                    reason = "target is outside the repository"
+                elif not resolved.exists():
+                    reason = "target does not exist"
+                else:
+                    continue
+            except (OSError, RuntimeError, ValueError):
+                # A symbolic link loop or a NUL byte in the decoded path.
+                reason = "target path cannot be resolved"
+            problems.append({"file": relative, "line": number, "target": target,
+                             "reason": reason})
+    return {"ok": not problems, "files": len(files), "links": checked, "problems": problems}
