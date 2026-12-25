@@ -8,8 +8,10 @@ done.
 **The baseline and candidate APKs are byte-identical, and the verdict is
 `warn` because the samples are too noisy.** This run therefore does not close
 the real baseline versus post-change comparison that issue #50 asks for. It
-shows only that real emulator samples pass through the two commands and that
-`perf-compare` refuses to call a noisy difference a change.
+shows only that real emulator samples pass through the two commands and that,
+in this run, `perf-compare` reported the noisy difference, a median 31.14%
+improvement, as `insufficient` rather than as an improvement, because the
+baseline coefficient of variation is above 20%.
 
 ## Run
 
