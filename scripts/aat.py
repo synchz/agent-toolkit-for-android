@@ -35,6 +35,7 @@ Usage:
     python scripts/aat.py workflow-plan W08|W09|W10|W14 --root PATH [--input FILE]
         [--log FILE] [--state-dir DIR]
     python scripts/aat.py pattern list|route|run [NAME] [--input FILE]
+    python scripts/aat.py fast-path --root PATH --request TEXT [--max-files N]
     python scripts/aat.py security-audit [--root PATH] [--write-manifests]
     python scripts/aat.py vibe start|preview|answer|resume|amend|status|export ...
     python scripts/aat.py reliability-drills|eval-scorecard|release-readiness [--root PATH]
@@ -48,9 +49,9 @@ Usage:
 Nothing is installed or fetched. validate, doctor, inspect, detect, inventory and the
 discovery commands (start, help, find, show, agents, skills,
 discovery-benchmark), the UI commands (ui, ui-test, visual-diff),
-perf-compare, workflow-plan, pattern, the intent shortcuts feature, fix and
-check, build without --execute, and packs list|info|status|validate write
-nothing and never run Gradle; build --execute runs one allowed Gradle task
+perf-compare, workflow-plan, pattern, fast-path, the intent shortcuts
+feature, fix and check, build without --execute, and packs
+list|info|status|validate write nothing and never run Gradle; build --execute runs one allowed Gradle task
 through the verifier; packs enable and disable write only
 ROOT/.claude/ and the pack state file, and perf-record writes only --out;
 studio-config writes nothing and only prints Android Studio presets;
@@ -274,6 +275,7 @@ def build_parser():
                "  aat workflow-plan W08|W09|W10|W14 --root PATH [--input FILE] [--log FILE]\n"
                "      [--toolkit PATH] [--state-dir DIR]\n"
                "  aat pattern list|route|run [NAME] [--root PATH] [--input FILE]\n"
+               "  aat fast-path --root PATH --request TEXT [--max-files N]\n"
                "  aat security-audit [--root PATH] [--write-manifests]\n"
                "  aat reliability-drills [--root PATH]\n"
                "  aat eval-scorecard [--root PATH]\n"
@@ -346,6 +348,7 @@ def build_parser():
     _add_inventory(commands)
     _add_discovery(commands)
     _add_specialists(commands)
+    _add_fast_path(commands)
     _add_assurance(commands)
     _add_vibe(commands)
     _add_studio(commands)
@@ -536,6 +539,23 @@ def _add_specialists(commands):
                          help="route: a task, JSON; run: a pattern spec, JSON")
     command.add_argument("--format", **fmt)
     command.set_defaults(handler=run_pattern)
+
+
+def _add_fast_path(commands):
+    """DX-05: route a small, well-scoped request to one skill or agent."""
+    summary = ("decide whether a small request can go straight to one skill or agent, "
+               "or needs full orchestration or Vibe Mode")
+    command = commands.add_parser("fast-path", help=summary, description=summary)
+    command.add_argument("--root", required=True, metavar="PATH",
+                         help="project directory the request is about")
+    command.add_argument("--request", required=True, metavar="TEXT",
+                         help="the request, in plain words")
+    command.add_argument("--max-files", type=int, metavar="N",
+                         default=_sibling("fast_path").DEFAULT_MAX_FILES,
+                         help="most files a fast-path change may touch (default: %(default)s)")
+    command.add_argument("--format", choices=FORMATS, default="text",
+                         help="output format (default: text)")
+    command.set_defaults(handler=run_fast_path)
 
 
 def _budget_options(command):
@@ -2185,6 +2205,24 @@ def _pattern(args):
     return _emit(args, ok, {"result": result}, patterns.render(result))
 
 
+def _fast_path(args):
+    fast_path = _sibling("fast_path")
+    problem = root_problem(args.root)
+    if problem:
+        raise InputError(problem)
+    registry_module, registry = _registry_for_toolkit()
+    try:
+        text = fast_path.check_request(args.request)
+        candidates = registry.search(text, limit=FAST_PATH_CANDIDATES)["results"]
+        result = fast_path.evaluate(text, candidates, args.max_files, plugin=registry.plugin)
+    except fast_path.FastPathError as exc:
+        raise InputError(str(exc)) from None
+    return _emit(args, result["eligible"], result, fast_path.render(result))
+
+
+FAST_PATH_CANDIDATES = 5
+
+
 run_init = _guarded(_init)
 run_start = _guarded(_start)
 run_help = _guarded(_help)
@@ -2211,6 +2249,7 @@ run_perf_record = _guarded(_perf_record)
 run_perf_compare = _guarded(_perf_compare)
 run_workflow_plan = _guarded(_workflow_plan)
 run_pattern = _guarded(_pattern)
+run_fast_path = _guarded(_fast_path)
 
 
 # Intent shortcuts: build, feature, fix and check (DX-04)
