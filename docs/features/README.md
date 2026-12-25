@@ -21,4 +21,5 @@ new document.
 | DX-01 | Marketplace distribution readiness | [dx-01-marketplace-distribution-readiness.md](dx-01-marketplace-distribution-readiness.md) | [#119](https://github.com/synchz/agent-toolkit-for-android/pull/119) |
 | DX-02 | Non-destructive aat init onboarding | [dx-02-aat-init-onboarding.md](dx-02-aat-init-onboarding.md) | [#110](https://github.com/synchz/agent-toolkit-for-android/pull/110) |
 | DX-03 | Automatic project detection | [dx-03-automatic-project-detection.md](dx-03-automatic-project-detection.md) | [#115](https://github.com/synchz/agent-toolkit-for-android/pull/115) |
+| DX-05 | Fast-path routing for simple tasks | [dx-05-fast-path-routing.md](dx-05-fast-path-routing.md) | [#116](https://github.com/synchz/agent-toolkit-for-android/pull/116) |
 | DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |
