@@ -140,6 +140,15 @@ describes both. `origin/beta` `d005029` was merged in; the `docs-links` gate
 it adds and the `marketplace-distribution` gate are both listed in
 `docs/cli.md` and `docs/release-watch.md`.
 
+Review fix in the third round (B07), in `scripts/release.py`:
+`_pack_problems()` now calls `_unsafe_path()` on the packs directory before
+it resolves any shipped path against it, so a linked or looping `packs`
+directory is refused without being followed. `_resolves_inside()` catches
+the `RuntimeError` that Python 3.12 raises for a symbolic link loop, and
+`OSError`, and returns None; `_pack_problems()` reports such a path as
+"cannot be resolved" in `pack-leakage` instead of letting the exception
+reach `aat release-readiness`.
+
 CLI: no new command or option. `aat release-readiness` gains the
 `marketplace-distribution` automated gate and a `distribution` object in its
 JSON output.
@@ -167,6 +176,33 @@ Schema: no file under `schemas/` is added or changed.
 - Nothing was verified on an Android project.
 
 ## Tests and evidence
+
+Third review round (B07): run on Linux on commit `3410fdf`, on top of
+`2e79630`; `origin/beta` `149a745` was already an ancestor, so nothing was
+merged. The full suite ran on the tree of `3410fdf`.
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_release` (Python 3.13.5) | 0 | Ran 85 tests, OK |
+| `python3.12 -m unittest scripts.test_release` (Python 3.12.16) | 0 | Ran 85 tests, OK |
+| `python3 -m unittest discover -s scripts -p "test_*.py"` (Python 3.13.5) | 0 | Ran 2938 tests, OK (skipped=1) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 0 warning(s) |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `"ok": true`, 0 errors, 0 warnings |
+| `python3 scripts/aat.py security-audit --root .` | 0 | 7 of 7 checks passed |
+| `ruff check --no-cache .` (ruff 0.17.6) | 0 | All checks passed |
+
+Before the fix, a script against `2e79630` reproduced the finding: with
+`packs` a symbolic link to itself, or to `other`, a link back to `packs`,
+`check_distribution()` raised `RuntimeError: Symlink loop` on Python
+3.12.16 and returned a failed report on Python 3.13.5. After the fix both
+versions return a failed report with `packs goes through the symbolic link
+packs` in `pack-leakage`, and the offline install is not run. The new tests
+`test_looping_pack_directory_is_refused_without_an_exception` and
+`test_unresolvable_shipped_path_is_a_pack_leakage_problem` fail on the code
+before the fix (on 3.12.16 the first raises `RuntimeError`; on both
+versions the second fails) and pass after it on both versions. This page was
+updated after these runs; the documentation tests and the validator were
+run again with it, see the pull request summary.
 
 Second review round: run with Python 3.13.5 on Linux on commit `485ab1f`
 (the B06 and N02 fixes, on top of merge commit `e655738`, the merge of
