@@ -17,6 +17,13 @@ in Android, and neither applies to a documentation check.
   or `-<tab>   item` (a tab and three spaces after the marker).
 - The same review asked that the module docstring state that an HTML block
   inside a list item runs to the next blank line.
+- The review of #126 at `c68c8d3` found one false pass that the new exit
+  path introduced: a closing or self-closing tag line of a type 1 name,
+  such as `</pre>` or `<pre/>`, on the line that leaves a list item known
+  to be open was read as paragraph text, so the headings after it counted,
+  while Markdown hides them up to the next blank line. The same review
+  asked that the documentation say which HTML block types run to the next
+  blank line inside a list item.
 - The check must never count a heading that Markdown hides. Every case where
   the tag line ends the list item and opens a type 7 HTML block at the top
   level, such as `-<tab>item` followed by `<span>` indented 0 to 3 spaces,
@@ -69,9 +76,18 @@ in Android, and neither applies to a documentation check.
   0, 1, 2 or 3 spaces, `-<tab><tab>item` or an empty `-` followed by
   `<span>` indented 0 or 1 space, `> quote` followed by `<span>`, and a `-`
   line that follows paragraph text, where it is a setext underline.
+- A line that leaves a list item known to be open and starts with a closing
+  or self-closing tag of `pre`, `script`, `style` or `textarea` (`</pre>`,
+  `</script>`, `</style>`, `</textarea>`, `<pre/>`) starts an HTML block
+  that runs to the next blank line, so the headings right after it do not
+  count. A type 1 to 5 start on that line (`<pre>`, `<script>`, `<?`,
+  `<!DOCTYPE`, `<![CDATA[`) keeps its own end condition.
+- A blank line that ends an HTML block leaves no paragraph open, so a list
+  item on the next line is known to be open, as after any other blank line.
 - The module docstring, `--help`, [ci.md](../ci.md#feature-docs-check) and
-  [README.md](README.md) state the behaviour and state that any other HTML
-  block inside a list item runs to the next blank line.
+  [README.md](README.md) state the behaviour and state that any other type
+  6 or type 7 HTML block inside a list item runs to the next blank line,
+  while HTML blocks of types 1 to 5 keep their own end conditions.
 
 ## What was implemented
 
@@ -89,15 +105,26 @@ in Android, and neither applies to a documentation check.
     comment and a heading. A type 7 tag line indented at least to `item`
     starts a block that also ends at the first non-blank line indented less
     than `item`, and that line is then read as usual.
+  - `_RAW_TAG_EDGE` matches a line that starts with a closing or
+    self-closing tag of a type 1 name. When the line that leaves a list item
+    matches it and is not itself a type 1 to 5 start, `headings()` starts an
+    HTML block there that runs to the next blank line, instead of reading
+    the line as paragraph text.
+  - When a blank line ends an HTML block, `headings()` resets the same state
+    as any other blank line: no paragraph, table or list item is open and
+    the next line is fresh.
   - The module docstring, the `headings()` docstring and the `--help`
-    description state the new rule and the remaining limits.
-- `scripts/test_feature_docs.py`: seven tests, one of which replaces an
+    description state the new rule and the remaining limits, and say that
+    only type 6 and type 7 blocks inside a list item run to the next blank
+    line, while types 1 to 5 keep their own end conditions.
+- `scripts/test_feature_docs.py`: ten tests, one of which replaces an
   earlier test, listed under Tests and evidence, and a documentation
   assertion that the
   docstring, `--help`, [ci.md](../ci.md) and [README.md](README.md) state
   that an HTML block inside a list item runs to the next blank line.
 - [ci.md](../ci.md#feature-docs-check) and [README.md](README.md) describe
-  the rule and the limits.
+  the rule and the limits. The index row in [README.md](README.md) links
+  pull request #126.
 - The permission manifest and SBOM were regenerated with
   `python3 scripts/aat.py security-audit --root . --write-manifests`.
 
@@ -148,8 +175,24 @@ New and updated tests in `scripts/test_feature_docs.py`:
 - `test_tag_line_inside_a_list_item_without_its_content_column_fails_end_to_end`:
   the same kind of branch with `-<tab><tab>item` followed by a 1-space
   `<span>` fails with every section missing.
-- `test_heading_rule_is_documented` now also asserts the list item rule
-  and the next-blank-line limit.
+- `test_raw_tag_line_leaving_a_list_item_starts_a_block`: the two reported
+  documents (`-<tab><tab>item` or `- a` and `  -<tab>b`, then `  <span>`,
+  then `</pre>` and the headings) and the same with `</script>`,
+  `</style>`, `</textarea>`, `<pre/>`, `</PRE>`, an indented `</pre>` with
+  text after it and an empty `-` item all fail with every section missing,
+  and so do `<pre>`, `<script>`, `<?x`, `<!DOCTYPE html` and `<![CDATA[`
+  on the line that leaves the item. With a blank line after `</pre>` or
+  `<pre/>` the headings count.
+- `test_raw_tag_line_leaving_a_list_item_fails_end_to_end`: a `fix/x`
+  branch in a real temporary git repository with the first reported
+  document fails (exit 1) with every section missing.
+- `test_blank_line_ending_an_html_block_lets_a_list_item_start`: `<span>`,
+  a blank line, `-` and `  <span>`, and two similar documents, now pass;
+  controls after a type 1 or 3 block, or with a tag line that is not in a
+  list item known to be open, still fail with every section missing.
+- `test_heading_rule_is_documented` now also asserts the list item rule,
+  the type 6 and type 7 next-blank-line limit, the types 1 to 5 end
+  conditions and the `<pre/>` rule.
 
 Differential runs: every probe was rendered by commonmark.js 0.31,
 markdown-it-py 4.4.0 in CommonMark mode and pandoc 3.9 with the
@@ -171,6 +214,26 @@ also run through the check at `9d08d10`.
   false pass listed under Follow-ups, which the old check did not reach
   because an earlier tag line already hid the rest of the document. With
   `</pre>` replaced by plain text, the check and all four renderers agree.
+
+The three new tests fail against the script at `c68c8d3` (13 failures,
+counting subtests) and pass on the fix.
+
+On commit `6d63eaa`, the fix of the review of #126, with Python 3.13.5 on
+Linux:
+
+- `python3 -m unittest scripts.test_feature_docs`: exit 0, `Ran 79 tests`,
+  `OK`.
+- `python3 -m unittest discover -s scripts -p "test_*.py"`: exit 0,
+  `Ran 3202 tests`, `OK (skipped=4)`.
+- `python3 scripts/validate_toolkit.py`: exit 0, `0 warning(s)`.
+- `python3 scripts/validate_toolkit.py --format json`: exit 0, `"ok": true`.
+- `python3 scripts/aat.py security-audit --root .`: exit 0, 7 of 7 checks
+  passed.
+- `ruff check --no-cache .`: exit 0, `All checks passed!`.
+- `python3 scripts/check_feature_docs.py --base origin/beta`: exit 0,
+  `Feature docs check passed.`
+
+The differential runs above were not repeated for this fix.
 
 On commit `9803d7a`, with Python 3.13.5 on Linux:
 
@@ -198,7 +261,8 @@ emulator. CI run: see the pull request checks.
   fence at that line and opens a new fence there, which hides the headings
   after it.
 - Fix an existing false pass: a closing tag of a raw HTML element alone on a
-  line outside a paragraph (`</pre>`, `</script>`, `</style>`,
+  line outside a paragraph and outside the line that leaves a list item
+  known to be open (`</pre>`, `</script>`, `</style>`,
   `</textarea>`) or `<pre/>` is read as text by the check, but commonmark.js,
   markdown-it and pandoc start an HTML block there that hides the headings
   up to the next blank line.
