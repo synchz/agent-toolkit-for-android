@@ -30,8 +30,8 @@ Observed.
 | APK SHA-256 (`apk-sha256.txt`) | both `a5ed6a135a0d46199d4c8c0b1a7f3d5b602605d6fa017049d4c2383913e7e283` |
 
 The two APKs are identical because the commits between `875ce00` and
-`a82d566` change only an androidTest file and workflow files, none of which
-is part of the debug APK.
+`a82d566` change only CI scripts, workflow files, verification documents and
+an androidTest file, none of which is packaged in the debug APK.
 
 ## Method
 
