@@ -92,8 +92,9 @@ step environment variables. The script compares `<base>...<head>` with
   and in any case. Each heading must start at column 0, with `#` as the
   first character of the line; a heading indented by any number of spaces
   does not count, even where Markdown would render it, so a heading cannot
-  be hidden in a code block nested in a list item. Headings inside fenced
-  code blocks and HTML comments do not count. A fence of backticks or
+  be hidden in a code block nested in a list item. A heading in a
+  blockquote, such as `> ## Requirement`, does not count either. Headings
+  inside fenced code blocks and HTML comments do not count. A fence of backticks or
   tildes closes only on a line of the same character, at least as long as
   the opening run, with nothing but whitespace after it. HTML comments,
   including ones spanning several lines, are removed before headings are

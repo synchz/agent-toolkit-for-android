@@ -7,8 +7,9 @@ with these sections as Markdown headings: Requirement, Use cases,
 Acceptance criteria, What was implemented, Out of scope and known limits,
 Tests and evidence, and Follow-ups. Each section heading must start at
 column 0 (`## Requirement`, with no spaces before the `#`); an indented
-heading does not count, even inside a list item. Headings inside fenced
-code blocks or HTML comments do not count; a `<!--` inside inline code
+heading, a heading in a blockquote (`> ## Requirement`) or one in an
+indented code block does not count, even inside a list item. Headings
+inside fenced code blocks or HTML comments do not count; a `<!--` inside inline code
 does not start a comment. Files in subdirectories, such as images, index
 files (`README.md` or `INDEX.md`, in any case) and files that do not end in
 `.md` are not feature documents. The `.md` suffix matches in any case, so

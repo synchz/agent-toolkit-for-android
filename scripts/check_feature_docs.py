@@ -29,13 +29,14 @@ Pass and fail:
   case-insensitive) that start at column 0: the `#` is the first character
   of the line. A heading indented by any number of spaces does not count,
   even where Markdown would render it as a heading, so a heading cannot be
-  hidden in a code block nested in a list item or a block quote. Headings
-  inside fenced code blocks and inside HTML comments do not count. A fence opens with three or more backticks or
-  tildes and closes only on a line of the same character, at least as long
-  as the opening run, followed by nothing but whitespace; an unclosed fence
-  runs to the end of the document. An HTML comment runs from `<!--` to the
-  next `-->`, across lines if need be, and is removed before headings are
-  looked for. A `<!--` inside an inline code span (text between two equal
+  hidden in a code block nested in a list item, in a 4-space indented code
+  block or in a block quote (`> ## Requirement`). Headings inside fenced
+  code blocks and inside HTML comments do not count. A fence opens with
+  three or more backticks or tildes and closes only on a line of the same
+  character, at least as long as the opening run, followed by nothing but
+  whitespace; an unclosed fence runs to the end of the document. An HTML
+  comment runs from `<!--` to the next `-->`, across lines if need be, and
+  is removed before headings are looked for. A `<!--` inside an inline code span (text between two equal
   runs of backticks on one line, such as `` `<!--` ``) is code, not the start
   of a comment.
 
@@ -191,9 +192,9 @@ def headings(text):
     """The Markdown ATX headings of `text`, normalized.
 
     Only headings whose `#` is in column 0 count; an indented heading is
-    left out. Headings inside fenced code blocks and HTML comments are left
-    out. A fence is closed only by a run of the opening character at least as long
-    as the opening run with nothing but whitespace after it, so a shorter
+    left out, and so is one in a block quote. Headings inside fenced code
+    blocks and HTML comments are left out. A fence is closed only by a run
+    of the opening character at least as long as the opening run with nothing but whitespace after it, so a shorter
     run, the other fence character or a run followed by text stays inside
     the block.
     """
@@ -322,8 +323,8 @@ def build_parser():
             "INDEX.md, in any case). The .md suffix matches in any case, so "
             "x.MD is a feature doc too. Every changed feature doc must "
             "contain the sections as Markdown headings that start at column "
-            "0 (an indented heading does not count), outside code fences "
-            "and HTML comments: %s." % (
+            "0 (an indented or quoted heading does not count), outside code "
+            "fences and HTML comments: %s." % (
                 ", ".join(SECTIONS))),
         epilog="Exit codes: 0 pass, 1 fail, 2 the check could not run.")
     parser.add_argument("--base", required=True,

@@ -252,6 +252,27 @@ class FeatureDocsGateTests(unittest.TestCase):
                 + "".join("  ## %s\n" % s for s in cfd.SECTIONS) + "    ```\n")
         self.assert_doc_fails_with_all_sections_missing(text)
 
+    def test_headings_in_a_deeper_fence_under_a_list_item_fail(self):
+        # B03: the list item layout from the review, a fence six spaces in
+        # with headings four spaces in; Markdown renders them all as code.
+        text = ("- Example\n\n      ```markdown\n"
+                + "".join("    ## %s\n" % s for s in cfd.SECTIONS) + "      ```\n")
+        self.assert_doc_fails_with_all_sections_missing(text)
+
+    def test_headings_only_inside_a_blockquote_fail(self):
+        text = "".join("> ## %s\n>\n> Text.\n>\n" % s for s in cfd.SECTIONS)
+        self.assert_doc_fails_with_all_sections_missing(text)
+
+    def test_headings_only_inside_an_indented_code_block_fail(self):
+        text = "Example:\n\n" + "".join("    ## %s\n" % s for s in cfd.SECTIONS)
+        self.assert_doc_fails_with_all_sections_missing(text)
+
+    def test_column_zero_headings_pass(self):
+        self.branch("feat/x", {"docs/features/x.md": full_doc()})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, out)
+        self.assertIn("OK: docs/features/x.md has all 7 sections.", out)
+
     def test_indented_headings_do_not_count(self):
         for indent in (1, 2, 3):
             with self.subTest(indent=indent):
@@ -263,6 +284,13 @@ class FeatureDocsGateTests(unittest.TestCase):
         # N03: a `<!--` inside a code span is code, not a comment opener.
         text = ("Write `<!--` to start a comment and ``a ` <!-- b`` too.\n\n"
                 + full_doc())
+        self.branch("feat/x", {"docs/features/x.md": text})
+        code, out = self.run_check("feat/x")
+        self.assertEqual(code, cfd.PASS, out)
+        self.assertIn("OK: docs/features/x.md has all 7 sections.", out)
+
+    def test_comment_marker_in_a_fence_does_not_hide_headings(self):
+        text = "Example:\n\n```html\n<!-- open\n```\n\n" + full_doc()
         self.branch("feat/x", {"docs/features/x.md": text})
         code, out = self.run_check("feat/x")
         self.assertEqual(code, cfd.PASS, out)
