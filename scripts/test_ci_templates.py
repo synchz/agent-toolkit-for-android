@@ -1324,7 +1324,7 @@ class GitLabPipelineRun(PipelineRun):
     def test_refused_evidence_directory_is_not_uploaded_by_inspect(self):
         # The checkout already has aat-toolkit-evidence with the consumer's
         # notes.txt, inspect.json and evidence.json. The inspect job fails and
-        # uploads none of them, although its artifacts are kept on failure.
+        # uploads none of them: its artifacts are uploaded only on success.
         order, results, artifacts = self.run_pipeline(committed=self.CONSUMER_EVIDENCE)
         self.assertNotEqual(results["aat-inspect"], 0)
         self.assertEqual(artifacts["aat-inspect"], [])
@@ -1343,32 +1343,155 @@ class GitLabPipelineRun(PipelineRun):
         self.assertIsNone(results["aat-gate"])
         self.assert_nothing_of_the_consumer_uploaded(artifacts)
 
-    def test_refused_directory_with_a_forged_marker_publishes_nothing(self):
-        # The checkout already has aat-toolkit-evidence, here with a staging
-        # folder that holds the marker text a job writes and a record. The
-        # job that reaches it fails at its mkdir, and no job uploads anything,
-        # the marker and the record included.
-        committed = dict(self.CONSUMER_EVIDENCE)
-        committed[EVIDENCE_DIR + "/.aat-toolkit-staging/.aat-toolkit-complete"] = (
-            "complete: pipeline %s\n" % GITLAB_PIPELINE_ID)
-        committed[EVIDENCE_DIR + "/.aat-toolkit-staging/inspect.json"] = '{"consumer": 1}\n'
-        for name, consumer in (("inspect", None), ("verify", {"aat-inspect": {"script": ["true"]}})):
+    # A consumer folder at the exact path the jobs publish, the real
+    # aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID, with a private file.
+    CONSUMER_PRIVATE = '{"consumer": "private"}\n'
+    FORGED_MARKER = "complete: pipeline %s\n" % GITLAB_PIPELINE_ID
+    # The inspect job replaced by a no-op, so the checkout reaches verify.
+    # Its artifacts name another path, so only the template's verify job can
+    # upload anything from the published path.
+    SKIP_INSPECT = {"aat-inspect": {"script": ["true"],
+                                    "artifacts": {"paths": ["aat-skipped-inspect/"]}}}
+
+    def consumer_folder(self, root, forged):
+        """Shell that makes the consumer folder at the published path under
+        root, with a private file and, when forged, the exact marker text."""
+        folder = '"%s/pipeline-$CI_PIPELINE_ID"' % root
+        lines = ["mkdir -p %s" % folder,
+                 "printf '%%s\\n' '%s' > %s/private.json"
+                 % (self.CONSUMER_PRIVATE.strip(), folder)]
+        if forged:
+            lines.append("printf '%%s\\n' 'complete: pipeline %s' > %s/.aat-toolkit-complete"
+                         % (GITLAB_PIPELINE_ID, folder))
+        return " && ".join(lines)
+
+    def assert_no_consumer_upload(self, artifacts, private):
+        """No uploaded file is a consumer file, and each consumer file in
+        `private` (relative path to text) is still in the checkout unchanged.
+        A job that ran before the consumer folder existed may upload its own
+        marker, whose path a forged marker shares; the callers assert that
+        the jobs which met the folder uploaded nothing at all."""
+        for job, paths in artifacts.items():
+            for relative in paths:
+                with self.subTest(job=job, path=relative):
+                    if relative != GITLAB_DONE:
+                        self.assertNotIn(relative, private)
+                    self.assertNotEqual(relative, GITLAB_RECORDS + "/private.json")
+                    body = (self.tmp / "artifacts" / job / relative).read_text(encoding="utf-8")
+                    self.assertNotIn("consumer", body)
+        for relative, value in private.items():
+            with self.subTest(kept=relative):
+                self.assertEqual((self.project / relative).read_text(encoding="utf-8"), value)
+        for relative, value in CONSUMER_AAT_OUT.items():
+            with self.subTest(kept=relative):
+                self.assertEqual((self.project / relative).read_text(encoding="utf-8"), value)
+
+    def injected(self, job, forged):
+        """The job's script with the consumer folder made right after the
+        template's own mkdir of aat-toolkit-evidence, as a process left
+        running by the build could do before the rename."""
+        jobs = gitlab_pipeline({})[1]
+        make = self.consumer_folder(EVIDENCE_DIR, forged)
+        own = re.compile(r"mkdir aat-toolkit-evidence(?![/\w-])")
+        script = [own.sub(lambda m: m.group(0) + " && " + make, line, count=1)
+                  for line in jobs[job]["script"]]
+        self.assertNotEqual(script, jobs[job]["script"])
+        return {job: {"script": script}}
+
+    def test_consumer_folder_at_the_published_path_before_the_job_uploads_nothing(self):
+        # Test 1: the checkout already has aat-toolkit-evidence/pipeline-<id>/
+        # with a private file. Inspect, and verify when it is reached, fails
+        # at its mkdir and uploads nothing, the private file included.
+        private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE}
+        for name, consumer in (("inspect", None), ("verify", self.SKIP_INSPECT)):
             with self.subTest(job=name):
                 self.setUp()
-                order, results, artifacts = self.run_pipeline(committed=committed,
-                                                              consumer=consumer)
+                order, results, artifacts = self.run_pipeline(
+                    committed=dict(CONSUMER_AAT_OUT, **private), consumer=consumer)
                 self.assertNotEqual(results["aat-" + name], 0)
                 self.assertIn("File exists", self.output["aat-" + name])
                 self.assertEqual(artifacts, dict.fromkeys(artifacts, []))
-                for relative, value in committed.items():
-                    self.assertEqual((self.project / relative).read_text(encoding="utf-8"),
-                                     value)
-                self.assertFalse((self.project / GITLAB_RECORDS).exists())
+                self.assertIsNone(results["aat-gate"])
+                self.assert_no_consumer_upload(artifacts, private)
+
+    def test_consumer_folder_made_during_the_gradle_run_uploads_nothing(self):
+        # Test 2: the Gradle task, which runs with CI_PIPELINE_ID set, makes
+        # aat-toolkit-evidence/pipeline-<id>/private.json. The verify job's
+        # mkdir fails, the job fails and uploads nothing; the gate is not run.
+        for forged in (False, True):
+            with self.subTest(forged=forged):
+                self.setUp()
+                order, results, artifacts = self.run_pipeline(
+                    committed=CONSUMER_AAT_OUT,
+                    gradlew_extra=self.consumer_folder(EVIDENCE_DIR, forged))
+                self.assertEqual(results["aat-inspect"], 0, self.output)
+                self.assertEqual(artifacts["aat-inspect"], GITLAB_INSPECT_UPLOAD)
+                self.assertEqual(results["aat-verify"], 1)
+                self.assertIn("File exists", self.output["aat-verify"])
+                self.assertEqual(artifacts["aat-verify"], [])
+                self.assertIsNone(results["aat-gate"])
+                private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE}
+                if forged:
+                    private[GITLAB_DONE] = self.FORGED_MARKER
+                self.assert_no_consumer_upload(artifacts, private)
+
+    def test_missing_completion_marker_uploads_nothing(self):
+        # Test 3: no marker at the published path. (a) The template's marker
+        # is not written; (b) a consumer folder without a marker appears at
+        # the published path after the template's mkdir, so the rename moves
+        # the staging folder into it. The check after the rename fails the
+        # job, so nothing is uploaded and the consumer folder is left as is.
+        jobs = gitlab_pipeline({})[1]
+        for name in ("inspect", "verify"):
+            job = "aat-" + name
+            unmarked = [line.replace('echo "complete: pipeline $CI_PIPELINE_ID" >', ": >")
+                        for line in jobs[job]["script"]]
+            self.assertNotEqual(unmarked, jobs[job]["script"])
+            for case, consumer in (("not written", {job: {"script": unmarked}}),
+                                   ("consumer folder", self.injected(job, False))):
+                with self.subTest(job=name, case=case):
+                    self.setUp()
+                    order, results, artifacts = self.run_pipeline(committed=CONSUMER_AAT_OUT,
+                                                                  consumer=consumer)
+                    self.assertEqual(results[job], 1, self.output)
+                    self.assertIn("nothing is uploaded", self.output[job])
+                    self.assertEqual(artifacts[job], [])
+                    self.assertIsNone(results["aat-gate"])
+                    private = {}
+                    if case == "consumer folder":
+                        private[GITLAB_RECORDS + "/private.json"] = self.CONSUMER_PRIVATE
+                        self.assertFalse((self.project / GITLAB_DONE).exists())
+                    self.assert_no_consumer_upload(artifacts, private)
+
+    def test_forged_completion_marker_uploads_nothing(self):
+        # Test 4: a consumer folder at the published path that holds the
+        # exact marker text and a private file, (a) committed, (b) made by
+        # the Gradle task, which test 2 covers, and (c) made after the
+        # template's mkdir. No job uploads anything of it and nothing of it
+        # changes. The old version of this test planted the marker in
+        # .aat-toolkit-staging; the published path is the one that matters.
+        private = {GITLAB_RECORDS + "/private.json": self.CONSUMER_PRIVATE,
+                   GITLAB_DONE: self.FORGED_MARKER}
+        for name in ("inspect", "verify"):
+            job = "aat-" + name
+            committed = dict(CONSUMER_AAT_OUT, **private)
+            for case, kwargs in (
+                    ("committed", {"committed": committed,
+                                   "consumer": self.SKIP_INSPECT if name == "verify" else None}),
+                    ("after mkdir", {"committed": CONSUMER_AAT_OUT,
+                                     "consumer": self.injected(job, True)})):
+                with self.subTest(job=name, case=case):
+                    self.setUp()
+                    order, results, artifacts = self.run_pipeline(**kwargs)
+                    self.assertNotEqual(results[job], 0)
+                    self.assertEqual(artifacts[job], [])
+                    self.assertIsNone(results["aat-gate"])
+                    self.assert_no_consumer_upload(artifacts, private)
 
     def test_job_that_stops_before_the_marker_uploads_nothing(self):
         # A copy that fails leaves only the staging folder, without the
-        # marker; the published folder is never made, so nothing is uploaded
-        # although the artifacts are kept on failure.
+        # marker; the published folder is never made, the job fails and
+        # nothing is uploaded.
         jobs = gitlab_pipeline({})[1]
         inspect = [line.replace('> "$AAT_OUT/inspect.json"', "> /dev/null")
                    for line in jobs["aat-inspect"]["script"]]
@@ -1388,13 +1511,14 @@ class GitLabPipelineRun(PipelineRun):
                                   ".aat-toolkit-complete").exists())
 
     def test_gate_refuses_evidence_without_the_marker(self):
-        # A verify job changed so that it publishes its folder without the
-        # marker: the gate job fails before it reads the evidence.
+        # A verify job replaced by one that passes and publishes its folder
+        # without the marker: the gate job fails before it reads the evidence.
         jobs = gitlab_pipeline({})[1]
-        verify = ["\n".join(part for part in line.splitlines()
-                            if ".aat-toolkit-complete" not in part)
-                  for line in jobs["aat-verify"]["script"]]
-        self.assertNotEqual(verify, jobs["aat-verify"]["script"])
+        verify = [jobs["aat-verify"]["script"][0],
+                  jobs["aat-verify"]["script"][1].replace(
+                      '    echo "complete: pipeline $CI_PIPELINE_ID" > '
+                      'aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete &&\n', "")]
+        self.assertNotEqual(verify[1], jobs["aat-verify"]["script"][1])
         order, results, artifacts = self.run_pipeline(
             consumer={"aat-verify": {"script": verify}})
         self.assertEqual(results["aat-verify"], 0, self.output)
@@ -1403,6 +1527,18 @@ class GitLabPipelineRun(PipelineRun):
         self.assertIn("the evidence of pipeline %s is not complete" % GITLAB_PIPELINE_ID,
                       self.output["aat-gate"])
         self.assertNotIn("gate accepted", self.output["aat-gate"])
+
+    def test_publication_check_is_the_same_in_both_jobs(self):
+        # The check after the rename, and success-only artifacts, are the
+        # same in aat-inspect and aat-verify.
+        jobs = gitlab_pipeline({})[1]
+        checks = [job["script"][-1] for job in (jobs["aat-inspect"], jobs["aat-verify"])]
+        self.assertEqual(checks[0], checks[1])
+        self.assertIn("nothing is uploaded", checks[0])
+        self.assertIn('cmp -s "$aat_entry" "$AAT_OUT/$aat_name"', checks[0])
+        for name in ("aat-inspect", "aat-verify"):
+            with self.subTest(job=name):
+                self.assertEqual(jobs[name]["artifacts"]["when"], "on_success")
 
     def test_symlinked_toolkit_evidence_directory_is_refused(self):
         # A committed link named aat-toolkit-evidence: mkdir without -p fails
@@ -1436,12 +1572,18 @@ class GitLabPipelineRun(PipelineRun):
         self.assertEqual([results[n] for n in order[1:]], [None, None, None])
         self.assertEqual(artifacts["aat-inspect"], [])
 
-    def test_failing_gradle_task_fails_verify_and_keeps_the_evidence(self):
+    def test_failing_gradle_task_fails_verify_and_uploads_nothing(self):
+        # The job keeps the verify command's status and its log keeps the
+        # verdict; with success-only artifacts nothing is uploaded, and the
+        # gate, which needs the job, is not run.
         order, results, artifacts = self.run_pipeline(gradlew_extra="exit 1")
         self.assertEqual(results["aat-inspect"], 0)
+        self.assertEqual(artifacts["aat-inspect"], GITLAB_INSPECT_UPLOAD)
         self.assertEqual(results["aat-verify"], 1)
-        self.assertEqual(artifacts["aat-verify"], GITLAB_VERIFY_UPLOAD)
+        self.assertIn("verdict failed", self.output["aat-verify"])
+        self.assertEqual(artifacts["aat-verify"], [])
         self.assertIsNone(results["aat-gate"])
+        self.assertIsNone(results["aat-security-audit"])
         # The cleanup ran after the failure and did not hide it.
         self.assertEqual(self.after["aat-verify"][0], 0)
         self.assertEqual(list(self.runner_tmp.iterdir()), [])

@@ -97,21 +97,47 @@ aat-inspect:
     # aat-toolkit-evidence is the template's own directory. mkdir without -p
     # fails if the checkout already has it, so no existing file is
     # overwritten; a project's own aat-out is never touched. Only the folder
-    # named after this pipeline's id is published. The records are copied
-    # into a staging folder made after that mkdir succeeded, the
+    # named after this pipeline's id is published. The record is copied into
+    # a staging folder made after that mkdir succeeded, the
     # .aat-toolkit-complete marker is written last, and only then is the
-    # staging folder renamed to the published name. A directory the checkout
-    # already had, and any file in it, is never uploaded: its id did not
-    # exist when the commit was made. A job that stops before the marker
-    # leaves no published folder, so nothing is uploaded.
+    # staging folder renamed to the published name.
     - mkdir aat-toolkit-evidence
     - mkdir aat-toolkit-evidence/.aat-toolkit-staging
     - cp "$AAT_OUT/inspect.json" aat-toolkit-evidence/.aat-toolkit-staging/
     - |
       echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete
     - mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+    # The published folder must hold exactly what this job staged: a real
+    # folder, not a symbolic link, with this pipeline's marker and, for each
+    # record in $AAT_OUT, a regular file with the same bytes, and nothing
+    # else. A consumer folder at that path, from the checkout, the build or a
+    # process the build left running, fails the job here. Artifacts are
+    # uploaded only when the job succeeds, so it is never uploaded.
+    - |
+      AAT_PUBLISHED="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      aat_owned=yes
+      { [ -d "$AAT_PUBLISHED" ] && [ ! -L "$AAT_PUBLISHED" ]; } || aat_owned=no
+      if [ "$aat_owned" = yes ]; then
+        { [ -f "$AAT_PUBLISHED/.aat-toolkit-complete" ] && [ ! -L "$AAT_PUBLISHED/.aat-toolkit-complete" ] && IFS= read -r aat_line < "$AAT_PUBLISHED/.aat-toolkit-complete" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || aat_owned=no
+        for aat_record in "$AAT_OUT"/*.json; do
+          [ -f "$AAT_PUBLISHED/${aat_record##*/}" ] || aat_owned=no
+        done
+        for aat_entry in "$AAT_PUBLISHED"/* "$AAT_PUBLISHED"/.*; do
+          aat_name="${aat_entry##*/}"
+          case "$aat_name" in (.|..|.aat-toolkit-complete) continue ;; esac
+          [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+          { [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] && [ -f "$AAT_OUT/$aat_name" ] && cmp -s "$aat_entry" "$AAT_OUT/$aat_name"; } || aat_owned=no
+        done
+      fi
+      [ "$aat_owned" = yes ] || {
+        echo "$AAT_PUBLISHED does not hold exactly the records and marker this job wrote; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
+  # on_success, not always: artifacts:paths cannot depend on a file, so a
+  # job that failed, for example because a consumer folder was at the
+  # published path, uploads nothing at all.
   artifacts:
-    when: always
+    when: on_success
     expire_in: 14 days
     paths:
       - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/
@@ -120,9 +146,12 @@ aat-verify:
   extends: .aat-toolkit
   # No earlier artifact is unpacked into the checkout, so it stays clean. The
   # evidence is written outside the checkout and copied into
-  # aat-toolkit-evidence only after every verify command has run, also when
-  # one of them failed, into the same per-pipeline folder as aat-inspect, by
-  # way of a staging folder that is renamed only after the marker is written.
+  # aat-toolkit-evidence only after every verify command has run, into the
+  # same per-pipeline folder as aat-inspect, by way of a staging folder that
+  # is renamed only after the marker is written. The job keeps the status of
+  # the verify command, so a failed Gradle task fails it; a failed job,
+  # whatever the reason, uploads nothing, and aat-gate, which needs this
+  # job, is not run. Its log keeps the verdict, failure class and exit code.
   needs:
     - job: aat-inspect
       artifacts: false
@@ -138,9 +167,38 @@ aat-verify:
           echo "complete: pipeline $CI_PIPELINE_ID" > aat-toolkit-evidence/.aat-toolkit-staging/.aat-toolkit-complete &&
           mv aat-toolkit-evidence/.aat-toolkit-staging "aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
       } || AAT_STATUS=1
-      exit "$AAT_STATUS"
+      # Every script item runs in one shell, so exit only on a failure; on
+      # success the check below must still run.
+      [ "$AAT_STATUS" = 0 ] || exit "$AAT_STATUS"
+    # The published folder must hold exactly what this job staged: a real
+    # folder, not a symbolic link, with this pipeline's marker and, for each
+    # record in $AAT_OUT, a regular file with the same bytes, and nothing
+    # else. A consumer folder at that path, from the checkout, the build or a
+    # process the build left running, fails the job here. Artifacts are
+    # uploaded only when the job succeeds, so it is never uploaded.
+    - |
+      AAT_PUBLISHED="aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID"
+      aat_owned=yes
+      { [ -d "$AAT_PUBLISHED" ] && [ ! -L "$AAT_PUBLISHED" ]; } || aat_owned=no
+      if [ "$aat_owned" = yes ]; then
+        { [ -f "$AAT_PUBLISHED/.aat-toolkit-complete" ] && [ ! -L "$AAT_PUBLISHED/.aat-toolkit-complete" ] && IFS= read -r aat_line < "$AAT_PUBLISHED/.aat-toolkit-complete" && [ "$aat_line" = "complete: pipeline $CI_PIPELINE_ID" ]; } || aat_owned=no
+        for aat_record in "$AAT_OUT"/*.json; do
+          [ -f "$AAT_PUBLISHED/${aat_record##*/}" ] || aat_owned=no
+        done
+        for aat_entry in "$AAT_PUBLISHED"/* "$AAT_PUBLISHED"/.*; do
+          aat_name="${aat_entry##*/}"
+          case "$aat_name" in (.|..|.aat-toolkit-complete) continue ;; esac
+          [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+          { [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] && [ -f "$AAT_OUT/$aat_name" ] && cmp -s "$aat_entry" "$AAT_OUT/$aat_name"; } || aat_owned=no
+        done
+      fi
+      [ "$aat_owned" = yes ] || {
+        echo "$AAT_PUBLISHED does not hold exactly the records and marker this job wrote; the job fails and nothing is uploaded" >&2
+        exit 1
+      }
+  # on_success, not always, for the same reason as aat-inspect.
   artifacts:
-    when: always
+    when: on_success
     expire_in: 14 days
     paths:
       - aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/

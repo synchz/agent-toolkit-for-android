@@ -32,7 +32,7 @@ template tests is in [ci.md](../ci.md#workflow).
      `.aat-toolkit` job for the stage, `AAT_TOOLKIT_SHA` and the image pinned
      by digest ([Including the GitLab template](../ci-templates.md#including-the-gitlab-template)).
      The inspect and verify jobs upload
-     `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`.
+     `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/` when they succeed.
 3. **Run the checks on Jenkins.**
    - Actor: an Android team with a Jenkins declarative pipeline.
    - Goal: archive per-build evidence without touching the project's own
@@ -87,10 +87,13 @@ each is checked by `scripts/test_ci_templates.py`.
   `aat-toolkit-evidence/pipeline-<CI_PIPELINE_ID>/`, which exists only after
   their own `mkdir aat-toolkit-evidence` succeeded, the records were copied
   into a staging folder and the `.aat-toolkit-complete` marker was written
-  there, when the staging folder is renamed to it; the gate job requires the
-  marker. A checkout that already has `aat-toolkit-evidence/` uploads none of
-  its files, a forged marker in it included, while the records a failed
-  verify job wrote are still uploaded.
+  there, when the staging folder is renamed to it; after the rename the job
+  checks that the folder holds exactly its marker and records, and its
+  artifacts use `when: on_success`; the gate job requires the marker. A
+  consumer folder at `aat-toolkit-evidence/` or at the published path,
+  committed or made during the job, fails the job and none of its files is
+  uploaded, a forged marker in it included. A failed job, a failed Gradle
+  task included, uploads nothing, and the gate job is not run.
 - On Jenkins, the toolkit copy and the records live in a run directory that
   `mktemp -d` creates per build in `$WORKSPACE_TMP`, named
   `aat-toolkit-run.<BUILD_TAG>.<random>` with an ownership mark naming the
@@ -258,6 +261,51 @@ the exact marker text. The structural test that the two Jenkins
 `test_gate_refuses_evidence_without_the_marker`, and the updated
 `JenkinsStructure.test_evidence_is_per_build_and_removed_only_when_owned`.
 
+A re-review of 91654d5 found that GitLab still uploaded a consumer folder at
+the published path. Both jobs declared `artifacts: when: always` with
+`paths: aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/`, and the runner
+collects that path when the job ends, whatever the marker says. The earlier
+reasoning, that a consumer would have to predict a future pipeline id, was
+wrong: the Gradle task runs with `CI_PIPELINE_ID` in its environment, so a
+build can make `aat-toolkit-evidence/pipeline-$CI_PIPELINE_ID/` during the
+job, and a committed folder needs only a guessed id. Reproduced in the
+simulated pipeline on 91654d5: a committed
+`aat-toolkit-evidence/pipeline-4242/private.json`, and the same folder made
+by the stub `gradlew`, with or without the exact marker text, made the job
+fail and was uploaded; a folder made after the template's `mkdir
+aat-toolkit-evidence` even let the job pass, because `mv` moved the staging
+folder into it. The fix: (a) `aat-inspect` and `aat-verify` now use
+`artifacts: when: on_success`, so a failed job uploads nothing; GitLab
+cannot make an upload depend on a file, so failure artifacts cannot be
+published safely. (b) After the rename each job checks, in a step that is
+the same in both jobs, that `pipeline-$CI_PIPELINE_ID` is a real folder,
+not a symbolic link, that holds this pipeline's marker and, for each record
+in `$AAT_OUT`, a regular file with the same bytes (`cmp -s`), and nothing
+else; otherwise the job fails with "nothing is uploaded". (c) The verify job
+still exits with the status of `aat verify`, so a failed Gradle task fails
+it; its log keeps the verdict, failure class and exit code, but its records
+are no longer uploaded. `aat-gate` needs `aat-verify`, so GitLab does not
+run it when verify fails, and the pipeline fails; if a project made verify
+`allow_failure`, the gate would run without the folder and fail at the
+marker check. No consumer file is moved, removed or overwritten. Regression
+tests in `scripts/test_ci_templates.py`, all on the real
+`pipeline-4242` path, each asserting that no consumer file is uploaded and
+that every consumer file is unchanged, with uploads modelled as GitLab does
+them (paths collected when the job ends, only on success with
+`on_success`, always with `always`):
+`GitLabPipelineRun.test_consumer_folder_at_the_published_path_before_the_job_uploads_nothing`,
+`test_consumer_folder_made_during_the_gradle_run_uploads_nothing`,
+`test_missing_completion_marker_uploads_nothing`,
+`test_forged_completion_marker_uploads_nothing` (it replaces
+`test_refused_directory_with_a_forged_marker_publishes_nothing`, which
+planted the marker in `.aat-toolkit-staging`),
+`test_publication_check_is_the_same_in_both_jobs`, the renamed
+`test_failing_gradle_task_fails_verify_and_uploads_nothing`, and the
+updated `test_gate_refuses_evidence_without_the_marker`, which now replaces
+the verify job with one that passes without writing the marker. The four
+new pipeline tests failed against the template of 91654d5. The Jenkins and
+GitHub templates are unchanged.
+
 ## Out of scope and known limits
 
 - No real provider pipeline run: the templates have not been run on GitHub
@@ -275,13 +323,15 @@ the exact marker text. The structural test that the two Jenkins
   `artifacts:paths`, which GitLab documents, its upload of the dot-named
   marker inside that folder and the order of `after_script` before the
   upload are also simulated.
-- On GitLab, a project that deliberately commits
-  `aat-toolkit-evidence/pipeline-<id>/` for the id a future pipeline will get
-  would have that folder uploaded by that pipeline, although the job fails:
-  the marker gate cannot stop it, because `artifacts:paths` cannot depend on
-  a file and the template does not move or remove a consumer's files. The
-  gate job would refuse such a folder without the marker, but it is not
-  reached because the job fails.
+- On GitLab, a failed `aat-inspect` or `aat-verify` job uploads nothing,
+  also when the Gradle task failed: its records are not kept as artifacts,
+  and only the job log shows the verdict, failure class and exit code. This
+  is deliberate, because `artifacts:paths` cannot depend on the marker, and
+  a consumer folder at the published path, which a build can make because
+  `CI_PIPELINE_ID` is in its environment, would otherwise be uploaded. The
+  check after the rename and the upload are separate steps of the runner,
+  so a process the build left running could still change the folder in
+  between; on a shell executor that is outside the trust model.
 - No native provider linter has run: `glab ci lint` for the GitLab template
   and the Jenkins `declarative-linter` for the Jenkinsfile were not run,
   locally or in the toolkit's CI. Their tests are skipped unless the tool is
