@@ -216,6 +216,8 @@ The commit after the merge changes only this page; after it,
 `python3 -m unittest scripts.test_reference_docs scripts.test_installation_docs`,
 `validate_toolkit.py` and `security-audit` were run again.
 
+`origin/beta` then moved to `149a745`, which was merged as `867ec45` (test lists, `docs/cli.md` and the regenerated manifest and SBOM conflicted; both sides were kept); on its tree the full suite ran 2969 tests, OK (skipped=1), and the validator, security audit and Ruff passed.
+
 CI run: see the pull request checks.
 
 Not run: a live Claude Code session and an Android project build.
