@@ -71,8 +71,11 @@ see [status.md](../status.md).
     references and budget violations.
 11. Real installed-plugin preload test P3 is executed on the supported Claude
     Code version, and native preload namespace behaviour is documented from
-    evidence. See Out of scope and known limits: this criterion is not met in
-    this change.
+    evidence. Met for subagent invocation: case P3 was run on Claude Code
+    2.1.332 with the toolkit as an installed plugin, and the result is in
+    [compatibility.md](../compatibility.md#orch-02-skill-wiring). Selecting
+    an agent as the session agent with `--agent` did not load its preloads;
+    see Out of scope and known limits.
 
 ## What was implemented
 
@@ -166,13 +169,17 @@ this work. The five agents that gained a preload are all below 18 KiB.
 
 ## Out of scope and known limits
 
-- **Case P3 was not run (BLOCKED).** This change was made in a session
-  without the Claude Code CLI, so no installed-plugin session loaded an
-  agent to show whether its preloaded skills, including the five new ones,
-  are in context. Acceptance criterion 11 is therefore not met, native
-  preload namespace behaviour is not documented from evidence, and the
-  preload names stay unqualified like the existing ones.
-  [compatibility.md](../compatibility.md) records the case as blocked.
+- **Preloads load for subagent invocation only.** In case P3, with the
+  toolkit as an installed plugin on Claude Code 2.1.332, each of the five
+  agents that gained a preload had its declared skills in context when it
+  ran as a subagent, and the unqualified preload names resolved to the
+  plugin's own skills. When the same plugin agent was selected as the
+  session agent with `--agent`, the skill bodies were not in the system
+  prompt. This change does not claim that `--agent` session selection
+  preloads skills.
+- Case P3 covered the five agents changed here, one Claude Code version and
+  the `local` install scope. The other 12 agents, other versions, the
+  `user` and `project` scopes and a remote marketplace were not run.
 - The validator now ends with "2 warning(s)" on the repository instead of
   "0 warning(s)". The terminal image in [user-guide.md](../user-guide.md),
   which shows 0 warnings, predates this change and was not regenerated.
@@ -212,17 +219,44 @@ rather than as one `unittest` command.
 The commit that adds this section changes only this file; the validator,
 the security audit and the feature docs check were repeated on it.
 
-Not run: case P3 or any other live Claude Code session (no Claude Code CLI in
-this environment), `claude plugin validate`, the CI workflow, the Python 3.11
+Not run in that environment: any live Claude Code session (no Claude Code
+CLI there), `claude plugin validate`, the CI workflow, the Python 3.11
 matrix, Gitleaks, Bandit, CodeQL and any Android build.
+
+### Case P3, installed-plugin preload
+
+Run on Claude Code 2.1.332 on Linux against commit `2251883`. The toolkit
+was installed from the local marketplace, scope `local`, into a scratch
+consumer directory, as plugin
+`agent-toolkit-for-android@agent-toolkit-for-android`, version
+`0.2.0-rc.1`. A headless session in that directory delegated to each agent
+as a subagent, and the subagent, told not to use tools, listed the skills
+whose full instructions were in its context and quoted one sentence from
+each.
+
+| Agent | Skills reported in context | Matches `skills:` |
+|---|---|---|
+| `android-architect` | `android-select-architecture`, `modularization` | yes |
+| `android-developer` | `fundamentals`, `viewmodel-stateflow`, `coroutines-patterns` | yes |
+| `android-release-engineer` | `shipping-and-launch`, `ci-cd-and-automation` | yes |
+| `feature-planner` | `planning-and-task-breakdown`, `feature-vertical-slice` | yes |
+| `wiring-impl` | `hilt-di`, `navigation` | yes |
+
+Each quoted sentence appears in the `SKILL.md` it was attributed to, and the
+`android-architect` subagent transcript contains the `modularization` skill
+body. The session that selected `android-architect` with `--agent` answered
+NONE. The quoted sentences are in
+[compatibility.md](../compatibility.md#orch-02-skill-wiring). The raw session
+outputs are kept outside the repository.
+
+Not run for P3: the other 12 agents, other Claude Code versions, the `user`
+and `project` install scopes and a remote marketplace.
 
 ## Follow-ups
 
-- Run case P3 on the supported Claude Code version with the toolkit
-  installed as a plugin, record the result in
-  [compatibility.md](../compatibility.md) and, if unqualified preload names
-  do not resolve, fix the declaration or binding without adding skill
-  ownership.
+- Decide whether the toolkit needs preloaded skills when an agent is
+  selected as the session agent with `--agent`, where case P3 showed they
+  are not loaded, and document the supported invocation path for users.
 - Decide whether `mobile-performance-reviewer` and
   `device-form-factor-reviewer` should move a preload to a conditional route
   to clear the `AAT-STRUCT-131` warnings, as a separate reviewed change.

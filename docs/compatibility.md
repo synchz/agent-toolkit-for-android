@@ -66,7 +66,7 @@ mean the asset was invoked. See the limits at the end of the smoke record.
 | `argument-hint` and `$ARGUMENTS` in a skill | Skill frontmatter field and argument substitution | Documented |
 | Agent at `.claude/agents/<name>.md` | Project subagent location | Documented |
 | Agent `tools` | Subagent tool allowlist | Documented |
-| Agent `skills` preload | Injects named skills at startup | Documented. Inside a plugin: not run (case P3, still blocked after ORCH-02) |
+| Agent `skills` preload | Injects named skills at startup | Documented. Inside an installed plugin: Observed for subagent invocation on 2.1.332 (case P3, ORCH-02); not loaded when the agent is selected with `--agent` |
 | Plugin manifest `.claude-plugin/plugin.json` | Optional; only `name` is required | Observed (loads, validates) |
 | Manifest `skills` set to `./.claude/skills/` | Adds a directory to the default `skills/` scan | Observed (loaded, named in answer) |
 | Manifest `agents` set to a list of `.md` files under `./.claude/agents/` | Replaces the default `agents/` scan | Observed (loaded, named in answer) |
@@ -112,8 +112,12 @@ were listed as read from their original folders.
   Documented.
 - **`skills:` preload inside a plugin.** The pages do not say whether an
   un-namespaced name such as `android-select-architecture` resolves to the
-  skill in the same plugin. Not run (case P3). Until it is, do not claim the
-  agent's preload works when installed as a plugin.
+  skill in the same plugin. Case P3 was run in ORCH-02 on Claude Code
+  2.1.332: with the toolkit as an installed plugin, the unqualified names
+  resolved to the plugin's own skills when the agent ran as a subagent.
+  When the same agent was selected as the session agent with `--agent`, the
+  skill bodies were not in context. See
+  [ORCH-02 skill wiring](#orch-02-skill-wiring) below.
 - **`claude plugin validate` does not catch broken skill frontmatter.** A copy
   with an unclosed flow-sequence line in `SKILL.md` frontmatter passed with
   exit 0, and the problem was not reported. This matches the 2.1.316 result
@@ -204,7 +208,8 @@ Consequences to settle in F01.04 and F01.05:
   instructions (https://code.claude.com/docs/en/memory). The result is in
   [verification/plugin-manifest.md](verification/plugin-manifest.md).
 - **Preload.** Run case P3 before telling users the agent's preload works as a
-  plugin.
+  plugin. Case P3 was later run in ORCH-02; see
+  [ORCH-02 skill wiring](#orch-02-skill-wiring).
 - **Validation.** Do not rely on `claude plugin validate` for frontmatter.
 
 ### F01.05 local distribution
@@ -220,7 +225,8 @@ Consequences to settle in F01.04 and F01.05:
   both namespaced names. Discovery only, no invocation. See
   [verification/plugin-distribution.md](verification/plugin-distribution.md).
 - Remote marketplace: not run.
-- Case P3 (agent preload as a plugin): still not run.
+- Case P3 (agent preload as a plugin): not run in F01.05. It was run later
+  in ORCH-02; see [ORCH-02 skill wiring](#orch-02-skill-wiring).
 
 ### ORCH-02 skill wiring
 
@@ -228,19 +234,46 @@ Consequences to settle in F01.04 and F01.05:
   `android-developer`, `android-release-engineer`, `feature-planner` and
   `wiring-impl`), from the wiring catalog `catalog/agent-wiring.v1.json`.
   The preload names stay unqualified (for example `modularization`, not
-  `agent-toolkit-for-android:modularization`), like the existing ones,
-  because no evidence yet shows which form an installed plugin resolves.
-- Case P3 (agent preload as a plugin): BLOCKED, not run. The work was done
-  in a session without the Claude Code CLI, so no installed-plugin session
-  could load an agent and report whether its preloaded skills were in
-  context. Native preload namespace behaviour is therefore still not
-  documented from evidence. Until P3 runs, do not claim that any agent's
-  preload, old or new, works when the toolkit is installed as a plugin.
-- When P3 runs, record the Claude Code version, the install scope, the
-  agent, the preload names and whether each skill's content was in the
-  agent's context. If unqualified names do not resolve, change the
-  declaration or binding of the existing routes only; adding new skill
-  ownership is out of scope (ADR 002, Risks).
+  `agent-toolkit-for-android:modularization`), like the existing ones.
+- Case P3 (agent preload as an installed plugin): run, Observed for
+  subagent invocation.
+  - Setup: Claude Code 2.1.332 on Linux. The toolkit at commit `2251883`
+    was installed from the local marketplace, scope `local`, into a scratch
+    consumer directory. Plugin id
+    `agent-toolkit-for-android@agent-toolkit-for-android`, version
+    `0.2.0-rc.1`, `gitCommitSha` `2251883ea104f88f9bec095f023d5db1212f3b84`.
+  - Method: a headless session in the consumer directory was asked to
+    delegate to each plugin agent as a subagent. The subagent was told not
+    to use tools and to list the skills whose full instructions were already
+    in its context, quoting one sentence from each.
+  - Results for the five agents that gained a preload in ORCH-02:
+
+    | Agent | Skills reported in context | Sentence quoted, and the skill it is from |
+    |---|---|---|
+    | `android-architect` | `android-select-architecture`, `modularization` | "A second module with one consumer and no build gain is not worth it." (`modularization`) |
+    | `android-developer` | `fundamentals`, `viewmodel-stateflow`, `coroutines-patterns` | "Keep asynchronous Kotlin work scoped, cancellable, main-safe and testable." (`coroutines-patterns`) |
+    | `android-release-engineer` | `shipping-and-launch`, `ci-cd-and-automation` | "A workflow file that parses is structurally valid only." (`ci-cd-and-automation`) |
+    | `feature-planner` | `planning-and-task-breakdown`, `feature-vertical-slice` | "A green unit suite does not show the feature works in the app" (`feature-vertical-slice`) |
+    | `wiring-impl` | `hilt-di`, `navigation` | "Pass ids, not whole objects" (`navigation`) |
+
+    Each reported set matches the agent's `skills:` declaration, and each
+    quoted sentence appears in the named `SKILL.md`. For
+    `android-architect`, the subagent transcript also contains the body of
+    the `modularization` skill, with its base directory in the local
+    marketplace source checkout, and attributes the agent to the plugin
+    `agent-toolkit-for-android`.
+  - Namespace behaviour: unqualified preload names resolve to the skills of
+    the same installed plugin when the agent runs as a subagent. No
+    declaration change is required.
+  - Limit: when the same plugin agent was selected as the session agent with
+    `--agent`, the skill bodies were not in the system prompt and the
+    session answered NONE. Do not claim that `--agent` session selection
+    preloads skills. The preload path observed to work is subagent
+    invocation.
+  - Not run: other Claude Code versions, the `user` and `project` install
+    scopes, a remote marketplace, the 12 agents whose preloads did not
+    change in ORCH-02, and any measurement of the context size the preloads
+    use.
 - The validator measures preload size as the UTF-8 byte length of the
   complete `SKILL.md` files (AAT-STRUCT-131 to AAT-STRUCT-133). A byte count
   is not a token count; real context consumption is measured in ORCH-06.
