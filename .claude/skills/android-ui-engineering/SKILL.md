@@ -9,8 +9,14 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Implement one screen from a screen contract whose status is `ready` (see the
-`ui-from-image` skill and `aat ui`). Without a ready contract, stop and build
+`ui-from-image` skill and `python3 -I -B <toolkit>/scripts/aat.py ui`). Without a ready contract, stop and build
 one first.
 
 ## Rules
@@ -56,8 +62,8 @@ one first.
    `compose-ui-testing-patterns` skill: Compose UI tests for Compose, Espresso
    with ViewMatchers for XML.
 5. Report what changed, which values are still inferred, and which checks are
-   still to run: the unit and UI tests, `aat ui-test` and, when there are
-   reference images, `aat visual-diff`. Do not claim the screen builds, runs
+   still to run: the unit and UI tests, `python3 -I -B <toolkit>/scripts/aat.py ui-test` and, when there are
+   reference images, `python3 -I -B <toolkit>/scripts/aat.py visual-diff`. Do not claim the screen builds, runs
    or matches a design until those ran.
 
 ## Routing other UI work
@@ -78,5 +84,5 @@ work. Route the parts it does not own:
 | Interaction and visual tests | `compose-ui-testing-patterns` and `mobile-verification` skills |
 
 Verification stays the same: `./gradlew :<module>:assembleDebug`, the UI
-tests of the screen, and `aat ui-test --root . --input <request.json>` for the
+tests of the screen, and `python3 -I -B <toolkit>/scripts/aat.py ui-test --root . --input <request.json>` for the
 interaction and accessibility gates.

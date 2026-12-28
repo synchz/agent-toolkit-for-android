@@ -93,7 +93,7 @@ EXPECTED = {
                                   ev(SINGLE_MAIN, 3, "compose-import"))),
     },
     "multi-groovy": {
-        ":": no_src(), ":core": no_src(), ":feature": no_src(),
+        ":": no_src(),
         ":app": row(java=["main/java/com/example/groovy/MainActivity.java",
                           "test/java/com/example/groovy/MainActivityTest.java"],
                     layouts=["main/res/layout/activity_main.xml"], base=GROOVY_APP),
@@ -105,7 +105,7 @@ EXPECTED = {
             layouts=["main/res/layout/fragment_home.xml"], base=GROOVY_HOME),
     },
     "multi-kts": {
-        ":": no_src(), ":core": no_src(),
+        ":": no_src(),
         ":app": row(kotlin=["main/kotlin/com/example/kts/App.kt",
                             "test/kotlin/com/example/kts/AppTest.kt",
                             "testDebug/kotlin/com/example/kts/DebugOnlyTest.kt"], base=KTS_APP),

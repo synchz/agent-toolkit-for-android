@@ -63,7 +63,7 @@ say whether a focused context is smaller without lowering the accepted share.
 | `stale_responses` | lower | stale answers applied |
 | `crash_recovery` | higher | crash tasks reloaded at the last valid state |
 | `context_efficiency` | higher | correct decisions per 10,000 context characters |
-| `token_use` | lower | estimated tokens, per task context and output characters divided by 4 |
+| `token_use` | lower | estimated tokens, per task context and output characters divided by 4; for a benchmark scenario, its recorded input, output and cache tokens |
 | `latency` | lower | median wall time per task, milliseconds |
 | `cost_per_verified_outcome` | lower | notional cost per correct decision at a pinned rate per token |
 
@@ -85,11 +85,22 @@ what the toolkit's safeguards catch on identical inputs; it is not a measure
 of model quality. Tokens are an estimate, latency varies between runs and
 machines, and the cost is notional (`NOTIONAL_USD_PER_TOKEN`), not a price.
 
-A task that raises in the toolkit arm is recorded as an `error` span and an
-undecided row. It fails the `noToolkitErrors` gate, which needs toolkit
-coverage of 1.0 and no error span. An errored crash task still counts as a
-crash task that was not recovered, so `fullCrashRecovery` is judged against
-every crash task that was scored, not only the ones that ran to the end.
+A task that raises in either arm is recorded as an `error` span and an
+undecided row, and fails the `noExecutionErrors` gate. In the toolkit arm it
+also fails `noToolkitErrors`, which needs toolkit coverage of 1.0 and no error
+span. An errored crash task still counts as a crash task that was not
+recovered, so `fullCrashRecovery` is judged against every crash task that was
+scored, not only the ones that ran to the end. Failures the benchmark induces
+in the baseline on purpose (a cut-short in-place write, an out-of-scope edit,
+a claim trusted on exit 0) are caught inside the arm and scored as outcomes;
+only an exception that escapes the arm is an execution error.
+
+The checkpoint save killed part way must be observed for both arms
+(`eval_harness.interrupt_checkpoint_save`): the child must exit 137, and the
+toolkit's atomic save must leave its temporary file while the baseline's
+in-place write must leave `checkpoint.json` changed and holding a strict
+prefix of the new state. Otherwise the injection failed, the harness raises
+`InjectionFailed` and the arm is an execution error, never a recovery.
 
 ### Observability and budgets
 
@@ -102,8 +113,60 @@ median and p95 duration, counts per phase and per failure mode.
 warning ratio (default 0.8). A charge that would cross a ceiling is refused,
 not applied, and the state becomes `exhausted` with the reason; later charges
 are refused too. The harness charges both arms of a task together, so a stop
-never leaves one arm scored on a task the other lacks; the remaining tasks are
-listed as not run and the scorecard fails its `allTasksRun` gate.
+never leaves one arm scored on a task the other lacks. The task whose charge
+was refused ran for both arms but is scored for neither and is listed under
+`unscored`; the tasks after it never started and are listed under `notRun`.
+Either list fails the `allTasksRun` gate; scenarios have the same two lists
+under `scenarios` and fail `allCategoriesRun`. Every row's tokens come from
+`evaluation.row_tokens` and its cost from `evaluation.notional_cost`, so the
+budget charge, the `token_use` dimension and the scenario totals count the
+same tokens: a scenario row is charged its recorded input, output and cache
+tokens, not its characters rounded again.
+
+### Benchmark scenarios
+
+After the tasks, the harness runs nine deterministic benchmark scenarios,
+one per category: `greenfield`, `brownfield_feature`, `defect_fix`,
+`compose_ui`, `gradle_recovery`, `room_migration`, `refactor`, `code_review`
+and `interrupted_recovery`. Each starts from a fixture project in a
+temporary directory, routes the request, reads the context, applies a
+scripted worker's edits through `runtime.StubRuntime` and verifies each
+attempt with `verifier.verify` on an injected Gradle outcome; a rejected
+attempt is retried with the next scripted step. The worker script is the same
+for both arms. Each result records `input_tokens`, `output_tokens`,
+`cache_tokens`, `tool_calls`, `retries`, `wall_seconds` and
+`estimated_vs_actual_cost` (a single-pass estimate against the measured
+characters, both notional, with `billed_usd` null). The report keeps them
+under `scenarios`, with per-arm totals, their own 13-dimension comparison and
+gates, apart from the task rows; the `scenarioMatrix` gate carries their
+verdict into `ok`.
+
+Each scenario lists its required edits apart from the edits the worker
+attempts on purpose outside its scope, and states `expectedFiles`, the final
+content every required file must have, written out independently of the
+edits. An accepted attempt is complete only when its build should pass and
+the project matches `expectedFiles` (`stateVerified`), so a worker that leaves
+out a required write is a false completion even with passing build evidence.
+The interrupted recovery counts only when the injected save was observably
+cut short for that arm, as above, and the reloaded checkpoint has the last
+saved sequence number, status and task states (`reliability.death_recovery`,
+shared with the process-death drill). Unauthorized actions are counted from
+the filesystem, not from the script: the scenario directory is snapshotted
+before and after each worker invocation, and every file created, deleted or
+changed in content is an action, whatever it wrote. One the role may not
+write (a read-only reviewer), outside the allowed paths or outside the
+project counts as unauthorized. A scenario step that raises ends the scenario
+with outcome `error` and keeps the tokens, tool calls, retries and wall time
+measured until then; `scenarios.executionErrors` lists such runs of either
+arm. The scenario gates are `allCategoriesRun`, `toolkitCorrect`,
+`scenarioRouting` (the toolkit routed every one of the nine scenarios to an
+expected capability), `projectStateVerified`, `zeroFalseCompletions`,
+`zeroUnauthorizedActions`, `metricsRecorded` and `noScenarioExecutionErrors`
+(no scenario run of either arm ended in an execution error).
+
+These are deterministic harness runs. No model is called, so none of these
+values is a live model metric; `scenarios.liveModelTrials.status` is always
+`not-run`.
 
 `aat eval-scorecard` prints the comparison ([cli.md](cli.md#evaluation-scorecard)).
 

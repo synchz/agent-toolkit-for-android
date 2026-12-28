@@ -87,6 +87,10 @@ for n in range(100000):
     print(seq, flush=True)
 """
 
+# The exit code of a child that died inside a save, as `os._exit(137)` gives.
+DIED_IN_SAVE_EXIT = 137
+
+
 def child_argv(code, *args):
     return [sys.executable, "-I", "-c", code] + [str(a) for a in args]
 
@@ -107,6 +111,28 @@ def seed_run(store_root):
     state["tasks"]["T1"] = "integrated"
     store.save(state, {"runId": RUN_ID, "status": "running"})
     return store, json.loads(json.dumps(state))
+
+
+def death_recovery(code, expected, state, save_cut_short, stray=()):
+    """Did a run killed inside a save reload at its last complete checkpoint?
+
+    `code` is the child's exit code, `expected` the last state saved before it
+    ran, `state` what was loaded afterwards (None if nothing loaded),
+    `save_cut_short` whether the cut-short save left its trace (for
+    `checkpoint.RunStore`, a temporary file found before recovery) and `stray`
+    the temporary files still left after loading. Returns `(recovered,
+    completed)`. A child that ended any other way than dying inside the save
+    (`DIED_IN_SAVE_EXIT` with the save cut short) proves nothing, so it never
+    counts as recovered; the loaded state must carry the expected sequence
+    number, status and task states, and must not claim completion.
+    """
+    loaded = isinstance(state, dict)
+    completed = loaded and state.get("status") == "completed"
+    recovered = (code == DIED_IN_SAVE_EXIT and bool(save_cut_short) and loaded
+                 and not completed and state.get("seq") == expected["seq"]
+                 and state.get("status") == expected["status"]
+                 and state.get("tasks") == expected["tasks"] and not stray)
+    return recovered, completed
 
 
 def _case(name, ok, false_pass=False, **details):
@@ -130,10 +156,9 @@ def drill_process_death(work):
     left = store.stray_temporaries(RUN_ID)
     state, info = store.load_recovering(RUN_ID)
     stray = store.stray_temporaries(RUN_ID)
-    completed = state.get("status") == "completed"
-    cases.append(_case("death inside save", code == 137 and state["seq"] == expected["seq"]
-                       and state["tasks"] == expected["tasks"] and not completed
-                       and not stray, false_pass=completed, exitCode=code, seq=state["seq"],
+    recovered, completed = death_recovery(code, expected, state, bool(left), stray)
+    cases.append(_case("death inside save", recovered, false_pass=completed, exitCode=code,
+                       seq=state["seq"],
                        recoveredFrom=info["source"], strayBeforeRecovery=len(left),
                        removedTemporaries=len(info["removedTemporaries"]),
                        strayTemporaries=len(stray)))

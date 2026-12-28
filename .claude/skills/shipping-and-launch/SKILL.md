@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Take a build from merged to released with evidence for each gate. This
 skill does not upload to Play or publish artifacts itself; it prepares the
 build, the checks and the plan, and the user runs publication. CI pipeline
@@ -20,7 +26,7 @@ production, r8-analyzer, release-kotlin-library.
 
 ## Procedure
 
-1. Production readiness (production): run `aat inspect --root .` and confirm
+1. Production readiness (production): run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and confirm
    the release build type has `isMinifyEnabled = true`,
    `isShrinkResources = true`, `isDebuggable = false`, no debug-only
    dependencies, crash reporting and mapping upload configured, and a
@@ -52,7 +58,7 @@ production, r8-analyzer, release-kotlin-library.
 6. Play policy and target API (play-policy-insights):
    - `targetSdk` must meet the current Play requirement; check the current
      Play Console deadline and plan behavior changes with
-     `aat workflow-plan W09`.
+     `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09`.
    - Check sensitive permissions (SMS, call log, all files access, exact
      alarm, background location, foreground service types, accessibility,
      `QUERY_ALL_PACKAGES`) against their declaration forms.
@@ -105,7 +111,7 @@ Run in the invoking session and record each exit code:
 - `./gradlew apiCheck` proves a library's public API matches the committed dump.
 - `./gradlew publishToMavenLocal` proves publication metadata without
   publishing.
-- `aat verify --root . --gradle-task :app:bundleRelease --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :app:bundleRelease --criterion <id> --revision <sha>`
   seals the evidence.
 
 A built bundle is not a tested release; a device run of the release build

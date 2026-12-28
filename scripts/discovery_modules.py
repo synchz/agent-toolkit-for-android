@@ -342,6 +342,19 @@ def _module(ctx, path, directory, declared, explicit, missing_at):
     }
 
 
+def _implied_folder(module, named):
+    """True for a parent of an included module, such as :core for
+    include(":core:domain"), that is neither included nor given a projectDir
+    and whose directory is known to hold no build file. It is only a folder,
+    so it is not listed as a module. A parent with a build file, or whose
+    build file cannot be known, is kept."""
+    if named or module["path"] == ROOT_PATH:
+        return False
+    build = module["buildFile"]
+    return build["status"] == "not-detected" or (
+        build["status"] == "unknown" and build["reason"] == "module-directory-missing")
+
+
 def _root_only(ctx, root, reason):
     unknown = core.observation("unknown", reason=reason)
     return ({"projectName": unknown, "moduleInventory": unknown},
@@ -366,19 +379,23 @@ def discover_settings(ctx, workspace):
     parser.parse()
 
     paths = sorted({ROOT_PATH} | set(parser.declared))
-    limited = len(paths) > core.MAX_ITEMS
-    if limited:
-        paths = paths[:core.MAX_ITEMS]
-        ctx.note_limit(path, "More than %d modules are declared; only the first %d by path "
-                       "are listed." % (core.MAX_ITEMS, core.MAX_ITEMS))
+    limited = False
     modules = []
     memo = {}
     for module in paths:
         declared = parser.declared.get(module, [])
         directory = _module_directory(module, root, parser.directories, memo)
         missing_at = (path, min(e["line"] for e in declared)) if declared else None
-        modules.append(_module(ctx, module, directory, declared + parser.overrides.get(
-            module, []), module in parser.explicit, missing_at))
+        entry = _module(ctx, module, directory, declared + parser.overrides.get(
+            module, []), module in parser.explicit, missing_at)
+        if _implied_folder(entry, module in parser.explicit or module in parser.directories):
+            continue
+        if len(modules) == core.MAX_ITEMS:
+            limited = True
+            ctx.note_limit(path, "More than %d modules are declared; only the first %d by "
+                           "path are listed." % (core.MAX_ITEMS, core.MAX_ITEMS))
+            break
+        modules.append(entry)
 
     if parser.dynamic:
         inventory = core.observation("unknown", reason="dynamic-include")

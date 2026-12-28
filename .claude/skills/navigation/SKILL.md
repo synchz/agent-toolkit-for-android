@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Add or change destinations, arguments, back behavior and incoming links. This
 skill does not design screens (see `android-ui-engineering`) or pane layouts
 (see `adaptive`).
@@ -80,7 +86,7 @@ Record the exit code of each command:
 - `adb shell pm get-app-links com.example.<app>` shows the verification
   state; `adb shell pm verify-app-links --re-verify com.example.<app>`
   repeats it.
-- `aat ui-test --root . --input <request.json>` fails dead navigation targets.
+- `python3 -I -B <toolkit>/scripts/aat.py ui-test --root . --input <request.json>` fails dead navigation targets.
 
 App Link verification needs the published file and a release-signed build;
 report it as not run otherwise.

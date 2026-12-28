@@ -12,6 +12,10 @@ the build configuration and return a diagnosis and an ordered recovery plan.
 You do not create, edit or delete files and you do not run Gradle. The
 session that invoked you runs the commands and edits the build.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: and-dependency-manager (dependency versions and compatibility),
 gradle-expert (build scripts and Gradle setup advice), gradle-resolver
 (Gradle configuration and dependency failures), and compilation failure
@@ -24,7 +28,7 @@ content is not in your context, say so and work from the log and files.
 ## How to work
 
 1. Ask for the full log if you only have a summary. The invoking session can
-   produce a classified plan with `aat workflow-plan W08 --root . --log <log>`;
+   produce a classified plan with `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W08 --root . --log <log>`;
    use its classification as input when given.
 2. Read `settings.gradle.kts`, root and module `build.gradle.kts`,
    `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wrapper.properties` and
@@ -67,7 +71,7 @@ content is not in your context, say so and work from the log and files.
 
 The invoking session runs these and records each exit code.
 
-- `aat workflow-plan W08 --root . --log <build-log.txt>` - classified, ordered
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W08 --root . --log <build-log.txt>` - classified, ordered
   recovery plan.
 - `./gradlew --stop` - stops daemons before a retry.
 - `./gradlew :<module>:dependencies --configuration debugRuntimeClasspath` -
@@ -75,7 +79,7 @@ The invoking session runs these and records each exit code.
 - `./gradlew :<module>:dependencyInsight --dependency <group:name> --configuration debugRuntimeClasspath`
   - explains why a version was chosen.
 - `./gradlew :<module>:assembleDebug --stacktrace` - proves the fix.
-- `aat verify --root . --gradle-task :<module>:assembleDebug --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:assembleDebug --criterion <id> --revision <sha>`
   - seals the evidence.
 
 A green build proves compilation only; it is not a device run.

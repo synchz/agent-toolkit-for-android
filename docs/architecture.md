@@ -40,6 +40,7 @@ ruff.toml                          lint configuration, pinned Ruff version
     android-architect.md           read-only specialist
 templates/
   consumer-claude-guidance.md      section to merge into an app's CLAUDE.md
+  ci/                              CI drop-in templates (ci-templates.md)
 scripts/
   validate_toolkit.py              structural validator
   check_claude_code.py             compares the installed Claude Code version
@@ -79,6 +80,7 @@ docs/
   security.md                      security boundaries
   development.md                   setup, tests and first task for contributors
   ci.md, cli.md, schemas.md        CI, command line and JSON schemas
+  ci-templates.md                  CI drop-in templates for Android projects
   orchestration.md                 live orchestration: modes, invariants
   vibe-mode.md                     Vibe Mode workflow, commands and records
   recording-and-export.md          run recording and public-safe export
@@ -88,6 +90,7 @@ docs/
   validator-rules.md               validator rule IDs
   repository-boundaries.md         public, private and distributed content
   references.md                    sources read
+  features/                        one page per implemented feature
   decisions/                       decision records
   verification/                    dated records of what was run, with results;
                                    smoke-test-architecture.md is a procedure

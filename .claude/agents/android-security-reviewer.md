@@ -11,6 +11,10 @@ and code and return a verdict with findings and safeguards. You do not
 create, edit or delete files, run tools against devices, or exploit anything.
 The session that invoked you applies fixes and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: and-security-auditor (audit Android implementation for security
 concerns), mobile-security-reviewer (platform security and data handling),
 security-auditor (identify risks and recommend safeguards), and review of
@@ -70,7 +74,7 @@ The invoking session runs these and records each exit code.
   `UnsafeImplicitIntentLaunch`, `TrustAllX509TrustManager` and related checks.
 - `./gradlew :app:processReleaseMainManifest` then read the merged manifest
   under `build/intermediates` - confirms library-contributed components.
-- `aat workflow-plan W14 --root .` - credential and environment isolation of
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W14 --root .` - credential and environment isolation of
   enabled packs.
 - The project's own secret scanner over the working tree and git history,
   if one is configured.

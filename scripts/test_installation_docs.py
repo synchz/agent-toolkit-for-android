@@ -907,6 +907,17 @@ class OnboardingDocsTests(unittest.TestCase):
         self.assertEqual(len(run), 1, run)
         self.assertLessEqual(set(run[0].split()[3:]), set(expected.split()[3:]))
 
+    def test_ci_checks_job_timeout_is_45_minutes_and_documented(self):
+        # A slow runner once hit a 30-minute limit; the suite is not sharded.
+        workflow = self.read(CI_WORKFLOW)
+        job = re.search(r"^  checks:\n(.*?)(?=^  \S|\Z)", workflow, re.M | re.S)
+        self.assertIsNotNone(job)
+        limits = re.findall(r"^    timeout-minutes: (\d+)$", job.group(1), re.M)
+        self.assertEqual(limits, ["45"])
+        ci_page = " ".join(self.read(ROOT / "docs" / "ci.md").split())
+        self.assertIn("45-minute limit per job", ci_page)
+        self.assertNotIn("30-minute limit", ci_page)
+
     def test_code_span_paths_exist(self):
         for page in onboarding_pages():
             for path in CODE_PATH.findall(self.read(page)):

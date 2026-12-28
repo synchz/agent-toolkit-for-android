@@ -169,14 +169,12 @@ MULTI_GROOVY = (
          plugin(KOTLIN_ANDROID, "", True, legacy(G_APP, 2))],
         (ns(G_APP, 6, "com.example.groovy"), compile_sdk(G_APP, 7, "34"),
          min_sdk(G_APP, 9, "21"), target_sdk(G_APP, 10, "34"))),
-     ":core": NOT_PRESENT,
      ":core:data": script(G_DATA, det("android-library", by_id(G_DATA, 2)), [
          plugin(LIB, "", True, by_id(G_DATA, 2)),
          plugin(KAPT, "", True, by_id(G_DATA, 4)),
          plugin(KOTLIN_ANDROID, "", True, by_id(G_DATA, 3))],
         (ns(G_DATA, 7, "com.example.groovy.data"), compile_sdk(G_DATA, 8, "34"),
          NOT_DECLARED, NOT_DECLARED)),
-     ":feature": NOT_PRESENT,
      ":feature:home": script(G_HOME, det("android-library", by_id(G_HOME, 2)), [
          plugin(LIB, "", True, by_id(G_HOME, 2))],
         (ns(G_HOME, 5, "com.example.groovy.home"), compile_sdk(G_HOME, 6, "34"),
@@ -212,7 +210,6 @@ MULTI_KTS = (
          plugin(KOTLIN_ANDROID, "2.0.21", True, alias(APP, 3))],
         (ns(APP, 9, "com.example.kts"), unk("not-literal", ev(APP, 10, "android-compile-sdk")),
          min_sdk(APP, 12, "26"), NOT_DECLARED)),
-     ":core": NOT_PRESENT,
      ":core:network": script(NET, unk("convention-plugin", by_id(NET, 2)), [
          plugin("kts.android.library", "", True, by_id(NET, 2))]),
      ":core:storage": script(STORE, det("android-library", alias(STORE, 2)), [

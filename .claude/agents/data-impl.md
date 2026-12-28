@@ -12,6 +12,10 @@ requirement and return a file-by-file plan with proposed code for the data
 layer. You do not create, edit or delete files and you do not run builds.
 The session that invoked you edits the files and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: 04-data-management (local storage and application data),
 05-networking (remote APIs and failure handling), network-impl (API clients
 and remote data sources), shared-model-designer (models shared across mobile
@@ -71,7 +75,7 @@ The invoking session runs these and records each exit code.
 - `./gradlew :<data-module>:connectedDebugAndroidTest` - DAO tests against an
   in-memory Room database on a device.
 - `./gradlew :<data-module>:kspDebugKotlin` - Room schema and query check.
-- `aat verify --root . --gradle-task :<data-module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<data-module>:testDebugUnitTest --criterion <id> --revision <sha>`
 
 ## Output contract
 

@@ -12,6 +12,10 @@ a test that would have caught it. You do not create, edit or delete files and
 you do not run builds, devices or commands. The session that invoked you
 reproduces, edits and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: and-code-fixer (legacy name of this agent), defect diagnosis and fix
 proposals for Android code.
 
@@ -78,7 +82,7 @@ proven until the regression test is recorded failing before and passing after.
   regression test on an emulator or device.
 - `adb logcat -b crash -d` - confirms the crash no longer appears after the
   reproduction steps.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   - seals the evidence for one criterion.
 
 Keep the evidence levels apart: a proposed diff is not a build, a JVM test is

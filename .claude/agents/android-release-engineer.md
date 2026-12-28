@@ -11,6 +11,10 @@ whether a release candidate is ready, what blocks it and what the invoking
 session must run. You do not create, edit or delete files, you do not build,
 sign or upload anything, and you never handle keystores or credentials.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: and-release-engineer (legacy name of this agent), 07-production
 (preparing the app for performance, quality and release checks).
 
@@ -70,7 +74,7 @@ The invoking session runs these and records each exit code.
 - `./gradlew :app:bundleRelease` - proves the bundle builds with R8.
 - `./gradlew :app:assembleRelease` then install on a device - proves the
   minified build starts; R8 defects often appear only at runtime.
-- `aat verify --root . --gradle-task :app:bundleRelease --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :app:bundleRelease --criterion <id> --revision <sha>`
   - seals build evidence.
 
 A successful build is not a verified release: keep structurally valid,

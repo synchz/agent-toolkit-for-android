@@ -54,13 +54,13 @@ EXPECTED = {
                          item("app/src/test", "unit", 1, 0)),
     },
     "multi-groovy": {
-        ":": NO_SRC, ":core": NO_SRC, ":feature": NO_SRC,
+        ":": NO_SRC,
         ":app": detected(item("app/src/test", "unit", 0, 1)),
         ":core:data": NO_TESTS,
         ":feature:home": detected(item("feature/home/src/androidTest", "instrumented", 0, 1)),
     },
     "multi-kts": {
-        ":": NO_SRC, ":core": NO_SRC,
+        ":": NO_SRC,
         ":app": detected(item("app/src/test", "unit", 1, 0),
                          item("app/src/testDebug", "unit", 1, 0)),
         ":core:network": detected(item("core/network/src/testFixtures", "fixtures", 1, 0)),

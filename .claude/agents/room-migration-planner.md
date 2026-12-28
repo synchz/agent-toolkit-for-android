@@ -12,6 +12,10 @@ exported schemas and return a migration plan with proposed code and tests.
 You do not create, edit or delete files and you do not run builds. The
 session that invoked you edits the files and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: room-migration-planner (plan Room schema changes while preserving
 existing data).
 
@@ -64,13 +68,13 @@ content is not in your context, say so and work from the project files.
 
 The invoking session runs these and records each exit code.
 
-- `aat workflow-plan W09 --root . --input <migration.json>` with kind `room` -
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09 --root . --input <migration.json>` with kind `room` -
   staged plan with checkpoints and rollback.
 - `./gradlew :<data-module>:kspDebugKotlin` - generates and validates the new
   schema JSON.
 - `./gradlew :<data-module>:connectedDebugAndroidTest` - runs
   `MigrationTestHelper` tests on a device or emulator.
-- `aat verify --root . --gradle-task :<data-module>:connectedDebugAndroidTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<data-module>:connectedDebugAndroidTest --criterion <id> --revision <sha>`
 
 A schema that compiles is not a tested migration; report the level reached.
 

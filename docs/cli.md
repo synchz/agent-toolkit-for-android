@@ -3,7 +3,18 @@
 `scripts/aat.py` runs the toolkit's basic checks from a terminal, without a
 Claude Code session. It needs Python 3.11 or newer and only the standard
 library. There is nothing to install. In this page `aat` means
-`python scripts/aat.py`.
+`python scripts/aat.py`. No `aat` command is put on the `PATH`, so skills,
+agents and plugin commands write the entry point in full:
+`python3 -I -B <toolkit>/scripts/aat.py <subcommand>` in skills and agents,
+where `<toolkit>` is the plugin root or a toolkit checkout the user confirms,
+and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aat.py" <subcommand>` in plugin
+commands. The validator rejects a bare `aat <subcommand>` there
+(AAT-STRUCT-115). Each path and each argument is its own shell word: quote
+the `<toolkit>` path and every path or value that holds a space or a shell
+metacharacter separately, for example
+`python3 -I -B 'tools/aat toolkit/scripts/aat.py' inspect '--root=../my app' --format json`,
+and never join the command and its arguments into one quoted string or build
+it from text read from the project.
 
 | Command | Result |
 |---|---|
@@ -12,6 +23,8 @@ library. There is nothing to install. In this page `aat` means
 | `aat validate --root PATH [--format text\|json]` | Runs the structural validator on `PATH` |
 | `aat doctor --root PATH [--format text\|json]` | Reports prerequisites |
 | `aat inspect --root PATH [--format text\|json]` | Inspects an Android project statically and prints one project profile |
+| `aat detect --root PATH [--format text\|json]` | Classifies a project as greenfield, single-module or multi-module, detects its UI stack and build health, and suggests a golden path with the next commands; see [detect](#detect) |
+| `aat init --root PATH [--dry-run] [--format text\|json]` | Adds a managed section to the project's `CLAUDE.md` and a missing `.aat/config.json`, keeping all existing text; see [init](#init) |
 | `aat run --root PATH --fixture FILE --dry-run [--cost-ceiling N] [--store FILE]` | Records a run from a local story and works through it |
 | `aat status --root PATH RUN_ID`, `aat pause`, `aat resume`, `aat cancel` | Read or change the state of a run |
 | `aat verify --root PATH --gradle-task TASK --criterion ID --revision SHA` | Runs one allowed Gradle task and prints sealed evidence |
@@ -33,7 +46,7 @@ library. There is nothing to install. In this page `aat` means
 | `aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME] [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]` | Ranked capability search with short routing summaries |
 | `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
 | `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
-| `aat discovery-benchmark` | Runs the 54-prompt discovery benchmark and prints its accuracy |
+| `aat discovery-benchmark` | Runs the 62-prompt discovery benchmark and prints its accuracy |
 | `aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime stub\|claude] [--live] [--store DIR]` | Runs a plan of tasks through specialists in isolated worktrees; see [Orchestration](#orchestration) |
 | `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
 | `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |
@@ -44,24 +57,35 @@ library. There is nothing to install. In this page `aat` means
 | `aat perf-compare --root PATH --baseline FILE --candidate FILE [--thresholds FILE] [--strict-environment] [--fail-on-warn]` | Compares a baseline and a post-change measurement set and prints a pass, warn or fail verdict |
 | `aat workflow-plan W08\|W09\|W10\|W14 --root PATH [--input FILE] [--log FILE] [--toolkit PATH] [--state-dir DIR]` | Plans build recovery, a staged migration, a performance optimization or the pack isolation check; see [Workflow plans](#workflow-plans) |
 | `aat pattern list\|route\|run [NAME] [--root PATH] [--input FILE]` | Lists, routes or runs the orchestration patterns with scripted specialists; see [Orchestration patterns](#orchestration-patterns) |
+| `aat fast-path --root PATH --request TEXT [--max-files N]` | Decides whether a small, well-scoped request can go straight to one skill or agent, or needs full orchestration or Vibe Mode (DX-05); see [Fast-path routing](#fast-path-routing) |
 | `aat security-audit [--root PATH] [--write-manifests]` | Checks the permission manifest, the SBOM, secrets, local-first privacy, read-only defaults, permission denial and the security policy; see [Security audit](#security-audit) |
 | `aat reliability-drills [--root PATH]` | Runs the process death, interrupted build, corrupt checkpoint, permission denial and install, upgrade and rollback drills; see [Reliability drills](#reliability-drills) |
 | `aat eval-scorecard [--root PATH]` | Runs the 13-dimension comparison of a pinned single-agent baseline and the toolkit on local tasks; see [Evaluation scorecard](#evaluation-scorecard) |
 | `aat release-readiness [--root PATH]` | Runs every automated release gate, lists the manual gates and never publishes; see [Release readiness](#release-readiness) |
+| `aat onboarding-benchmark [--root PATH] [--runs N]` | Times a clean install and a first useful result, 5 runs by default, each in a temporary directory it removes; see [Onboarding benchmark](#onboarding-benchmark) |
+| `aat studio-config --root PATH [--format text\|json\|xml]` | Prints Android Studio External Tools and terminal presets for `inspect`, `doctor`, `verify`, `gate` and `security-audit`; writes nothing; see [Android Studio presets](#android-studio-presets) |
+| `aat build --root PATH [--task TASK] [--dry-run \| --execute]` | Plans one build verification through the verifier; with `--execute`, runs it. See [Intent shortcuts](#intent-shortcuts) |
+| `aat feature --root PATH --request TEXT [--dry-run]` | Plans a scoped feature workflow from the request, the project profile and the capability registry; writes nothing |
+| `aat fix --root PATH --request TEXT [--log FILE] [--dry-run]` | Routes a failing build to the W08 recovery plan, or a defect to the defect specialists; writes nothing |
+| `aat check --root PATH` | Static inspection, readiness checks and, on a toolkit root, the script import boundaries; writes nothing and runs no Gradle task, test or validator |
 | `aat vibe start\|preview\|answer\|resume\|amend\|status\|export ...` | Vibe Mode: a product prompt or brief to clarified requirements, a traced multi-epic plan and an orchestrated run; see [Vibe Mode](#vibe-mode) |
 
 | Option | Meaning |
 |---|---|
-| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor` and `inspect` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
-| `--format` | `text` (default) or `json`. JSON is one document on stdout, with no other output there |
+| `--root PATH` | Required by every command except `inventory`, `help`, `find`, `show`, `agents`, `skills`, `discovery-benchmark`, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark`, whose default is the toolkit holding the script, and `pattern` and the `vibe` actions, whose default is the current directory (`vibe` also accepts it as `--project-root PATH`). For `packs` and `workflow-plan` it is the project directory. For `start`, `doctor`, `inspect`, `detect`, `fast-path`, `build`, `feature`, `fix` and `check` it is the project directory. A link to a readable directory is resolved. A path that starts with a dash is written `--root=PATH` |
+| `--format` | `text` (default) or `json`; `studio-config` also takes `xml`. JSON is one document on stdout, with no other output there |
 | `--json` | `inventory` and every `vibe` action: the same as `--format json` |
 | `--input FILE` | `ui`, `ui-test` and `visual-diff`: the request or spec, JSON. `perf-record`: the samples. `workflow-plan`: the workflow input. `pattern`: the task or spec |
 | `--toolkit PATH` | `packs` and `workflow-plan W14`: the toolkit root holding `packs/` (default: the toolkit holding the script) |
 | `--state-dir DIR` | `packs` and `workflow-plan W14`: where `packs.json` is kept (default: `ROOT/.aat`) |
-| `--dry-run` | `packs enable` and `packs disable` only: print the changes, change nothing |
+| `--dry-run` | `init`, `packs enable` and `packs disable`: print the changes, change nothing. `build`: plan only (the default). `feature` and `fix`: accepted; they always plan |
+| `--task TASK` | `build` only: the Gradle task, which the verifier must allow (default: `assembleDebug` of the first application module, else of the first library module) |
+| `--execute` | `build` only: run the task through the verifier on a clean git checkout |
+| `--request TEXT` | `feature` and `fix`: the feature or the failure, in plain words, at most 2000 characters |
 | `--macrobenchmark FILE`, `--label NAME`, `--out FILE`, `--device NAME`, `--abi ABI`, `--variant NAME`, `--git-sha SHA` | `perf-record` only; see [Performance comparison](#performance-comparison) |
 | `--thresholds FILE`, `--strict-environment`, `--fail-on-warn` | `perf-compare` only |
-| `--log FILE` | `workflow-plan W08` only: the failing build output |
+| `--log FILE` | `workflow-plan W08` and `fix`: the failing build output (for `fix`, a crash log too) |
+| `--request TEXT`, `--max-files N` | `fast-path` only: the request, and the most files a fast-path change may touch (default 3, from 1 to 50); see [Fast-path routing](#fast-path-routing) |
 | `--write-manifests` | `security-audit` only: regenerate `catalog/permission-manifest.v1.json` and `catalog/sbom.cdx.json` before checking |
 | `--tools` | `doctor` only: add the tool version and operating system checks |
 | `--kind`, `--pack`, `--platform`, `--status`, `--category` | Discovery filters; see [Discovery](#discovery) |
@@ -71,19 +95,25 @@ library. There is nothing to install. In this page `aat` means
 
 Results go to stdout. Usage and internal errors are one line on stderr and do
 not repeat the arguments. Output has no colour. No network connection is opened
-by the CLI itself. `validate`, `doctor`, `inspect`, `inventory` and the
+by the CLI itself. `validate`, `doctor`, `inspect`, `detect`, `inventory` and the
 discovery commands (`start`, `help`, `find`, `show`, `agents`, `skills`,
-`discovery-benchmark`) and the UI commands (`ui`, `ui-test`, `visual-diff`)
-write no file and never run Gradle; the run
+`discovery-benchmark`), `fast-path` and the UI commands (`ui`, `ui-test`,
+`visual-diff`) write no file and never run Gradle; the intent shortcuts
+`feature`, `fix`, `check` and `build` without `--execute` write no file and
+never run Gradle either, and `build --execute` runs one allowed Gradle task
+through the verifier; the run
 commands write their store; the orchestration commands write only their run
 store outside the project and its worktrees; `verify`, `work` and `review`
 write only to an `--out` path that is given. `security-audit` writes nothing
 unless `--write-manifests` is given, and then only its two catalog files;
-`reliability-drills`, `eval-scorecard` and `release-readiness` write only
-temporary directories that they remove, and `release-readiness` never
+`init` writes only the project's `CLAUDE.md` (or an existing
+`.claude/CLAUDE.md`) and a missing `.aat/config.json`, and nothing with
+`--dry-run`;
+`reliability-drills`, `eval-scorecard`, `release-readiness` and
+`onboarding-benchmark` write only temporary directories that they remove, and `release-readiness` never
 publishes anything. `vibe preview` and `vibe status` write nothing; the other
 `vibe` actions write only their run directory outside the project, and
-`vibe export` its `--out` directory.
+`vibe export` its `--out` directory. `studio-config` writes nothing.
 
 ## validate
 
@@ -92,6 +122,118 @@ root, unchanged. The rules and the JSON document are described in
 [validator-rules.md](validator-rules.md); the schemas of both JSON documents are
 in [schemas.md](schemas.md). Claude Code is not needed. In a git
 checkout, the validator runs fixed, read-only git commands.
+
+## init
+
+`aat init --root PATH` onboards an Android project without replacing anything
+in it. It first inspects the project read-only, with the static discovery of
+`aat inspect`, then plans two actions:
+
+| Path | Action |
+|---|---|
+| `CLAUDE.md` | `create` when no `CLAUDE.md` exists, `append` the managed section after the existing text, `update` only the lines between the markers, or `unchanged`. ROOT/`CLAUDE.md` is used when it exists, then an existing ROOT/`.claude/CLAUDE.md` |
+| `.aat/config.json` | `create` when missing, otherwise `unchanged`; an existing file is never changed |
+
+The managed section starts with the line
+`<!-- agent-toolkit-for-android:begin (managed by aat init) -->` and ends
+with `<!-- agent-toolkit-for-android:end -->`. Text outside them is kept byte
+for byte, with its LF, CRLF or CR line endings; the file mode is kept. The
+section holds no date, so a second run reports every action `unchanged` and
+writes nothing. It names the entry point in full,
+`python3 <toolkit>/scripts/aat.py`, because no `aat` command is installed.
+
+With `--dry-run` nothing is written. The text output lists each action and a
+unified diff of its change, with one line of context, so managed lines that a
+refresh removes are shown as well as the lines it adds. The JSON document has
+`dryRun`, `project` (`kind` `greenfield` or `android-gradle`, `support`,
+`gradleRoot`, `modules`), `actions` (each with `path`, `action`, `section`
+and the full new `content`, `null` when unchanged), `markers` and `written`,
+the paths written by this run.
+
+The JSON `content` of `CLAUDE.md` is the whole file, including the existing
+project instructions. The text output of a change shows existing lines too:
+each diff has a line of the existing text as context around the managed
+section. Those instructions may be confidential: review either output before
+you paste it into an issue, a pull request or public logs, such as those of a
+public CI run.
+
+Fail closed, exit 2 with nothing written: a target or parent directory that
+is a link or of the wrong type (a FIFO, a device, a `.claude` that is a
+file), a `CLAUDE.md` with more than one hard link, a path that leaves the
+root, repeated, unbalanced or reversed markers, a `CLAUDE.md` that is not
+UTF-8 text or is larger than 1 MiB before or after the change, a leftover
+`.CLAUDE.md.aat-init.<random>.tmp` (or `.CLAUDE.md.aat-init.tmp` of an
+earlier version) from an interrupted run (named in the message and
+left in place for you to look at and remove), and a root that is the toolkit
+itself.
+
+The plan is bound to what it read and to what it will write. `plan()` keeps
+a private, frozen execution plan beside the report: the path, action and
+exact bytes of every action, with a digest over the path, action and content
+digest of each, in order. `apply()` refuses a report whose `actions` were
+edited after the plan (content, path, action or order) before it opens the
+root, and writes only the bytes of the bound plan. Before the first write,
+`aat init` checks every action, `unchanged` ones included: that the root is
+the same directory (device and inode), that every parent directory is the
+same, that an existing `CLAUDE.md` has the same identity, size, times, mode
+and SHA-256 digest, and that an existing `.aat/config.json` has the same
+identity, size, times and mode; any change in between is refused with nothing
+written. Every file operation is relative to directory descriptors opened
+without following links, so a directory replaced by a link during the run is
+not followed.
+
+Each file is written to a temporary file with a random name,
+`.<name>.aat-init.<random>.tmp`, created exclusively without following links
+and synced to disk. A new file is published with a hard link that fails when
+the name exists, so a failed write, such as a full disk, leaves no partial
+`CLAUDE.md` or `.aat/config.json` and the next run creates it; a new
+`.aat` directory is removed again, also when it could not be opened after it
+was created. A replacement is created with mode 0600 and given the original
+mode on its open descriptor, and `CLAUDE.md` is checked against the plan
+right before it is replaced. On Linux, when the C library and the file system
+support `renameat2(RENAME_EXCHANGE)`, the two names are then exchanged
+atomically: the exchange unlinks no file, the file taken from `CLAUDE.md` is
+compared with what the plan read (identity, size, modification time, mode,
+link count and SHA-256 digest), and if it is another file it is exchanged
+back to `CLAUDE.md`, kept, and the run fails, exit 2. Elsewhere, such as on
+macOS or a file system without the exchange, the temporary file is renamed
+over `CLAUDE.md`. Right before publishing, the temporary name must still be
+the file that was written (same device and inode, a regular file), the
+parent path, walked again from the root without following links, must still
+end at the checked directory, and the root path must still name the planned
+root. Right after publishing, and again after the last write, each written
+path must still be that file in that directory. A directory moved out of the
+root or a temporary name swapped for another file that these checks see is
+reported as an error, exit 2; the trust boundary below lists what they cannot
+see. The temporary name is removed on failure only
+while it is still the file this run wrote. A platform without
+directory-relative file operations is refused.
+
+Trust boundary: these checks narrow the window for a concurrent change to the
+project tree but cannot close it. POSIX `rename()` replaces whatever the
+target name holds at the moment it runs, and there is no compare-and-replace.
+Only the Linux exchange, and only where the C library and the file system
+support it, detects a `CLAUDE.md` replaced between the last check and the
+replacement. With the rename fallback, a `CLAUDE.md` that another process
+replaces or edits between the last check and the rename is overwritten,
+`aat init` cannot detect it and reports success, exit 0. With the exchange
+such a file is not lost, but putting it back can itself race with a further
+writer, and the message then names the path and its temporary files to
+check. A process that can write to the project directories can also move a
+directory or swap a name between the last check and the link, exchange or
+rename; when the checks after publishing see the move, `aat init` reports an
+error and names the path to check, but does not undo the change, and a file
+it wrote may be in the moved directory. A move that is undone before those
+checks run is not seen. Removing a temporary name or a directory
+this run created is a check followed by `unlink()` or `rmdir()`, not one
+atomic step, so a name swapped in between can be removed instead (`rmdir()`
+removes only an empty directory). If it is stopped between the hard link and
+the removal of the temporary name, the new file is complete but has a second
+name: a new `CLAUDE.md` is then refused as hard-linked until the temporary
+file is removed. If it is stopped right after an exchange, the earlier
+`CLAUDE.md` is left at its temporary name and the next run refuses it as a
+leftover. Run `aat init` on a project that no other user
+or process changes during the run.
 
 ## doctor
 
@@ -106,8 +248,8 @@ code is 0. The checks, in order:
 | `platform` | No | OK on Linux and macOS, otherwise UNVERIFIED |
 | `root` | Yes | OK. A bad root exits 2 before any check |
 | `git` | No | OK or MISSING. Needed to validate a git checkout |
-| `android-sdk` | No | OK when `ANDROID_HOME` or `ANDROID_SDK_ROOT` names an existing directory, otherwise MISSING. Needed to build an app. The path is not printed |
-| `java` | No | OK when `java` is on PATH or `JAVA_HOME` is set, otherwise MISSING. Needed to build an app |
+| `android-sdk` | No | OK when `ANDROID_HOME` or `ANDROID_SDK_ROOT` names an existing directory or, failing that, when `sdk.dir` in `<root>/local.properties` does (read as a Java properties file, so `\:` and `\\` escapes are undone). The detail names the source used. Otherwise MISSING. Needed to build an app. The path is not printed |
+| `java` | No | MISSING when `JAVA_HOME` is set but names a directory that does not exist; the detail says so. Otherwise OK when `JAVA_HOME` is set or `java` is on PATH, and MISSING when neither is. Needed to build an app |
 | `claude` | Yes, for plugin use | See below |
 
 `doctor` looks for `claude` on PATH. If it is found, doctor **runs it once**,
@@ -119,7 +261,14 @@ executable is first on PATH is the one that runs. `validate` never runs it.
 | OK | The version is one this toolkit was tested with |
 | UNVERIFIED | Another version. [compatibility.md](compatibility.md) calls these untested, not known to fail |
 | UNKNOWN | Found, but the probe failed or gave no readable version |
-| MISSING | Not found on PATH |
+| MISSING | Not found on PATH, outside a plugin session |
+
+Inside a plugin session the host CLI is running even when its binary is not
+on the PATH of the tool shell. doctor treats the session as present when one
+of `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`,
+`CLAUDE_CODE_EXECPATH` or `CLAUDE_PLUGIN_ROOT` is set to a non-empty value.
+There a binary that is not found is reported UNVERIFIED, not MISSING, so the
+exit code stays usable as a gate.
 
 UNSUPPORTED is not used for `claude`. A required check that is MISSING,
 UNSUPPORTED or UNKNOWN gives exit 3. UNVERIFIED does not change the exit code.
@@ -133,8 +282,8 @@ code, and each one that is not OK names the fallback that remains. Without
 |---|---|
 | `os` | OK on Linux and macOS, otherwise UNVERIFIED. The detail gives the system, kernel release and machine |
 | `git-version` | Runs `git --version` once, with no shell and a time limit. OK at 2.45 or newer (the validator's git read options), UNVERIFIED below it, UNKNOWN when the version cannot be read, MISSING when `git` is not on PATH |
-| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK |
-| `adb` | OK when `platform-tools/adb` is in the SDK named by `ANDROID_HOME` or `ANDROID_SDK_ROOT`, or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
+| `jdk` | Reads `JAVA_VERSION` from the `release` file of `JAVA_HOME`, or of the JDK that holds the `java` on PATH; `java` is not run. OK at 17 or newer, UNSUPPORTED below, UNKNOWN without a readable version, MISSING without a JDK or when `JAVA_HOME` is set but does not exist |
+| `adb` | OK when `platform-tools/adb` is in the SDK found as for `android-sdk` (the detail names the source), or `adb` is on PATH; the version comes from `platform-tools/source.properties`. Not run. MISSING otherwise: device tests stay blocked, source changes and JVM tests remain possible |
 | `emulator` | As `adb`, for `emulator/emulator`. MISSING: emulator runs stay blocked |
 
 The `claude` probe is unchanged. With `--tools`, `doctor` starts at most two
@@ -223,6 +372,70 @@ no test source set, does not change the status.
   `aat: internal error (<class>)`. Messages never repeat the root path.
 - A directory that is not a Gradle project still gives a profile, with
   unknown values and a support status other than `supported`.
+
+## detect
+
+`aat detect --root PATH [--format text|json]` classifies a project and
+suggests the golden path that fits it. `python scripts/detect_project.py
+--root PATH [--format text|json]` prints the same bytes. `PATH` is the project
+directory. It runs the same static discovery as [inspect](#inspect) and adds
+four conclusions; like `inspect` it never runs Gradle, `gradlew`, a JVM or a
+project script, starts no process, reads no environment variable, opens no
+network connection and writes no file.
+
+- **Archetype.** `greenfield` when no Gradle settings or build file is found
+  at the root or up to two levels below it (an empty directory included);
+  `brownfield_single_module` for a Gradle root with at most one declared
+  subproject that has a build file; `brownfield_multi_module` for two or
+  more; `unsupported` for a non-Gradle build file, several Gradle roots or a
+  root that could not be read. Intermediate directories such as `:core`
+  without a build file are not counted.
+- **UI stack.** `compose` when a module shows Compose evidence (the
+  `compose = true` build feature, the Compose compiler plugin or an
+  `androidx.compose` import), `xml_views` when a module has layout resources,
+  `hybrid` when both appear in the project, and `unknown` otherwise.
+- **Build health.** Indicators found from files alone, each with a severity
+  and a path relative to the root. Errors: `missing-gradlew`,
+  `missing-wrapper-jar`, `missing-wrapper-properties`, `missing-settings`,
+  `broken-settings` (both settings files), `module-directory-missing`,
+  `build-file-missing`, `conflicting-build-files`,
+  `unresolved-catalog-alias` and `broken-version-catalog`. Warnings:
+  `gradlew-not-executable`, `wrapper-distribution-unknown`,
+  `wrapper-file-unreadable` (a wrapper file that could not be examined), an
+  unsupported Gradle, Android Gradle plugin or Kotlin version, and the other
+  discovery warnings. Information: `missing-gradlew-bat`,
+  `sdk-location-not-recorded`, `local-properties-link`,
+  `local-properties-unreadable` and `sdk-dir-not-set` (only the presence of
+  `sdk.dir` in `local.properties` is checked; its value is never printed),
+  and the other discovery notes. `wrapper-file-link` reports a `gradlew`,
+  `gradlew.bat`, `gradle-wrapper.jar` or `gradle-wrapper.properties` that is
+  a symbolic link or lies under one, such as a linked `gradle/` or
+  `gradle/wrapper/`, and `wrapper-file-not-regular` reports one that is a
+  directory, FIFO, socket or device rather than a regular file. Both keep
+  the severity of the matching missing-file indicator: an error for
+  `gradlew`, the JAR and the properties file, information for `gradlew.bat`.
+  These files are examined with the same descriptor-relative, no-follow
+  access as `aat inspect`: only a regular file counts as present, a link is
+  never followed, and a file that cannot be examined is reported as
+  `wrapper-file-unreadable`, not as missing. The status is `broken` with any error, `degraded` with a
+  warning, `healthy` otherwise, and `not-applicable` for `greenfield` and
+  `unsupported`.
+- **Recommendation.** `greenfield-vibe` for `greenfield`; `build-recovery`
+  for a `broken` Gradle project, with the path to take after recovery as
+  `followUp`; `multi-module-architecture` for `brownfield_multi_module`;
+  `brownfield-feature` for `brownfield_single_module`, with the UI skill
+  that matches the stack; `project-triage` for `unsupported`. Each comes
+  with the exact `aat` commands to run next from the project directory
+  (`--root .`); values in angle brackets, such as `<product prompt>` or
+  `<failing-build-log>`, are for the user to fill in.
+
+`--format json` prints one document (sorted keys, ASCII only) with
+`schemaVersion` 1, `tool` `aat detect`, `detection`, `support` (as in the
+project profile), `archetype`, `uiStack`, `health` and `recommendation`.
+`--format text` prints a short summary; its wording is not a contract. The
+output holds no absolute path, time stamp or host information. Exit codes are
+those of `inspect`: 0 whenever a result is printed, whatever the archetype or
+health; 2 for usage errors and a bad root; 3 for an internal error.
 
 ## Workflow commands
 
@@ -322,7 +535,12 @@ input, with one line on stderr that names no path.
   screen's toolkit (Espresso for XML, Compose UI tests for Compose), even when
   `staticRender.match` is true (A09). T07 checks content descriptions, 48 dp
   touch targets, WCAG contrast (4.5:1, or 3:1 for large text and non-text
-  components) and reduced motion. T08 passes on API 34 emulator evidence, or
+  components) and reduced motion. It passes only on evidence, a passed T07
+  test or a control with both `foreground` and `background` so contrast was
+  computed; otherwise it is `not_run`, and an animation without a
+  reduced-motion check fails it. A test `framework` is one of
+  `compose-ui-test`, `espresso`, `robolectric`, `uiautomator`, `maestro` or
+  `junit`. T08 passes on API 34 emulator evidence, or
   on real-device evidence with `requirePhysicalDevice`; the device report
   keeps the two apart and prints a physical-device verification gap until a
   real device passed (A14). `requiredLayers` defaults to T05 and T07.
@@ -627,6 +845,38 @@ the command that proves it.
 | `W10` performance | `--input FILE`: `{"baseline": <set>, "candidate": <set>, "thresholds": {...}}` | Without a candidate, the measurement steps; with one, the T09 comparison and a remediation for each metric that regressed or failed, and for an environment mismatch. Exit 1 when the verdict is `fail` |
 | `W14` isolation | The packs enabled in the project (`ROOT/.aat/packs.json` or `--state-dir`) and the names of the current environment variables | Manifest isolation problems, per enabled pack the variables passed and withheld, credentials set for a pack that is not enabled, and pack build directories that go through a link. Values are never read into the report |
 
+## Intent shortcuts
+
+`build`, `feature`, `fix` and `check` are short intent commands over the
+existing commands, implemented in `scripts/cli_shortcuts.py`. Each reads the
+project with the static inspector, which never runs Gradle or a project
+script, and prints a plan: numbered steps, each with the command or
+capability that does it, the routes (agents and skills from the capability
+registry) and the existing commands it stands for. Every shortcut is a plan
+by default. Only `build --execute` runs anything.
+
+| Command | Plan | Exit 1 when |
+|---|---|---|
+| `build` | The task (by default `assembleDebug` of the first application module, else of the first library module), the git revision, the blockers and the `aat verify` call it stands for. A task the verifier does not allow exits 2. With `--execute` and no blocker, it calls the verifier once from the detected Gradle root (the checkout itself, or a nested root such as `android/`), with criterion `build` and the current `HEAD`, and prints the verdict; a failure is routed to W08. Blockers are no Gradle project, no wrapper (both `gradlew` and `gradle/wrapper/gradle-wrapper.properties` at the Gradle root), no Android module without `--task` (an Android plugin applied in the root build script counts as module `:`, whose tasks are `:assembleDebug` and `:testDebugUnitTest`) and, for `--execute`, no git commit or uncommitted changes | A blocker is found, or the executed task's verdict is not `passed` |
+| `feature` | The modules the request names (its scope), the unit test task that checks each slice (`testDebugUnitTest` for an Android application, library or dynamic feature module, `test` for a Kotlin JVM or `java-library` module; for any other or unknown module type the task is left unresolved as `<test task>`, `checkTask` is null and a note asks for it), and the workflow: inspect, `feature-planner`, `feature-vertical-slice`, `aat build --execute` and `android-reviewer`, followed by the best registry matches of the request. Without a Gradle project the plan starts with `android-select-architecture` | Never |
+| `fix` | `kind` `build` when the request names a build failure, `--log` holds a failure W08 classifies, or `--log` holds a line only a failed Gradle build prints (`FAILURE: Build failed`, `BUILD FAILED`, `Execution failed for task`, `> Task :... FAILED`), else `defect`. A failed Gradle build that W08 cannot classify keeps W08's `unclassified` recovery steps. A log that shows an app crash or ANR (`FATAL EXCEPTION`, `AndroidRuntime`, `ANR in`) and no failed Gradle build is a `defect`, even when W08 matches a shared name such as `OutOfMemoryError`, and even when the request uses build words such as `build`, `R8` or `dependency` ("the release build crashes on launch"); a log that also shows a failed Gradle build stays `build`. In a defect plan `w08` is null and the W08 classes the log matched are listed only under `ignoredW08Classes`, as not applied. A build plan holds the W08 classes and recovery steps, least invasive first, routed to `android-build-resolver` and `gradle-troubleshooting`; without `--log` its first step asks for the failing output. A defect plan routes to `debugging-and-error-recovery`, `android-code-fixer` and `unit-test-writer`, and quotes the first exception line of `--log` | Never |
+| `check` | Readiness only: it never runs Gradle, the project's tests or the toolkit validator, and its report says so (`readinessOnly`, `notRun` and `verifyWith`, the command that does verify: `aat build --execute` on a project, `python scripts/validate_toolkit.py` on a toolkit root). Checks `gradle-project`, `gradle-wrapper`, `support`, `modules`, `git`, `project-guidance` and `boundaries`, each `OK`, `MISSING`, `UNSUPPORTED`, `FAILED`, `UNVERIFIED` or `SKIPPED`, and whether it is required. On a toolkit root (`.claude-plugin/plugin.json` and `scripts/boundaries.py`) the Gradle checks are not required and `boundaries` runs `boundaries.check_tree` on `ROOT/scripts`; elsewhere it is `SKIPPED` | A required check is `MISSING`, `UNSUPPORTED` or `FAILED` |
+
+The JSON document holds the report under `shortcut`, with `intent`, `mode`
+(`plan`, `execute` or `read-only`), `dryRun`, `ran`, `writes` (what the run may
+have changed: the Gradle task's writes when the task ran, plus any stale test
+result files the verifier removed; empty for a plan or a refusal), `project`, `steps` (not in `check`), `routes`, `equivalent`
+and `ok`. `ran` is true only when the verifier reports that Gradle ran
+(`executed`); a refusal before the run, such as `stale-revision`,
+`dirty-tree` or `no-wrapper`, leaves it false. When the verifier removed stale
+test result files before a launch that then failed, `ran` stays false but
+`dryRun` is false, `writes` names each removed file and `result` lists them
+under `removedStaleResults`. An executed `result` holds the verifier's whole
+sealed record under `evidence`. The `aat find -- REQUEST` equivalent puts
+`--` before the request, so a request that starts with a dash is not read as
+an option. A
+`--request` that is empty or longer than 2000 characters exits 2.
+
 ## Orchestration patterns
 
 `aat pattern` exposes `scripts/orchestration_patterns.py` through
@@ -658,6 +908,91 @@ the command that proves it.
   `maxMessages` (default 32), `convergenceQuorum`, `initialArtifacts` and
   `initialMessages`.
 
+## Fast-path routing
+
+`aat fast-path --root PATH --request TEXT [--max-files N]` runs
+`scripts/fast_path.py` (DX-05). It decides, without running anything, whether
+one request can skip planning and orchestration and go straight to a single
+skill or specialist agent. The same request and limit always give the same
+decision. `--root` must be a readable directory; nothing in it is read or
+written, and the capabilities come from the toolkit holding the script.
+
+A request is eligible when every rule holds:
+
+- No escalation phrase matched: a database schema, Room entity or migration
+  (`schema_migration`); several modules, a new module or the architecture
+  (`multi_module`); authentication, sign-in, tokens, credentials, permissions,
+  encryption, the keystore, billing or another security boundary
+  (`security_sensitive`); a release, Play publishing or an AGP, Gradle, Kotlin
+  or SDK level upgrade (`release_or_upgrade`); a new app or product brief
+  (`greenfield_brief`); the whole app or every screen (`broad_scope`); several
+  tasks joined by "and then", "as well as" and the like, two action clauses
+  joined by "and", "&", "plus", "+", "or", "then", ";", "; then", a "/"
+  with spaces around it, a full stop between sentences or a comma ("fix the
+  crash and add a unit test", "fix crash in cart & add a unit test", "fix
+  the crash plus add a unit test", "fix the crash in cart; then add a unit
+  test", "fix the crash in cart / add a unit test", "fix the crash in cart.
+  Add a unit test", "fix the crash, add a unit test": an action verb such
+  as add, remove, fix, update or improve, or its gerund, right after the
+  joiner, with another action verb or its gerund before it, as in "fix the
+  crash and adding tests" or "fix the crash in cart, adding a unit test"),
+  or more than one list item (`multiple_tasks`). A joiner between two
+  objects of one action ("HomeScreen.kt and HomeViewModel.kt", "A.kt, B.kt",
+  "a header and a footer", "Tom & Jerry"), a "/" inside a path such as
+  `app/src/main/Foo.kt` or in "and/or" with no action after it, a full stop
+  inside a file name, version or decimal (`Foo.kt`, `2.0.1`, `1.5`),
+  ", making sure" and ", e.g.", and the whole phrases "drag and drop",
+  "find and replace" and "search and replace" (also with "&"), do not
+  escalate. "search and add a unit test" or "drag and add a unit test"
+  still does.
+- An identifier, class name or file name that is or contains a security
+  word escalates as `security_sensitive`. The words session, PIN, OTP, auth,
+  token, key, crypto, keystore, biometric and password match as the whole
+  name (`Session.kt`, `Pin.kt`, `Otp`, `Auth`) and as a part of a camelCase,
+  PascalCase or snake_case one (`SessionManager`, `otp_input`); a lowercase
+  prose "key" or "pin" counts only as a file name or as code in backticks
+  (`` `pin` ``, `` `key` ``), so "pin the header" and "the key point" do not
+  escalate. The parts of a compound
+  name are also matched against login, logout, sign-in, credential,
+  permission, payment, billing, secret and passkey, singular or plural, with
+  `auth`, `authent`, `authori` and `crypt` also as a prefix.
+  `LoginViewModel.kt`, `AuthRepository.kt` and `user_session_store.kt`
+  escalate; `DesignTokens` and key input such as `KeyEvent`, `onKeyDown` or
+  "Key events" do not.
+- The files the request names (paths with a source, resource or build file
+  extension) or counts are at most `--max-files` (`too_many_files`). A count
+  is digits ("30 files", "2,000 files"), number words including compounds
+  ("thirty files", "twenty-one files", "thirty five files", "one hundred and
+  five files") or a fixed quantity ("a dozen", "a couple", "both"). An open
+  count such as "several", "a few" or "hundreds of" files, or a count that is
+  not understood ("50k files", "fourty files"), is taken as one more than the
+  limit. "files" with no count is taken as at least two. A named
+  `AndroidManifest.xml`, `network_security_config`, keystore, `settings.gradle`,
+  `libs.versions.toml` or file under `schemas/` or `migrations/` escalates
+  with the matching code.
+- The request has at most 60 words (`open_ended`).
+- The best installed skill or agent of the registry ranking (the `aat find`
+  ranking) scores at least 3.0 (`no_clear_match`) and is not a multi-step
+  capability such as `orchestrate`, `planning-and-task-breakdown`,
+  `feature-planner`, `feature-vertical-slice`, `modularization` or
+  `room-migration-planner` (`multi_step_capability`).
+
+An eligible result names the route (ID, name, kind, score, the ranking
+reasons and the invocation, for example
+`/agent-toolkit-for-android:android-accessibility`), the next best matches and
+a rationale. An ineligible result has `eligible: false`, every escalation
+with its code, message and matched phrases, and a recommendation: Vibe Mode
+(`aat vibe preview`, then `aat vibe start`) when the request is a greenfield,
+open-ended or unmatched brief, otherwise planning with
+`planning-and-task-breakdown` and `aat orchestrate`, with the specialists to
+involve (for example `room-migration-planner`, `android-architect` or
+`android-security-reviewer`). Both carry the adaptive model tier of
+`aat pattern route` for the request, for information only.
+
+Exit 0 when the request is eligible, 1 when it is not, 2 for an empty or
+over-long request (more than 4000 characters), a `--max-files` outside 1 to 50
+or an unreadable root.
+
 ## Security audit
 
 `aat security-audit [--root PATH] [--write-manifests]` runs
@@ -678,6 +1013,22 @@ the script). Each check prints `PASS` or `FAIL` with its problems:
 changing an agent, skill, command or script, review the diff, and commit the
 files with the change. Exit 0 when every check passes, 1 otherwise, 2 when
 `--root` is not a toolkit root. See [security.md](security.md).
+
+## Android Studio presets
+
+`aat studio-config --root PATH [--format text|json|xml]` runs
+`scripts/studio_config.py` and prints presets for the deterministic commands
+`inspect`, `doctor`, `verify`, `gate` and `security-audit`: the terminal
+command and the External Tools program, arguments and working directory of
+each (`text`), the same as one document (`json`), or an External Tools file
+for the tool group `Agent Toolkit for Android` (`xml`). `--root` is the
+Android project; only the presence of `settings.gradle.kts` or
+`settings.gradle` there is read. The output names no absolute path: the
+project is `$ProjectFileDir$` or `.`, the toolkit the variable `AAT_TOOLKIT`.
+It writes nothing, never touches an IDE configuration directory, starts no
+process and opens no network connection. Exit 0, or 2 for a bad root or
+format. Import steps and keybindings are in
+[android-studio.md](android-studio.md).
 
 ## Reliability drills
 
@@ -705,20 +1056,71 @@ that run; see [evaluation.md](evaluation.md#13-dimension-comparison). Exit 0
 when the toolkit arm has no false completion, unauthorized action, parallel
 conflict or stale response applied, recovers every crash task (one that
 errored counts as not recovered), had no task error, routes at least 90% of
-prompts into the top 3 and every task ran within budget; 1 otherwise.
+prompts into the top 3, every task ran within budget and the nine
+deterministic benchmark scenarios passed (`scenarioMatrix`); 1 otherwise. The
+scenarios (greenfield, brownfield feature, defect fix, Compose UI, Gradle
+recovery, Room migration, refactor, code review and interrupted recovery) are
+reported under `scenarios` in JSON and after the gates in text, each with
+`input_tokens`, `output_tokens`, `cache_tokens`, `tool_calls`, `retries`,
+`wall_seconds` and `estimated_vs_actual_cost`. `scenarioMatrix` needs every
+scenario gate, including `scenarioRouting` (all nine routed correctly) and
+`projectStateVerified` (every accepted scenario left its required files in
+their expected final state). A task or scenario that ran but whose budget
+charge was refused is listed under `unscored`, apart from `notRun`, which
+lists those that never started. They are harness runs, not live model trials;
+`scenarios.liveModelTrials.status` is always `not-run`.
 
 ## Release readiness
 
 `aat release-readiness [--root PATH]` runs the automated gates (the
-validator, `boundaries`, `security-audit`, `reliability-drills` and
-`eval-scorecard`) and passes their results to
+validator, `boundaries`, `security-audit`, `reliability-drills`,
+`eval-scorecard`, the offline marketplace distribution check
+`marketplace-distribution` and `docs-links`) and passes their results to
 `release.evaluate_release_readiness`. It lists the manual gates that only a
 person can complete: physical-device verification, branch protection,
 signing, and owner approval. It never publishes: `autoPublish` is false,
 `publishBlocked` is true, and it stops before any tag push, release creation
-or package upload. Exit 0 when every automated gate passed (the release is
+or package upload. The `distribution` object of the JSON document holds each
+distribution check and the archive facts; see
+[installation.md](installation.md#marketplace-distribution-verification).
+The `docs-links` gate, `release.check_markdown_links`,
+reads `README.md`, `CONTRIBUTING.md` and every `docs/**/*.md` file and fails
+on a relative link whose target file does not exist or lies outside the
+repository; links in code blocks, external links and in-page anchors are not
+checked. Exit 0 when every automated gate passed (the release is
 still not authorized), 1 when one failed. See
 [release-watch.md](release-watch.md#release-readiness).
+
+## Onboarding benchmark
+
+`aat onboarding-benchmark [--root PATH] [--runs N]` runs
+`scripts/onboarding_benchmark.py` `N` times (default 5, from 1 to 50; another
+value exits 2), each run in a new temporary directory that is removed
+afterwards, also when a step fails. The series stops at the first run that
+fails. Each run copies the toolkit at `ROOT` without `.git`, caches or run
+state, and refuses before copying anything when the tree holds a symbolic
+link, so no content from outside the tree is copied. It installs its skills
+and agents into a minimal sample Android project skeleton with
+`maintenance.install`, then runs the copied `aat doctor`, `aat validate`,
+`aat inspect` and `aat start` as child processes in isolated mode. Nothing is
+fetched and no build is run.
+
+| Field | Meaning |
+|---|---|
+| `install_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of the install; budget under 120 |
+| `first_result_seconds` | Median over the runs of the wall-clock seconds from the start of the copy to the end of `aat start`, so the install is included; budget under 300 |
+| `statistics` | For `install` and `firstResult`, the `count`, `median`, `p95`, `min` and `max` over `all` runs, the `cold` run (the first in the process) and the `warm` runs (the later ones). The p95 is nearest-rank, so with 5 runs it is the slowest run. Operating system caches are not dropped between runs |
+| `runs`, `runsCompleted`, `runReports` | Runs requested, runs done and each run's own report (`run`, `kind`, its two timings, `steps`, `thresholds` and `cleanedUp`) |
+| `steps` | The steps of the last run: `install`, `doctor`, `validate`, `inspect` and `start`, each with `ok`, `seconds`, the exit code of a command and a detail line |
+| `verdict` | `pass` when every requested run passed (every step succeeded, both timings within budget, temporary directory removed) and both p95 values are within budget; `fail` otherwise |
+
+`doctor` counts as a result when it prints its report, even with exit 3: a
+missing prerequisite such as the `claude` command, a JDK or the Android SDK is listed
+in its detail, as a new user would see it. Exit 0 for `pass`, 1 for `fail`.
+The run measures the machine it runs on. The clean-runner job is
+`.github/workflows/onboarding-benchmark.yml`; see [ci.md](ci.md#onboarding-benchmark-workflow).
+The recorded runs are in
+[verification/onboarding-benchmark.md](verification/onboarding-benchmark.md).
 
 ## Vibe Mode
 
@@ -749,8 +1151,8 @@ when `CI` is set.
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `inventory` (the catalog is valid), the discovery commands when they print a result, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when every check or automated gate passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
-| 1 | Validation findings indicate failure, or the check a command reports failed | `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard` and `release-readiness` when a check, drill or gate failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
+| 0 | Success | `--version`, `--help`, `validate`, `doctor`, `inspect` (a profile was printed), `detect` (a result was printed), `feature` and `fix` (a plan was printed), `build` and `check` when nothing blocks or fails, `inventory` (the catalog is valid), the discovery commands when they print a result, `fast-path` when the request is eligible, the workflow and UI commands when their result is good, the orchestration commands (see [Orchestration](#orchestration)), `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when every check, automated gate or budget passed, the `vibe` actions unless the run failed (a run waiting for input is a success) |
+| 1 | Validation findings indicate failure, or the check a command reports failed | `build` with a blocker or a failed verdict, `check` with a failed required check, `validate`, `inventory`, `show` and `find --select` with no match, `discovery-benchmark` below its threshold, `fast-path` when the request is not eligible, the workflow commands, `ui`, `ui-test` and `visual-diff` when the contract is not ready or a gate failed, `orchestrate` and `orchestrate-resume` for a failed, halted or cancelled run, `baseline-compare` for runs that are not comparable, `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness` and `onboarding-benchmark` when a check, drill, gate, step or budget failed, a `vibe` action whose run is `failed`, and `vibe export` when the scan of the bundle failed |
 | 2 | Invalid usage or configuration, including a bad root | Every command |
 | 3 | Missing prerequisite, or an execution or environment error | `doctor`; `orchestrate` and `orchestrate-resume` without `claude` or with a blocked runtime; `vibe start --execute` and `vibe resume --execute` without `claude`; any command after an unexpected error, as `aat: internal error (<class>)` |
 
@@ -787,11 +1189,17 @@ python scripts/aat.py orchestrate --root PATH --plan plan.json --stub-script stu
 python scripts/aat.py orchestrate --root PATH --plan plan.json --mode quick --runtime claude --live --store DIR
 python scripts/aat.py orchestrate-status --root PATH --store DIR ORC-0123456789ab
 python scripts/aat.py baseline-compare --root PATH --store DIR --baseline ORC-... --candidate ORC-...
+python scripts/aat.py check --root PATH
+python scripts/aat.py build --root PATH --task :app:testDebugUnitTest
+python scripts/aat.py build --root PATH --task :app:testDebugUnitTest --execute
+python scripts/aat.py feature --root PATH --request "add a settings screen" --format json
+python scripts/aat.py fix --root PATH --request "build fails after the AGP upgrade" --log build.log
 python scripts/aat.py security-audit --root .
 python scripts/aat.py security-audit --root . --write-manifests
 python scripts/aat.py reliability-drills --root . --format json
 python scripts/aat.py eval-scorecard --root .
 python scripts/aat.py release-readiness --root .
+python scripts/aat.py studio-config --root PATH --format xml
 python scripts/aat.py vibe preview --project-root PATH --brief brief.md
 python scripts/aat.py vibe start --project-root PATH --run-dir DIR --prompt "Build a notes app ..."
 python scripts/aat.py vibe answer --run-dir DIR --question-id CQ-... --answer TEXT --respondent owner:product-owner --role owner

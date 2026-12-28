@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Plan, configure and write tests for one feature or module, and state which
 evidence level they reach. This skill does not replace the UI interaction
 gate in `compose-ui-testing-patterns` or the visual checks in
@@ -38,7 +44,7 @@ end-to-end tests few and focused on the critical journeys.
 
 ## Procedure
 
-1. Run `aat inspect --root .` or read the module build files to learn the
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` or read the module build files to learn the
    existing test source sets, runners and libraries. Reuse what exists.
 2. Test setup: add only missing dependencies to `gradle/libs.versions.toml`
    and reference them with `testImplementation` or
@@ -96,10 +102,10 @@ Run from the project root and record the exit code of each command:
   proves the run on a Gradle managed device.
 - A pure JVM Kotlin module has neither device task; its tests run with
   `./gradlew :<module>:test`.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals the evidence for one acceptance criterion; pass `:<module>:test` for
   a pure JVM Kotlin module.
-- `aat ui-test --root . --input <request.json>` runs the UI interaction gate.
+- `python3 -I -B <toolkit>/scripts/aat.py ui-test --root . --input <request.json>` runs the UI interaction gate.
 
 A passing test run with zero executed tests is not evidence. An emulator run
 is not a physical-device result. Keep structurally valid, exercised in Claude

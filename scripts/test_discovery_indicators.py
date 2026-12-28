@@ -70,8 +70,7 @@ KTS_NETWORK = "core/network/build.gradle.kts"
 EXPECTED = {
     "single-kts": {":": NONE, ":app": NONE},
     "multi-groovy": {
-        ":": NONE, ":core": all_unknown("file-missing"),
-        ":feature": all_unknown("file-missing"),
+        ":": NONE,
         ":app": row(dependencyInjection=detected(dagger=[
             ev(GROOVY_APP, 16, "dependency-coordinate"),
             ev(GROOVY_APP, 17, "dependency-coordinate")])),
@@ -87,7 +86,7 @@ EXPECTED = {
         ":feature:home": NONE,
     },
     "multi-kts": {
-        ":": NONE, ":core": all_unknown("file-missing"),
+        ":": NONE,
         ":app": row(dependencyInjection=detected(hilt=[
             ev(KTS_APP, 4, "plugin-indicator"),
             ev(KTS_APP, 18, "dependency-catalog-alias"),

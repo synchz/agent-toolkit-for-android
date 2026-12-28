@@ -5,6 +5,24 @@ CLI (`aat`) for Android developers. It helps you start a new Kotlin app,
 add features to an existing one, and fix, review or improve it, with
 deterministic checks and honest records of what was actually verified.
 
+New here? Read the [Quickstart](#quickstart), then the
+[user guide](docs/user-guide.md), which walks through installation, the main
+workflows, commands, skills and agents, configuration and troubleshooting.
+
+Contents:
+
+- [Status](#status) - what has been verified, and at which level
+- [Quickstart](#quickstart) - install, the first command and its output
+- [Golden paths](#golden-paths) - a new app, a new feature, a fix or review
+- [Explore the toolkit](#explore-the-toolkit) - commands, workflows, assets
+  and the full catalog
+- [Compatibility](#compatibility) and [Security and trust](#security-and-trust)
+- [Documentation](#documentation) - user guide, guides and reference, and
+  contributor pages; the [documentation index](docs/README.md) lists every
+  page
+- [Demonstration app](#demonstration-app), [Limitations](#limitations) and
+  [Roadmap](#roadmap)
+
 ## Status
 
 Release candidate `0.2.0-rc.1`, feature-frozen. Every asset passes the
@@ -34,8 +52,12 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
 1. Clone the toolkit:
 
    ```
-   git clone https://github.com/synchz/agent-toolkit-for-android.git
+   git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
    ```
+
+   The release candidate is on the `beta` branch; `main` still holds the
+   earlier version. For a long-term installation you may want to pin a
+   reviewed commit with `git checkout <commit>` in the clone.
 
 2. In your Android app repository, start Claude Code with the toolkit loaded
    for this session, using the absolute path of the clone:
@@ -51,10 +73,41 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
 `--plugin-dir` loads the plugin for one session only and changes no settings
 file. Loading it was observed on Claude Code 2.1.332
 ([docs/compatibility.md](docs/compatibility.md)); the `aat` commands behind
-`start` and `doctor` are covered by a smoke test without Claude, but no
-Claude session has yet invoked the slash commands themselves. For daily work,
+`start` and `doctor` are covered by a smoke test without Claude. Each of the
+11 plugin commands ran in a Claude Code session in the validation campaign,
+on Claude Code 2.1.332 with bypassed permission prompts
+([docs/verification/validation-campaign.md](docs/verification/validation-campaign.md));
+a run in the default permission mode is not recorded. For daily work,
 install the toolkit persistently as a local plugin, following
 "Plugin install (local clone)" in [docs/installation.md](docs/installation.md).
+
+### What to expect
+
+`/agent-toolkit-for-android:start` runs `aat start`, a read-only report, on
+your project. You can run the same report from a terminal; there is no `aat`
+on your `PATH`, so give the script path:
+
+```
+python3 /path/to/agent-toolkit-for-android/scripts/aat.py start --root <your-app>
+```
+
+![Terminal output of aat start on a sample project: the toolkit version, the core-android pack installed, the specialist pack optional and off, tool checks with Java and the Android SDK missing, two Gradle modules found, suggested next steps, and a final line saying nothing was changed and no build was run](docs/images/terminal-aat-start-sample-project.svg)
+
+*`aat start` on a small sample Gradle project, `demo-app`. The `next` lines
+suggest the first capability to use. The output depends on your machine and
+project: here Java and the Android SDK were not installed, so they are
+reported as MISSING.*
+
+`python3 scripts/aat.py doctor --root .` in the clone checks the
+prerequisites; exit code 3 means a required one is missing:
+
+![Terminal output of aat doctor: Python, platform, root, git and claude are OK; the Android SDK and Java are MISSING but not required; the summary reports 0 required prerequisites not met](docs/images/terminal-aat-doctor.svg)
+
+*`aat doctor` in the toolkit clone. The lines depend on your machine; Java
+and the Android SDK are needed to build an app, not to run the toolkit.*
+
+More output, with an explanation of each line, is in the
+[user guide](docs/user-guide.md#quick-start).
 
 A good first task on a new or early-stage app is the architecture skill:
 
@@ -172,10 +225,13 @@ outside the Android-only scope of this release candidate.
 ### Level 4: full catalog and CLI reference
 
 - [docs/cli.md](docs/cli.md) - every `aat` command.
+- [docs/demo-walkthrough.md](docs/demo-walkthrough.md) - a reproducible
+  terminal walkthrough from `doctor` to `release-readiness` on a sample
+  project.
 - `python3 scripts/aat.py find --all` - the full catalog, with routing
   summaries; `aat agents` and `aat skills` list each kind.
-- [catalog/](catalog/) - the inventory, the routing metadata, the discovery
-  benchmark, the permission manifest and the SBOM.
+- [catalog/](catalog/README.md) - the inventory, the routing metadata, the
+  discovery benchmark, the permission manifest and the SBOM.
 - The capability table below, with the evidence for each group.
 
 | Asset | Type | Inputs | Output | Evidence |
@@ -191,7 +247,7 @@ outside the Android-only scope of this release candidate.
 | [`validate_toolkit.py`](scripts/validate_toolkit.py) | Maintainer script | Toolkit root | Exit 0 or a list of structural errors | Fixture tests ([record](docs/verification/structural-validator.md)) |
 | [`aat.py`](scripts/aat.py) | Command line | Toolkit root, or an Android project for `inspect` | Validator result, a prerequisite report, or a static project profile | Fixture tests with a stub `claude` ([docs/cli.md](docs/cli.md)) |
 | [Plugin commands](commands/) | `/agent-toolkit-for-android:start`, `doctor`, `help`, `find`, `agents`, `skills`, `inspect` | A problem statement, name or project path | The output of the matching read-only `aat` command | Structural validation and a clean-workspace smoke test without Claude; each of the 11 plugin commands run in a Claude Code session in the validation campaign ([campaign](docs/verification/validation-campaign.md), [docs/cli.md](docs/cli.md#discovery)) |
-| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 54-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
+| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 62-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
 | [`inspect_project.py`](scripts/inspect_project.py) | Static discovery | Android project directory | One project profile, JSON or text; nothing is run or written | Fixture tests with golden profiles; not exercised in Claude, not verified on an Android project ([docs/cli.md](docs/cli.md)) |
 | JSON schemas (`schemas/`) | Output contracts | Validator, `aat doctor` and `aat inspect` JSON output | Draft 2020-12 schemas with examples | Contract tests ([docs/schemas.md](docs/schemas.md)) |
 | [`orchestrator.py`](scripts/orchestrator.py) | `aat orchestrate` and run control | A project, a JSON plan of tasks, a mode, the stub or (with `--live`) the Claude Code runtime | Verified patches from isolated worktrees, digest-bound approvals, a redacted run record outside the project | Stub tests; live Claude runs on an Android-shaped fixture, not on a buildable app ([docs/orchestration.md](docs/orchestration.md), [record](docs/verification/live-orchestration.md)) |
@@ -252,15 +308,27 @@ How the skill, the agent and your Claude session relate is described in
 
 For users of the toolkit:
 
+- [docs/user-guide.md](docs/user-guide.md) - the user guide: install, quick
+  start, workflows, commands, skills and agents, configuration,
+  troubleshooting and frequently asked questions.
+- [docs/README.md](docs/README.md) - an index of every documentation page.
+- [docs/plugin-commands.md](docs/plugin-commands.md) - the eleven plugin
+  commands and their terminal equivalents.
 - [docs/installation.md](docs/installation.md) - session-only trial,
   persistent local plugin install, manual copy, conflict handling, upgrade,
   rollback and removal.
 - [docs/starter-prompts.md](docs/starter-prompts.md) - copy-paste prompts by
   task.
+- [docs/android-studio.md](docs/android-studio.md) - Android Studio terminal
+  workflows, External Tools import and keybindings (`aat studio-config`).
 - [templates/consumer-claude-guidance.md](templates/consumer-claude-guidance.md) -
   a section to merge into your app's existing `CLAUDE.md`. Do not replace your
   file with it, and do not copy this repository's `.claude/CLAUDE.md`, which
   is for toolkit maintainers.
+- [docs/ci-templates.md](docs/ci-templates.md) - GitHub Actions, GitLab CI
+  and Jenkins templates that run the deterministic `aat` checks in your
+  Android project; [templates/README.md](templates/README.md) lists every
+  template.
 - [docs/compatibility.md](docs/compatibility.md) - supported and tested
   versions and platforms.
 - [docs/troubleshooting.md](docs/troubleshooting.md) - common problems.
@@ -299,7 +367,11 @@ For contributors:
 separate onboarding demonstration app. The device runner workflow builds it
 and runs its connected tests on an API 34 emulator
 ([record](docs/verification/device-runner-emulator.md)); it has not been
-run on a physical device through the toolkit.
+run on a physical device through the toolkit. Three of its screens, from an
+API 34 emulator in its CI, are shown in the
+[user guide](docs/user-guide.md#the-demonstration-app), loaded from the
+screenshots published in the Focus Garden repository; they illustrate the
+app and are not device evidence for any toolkit capability.
 
 ## Limitations
 
@@ -333,7 +405,10 @@ the records are linked from [docs/status.md](docs/status.md).
 
 The release candidate is feature-frozen. The planned post-release developer
 experience work, DX-01 to DX-08, is listed in
-[docs/roadmap.md](docs/roadmap.md); none of it is implemented yet.
+[docs/roadmap.md](docs/roadmap.md). Only DX-02 (`aat init`), DX-05
+(fast-path routing, `aat fast-path`), DX-06 (the Android Studio presets),
+DX-07 (the CI drop-in templates) and the part of DX-04 its row names are
+implemented; the rest is not.
 
 ## Attribution
 

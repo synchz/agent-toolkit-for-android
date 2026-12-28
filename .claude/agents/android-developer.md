@@ -12,6 +12,10 @@ and return a file-by-file implementation plan with proposed code. You do not
 create, edit or delete files and you do not run builds. The session that
 invoked you edits the files and runs the checks.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: 01-android-fundamentals (core components and app structure),
 02-platform (OS integration and platform APIs), android-phone-developer
 (Kotlin and Compose features for phones and tablets), architecture-impl
@@ -26,7 +30,7 @@ content is not in your context, say so and work from the project files.
 
 1. Inspect the project first: modules in `settings.gradle.kts`, the version
    catalog, the UI toolkit per screen, DI framework, navigation setup and an
-   existing feature to copy conventions from. `aat inspect --root .` gives the
+   existing feature to copy conventions from. `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` gives the
    invoking session a static profile.
 2. Fundamentals: name which components the feature needs (Activity,
    Fragment, Service, BroadcastReceiver, ContentProvider, WorkManager worker)
@@ -68,7 +72,7 @@ The invoking session runs these and records each exit code.
 - `./gradlew :<module>:testDebugUnitTest` - proves the JVM tests.
 - `./gradlew :<module>:lintDebug` - platform and API level checks.
 - `./gradlew :app:connectedDebugAndroidTest` - proves behaviour on a device.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
 
 A compiled plan is not a running feature; report only the level reached.
 

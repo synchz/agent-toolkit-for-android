@@ -9,10 +9,16 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Add or review one OS service or device integration. Each section lists
 permissions, key APIs and a check. For Wear OS, TV, Android Auto templates,
 XR and app widgets enable the optional pack with
-`aat packs enable pack-specialist-devices --root .`.
+`python3 -I -B <toolkit>/scripts/aat.py packs enable pack-specialist-devices --root .`.
 
 Covers: platform, android-for-cars-parked-apps, appfunctions, camerax,
 display-glasses-with-jetpack-compose-glimmer, engage-sdk-integration,
@@ -111,7 +117,7 @@ Record the exit code of each command:
   permission setup.
 - `./gradlew :<module>:testDebugUnitTest` proves logic behind the interface.
 - `./gradlew :<module>:connectedDebugAndroidTest` proves device behavior.
-- `aat packs status --root .` shows whether the specialist pack is enabled.
+- `python3 -I -B <toolkit>/scripts/aat.py packs status --root .` shows whether the specialist pack is enabled.
 
 Camera, Cast, cars, stylus and glasses behavior need hardware or a named
 emulator; report them as not run otherwise.

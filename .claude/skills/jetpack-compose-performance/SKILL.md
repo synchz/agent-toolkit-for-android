@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Find avoidable work in Compose code, propose the approved fix for each
 finding and prove the gain by measurement. The rules for each category, with
 their scope guards, are in
@@ -84,12 +90,12 @@ in scope against every category. Do not stop at the first finding.
   `FrameTimingMetric` for scrolling and animation, `StartupTimingMetric` for
   startup, JankStats in production paths. Record both runs with the same
   environment:
-  `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json --device <device> --abi <abi> --variant <variant>`
+  `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json --device <device> --abi <abi> --variant <variant>`
   and, after the change,
-  `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label candidate --out after.json --device <device> --abi <abi> --variant <variant>`.
+  `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --macrobenchmark <benchmarkData.json> --label candidate --out after.json --device <device> --abi <abi> --variant <variant>`.
   Compare with
-  `aat perf-compare --root . --baseline baseline.json --candidate after.json`.
-  `aat perf-compare` judges the median by default. For a p95 target such as
+  `python3 -I -B <toolkit>/scripts/aat.py perf-compare --root . --baseline baseline.json --candidate after.json`.
+  `python3 -I -B <toolkit>/scripts/aat.py perf-compare` judges the median by default. For a p95 target such as
   frame duration p95, pass `--thresholds <thresholds.json>` with
   `{"metrics": {"<benchmark>.frameDurationCpuMs": {"statistic": "p95"}}}`
   (or `{"default": {"statistic": "p95"}}`) and report that metric's p95
@@ -111,7 +117,7 @@ Full procedure for the comparison: the `performance-optimization` skill.
 - [ ] The category reference section was read before each finding.
 - [ ] No `@Stable`, `@Immutable` or `ImmutableList` added to collection models.
 - [ ] Every finding names its file and line, category and target metric.
-- [ ] Gains claimed only with an `aat perf-compare` pass verdict.
+- [ ] Gains claimed only with a `python3 -I -B <toolkit>/scripts/aat.py perf-compare` pass verdict.
 
 ## Stop conditions
 
@@ -125,5 +131,5 @@ Full procedure for the comparison: the `performance-optimization` skill.
    versions, strong skipping.
 2. Findings by category: `path:line`, rule, proposed fix, target metric.
 3. Categories scanned with no finding.
-4. Measurement plan, or the `aat perf-compare` verdict when both runs exist.
+4. Measurement plan, or the `python3 -I -B <toolkit>/scripts/aat.py perf-compare` verdict when both runs exist.
 5. What was not run, and the emulator versus physical-device label.

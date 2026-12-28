@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Apply these rules to Compose code for a screen or component. For a screen
 built from a design, start from a ready screen contract (`ui-from-image`
 skill) and the plan of the `android-ui-engineering` skill.
@@ -43,7 +49,7 @@ skill) and the plan of the `android-ui-engineering` skill.
 ## Checks to hand back
 
 List the composables, previews and tests changed, the Compose UI tests to run
-(`createComposeRule` or `createAndroidComposeRule`), and that `aat ui-test`
+(`createComposeRule` or `createAndroidComposeRule`), and that `python3 -I -B <toolkit>/scripts/aat.py ui-test`
 judges the interaction and accessibility gates. Do not claim anything ran.
 
 ## State, effects, components, motion and focus

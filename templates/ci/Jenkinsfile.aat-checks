@@ -1,0 +1,388 @@
+// Agent Toolkit for Android: deterministic checks for an Android project.
+//
+// Copy this file to the Android project, for example as Jenkinsfile or
+// ci/Jenkinsfile.aat-checks, and replace every value in angle brackets. How to
+// customize it is described in docs/ci-templates.md of the toolkit. No model,
+// no interactive session and no Jenkins credential is used.
+//
+// Stages: inspect (static project profile), verify (one allowed Gradle task,
+// sealed evidence), gate (accept the evidence for the revision) and
+// security-audit (policy checks of the pinned toolkit copy). The gate and the
+// audit first confirm that the toolkit copy still matches the pinned commit,
+// because the Gradle task can change files in it. The trust model is in
+// docs/ci-templates.md.
+//
+// Evidence goes to aat-toolkit-evidence/build-<BUILD_NUMBER> in the
+// workspace, and only its inspect.json and evidence.json are archived, and
+// only after post always created that folder, copied them and wrote its
+// .aat-toolkit-complete marker, so a reused workspace never publishes the
+// evidence of an earlier build and a folder the build made is never
+// published. The template marks every folder
+// it creates there with a .aat-toolkit-owned file. A build fails before it
+// changes anything if aat-toolkit-evidence is a symbolic link, lacks the mark
+// or holds anything the template did not create; only the template's own
+// records of earlier builds are removed. No other workspace path, such as a
+// project's own aat-out, is written or removed.
+//
+// The toolkit copy and the records of a build live in a run directory that
+// mktemp creates in WORKSPACE_TMP, named aat-toolkit-run.<BUILD_TAG>.<random>,
+// with a .aat-toolkit-owned mark naming this job. A run directory is removed
+// only when it is a real directory, not a symbolic link, with that mark and
+// nothing but the mark, toolkit and out in it, and whose parent is
+// WORKSPACE_TMP itself once both real paths are resolved: this build's in post
+// cleanup, and one an earlier build of this job left in the toolkit stage. No
+// other path is removed, and no symbolic link is followed.
+//
+// The shell blocks use single-quoted Groovy strings, so every $ is expanded by
+// the shell and never by Groovy.
+
+// Set only by post always, to true once it has created this build's evidence
+// folder and copied every record into it. It is a pipeline variable, so no
+// shell step, environment variable or build parameter can set it, and nothing
+// is archived while it is false.
+def aatEvidenceCopied = false
+
+pipeline {
+    agent {
+        docker {
+            // An image pinned by digest that holds JDK 17, the Android SDK, git
+            // and Python 3.11 or newer. Never use a moving tag such as latest.
+            image '<android-ci-image>@sha256:<image-digest>'
+        }
+    }
+
+    options {
+        timeout(time: 45, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        // A restart from a later stage would skip the stages before it.
+        disableRestartFromStage()
+    }
+
+    environment {
+        // The toolkit is fetched at one full commit id, never a branch or a tag.
+        AAT_TOOLKIT_URL = 'https://github.com/synchz/agent-toolkit-for-android.git'
+        AAT_TOOLKIT_SHA = '<toolkit-commit-sha>'
+        // One task the verifier allows: :<module>:test<Variant>UnitTest,
+        // :<module>:test, :<module>:lint<Variant>, :<module>:assemble<Variant>
+        // or :<module>:connected<Variant>AndroidTest.
+        AAT_GRADLE_TASK = ':app:testDebugUnitTest'
+        AAT_CRITERION = 'unit-tests'
+        // No __pycache__ is written into the toolkit copy.
+        PYTHONDONTWRITEBYTECODE = '1'
+    }
+
+    stages {
+        stage('toolkit') {
+            steps {
+                // The run directory is new for every build and outside the
+                // workspace, so the checkout verify tests stays clean. Its path
+                // is the only thing this step prints; later steps read it from
+                // AAT_RUN_DIR.
+                script {
+                    env.AAT_RUN_DIR = sh(returnStdout: true, script: '''
+                    set -eu
+                    # In the workspace only records the template created go, and
+                    # only after every entry has been shown to be the template's.
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_MARK=.aat-toolkit-owned
+                    AAT_DONE=.aat-toolkit-complete
+                    aat_owned() { [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$1/$AAT_MARK" ] && [ ! -L "$1/$AAT_MARK" ]; }
+                    aat_foreign() {
+                        echo "$1 was not created by this template; nothing in aat-toolkit-evidence is changed" >&2
+                        exit 5
+                    }
+                    if [ -e "$AAT_EVIDENCE" ] || [ -L "$AAT_EVIDENCE" ]; then
+                        aat_owned "$AAT_EVIDENCE" || aat_foreign "$AAT_EVIDENCE"
+                        for entry in "$AAT_EVIDENCE"/* "$AAT_EVIDENCE"/.*; do
+                            name="${entry##*/}"
+                            case "$name" in (.|..|"$AAT_MARK") continue ;; esac
+                            [ -e "$entry" ] || [ -L "$entry" ] || continue
+                            case "$name" in (build-|build-*[!0-9]*) aat_foreign "$entry" ;; (build-*) ;; (*) aat_foreign "$entry" ;; esac
+                            aat_owned "$entry" || aat_foreign "$entry"
+                            for file in "$entry"/* "$entry"/.*; do
+                                case "${file##*/}" in (.|..) continue ;; esac
+                                [ -e "$file" ] || [ -L "$file" ] || continue
+                                case "${file##*/}" in ("$AAT_MARK"|"$AAT_DONE"|inspect.json|evidence.json) ;; (*) aat_foreign "$file" ;; esac
+                                [ -f "$file" ] && [ ! -L "$file" ] || aat_foreign "$file"
+                            done
+                        done
+                        for entry in "$AAT_EVIDENCE"/build-*; do
+                            if [ -d "$entry" ]; then
+                                rm -f "$entry/inspect.json" "$entry/evidence.json" "$entry/$AAT_DONE" "$entry/$AAT_MARK"
+                                rmdir "$entry"
+                            fi
+                        done
+                        # Gone until post, so the checkout verify tests is clean.
+                        rm -f "$AAT_EVIDENCE/$AAT_MARK"
+                        rmdir "$AAT_EVIDENCE"
+                    fi
+                    printf '%s\\n' "$BUILD_NUMBER" | grep -Eqx '[0-9]+'
+                    printf '%s\\n' "$AAT_TOOLKIT_SHA" | grep -Eqx '[0-9a-f]{40}' || {
+                        echo "AAT_TOOLKIT_SHA must be a full 40-character commit id" >&2
+                        exit 2
+                    }
+                    # A run directory is the template's only if it is a real
+                    # directory, not a link, holds the mark this template writes
+                    # for this job, and holds nothing but the mark, toolkit and
+                    # out, with only the two records in out.
+                    aat_run_owned() {
+                        [ -d "$1" ] && [ ! -L "$1" ] || return 1
+                        [ -f "$1/.aat-toolkit-owned" ] && [ ! -L "$1/.aat-toolkit-owned" ] || return 1
+                        IFS= read -r aat_line < "$1/.aat-toolkit-owned" || return 1
+                        [ "$aat_line" = "created by Jenkinsfile.aat-checks for job $JOB_NAME" ] || return 1
+                        for aat_entry in "$1"/* "$1"/.*; do
+                            case "${aat_entry##*/}" in (.|..|.aat-toolkit-owned) continue ;; esac
+                            [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+                            case "${aat_entry##*/}" in (toolkit|out) ;; (*) return 1 ;; esac
+                            [ -d "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
+                        done
+                        for aat_entry in "$1"/out/* "$1"/out/.*; do
+                            case "${aat_entry##*/}" in (.|..) continue ;; esac
+                            [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+                            case "${aat_entry##*/}" in (inspect.json|evidence.json) ;; (*) return 1 ;; esac
+                            [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
+                        done
+                    }
+                    # A run directory is removed only when it is an absolute path
+                    # whose last part is aat-toolkit-run.* and whose parent, with
+                    # every link in it resolved, is WORKSPACE_TMP with every link in
+                    # it resolved. The last part itself is not resolved, so a link
+                    # named like a run directory is not followed; aat_run_owned
+                    # refuses it.
+                    aat_run_inside() {
+                        case "$1" in (/*/aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                        case "${1##*/}" in (aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                        aat_parent="$(cd -P -- "${1%/*}" 2>/dev/null && pwd -P)" || return 1
+                        aat_tmp="$(cd -P -- "${WORKSPACE_TMP:-}" 2>/dev/null && pwd -P)" || return 1
+                        [ -n "${WORKSPACE_TMP:-}" ] && [ "$aat_parent" = "$aat_tmp" ]
+                    }
+                    # Run directories of earlier builds of this job that post did
+                    # not remove, for example after an abort, go only when each
+                    # is shown to be the template's; anything else is left.
+                    mkdir -p "$WORKSPACE_TMP"
+                    for aat_stale in "$WORKSPACE_TMP"/aat-toolkit-run.*; do
+                        [ -e "$aat_stale" ] || [ -L "$aat_stale" ] || continue
+                        if aat_run_inside "$aat_stale" && aat_run_owned "$aat_stale"; then
+                            rm -rf -- "$aat_stale"
+                        else
+                            echo "$aat_stale was not created by this template for this job; it is left in place" >&2
+                        fi
+                    done
+                    # Made only once aat-toolkit-evidence is known to be absent;
+                    # post copies and archives nothing without it.
+                    aat_tag="$(printf '%s' "$BUILD_TAG" | tr -c 'A-Za-z0-9._-' '_')"
+                    AAT_RUN_DIR="$(mktemp -d "$WORKSPACE_TMP/aat-toolkit-run.$aat_tag.XXXXXXXXXX")"
+                    echo "created by Jenkinsfile.aat-checks for job $JOB_NAME" > "$AAT_RUN_DIR/.aat-toolkit-owned"
+                    mkdir "$AAT_RUN_DIR/out"
+                    printf '%s\\n' "$AAT_RUN_DIR"
+                    ''').trim()
+                }
+                sh '''
+                    set -eu
+                    AAT_TOOLKIT_DIR="$AAT_RUN_DIR/toolkit"
+                    git init --quiet "$AAT_TOOLKIT_DIR"
+                    git -C "$AAT_TOOLKIT_DIR" fetch --quiet --depth 1 "$AAT_TOOLKIT_URL" "$AAT_TOOLKIT_SHA"
+                    git -C "$AAT_TOOLKIT_DIR" checkout --quiet --detach FETCH_HEAD
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                '''
+            }
+        }
+
+        stage('inspect') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 "$AAT_RUN_DIR/toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format text
+                    python3 "$AAT_RUN_DIR/toolkit/scripts/aat.py" inspect --root "$WORKSPACE" --format json > "$AAT_RUN_DIR/out/inspect.json"
+                '''
+            }
+        }
+
+        stage('verify') {
+            steps {
+                sh '''
+                    set -eu
+                    REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
+                    python3 "$AAT_RUN_DIR/toolkit/scripts/aat.py" verify --root "$WORKSPACE" --gradle-task "$AAT_GRADLE_TASK" --criterion "$AAT_CRITERION" --revision "$REVISION" --out "$AAT_RUN_DIR/out/evidence.json"
+                '''
+            }
+        }
+
+        stage('gate') {
+            steps {
+                sh '''
+                    set -eu
+                    AAT_TOOLKIT_DIR="$AAT_RUN_DIR/toolkit"
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    AAT_INDEX="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false ls-files -v)"
+                    AAT_FLAGGED="$(printf '%s\\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+                    test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\\n' "$AAT_FLAGGED" >&2; exit 3; }
+                    git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+                    AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+                    test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
+                    REVISION="$(git -C "$WORKSPACE" rev-parse HEAD)"
+                    python3 "$AAT_RUN_DIR/toolkit/scripts/aat.py" gate --root "$WORKSPACE" --evidence "$AAT_RUN_DIR/out/evidence.json" --revision "$REVISION"
+                '''
+            }
+        }
+
+        stage('security-audit') {
+            steps {
+                sh '''
+                    set -eu
+                    AAT_TOOLKIT_DIR="$AAT_RUN_DIR/toolkit"
+                    test "$(git -C "$AAT_TOOLKIT_DIR" rev-parse HEAD)" = "$AAT_TOOLKIT_SHA"
+                    AAT_INDEX="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false ls-files -v)"
+                    AAT_FLAGGED="$(printf '%s\\n' "$AAT_INDEX" | grep -v '^H ' || true)"
+                    test -z "$AAT_FLAGGED" || { echo "the toolkit copy has files git does not compare" >&2; printf '%s\\n' "$AAT_FLAGGED" >&2; exit 3; }
+                    git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false diff --quiet "$AAT_TOOLKIT_SHA" -- || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; exit 3; }
+                    AAT_CHANGED="$(git -C "$AAT_TOOLKIT_DIR" -c core.fsmonitor=false status --porcelain --untracked-files=all --ignored)"
+                    test -z "$AAT_CHANGED" || { echo "the toolkit copy differs from $AAT_TOOLKIT_SHA" >&2; printf '%s\\n' "$AAT_CHANGED" >&2; exit 3; }
+                    python3 "$AAT_RUN_DIR/toolkit/scripts/aat.py" security-audit --root "$AAT_RUN_DIR/toolkit" --format text
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            // Copied into the workspace only now, after every check has run,
+            // only from this build's directory and only into a folder this
+            // step creates and marks. The toolkit stage removed the template's
+            // folder, so anything found there now was made by someone else.
+            // Only after the folder was created and at least one record was
+            // copied into it does the step write the .aat-toolkit-complete
+            // marker, which success and unsuccessful check before they
+            // archive anything. aatEvidenceCopied becomes true only when the
+            // copy succeeded. Exit status 4 means there was no run directory
+            // to copy from, after an earlier step had failed; any other
+            // failure, the refusal included, fails the build.
+            script {
+                def aatCopy = sh(returnStatus: true, script: '''
+                    set -eu
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    if [ -z "${AAT_RUN_DIR:-}" ] || [ ! -d "$AAT_RUN_DIR/out" ] || [ -L "$AAT_RUN_DIR/out" ]; then
+                        exit 4
+                    fi
+                    if [ -e "$AAT_EVIDENCE" ] || [ -L "$AAT_EVIDENCE" ] || ! mkdir "$AAT_EVIDENCE"; then
+                        echo "$AAT_EVIDENCE was made during the build, not by this template; no evidence is copied" >&2
+                        exit 5
+                    fi
+                    echo "created by Jenkinsfile.aat-checks" > "$AAT_EVIDENCE/.aat-toolkit-owned"
+                    mkdir "$AAT_BUILD"
+                    echo "created by Jenkinsfile.aat-checks" > "$AAT_BUILD/.aat-toolkit-owned"
+                    aat_copied=no
+                    for f in "$AAT_RUN_DIR/out/inspect.json" "$AAT_RUN_DIR/out/evidence.json"; do
+                        if [ -f "$f" ] && [ ! -L "$f" ]; then cp "$f" "$AAT_BUILD/"; aat_copied=yes; fi
+                    done
+                    if [ "$aat_copied" = yes ]; then
+                        echo "complete: build $BUILD_NUMBER of job $JOB_NAME" > "$AAT_BUILD/.aat-toolkit-complete"
+                    fi
+                ''')
+                aatEvidenceCopied = aatCopy == 0
+                if (aatCopy != 0 && aatCopy != 4) {
+                    error "the evidence was not copied into aat-toolkit-evidence (exit status ${aatCopy})"
+                }
+            }
+        }
+        success {
+            // A passing build must have copied and produced both records and
+            // written the marker; only those two records are archived.
+            script {
+                def aatComplete = aatEvidenceCopied && sh(returnStatus: true, script: '''
+                    set -u
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    [ -d "$AAT_EVIDENCE" ] && [ ! -L "$AAT_EVIDENCE" ] || exit 1
+                    [ -d "$AAT_BUILD" ] && [ ! -L "$AAT_BUILD" ] || exit 1
+                    [ -f "$AAT_BUILD/.aat-toolkit-complete" ] && [ ! -L "$AAT_BUILD/.aat-toolkit-complete" ] || exit 1
+                    IFS= read -r aat_line < "$AAT_BUILD/.aat-toolkit-complete" || exit 1
+                    [ "$aat_line" = "complete: build $BUILD_NUMBER of job $JOB_NAME" ]
+                ''') == 0
+                if (!aatComplete) {
+                    error 'the evidence of this build is not complete in aat-toolkit-evidence; nothing is archived'
+                }
+            }
+            sh '''
+                set -eu
+                test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/inspect.json"
+                test -s "$WORKSPACE/aat-toolkit-evidence/build-$BUILD_NUMBER/evidence.json"
+            '''
+            archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json", allowEmptyArchive: false, followSymlinks: false
+        }
+        unsuccessful {
+            // A failed build may have stopped before writing any record, or
+            // before it showed that aat-toolkit-evidence is the template's.
+            // Only when always copied this build's records into the folder it
+            // created and wrote the marker are they archived, and only the two
+            // of them; without the marker nothing is archived.
+            script {
+                def aatComplete = aatEvidenceCopied && sh(returnStatus: true, script: '''
+                    set -u
+                    AAT_EVIDENCE="$WORKSPACE/aat-toolkit-evidence"
+                    AAT_BUILD="$AAT_EVIDENCE/build-$BUILD_NUMBER"
+                    [ -d "$AAT_EVIDENCE" ] && [ ! -L "$AAT_EVIDENCE" ] || exit 1
+                    [ -d "$AAT_BUILD" ] && [ ! -L "$AAT_BUILD" ] || exit 1
+                    [ -f "$AAT_BUILD/.aat-toolkit-complete" ] && [ ! -L "$AAT_BUILD/.aat-toolkit-complete" ] || exit 1
+                    IFS= read -r aat_line < "$AAT_BUILD/.aat-toolkit-complete" || exit 1
+                    [ "$aat_line" = "complete: build $BUILD_NUMBER of job $JOB_NAME" ]
+                ''') == 0
+                if (aatComplete) {
+                    archiveArtifacts artifacts: "aat-toolkit-evidence/build-${env.BUILD_NUMBER}/inspect.json, aat-toolkit-evidence/build-${env.BUILD_NUMBER}/evidence.json", allowEmptyArchive: true, followSymlinks: false
+                }
+            }
+        }
+        cleanup {
+            // This build's run directory goes last, after every record was
+            // copied, and only when it is still the template's and still in
+            // WORKSPACE_TMP; a directory the build changed into something
+            // else, or one anywhere else, is left in place.
+            sh '''
+                set -u
+                # A run directory is the template's only if it is a real
+                # directory, not a link, holds the mark this template writes
+                # for this job, and holds nothing but the mark, toolkit and
+                # out, with only the two records in out.
+                aat_run_owned() {
+                    [ -d "$1" ] && [ ! -L "$1" ] || return 1
+                    [ -f "$1/.aat-toolkit-owned" ] && [ ! -L "$1/.aat-toolkit-owned" ] || return 1
+                    IFS= read -r aat_line < "$1/.aat-toolkit-owned" || return 1
+                    [ "$aat_line" = "created by Jenkinsfile.aat-checks for job $JOB_NAME" ] || return 1
+                    for aat_entry in "$1"/* "$1"/.*; do
+                        case "${aat_entry##*/}" in (.|..|.aat-toolkit-owned) continue ;; esac
+                        [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+                        case "${aat_entry##*/}" in (toolkit|out) ;; (*) return 1 ;; esac
+                        [ -d "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
+                    done
+                    for aat_entry in "$1"/out/* "$1"/out/.*; do
+                        case "${aat_entry##*/}" in (.|..) continue ;; esac
+                        [ -e "$aat_entry" ] || [ -L "$aat_entry" ] || continue
+                        case "${aat_entry##*/}" in (inspect.json|evidence.json) ;; (*) return 1 ;; esac
+                        [ -f "$aat_entry" ] && [ ! -L "$aat_entry" ] || return 1
+                    done
+                }
+                # A run directory is removed only when it is an absolute path
+                # whose last part is aat-toolkit-run.* and whose parent, with
+                # every link in it resolved, is WORKSPACE_TMP with every link in
+                # it resolved. The last part itself is not resolved, so a link
+                # named like a run directory is not followed; aat_run_owned
+                # refuses it.
+                aat_run_inside() {
+                    case "$1" in (/*/aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                    case "${1##*/}" in (aat-toolkit-run.*) ;; (*) return 1 ;; esac
+                    aat_parent="$(cd -P -- "${1%/*}" 2>/dev/null && pwd -P)" || return 1
+                    aat_tmp="$(cd -P -- "${WORKSPACE_TMP:-}" 2>/dev/null && pwd -P)" || return 1
+                    [ -n "${WORKSPACE_TMP:-}" ] && [ "$aat_parent" = "$aat_tmp" ]
+                }
+                if [ -n "${AAT_RUN_DIR:-}" ]; then
+                    if aat_run_inside "$AAT_RUN_DIR" && aat_run_owned "$AAT_RUN_DIR"; then
+                        rm -rf -- "$AAT_RUN_DIR"
+                    else
+                        echo "$AAT_RUN_DIR is no longer the template's run directory in WORKSPACE_TMP; it is left in place" >&2
+                    fi
+                fi
+            '''
+        }
+    }
+}

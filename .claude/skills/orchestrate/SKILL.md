@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Route work, delegate it in bounded packets and pick a pattern with explicit
 stop rules. Agents never coordinate by existing: the invoking session starts
 each specialist, passes its packet and reads its result. This skill does not
@@ -19,7 +25,7 @@ implement-with-subagents, lead-task, shepherd, skills, using-agent-skills.
 
 ## Procedure
 
-1. Route: run `aat find <problem>` for each sub-problem and `aat show <name>`
+1. Route: run `python3 -I -B <toolkit>/scripts/aat.py find <problem>` for each sub-problem and `python3 -I -B <toolkit>/scripts/aat.py show <name>`
    for the best match. Choose skills to load and specialists to start, and
    sequence them (for example inspect, plan, implement, test, review).
    Prefer one skill over several when one covers the task.
@@ -27,7 +33,7 @@ implement-with-subagents, lead-task, shepherd, skills, using-agent-skills.
    clear check; keep decisions, integration and anything needing the user's
    answers in the invoking session.
 3. Select context: for each task include only the goal, its criteria, the
-   files and line ranges it needs, the constraints from `aat inspect --root .`
+   files and line ranges it needs, the constraints from `python3 -I -B <toolkit>/scripts/aat.py inspect --root .`
    and the conventions that apply. Leave out unrelated history and file
    dumps.
 4. Build a task packet: id, goal, criteria, `allowedPaths`, protected paths,
@@ -44,9 +50,9 @@ implement-with-subagents, lead-task, shepherd, skills, using-agent-skills.
 
 ## Patterns
 
-Run `aat pattern list` for the patterns and their spec fields,
-`aat pattern route --input <task.json>` for a recommendation, and
-`aat pattern run <pattern> --input <spec.json>` to run one.
+Run `python3 -I -B <toolkit>/scripts/aat.py pattern list` for the patterns and their spec fields,
+`python3 -I -B <toolkit>/scripts/aat.py pattern route --input <task.json>` for a recommendation, and
+`python3 -I -B <toolkit>/scripts/aat.py pattern run <pattern> --input <spec.json>` to run one.
 
 | Pattern | Use when | Stop rule |
 |---|---|---|
@@ -66,14 +72,14 @@ lead can review.
 
 ## Running a plan
 
-`aat orchestrate --root . --plan <plan.json>` runs a plan of tasks with
+`python3 -I -B <toolkit>/scripts/aat.py orchestrate --root . --plan <plan.json>` runs a plan of tasks with
 `allowedPaths` and checks. A plan may set `"modelRouting": "adaptive"` to
 apply adaptive model routing per task. The orchestrator serializes tasks
 that share paths and refuses a writing task without a check.
 
 ## Checklist
 
-- [ ] Each sub-problem was routed with `aat find` or a named skill.
+- [ ] Each sub-problem was routed with `python3 -I -B <toolkit>/scripts/aat.py find` or a named skill.
 - [ ] Each packet has goal, criteria, paths, checks and stop rules.
 - [ ] Context per packet is limited to what the task needs.
 - [ ] The pattern and its stop rule are stated before work starts.
@@ -85,10 +91,10 @@ that share paths and refuses a writing task without a check.
 
 Record the exit code of each command:
 
-- `aat pattern route --input <task.json>` shows the recommended pattern.
-- `aat pattern run <pattern> --input <spec.json>` records the stop reason.
-- `aat orchestrate --root . --plan <plan.json>` validates and runs the plan.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py pattern route --input <task.json>` shows the recommended pattern.
+- `python3 -I -B <toolkit>/scripts/aat.py pattern run <pattern> --input <spec.json>` records the stop reason.
+- `python3 -I -B <toolkit>/scripts/aat.py orchestrate --root . --plan <plan.json>` validates and runs the plan.
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   seals each task's evidence.
 
 A finished orchestration run is evidence that tasks ran and their checks

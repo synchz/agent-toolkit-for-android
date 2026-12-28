@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Replace deprecated APIs and move versions forward in small stages, each with
 a checkpoint and a rollback. This skill does not fix an unrelated failing
 build (`gradle-troubleshooting`) or redesign a screen (`jetpack-compose`).
@@ -22,7 +28,7 @@ play-billing-library-version-upgrade.
 
 ## Procedure
 
-1. Profile: `aat inspect --root .` gives current versions with file and line.
+1. Profile: `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` gives current versions with file and line.
    Read the current release notes and migration guide of the target; do not
    rely on remembered version facts.
 2. Write the migration input and get the plan:
@@ -44,7 +50,7 @@ play-billing-library-version-upgrade.
 
    `kind` is one of `agp`, `gradle`, `kotlin`, `compose`, `hilt`, `room`,
    `targetSdk`, `library`. `supportedVersions` and `migrations` apply to
-   `room` only. Run `aat workflow-plan W09 --root . --input migration.json`.
+   `room` only. Run `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09 --root . --input migration.json`.
 3. Establish a green baseline before stage one: the build and tests pass at
    the current versions. Record the commit SHA.
 4. Execute one stage at a time, in the plan's order. One major version per
@@ -116,14 +122,14 @@ play-billing-library-version-upgrade.
 
 ## Verification
 
-- `aat workflow-plan W09 --root . --input migration.json` proves the plan is
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W09 --root . --input migration.json` proves the plan is
   consistent (stages, checkpoints, Room approvals); it is structural only.
 - Per stage: `./gradlew :app:assembleDebug`, `./gradlew :<module>:testDebugUnitTest`,
   `./gradlew lint`.
 - Room and UI stages: `./gradlew :<module>:connectedDebugAndroidTest` on an
   emulator or device.
 - Final: `./gradlew :app:assembleRelease` proves R8 still passes.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   seals evidence per stage.
 
 A stage is done only when its commands ran with recorded exit code 0. Never

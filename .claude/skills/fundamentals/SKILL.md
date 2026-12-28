@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Get components, the manifest and lifecycle handling right. This skill does
 not choose background scheduling (see `android-background-work`) or module
 structure (see `android-select-architecture`).

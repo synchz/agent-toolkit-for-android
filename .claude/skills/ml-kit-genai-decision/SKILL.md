@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Choose the runtime for one use case and integrate it safely. These APIs
 change quickly: check the current ML Kit GenAI, LiteRT and LiteRT-LM release
 notes and device availability before writing code. This skill does not
@@ -58,7 +64,7 @@ ml-kit-genai-embedding, ml-kit-genai-prompt-api, mlkit-agent-api.
    and state in the privacy disclosure what is processed.
 5. Safety: treat model output as untrusted; validate and escape it before
    display or use, and never execute it.
-6. Measure latency, memory and battery with `aat perf-record` on target
+6. Measure latency, memory and battery with `python3 -I -B <toolkit>/scripts/aat.py perf-record` on target
    devices.
 
 ## Checklist
@@ -80,7 +86,7 @@ Record the exit code of each command:
   logic behind a fake inference interface.
 - `./gradlew :<module>:connectedDebugAndroidTest` proves the real call on an
   eligible device; record its model and OS version.
-- `aat perf-record --root . --input <samples.json> --label baseline --out baseline.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --input <samples.json> --label baseline --out baseline.json`
   records latency and memory samples with device metadata.
 
 Emulators often lack the system model; an emulator run proves the fallback

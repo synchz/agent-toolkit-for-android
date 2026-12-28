@@ -17,13 +17,19 @@ Evidence for each path is in [status.md](status.md).
   [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor --root .`
   in the toolkit clone reports what is missing.
 - git, and a clean clone of this repository:
-  `git clone https://github.com/synchz/agent-toolkit-for-android.git`.
+  `git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git`.
+  The release candidate is on the `beta` branch; `main` still holds the
+  earlier version.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
   Standard library only; nothing is installed with pip.
 - An Android app repository, new or existing. The toolkit never runs its
   Gradle build unless you ask for an `aat verify` or `aat work` run. `aat
   work` runs the automatic checks of its TaskSpec, each of which invokes
   `./gradlew <task>` and needs a Gradle wrapper in the project root.
+- Optional: Android Studio. `python3 scripts/aat.py studio-config --root PATH`
+  prints terminal commands and an External Tools file for the deterministic
+  `aat` commands, without changing the IDE or the project; see
+  [android-studio.md](android-studio.md).
 
 ## Path 1: Session-only trial
 
@@ -41,8 +47,11 @@ loaded for that session only, under the id
 the session to unload it; there is nothing to uninstall.
 
 Observed on Claude Code 2.1.332: `--plugin-dir` loads the plugin for the
-session; see [compatibility.md](compatibility.md). No Claude session has yet
-invoked the plugin commands themselves.
+session; see [compatibility.md](compatibility.md). Each of the 11 plugin
+commands ran in a Claude Code session in the validation campaign, on Claude
+Code 2.1.332 with bypassed permission prompts; see
+[verification/validation-campaign.md](verification/validation-campaign.md).
+A run in the default permission mode is not recorded.
 
 ## Path 2: Persistent local plugin install (recommended)
 
@@ -127,8 +136,10 @@ consumer file that changed was `.claude/settings.local.json`. See
 Adding the marketplace or installing a second time exits 0 and leaves one
 entry of each.
 
-A remote marketplace from GitHub (`owner/repo`) was not run and is not
-documented here. Only Claude Code 2.1.332 was tested.
+A remote marketplace from GitHub (`owner/repo`) was not run. The steps to
+verify one before and after publication are in
+[Marketplace distribution verification](#marketplace-distribution-verification).
+Only Claude Code 2.1.332 was tested.
 
 Removal for the plugin path:
 
@@ -268,6 +279,88 @@ Tested: Claude Code 2.1.332, Linux, local scope, revisions `db11ee5` and
 - `/reload-plugins`, and discovery or invocation after a replacement;
 - a real Android application.
 
+## Marketplace distribution verification
+
+Run these steps before a local or remote marketplace install is offered to
+anyone. The first step needs no Claude Code session and makes no network
+call.
+
+### Step 1: Offline readiness check
+
+From the toolkit clone:
+
+```
+python3 scripts/aat.py release-readiness --root . --format json
+```
+
+The `marketplace-distribution` gate, and the `distribution` object in the
+JSON document, come from `release.check_distribution`. Before it reads or
+walks any manifest, asset or pack directory it looks at every path component
+from the toolkit root down, without following it, and refuses the path when
+any component is a symbolic link or a Windows junction, for example a linked
+`.claude`, `.claude-plugin` or `.claude/agents` directory. It then refuses a
+path whose real path lies outside the toolkit. It checks:
+
+- `plugin-manifest`: `.claude-plugin/plugin.json` is strict JSON with a
+  nonblank `name` of lowercase letters, digits and single hyphens, a
+  `version`, `description`, `license`, `author.name`, `skills`, `commands`
+  and a nonempty `agents` list. A trailing newline in the name is refused.
+- `marketplace-manifest`: `.claude-plugin/marketplace.json` is required, as
+  the structural validator requires it. It is strict JSON with a `name`, an
+  `owner.name` and exactly one `plugins` entry named like the plugin; no two
+  entries share a name. That entry's `source` must be
+  `./`, the repository root. A subdirectory source is refused, because the
+  offline archive holds only the root `.claude-plugin/plugin.json`.
+- `version-parity`: the `plugin.json` version is a strict Semantic
+  Versioning 2.0.0 version (no leading zero in a numeric part or numeric
+  prerelease identifier, no empty identifier, no trailing newline) and
+  equals the version `aat --version` reports; a `version` in the
+  marketplace entry must equal it too.
+- `asset-paths`: every `skills`, `commands` and `agents` path is a string
+  that starts with `./`, has no `..` segment or backslash, exists inside the
+  plugin and neither is nor goes through a symbolic link, so an explicit
+  `null` fails; every skill has a `SKILL.md`; every agent file next to the
+  listed ones is listed.
+- `pack-leakage`: no manifest value names `packs/`, no shipped file lies
+  under `packs/`, no listed agent and no shipped skill directory shares a
+  name with a pack agent or skill (commands and other Markdown files are not
+  compared), and every pack keeps `default_enabled` false.
+- `offline-install`: the files the manifests name are written to a
+  reproducible zip in a temporary directory, only after the checks above
+  pass and every payload file passes the path check again. The zip is
+  extracted to a second temporary directory with absolute, `..` and link
+  members refused, compared byte for byte with the source and checked again
+  with the steps above. The archive
+  sha256 and file count are reported, and both directories are removed.
+
+The gate passes only when all six checks pass. The check does not run Claude
+Code, does not contact a marketplace and does not prove that a session
+discovers the installed assets.
+
+### Step 2: Local marketplace install
+
+Run the [Plugin install (local clone)](#plugin-install-local-clone) block from
+a clean clone at the revision checked in step 1, then confirm discovery of the
+two namespaced names as described there.
+
+### Step 3: Remote marketplace install
+
+Not run. A remote marketplace from GitHub is added by its `owner/repo` name
+(Documented). After step 1 passes on the published revision, in a scratch
+app repository:
+
+```
+claude plugin marketplace add synchz/agent-toolkit-for-android --scope local
+claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local
+claude plugin list
+```
+
+Expect `agent-toolkit-for-android` in the list with the version step 1
+reported, then confirm discovery as in step 2. Remove it with the removal
+block of the plugin path. Record the Claude Code version, the revision and
+each exit code in `docs/verification/` before the remote install is
+described as working.
+
 ## Conflict handling (shadowing rules)
 
 ### Do not install both ways
@@ -298,6 +391,45 @@ copies the pack's agent and skills into the app's `.claude/` and records
 them, and `aat packs disable pack-specialist-devices --root <app>` removes the
 unchanged copies. See
 [packs.md](packs.md).
+
+## Onboard a project with aat init
+
+After either install path, `aat init` adds a short toolkit section to the
+app's `CLAUDE.md` and creates `.aat/config.json`. Preview it first; with
+`--dry-run` nothing is written and each planned change is printed as a
+unified diff:
+
+```text
+python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app> --dry-run
+python3 <path to agent-toolkit-for-android>/scripts/aat.py init --root <app>
+```
+
+- It inspects the app read-only first, as `aat inspect` does, and never runs
+  Gradle.
+- An existing `CLAUDE.md` is kept: the section is appended after your text,
+  between two marker lines, and a later run rewrites only the lines between
+  those markers. Without a root `CLAUDE.md`, an existing `.claude/CLAUDE.md`
+  is used; otherwise a root `CLAUDE.md` is created.
+- `.aat/config.json` is created only when it is missing and never changed.
+- Running it twice changes nothing the second time.
+- It refuses, with nothing written, a `CLAUDE.md`, `.claude/`, `.aat/` or
+  `.aat/config.json` that is a link or of the wrong type, a hard-linked
+  `CLAUDE.md`, repeated or unbalanced markers, a `CLAUDE.md` that is not
+  UTF-8 or would be larger than 1 MiB, a leftover temporary file of an
+  interrupted run, and the toolkit clone itself. A `CLAUDE.md`, directory or
+  root that changes between the plan and the checks before writing is
+  refused too. A change in the last moment before a write is not always
+  seen: on Linux, where the file system supports it, a replaced `CLAUDE.md`
+  is detected and kept, but elsewhere it is overwritten and the run reports
+  success. Run it when nothing else changes the project; see
+  [cli.md](cli.md#init).
+- `--format json` prints the same plan as one JSON document. It holds the
+  whole new `CLAUDE.md`, your existing instructions included, so review it
+  before sharing it in public logs.
+
+The section is a short summary. The full guidance to merge is still
+[templates/consumer-claude-guidance.md](../templates/consumer-claude-guidance.md);
+see "After you copy". See [cli.md](cli.md#init) for the output.
 
 ## Path 3: Advanced manual copy
 

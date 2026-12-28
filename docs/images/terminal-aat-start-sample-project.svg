@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1049" height="356" viewBox="0 0 1049 356" role="img">
+<rect width="1049" height="356" fill="#1e2127"/>
+<rect width="1049" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py start --root demo-app</tspan></text>
+<text><tspan x="16" y="69">toolkit agent-toolkit-for-android 0.2.0-rc.1</tspan></text>
+<text><tspan x="16" y="87">pack core-android installed (62 installed, 0 planned: 16 agent, 3 reference_doc, 43 skill; 149 former name(s) resolve to them)</tspan></text>
+<text><tspan x="16" y="105">pack pack-specialist-devices optional (5 available, 0 planned: 1 agent, 4 skill; 2 former name(s) resolve to them); off by </tspan><tspan x="16" y="123">default, enable with aat packs enable pack-specialist-devices --root &lt;project&gt;</tspan></text>
+<text><tspan x="16" y="141">tool python OK version 3.13.5, minimum 3.11</tspan></text>
+<text><tspan x="16" y="159">tool platform OK Linux is supported</tspan></text>
+<text><tspan x="16" y="177">tool git OK found on PATH</tspan></text>
+<text><tspan x="16" y="195">tool java MISSING no java on PATH and JAVA_HOME is not set; needed to build an app</tspan></text>
+<text><tspan x="16" y="213">tool android-sdk MISSING neither ANDROID_HOME nor ANDROID_SDK_ROOT is set and local.properties has no sdk.dir; needed to build an </tspan><tspan x="16" y="231">app</tspan></text>
+<text><tspan x="16" y="249">tool claude OK found on PATH (not run)</tspan></text>
+<text><tspan x="16" y="267">project gradle found, support supported, 2 module(s), 0 finding(s)</tspan></text>
+<text><tspan x="16" y="285">next /agent-toolkit-for-android:android-inspect-project: this directory holds a Gradle project; read its structure first</tspan></text>
+<text><tspan x="16" y="303">next Ask for the agent-toolkit-for-android:android-architect agent: then review its module boundaries before changing it</tspan></text>
+<text><tspan x="16" y="321">search /agent-toolkit-for-android:find &lt;problem&gt;, or aat find &lt;problem&gt; in a terminal</tspan></text>
+<text><tspan x="16" y="339">nothing was changed and no build was run</tspan></text>
+</g>
+</svg>

@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Build a network layer that returns typed results, never leaks transport
 exceptions to the UI and is tested against a local server. Load images
 efficiently with Coil. This skill does not design caching of domain data
@@ -18,7 +24,7 @@ Covers: networking, image-loading, retrofit-networking.
 
 ## Procedure
 
-1. Run `aat inspect --root .` and read `gradle/libs.versions.toml` for
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and read `gradle/libs.versions.toml` for
    `retrofit`, `okhttp`, `ktor`, `kotlinx-serialization`, `coil` and
    `mockwebserver`. Keep the client the project already uses.
 2. Retrofit service:
@@ -103,7 +109,7 @@ Run in the invoking session and record each exit code:
 - `./gradlew :app:assembleRelease` proves the serialization and Retrofit
   keep rules survive R8.
 - `./gradlew lint` proves no cleartext or network-on-main warnings remain.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals the evidence.
 
 Tests against a local server do not prove the production backend contract;

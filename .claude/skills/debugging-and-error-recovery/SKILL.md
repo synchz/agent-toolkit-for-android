@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Turn a symptom into a proven fix with a regression test. This skill does
 not tune performance or read ANR traces (see `performance-optimization`)
 and does not repair build configuration (see `gradle-troubleshooting`).
@@ -91,7 +97,7 @@ Run in the invoking session and record each exit code:
 - `./gradlew :<module>:testDebugUnitTest` proves no neighbouring test broke.
 - `./gradlew :<module>:connectedDebugAndroidTest` proves device-only bugs;
   state emulator or physical device.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals the evidence at the fixed revision.
 
 A reasoned fix without a run is a hypothesis, not a verified fix.

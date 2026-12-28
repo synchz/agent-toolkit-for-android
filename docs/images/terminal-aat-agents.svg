@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1276" height="392" viewBox="0 0 1276 392" role="img">
+<rect width="1276" height="392" fill="#1e2127"/>
+<rect width="1276" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py agents</tspan></text>
+<text><tspan x="16" y="69">AG-008 android-code-fixer (agent, core-android, installed) Diagnose and fix Android code defects.</tspan></text>
+<text><tspan x="16" y="87">AG-010 android-release-engineer (agent, core-android, installed) Prepare Android builds for release.</tspan></text>
+<text><tspan x="16" y="105">AG-013 android-architect (agent, core-android, installed) Recommend Android architecture, boundaries and trade-offs. This toolkit's version is read-only.</tspan></text>
+<text><tspan x="16" y="123">AG-014 android-build-resolver (agent, core-android, installed) Diagnose Android compilation failures and suggest focused fixes.</tspan></text>
+<text><tspan x="16" y="141">AG-015 android-developer (agent, core-android, installed) Implement Android features using platform conventions.</tspan></text>
+<text><tspan x="16" y="159">AG-017 android-reviewer (agent, core-android, installed) Review Android changes for correctness and platform conventions.</tspan></text>
+<text><tspan x="16" y="177">AG-018 android-security-reviewer (agent, core-android, installed) Review Android code for unsafe data handling and platform security risks.</tspan></text>
+<text><tspan x="16" y="195">AG-023 data-impl (agent, core-android, installed) Implement repositories and local data sources.</tspan></text>
+<text><tspan x="16" y="213">AG-024 feature-planner (agent, core-android, installed) Break a mobile feature into ordered implementation tasks.</tspan></text>
+<text><tspan x="16" y="231">AG-036 mobile-performance-reviewer (agent, core-android, installed) Find rendering, memory and execution bottlenecks.</tspan></text>
+<text><tspan x="16" y="249">AG-041 room-migration-planner (agent, core-android, installed) Plan Room schema changes while preserving existing data.</tspan></text>
+<text><tspan x="16" y="267">AG-045 test-engineer (agent, core-android, installed) Design test coverage and verify behavior. This toolkit's version is a read-only UI verification reviewer.</tspan></text>
+<text><tspan x="16" y="285">AG-046 ui-impl (agent, core-android, installed) Implement screens and UI state for a feature. This toolkit's version plans and proposes code read-only.</tspan></text>
+<text><tspan x="16" y="303">AG-047 ui-test-writer (agent, core-android, installed) Write automated tests for user interactions. This toolkit's version proposes tests read-only.</tspan></text>
+<text><tspan x="16" y="321">AG-048 unit-test-writer (agent, core-android, installed) Write isolated tests for application logic.</tspan></text>
+<text><tspan x="16" y="339">AG-049 wiring-impl (agent, core-android, installed) Connect implemented layers through dependency injection and configuration.</tspan></text>
+<text><tspan x="16" y="357">AG-052 device-form-factor-reviewer (agent, pack-specialist-devices, installed) Review Wear OS, TV, Auto, XR, widget and large-screen form factor support.</tspan></text>
+<text><tspan x="16" y="375">17 capability(ies)</tspan></text>
+</g>
+</svg>

@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Pick one scheduling mechanism per task, implement it with the platform's
 current restrictions in mind and test it without waiting for real time. This
 skill does not design the data layer (see the `offline-first` and `room`
@@ -32,7 +38,7 @@ WorkManager before a foreground service, inexact before exact alarms.
 
 ## Procedure
 
-1. Run `aat inspect --root .` and read `gradle/libs.versions.toml` for
+1. Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` and read `gradle/libs.versions.toml` for
    `androidx.work:work-runtime-ktx`, `work-testing` and the `targetSdk`.
    Behavior of foreground services and exact alarms depends on `targetSdk`;
    check the current release notes for the level the project targets.
@@ -110,7 +116,7 @@ Run in the invoking session and record each exit code:
   service types and exact alarm permissions are reported.
 - `./gradlew :<module>:connectedDebugAndroidTest` proves behavior on an
   emulator or device; say which.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   seals the evidence.
 
 A file that looks right is structurally valid only. Doze, reboot and process

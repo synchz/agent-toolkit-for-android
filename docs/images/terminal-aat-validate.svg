@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="932" height="86" viewBox="0 0 932 86" role="img">
+<rect width="932" height="86" fill="#1e2127"/>
+<rect width="932" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 scripts/aat.py validate --root .</tspan></text>
+<text><tspan x="16" y="69">OK: structural checks passed, 0 warning(s), file set: git. This does not verify Claude discovery or Android builds.</tspan></text>
+</g>
+</svg>

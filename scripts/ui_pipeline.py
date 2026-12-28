@@ -163,6 +163,31 @@ def _is_ident(value):
     return isinstance(value, str) and bool(IDENT.match(value))
 
 
+IDENT_PUNCTUATION = "._:-"
+
+
+def _ident_reason(value):
+    """Why `value` is not an identifier, naming any characters that are not allowed."""
+    if not isinstance(value, str) or not value:
+        return "must be a non-empty string"
+    bad = []
+    for ch in value:
+        if not (ch.isascii() and (ch.isalnum() or ch in IDENT_PUNCTUATION)) and ch not in bad:
+            bad.append(ch)
+    if bad:
+        reason = ("contains characters not allowed in an identifier: %s (only letters, digits "
+                  "and %s are allowed)" % (" ".join(repr(ch) for ch in bad[:10]),
+                                           " ".join(IDENT_PUNCTUATION)))
+        if "<" in bad or ">" in bad:
+            reason += "; replace a placeholder such as <id> with a real value"
+        return reason
+    if not value[0].isalnum():
+        return "must start with a letter or digit"
+    if len(value) > 128:
+        return "must be at most 128 characters"
+    return "is not an identifier"
+
+
 def _scalar(value):
     return value is None or isinstance(value, (str, int, float, bool))
 
@@ -247,7 +272,7 @@ def check_request(request):
         return ["version must be %d" % VERSION]
     found = ["unknown key %s" % k for k in sorted(set(request) - REQUEST_KEYS)]
     if not _is_ident(request.get("screen")):
-        found.append("screen must be an identifier")
+        found.append("screen %s" % _ident_reason(request.get("screen")))
     mode = request.get("mode")
     if not _member(mode, MODES):
         found.append("mode must be one of %s" % ", ".join(MODES))
@@ -713,6 +738,9 @@ FRAMEWORKS = {"compose": ("compose-ui-test", "robolectric", "uiautomator", "maes
               "xml": ("espresso", "robolectric", "uiautomator", "maestro")}
 MIN_TOUCH_DP = 48
 CONTRAST_NORMAL, CONTRAST_LARGE = 4.5, 3.0
+# Every framework a test may name. T05 additionally needs one from FRAMEWORKS.
+TEST_FRAMEWORKS = ("compose-ui-test", "espresso", "robolectric", "uiautomator", "maestro",
+                   "junit")
 TEST_KEYS = {"layer", "name", "framework", "result"}
 UI_TEST_KEYS = {"version", "screen", "toolkit", "migrateToCompose", "tests", "controls",
                 "interactions", "navigation", "staticRender", "motion", "device",
@@ -730,7 +758,7 @@ def check_ui_test(request):
         return ["version must be %d" % VERSION]
     found = ["unknown key %s" % k for k in sorted(set(request) - UI_TEST_KEYS)]
     if not _is_ident(request.get("screen")):
-        found.append("screen must be an identifier")
+        found.append("screen %s" % _ident_reason(request.get("screen")))
     if not _member(request.get("toolkit"), TOOLKITS):
         found.append("toolkit must be compose or xml")
     for index, test in enumerate(_list_of(request, "tests", found)):
@@ -738,12 +766,21 @@ def check_ui_test(request):
                 and _member(test.get("result"), (PASSED, FAILED, "skipped", NOT_RUN))
                 and isinstance(test.get("name"), str)):
             found.append("test %d needs a layer (T03 to T08), a name and a result" % index)
+        elif test.get("framework") is not None and not _member(test["framework"],
+                                                               TEST_FRAMEWORKS):
+            found.append("test %d framework must be one of %s"
+                         % (index, ", ".join(TEST_FRAMEWORKS)))
     controls = _list_of(request, "controls", found)
     seen = set()
     for index, control in enumerate(controls):
-        if not isinstance(control, dict) or not _is_ident(control.get("id")) \
-                or control["id"] in seen:
-            found.append("control %d needs a unique identifier id" % index)
+        if not isinstance(control, dict):
+            found.append("control %d must be an object" % index)
+            continue
+        if not _is_ident(control.get("id")):
+            found.append("control %d id %s" % (index, _ident_reason(control.get("id"))))
+            continue
+        if control["id"] in seen:
+            found.append("control %d id %s is not unique" % (index, control["id"]))
             continue
         seen.add(control["id"])
         for key in ("role", "onClick", "navigatesTo", "contentDescription", "label",
@@ -763,10 +800,12 @@ def check_ui_test(request):
                                                      and designcheck.HEX.match(control[key])):
                 found.append("control %s %s must be #rrggbb" % (control["id"], key))
     for index, interaction in enumerate(_list_of(request, "interactions", found)):
-        if not (isinstance(interaction, dict) and _is_ident(interaction.get("control"))
-                and _scalar(interaction.get("expectState"))
+        if not (isinstance(interaction, dict) and _scalar(interaction.get("expectState"))
                 and _scalar(interaction.get("observedState"))):
             found.append("interaction %d needs a control and plain states" % index)
+        elif not _is_ident(interaction.get("control")):
+            found.append("interaction %d control %s"
+                         % (index, _ident_reason(interaction.get("control"))))
     required = request.get("requiredLayers", ["T05", "T07"])
     if not isinstance(required, list) or not required \
             or any(not _member(r, LAYERS) for r in required):
@@ -1019,10 +1058,21 @@ def ui_test_gate(request):
         layers["T05"] = NOT_RUN
     a11y = _accessibility_problems(controls)
     motion, motion_note = _motion_problems(request.get("motion"))
+    # T07 passes only on evidence: a passed T07 test or a contrast pair that was
+    # computed. Declared animations without a reduced-motion check are motion
+    # problems and fail it. Controls alone, with every T07 test not run, are no
+    # evidence, so the layer stays not_run.
+    t07_passed = [t["name"] for t in tests if t["layer"] == "T07" and t["result"] == PASSED]
+    contrast_checked = [c["id"] for c in controls
+                        if c.get("foreground") and c.get("background")]
     if a11y or motion:
         layers["T07"] = FAILED
-    elif controls and layers["T07"] != FAILED:
-        layers["T07"] = PASSED
+    elif layers["T07"] != FAILED:
+        layers["T07"] = PASSED if t07_passed or contrast_checked else NOT_RUN
+    a11y_note = ""
+    if layers["T07"] == NOT_RUN:
+        a11y_note = ("no T07 test passed and no control declared both foreground and "
+                     "background, so contrast was not computed; T07 is not_run")
     device = device_report(request.get("device"))
     if layers["T08"] != FAILED:
         wanted = device["physicalDevice"] if request.get("requirePhysicalDevice") \
@@ -1051,6 +1101,9 @@ def ui_test_gate(request):
                              "interaction gate is judged on handlers, states and navigation"
                              if static.get("match") else ""),
         "accessibilityProblems": a11y, "motionProblems": motion, "motionNote": motion_note,
+        "accessibilityEvidence": {"t07TestsPassed": t07_passed,
+                                  "contrastChecked": contrast_checked},
+        "accessibilityNote": a11y_note,
         "device": device,
     }
 
@@ -1349,6 +1402,8 @@ def render_ui_test(result):
         lines.append("%s %s %s" % (layer, info["name"], info["verdict"]))
     if result["staticRenderNote"]:
         lines.append("note %s" % result["staticRenderNote"])
+    if result.get("accessibilityNote"):
+        lines.append("note %s" % result["accessibilityNote"])
     for group in ("interactionProblems", "accessibilityProblems", "motionProblems"):
         lines += ["problem %s: %s" % (p["kind"], p["message"]) for p in result[group]]
     device = result["device"]

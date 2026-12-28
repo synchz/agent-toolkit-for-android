@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Set up or change how an Android project builds: dependencies, shared build
 logic, toolchains, variants and caching. This skill does not recover a broken
 build (`gradle-troubleshooting`), upgrade AGP, Gradle or Kotlin majors
@@ -19,7 +25,7 @@ kotlin-tooling-kotlin-toolchain-plugin-authoring, tooling.
 
 ## Procedure
 
-1. Profile the project first: `aat inspect --root .` reports the build files,
+1. Profile the project first: `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` reports the build files,
    AGP, Gradle and Kotlin versions, modules and catalog entries with file and
    line. Do not guess versions; read them.
 2. Dependencies go through the version catalog `gradle/libs.versions.toml`:
@@ -75,7 +81,7 @@ kotlin-tooling-kotlin-toolchain-plugin-authoring, tooling.
 
 | Need | Tool |
 |---|---|
-| Find a build fact | `aat inspect --root .` |
+| Find a build fact | `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` |
 | List tasks | `./gradlew :<module>:tasks --all` |
 | Dependency graph | `./gradlew :<module>:dependencies` |
 | Build speed | `./gradlew <task> --profile` |
@@ -102,7 +108,7 @@ kotlin-tooling-kotlin-toolchain-plugin-authoring, tooling.
 - `./gradlew :<module>:testDebugUnitTest` and, for a plugin,
   `./gradlew -p build-logic test` prove behavior.
 - `./gradlew lint` proves no new lint errors.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   records sealed evidence.
 
 Report a success only with the command's recorded exit code. Reading build

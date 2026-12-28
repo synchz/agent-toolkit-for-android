@@ -9,6 +9,12 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code. `<toolkit>` is the plugin root or a toolkit checkout the user
+confirms, never a path inside the target project.
+
 Trace a failing or slow Gradle build to its configuration or dependency cause
 and fix it with the smallest change that works. This skill does not upgrade
 AGP, Gradle or Kotlin as a fix; a version upgrade is a migration and belongs
@@ -24,7 +30,7 @@ kotlin-tooling-native-build-performance.
    `./gradlew <task> --stacktrace > build-log.txt 2>&1`. Use `--info` only
    when the stacktrace does not name the cause. Use `--scan` only after the
    user consents, because it uploads build data to an external service.
-2. Get the recovery plan: `aat workflow-plan W08 --root . --log build-log.txt`.
+2. Get the recovery plan: `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W08 --root . --log build-log.txt`.
    It classifies the failure and orders steps least invasive first. Follow
    its order unless the log shows a clearer cause, and say so.
 3. Read the first error, not the last. Later errors are usually caused by the
@@ -92,13 +98,13 @@ kotlin-tooling-native-build-performance.
 
 ## Verification
 
-- `aat workflow-plan W08 --root . --log build-log.txt` proves the failure was
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W08 --root . --log build-log.txt` proves the failure was
   classified; it does not prove a fix.
 - `./gradlew <failing-task>` re-run after the fix proves recovery only with
   its recorded exit code 0.
 - `./gradlew :app:assembleDebug` and `./gradlew :<module>:testDebugUnitTest`
   prove the fix did not break the rest of the build.
-- `aat verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task <task> --criterion <id> --revision <sha>`
   seals the evidence for a revision.
 
 A passing local build is "verified in Android" for that build only. A plan or

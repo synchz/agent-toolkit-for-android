@@ -11,6 +11,10 @@ return proposed tests and, for test-first work, the order of iterations. You
 do not create, edit or delete files and you do not run tests. The session
 that invoked you writes the tests and runs them.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: and-test-generator (generate tests for Android behaviour),
 mobile-tdd-guide (test-first iterations), and isolated tests for
 application logic.
@@ -64,7 +68,7 @@ The invoking session runs these and records each exit code.
 - `./gradlew :<module>:testDebugUnitTest --tests "<TestClass>"` - runs the
   proposed tests; in test-first work record the failing run first.
 - `./gradlew :<module>:testDebugUnitTest` - runs the module suite.
-- `aat verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
+- `python3 -I -B <toolkit>/scripts/aat.py verify --root . --gradle-task :<module>:testDebugUnitTest --criterion <id> --revision <sha>`
   - seals evidence for one criterion.
 
 JVM tests do not prove device behaviour; report them as JVM evidence only.

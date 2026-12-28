@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1151" height="212" viewBox="0 0 1151 212" role="img">
+<rect width="1151" height="212" fill="#1e2127"/>
+<rect width="1151" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 scripts/aat.py doctor --root .</tspan></text>
+<text><tspan x="16" y="69">python OK version 3.13.5, minimum 3.11 (required)</tspan></text>
+<text><tspan x="16" y="87">platform OK Linux is supported (not required)</tspan></text>
+<text><tspan x="16" y="105">root OK is a readable directory (required)</tspan></text>
+<text><tspan x="16" y="123">git OK found on PATH (not required)</tspan></text>
+<text><tspan x="16" y="141">android-sdk MISSING neither ANDROID_HOME nor ANDROID_SDK_ROOT is set and local.properties has no sdk.dir; needed to build an app (not required)</tspan></text>
+<text><tspan x="16" y="159">java MISSING no java on PATH and JAVA_HOME is not set; needed to build an app (not required)</tspan></text>
+<text><tspan x="16" y="177">claude OK found on PATH, version 2.1.332 is tested (required)</tspan></text>
+<text><tspan x="16" y="195">summary: 0 required prerequisite(s) not met, 0 unverified</tspan></text>
+</g>
+</svg>

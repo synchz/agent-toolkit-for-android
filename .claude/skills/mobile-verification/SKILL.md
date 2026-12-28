@@ -9,6 +9,11 @@ allowed-tools: Read Glob Grep
 
 Arguments supplied with this invocation: `$ARGUMENTS`
 
+Bash is not pre-approved by this skill: its `allowed-tools` pre-approve only
+Read, Glob and Grep. The caller runs each shell command named below in the
+invoking session, through the normal permission prompt, and records its exit
+code.
+
 Judge a UI change with evidence, at the level that evidence supports. The
 visual diff spec is described in
 [references/visual-diff-spec.md](references/visual-diff-spec.md); read it
@@ -20,14 +25,14 @@ Keep these apart in every report:
 
 1. **Structural**: requests and contracts check out; no render or device.
 2. **Rendered on the host**: screenshot tests rendered PNG files compared by
-   `aat visual-diff`.
+   `python3 -I -B <toolkit>/scripts/aat.py visual-diff`.
 3. **API 34 emulator**: connected tests passed on the emulator of the
    `device-runner.yml` workflow (`devicerunner.py`) or an equal emulator.
 4. **Physical device**: connected or manual tests passed on real hardware at
    the same revision.
 
 Never report a higher level from evidence of a lower one. When level 4 is
-missing, include the physical-device verification gap that `aat ui-test`
+missing, include the physical-device verification gap that `python3 -I -B <toolkit>/scripts/aat.py ui-test`
 prints.
 
 ## Compose previews rendered with the Android CLI
@@ -41,7 +46,7 @@ host-rendered check of a `@Preview` needs no emulator or IDE:
    writes a PNG and a component tree JSON (bounds, component names, source
    locations, semantics, parameters and modifiers) and prints their paths.
 
-A render reaches level 2 only after `aat visual-diff` compares it with an
+A render reaches level 2 only after `python3 -I -B <toolkit>/scripts/aat.py visual-diff` compares it with an
 approved reference image. Without that comparison, report the render
 separately as an uncompared host render, not as level 2. Read the component
 tree for
@@ -91,7 +96,7 @@ Covers: quality.
 For Android quality checks beyond UI verification, use: `testing` (test
 pyramid, TDD, device and end-to-end runs), `code-review-and-quality` (review
 procedure, lint, detekt, ktlint), `performance-optimization` (T09 comparison
-with `aat perf-compare`), `security-and-hardening`, `shipping-and-launch`
+with `python3 -I -B <toolkit>/scripts/aat.py perf-compare`), `security-and-hardening`, `shipping-and-launch`
 (release readiness) and `android-accessibility`. Keep the evidence levels
 above for every one of them: a quality claim names the command, its exit code
 and the revision it ran on.

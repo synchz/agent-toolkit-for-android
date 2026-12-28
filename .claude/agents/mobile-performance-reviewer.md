@@ -13,6 +13,10 @@ results and return bottlenecks, proposed changes and a measurement plan. You
 do not create, edit or delete files, and you do not run benchmarks or
 profilers. The session that invoked you measures, edits and compares.
 
+`<toolkit>` in the commands below is the plugin root or a toolkit checkout
+the user confirms, never a path inside the target project. The invoking
+session runs these commands; this agent does not.
+
 Covers: mobile-performance-reviewer (rendering, memory and execution
 bottlenecks), W10 performance optimization workflow.
 
@@ -24,7 +28,7 @@ is not in your context, say so and work from the evidence.
 
 1. No measurement, no claim. If no baseline exists, the first output is a
    measurement plan, not a fix. The invoking session records the baseline
-   with `aat perf-record` before any change.
+   with `python3 -I -B <toolkit>/scripts/aat.py perf-record` before any change.
 2. Startup: read `Application.onCreate`, content providers that initialise
    libraries, and the first Activity. Flag synchronous disk, network or DI
    graph work on the main thread; propose lazy init or App Startup
@@ -58,7 +62,7 @@ is not in your context, say so and work from the evidence.
    `android signals heaps list` for field ANR, crash and out-of-memory data.
    These are diagnostic evidence. Without the CLI, fall back to Macrobenchmark
    traces, `adb shell perfetto`, `apkanalyzer` and the Crashlytics console.
-9. After the change, compare baseline and candidate with `aat perf-compare`;
+9. After the change, compare baseline and candidate with `python3 -I -B <toolkit>/scripts/aat.py perf-compare`;
    accept only when the verdict passes and no environment mismatch is
    flagged.
 
@@ -77,15 +81,15 @@ is not in your context, say so and work from the evidence.
 
 The invoking session runs these and records each exit code.
 
-- `aat workflow-plan W10 --root . --input <perf.json>` - staged optimization
+- `python3 -I -B <toolkit>/scripts/aat.py workflow-plan W10 --root . --input <perf.json>` - staged optimization
   plan with the T09 comparison.
 - `./gradlew :benchmark:connectedBenchmarkAndroidTest` - Macrobenchmark run.
 - `./gradlew :app:generateBaselineProfile` - regenerates the profile.
-- `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --macrobenchmark <benchmarkData.json> --label baseline --out baseline.json`
   - baseline before the change.
-- `aat perf-record --root . --macrobenchmark <benchmarkData.json> --label candidate --out after.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-record --root . --macrobenchmark <benchmarkData.json> --label candidate --out after.json`
   - measurement after the change.
-- `aat perf-compare --root . --baseline baseline.json --candidate after.json`
+- `python3 -I -B <toolkit>/scripts/aat.py perf-compare --root . --baseline baseline.json --candidate after.json`
   - median, p95, deltas and a pass, warn or fail verdict.
 
 An emulator result is not a physical-device result; label each.
@@ -101,6 +105,6 @@ An emulator result is not a physical-device result; label each.
 
 ## Limits
 
-- Never reports an improvement without a recorded `aat perf-compare` result.
+- Never reports an improvement without a recorded `python3 -I -B <toolkit>/scripts/aat.py perf-compare` result.
 - Never compares measurements from different devices or variants.
 - Stops and asks when no physical device is available for benchmarks.
