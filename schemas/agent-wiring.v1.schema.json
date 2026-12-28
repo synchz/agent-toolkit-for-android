@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Toolkit for Android agent wiring catalog, version 1",
+  "type": "object",
+  "required": ["schema_version", "tool", "skills", "agents", "exceptions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "tool": {"type": "string", "const": "agent-toolkit-for-android"},
+    "skills": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/skill"}
+    },
+    "agents": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/agent"}
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/exception"}
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "skill": {
+      "type": "object",
+      "required": ["skill", "primary", "secondary"],
+      "additionalProperties": false,
+      "properties": {
+        "skill": {"$ref": "#/$defs/name"},
+        "primary": {"$ref": "#/$defs/route"},
+        "secondary": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/route"}
+        }
+      }
+    },
+    "route": {
+      "oneOf": [
+        {"$ref": "#/$defs/agentRoute"},
+        {"$ref": "#/$defs/workflowRoute"}
+      ]
+    },
+    "agentRoute": {
+      "type": "object",
+      "required": ["agent", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "agent": {"$ref": "#/$defs/name"},
+        "mode": {"type": "string", "enum": ["preloaded", "conditional"]}
+      }
+    },
+    "workflowRoute": {
+      "type": "object",
+      "required": ["workflow", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "workflow": {
+          "type": "string",
+          "enum": ["main-session-checkpoint", "main-session-orchestration", "project-inspection"]
+        },
+        "mode": {"type": "string", "const": "workflow"}
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["agent", "outputKind", "recommendedDownstream"],
+      "additionalProperties": false,
+      "properties": {
+        "agent": {"$ref": "#/$defs/name"},
+        "outputKind": {
+          "type": "string",
+          "enum": ["architecture-decision", "build-diagnosis", "fix-proposal",
+                   "implementation-result", "migration-plan", "release-readiness",
+                   "review-findings", "security-verdict", "task-plan", "test-proposal",
+                   "test-strategy"]
+        },
+        "recommendedDownstream": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/name"}
+        }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "required": ["agent", "rule", "decision", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "agent": {"$ref": "#/$defs/name"},
+        "rule": {"type": "string", "enum": ["AAT-STRUCT-132", "AAT-STRUCT-133"]},
+        "decision": {"type": "string", "pattern": "^docs/decisions/[0-9]{3}-[a-z0-9-]+[.]md$"},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

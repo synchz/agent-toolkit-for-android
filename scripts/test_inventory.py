@@ -786,8 +786,8 @@ class ValidatorCase(FixtureBase):
         with scrubbed_git_environ(), contextlib.redirect_stdout(out):
             code = validate_toolkit.main(["--root", str(self.fixture), "--format", "json"])
         self.assertEqual(code, 1)
-        self.assertEqual([d["ruleId"] for d in json.loads(out.getvalue())["diagnostics"]],
-                         ["AAT-STRUCT-105"])
+        self.assertEqual([d["ruleId"] for d in json.loads(out.getvalue())["diagnostics"]
+                          if d["severity"] == "error"], ["AAT-STRUCT-105"])
 
 
 if __name__ == "__main__":

@@ -198,6 +198,61 @@ levels apart: `structural_valid`, `exercised_in_claude` and
 `verified_on_target`. `provenance` has `origin` (`original`, `adapted` or
 `planned`), `license` and `notice_required`.
 
+## Agent wiring catalog
+
+Schema: `schemas/agent-wiring.v1.schema.json`. Like the capability inventory
+it describes an input: the catalog `catalog/agent-wiring.v1.json`, which
+gives every canonical skill its consumption routes and every canonical agent
+its recommended downstream specialists. The decision behind it is
+[decisions/002-contract-driven-specialist-orchestration.md](decisions/002-contract-driven-specialist-orchestration.md).
+`scripts/registry.py` (`load_wiring`, `check_wiring` and the `Wiring` reader)
+checks the same shape and what a schema cannot express: one record and one
+primary route per canonical skill, one record per canonical agent, one route
+per consumer, names that resolve to canonical inventory assets rather than
+aliases, pack and Android platform boundaries, and decision records that
+exist. The validator applies them as AAT-STRUCT-126 to AAT-STRUCT-130 and
+measures the preload budgets as AAT-STRUCT-131 to AAT-STRUCT-133; see
+[validator-rules.md](validator-rules.md). The schema lists the consumption
+modes and workflow entry points; the validator reports an unknown one as
+AAT-STRUCT-128, not AAT-STRUCT-126, so the message names what is unknown.
+
+| Field | Type | Value |
+|---|---|---|
+| `schema_version` | integer | `1` |
+| `tool` | string | `agent-toolkit-for-android` |
+| `skills` | array | One record per canonical skill, in name order |
+| `agents` | array | One record per canonical agent, in name order |
+| `exceptions` | array | Approved exceptions to the preload limits; empty today |
+
+A skill record has `skill` (the skill's directory name), `primary` (exactly
+one route) and `secondary` (further eligible consumers, possibly empty). A
+route is either an agent route, `agent` and `mode`, where `mode` is
+`preloaded` (listed in the agent's `skills:` frontmatter) or `conditional`
+(selected for a dispatch when the task needs it, with no additional tool or
+permission), or a workflow route, `workflow` and `mode`, where `mode` is
+`workflow` and `workflow` is one of the supported entry points:
+`project-inspection` (the project inspection workflow), `main-session-checkpoint`
+(the main-session checkpoint workflow) or `main-session-orchestration` (the
+main-session orchestration workflow). The preloaded routes of an agent are
+its permanent preloads; no other list of them exists.
+
+An agent record has `agent` (the agent's file stem), `outputKind` and
+`recommendedDownstream`, a list of agent names. An empty list means the
+result goes back to the coordinator only. A recommendation is never a call:
+the coordinator decides whether to dispatch. `outputKind` is one of
+`architecture-decision`, `build-diagnosis`, `fix-proposal`,
+`implementation-result`, `migration-plan`, `release-readiness`,
+`review-findings`, `security-verdict`, `task-plan`, `test-proposal` or
+`test-strategy`; these are role semantics, not separate schemas.
+
+An exception record has `agent`, `rule` (`AAT-STRUCT-132` or
+`AAT-STRUCT-133`, the only limits an exception can lift), `decision` (a
+record under `docs/decisions/` that must exist) and `reason`.
+
+Descriptions, aliases, packs and permissions are not repeated in the catalog.
+A consumer such as a visualizer loads this file and resolves each name
+through the capability inventory; there is no second routing configuration.
+
 ## Versioning
 
 `schemaVersion` is one integer for each document type. It is independent of

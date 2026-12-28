@@ -66,7 +66,7 @@ mean the asset was invoked. See the limits at the end of the smoke record.
 | `argument-hint` and `$ARGUMENTS` in a skill | Skill frontmatter field and argument substitution | Documented |
 | Agent at `.claude/agents/<name>.md` | Project subagent location | Documented |
 | Agent `tools` | Subagent tool allowlist | Documented |
-| Agent `skills` preload | Injects named skills at startup | Documented. Inside a plugin: not run |
+| Agent `skills` preload | Injects named skills at startup | Documented. Inside a plugin: not run (case P3, still blocked after ORCH-02) |
 | Plugin manifest `.claude-plugin/plugin.json` | Optional; only `name` is required | Observed (loads, validates) |
 | Manifest `skills` set to `./.claude/skills/` | Adds a directory to the default `skills/` scan | Observed (loaded, named in answer) |
 | Manifest `agents` set to a list of `.md` files under `./.claude/agents/` | Replaces the default `agents/` scan | Observed (loaded, named in answer) |
@@ -221,3 +221,26 @@ Consequences to settle in F01.04 and F01.05:
   [verification/plugin-distribution.md](verification/plugin-distribution.md).
 - Remote marketplace: not run.
 - Case P3 (agent preload as a plugin): still not run.
+
+### ORCH-02 skill wiring
+
+- Five agents gained one `skills:` preload each (`android-architect`,
+  `android-developer`, `android-release-engineer`, `feature-planner` and
+  `wiring-impl`), from the wiring catalog `catalog/agent-wiring.v1.json`.
+  The preload names stay unqualified (for example `modularization`, not
+  `agent-toolkit-for-android:modularization`), like the existing ones,
+  because no evidence yet shows which form an installed plugin resolves.
+- Case P3 (agent preload as a plugin): BLOCKED, not run. The work was done
+  in a session without the Claude Code CLI, so no installed-plugin session
+  could load an agent and report whether its preloaded skills were in
+  context. Native preload namespace behaviour is therefore still not
+  documented from evidence. Until P3 runs, do not claim that any agent's
+  preload, old or new, works when the toolkit is installed as a plugin.
+- When P3 runs, record the Claude Code version, the install scope, the
+  agent, the preload names and whether each skill's content was in the
+  agent's context. If unqualified names do not resolve, change the
+  declaration or binding of the existing routes only; adding new skill
+  ownership is out of scope (ADR 002, Risks).
+- The validator measures preload size as the UTF-8 byte length of the
+  complete `SKILL.md` files (AAT-STRUCT-131 to AAT-STRUCT-133). A byte count
+  is not a token count; real context consumption is measured in ORCH-06.

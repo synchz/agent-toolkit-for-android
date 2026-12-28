@@ -11,7 +11,7 @@
       "pack": "core",
       "path": ".claude/agents/android-architect.md",
       "readOnly": true,
-      "sha256": "d33a4b89a7a4770a6e21b90668670dd2a876fbfcf1da04c538f233c03e025836",
+      "sha256": "019b418899dbca7fcde6d1c4748ac32f370d70a29eba9314539c7b1f15b1c67f",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -74,7 +74,7 @@
       "pack": "core",
       "path": ".claude/agents/android-developer.md",
       "readOnly": true,
-      "sha256": "58e3f9a34bec85a4030d8f9a342ed8a384fda0ae4d56bb8dad9c9ba75d37572f",
+      "sha256": "a26220bd1f0a82c47486a72f77ae3c589b4c4fa9c14c215c486a9e3b406eec7c",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -95,7 +95,7 @@
       "pack": "core",
       "path": ".claude/agents/android-release-engineer.md",
       "readOnly": true,
-      "sha256": "f5f987cb63de38952ed4a58612f4f895b00911650a944b904ed38b983e797845",
+      "sha256": "c24231453444111e98ce9a02dd5c73127dbc14247270a071adcbb2b89a12b3e3",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -200,7 +200,7 @@
       "pack": "core",
       "path": ".claude/agents/feature-planner.md",
       "readOnly": true,
-      "sha256": "be0d9b12151d47ad299bfc440a19b10e9f96fcaa7e610de3c38e60b9773bfbd7",
+      "sha256": "30e9f0b417fe27f2386557c990bb1bd4569de4409e085747546ec3467930e790",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -347,7 +347,7 @@
       "pack": "core",
       "path": ".claude/agents/wiring-impl.md",
       "readOnly": true,
-      "sha256": "197ba8d74f4cda65df7cf4192281f4da63a0a18932392c221cb0a51c6ff20063",
+      "sha256": "2c366bbce20fbbef64c64226efcd98b2d69aeb71b2245fc9afb25c4d3658c01c",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -1584,7 +1584,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "1e57c267cc338b537c871b8ad17ff40b9fe1c75a7b15cf5b8eb04338dfe3d615",
+      "sha256": "7993cfc16a3fea80f9b1da95d5b4ee0ab3011da252ac0a429063583452f92ab3",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1896,7 +1896,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "46c9d6ebd13853a5f05b763f68fbcb26f08aa3013d738c813039812ccf5edd2d",
+      "sha256": "aa83cd675a6874861326208954d90aed228b386e2948f8ce38f8ab0dd4bc4c1a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "af942af7e5668b13a6ef2c4c94cf25bc7c286b1240b498582fc1a322c2be85ee",
+  "contentSha256": "280b572a6944e914419759976f16e0265c54c91ff45e3c5b5554b76ae39c874d",
   "counts": {
     "agent": 17,
     "command": 11,

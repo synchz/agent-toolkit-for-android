@@ -1,0 +1,630 @@
+{
+  "schema_version": 1,
+  "tool": "agent-toolkit-for-android",
+  "skills": [
+    {
+      "skill": "adaptive",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "device-form-factor-reviewer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "test-engineer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "android-accessibility",
+      "primary": {
+        "agent": "test-engineer",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "ui-test-writer",
+          "mode": "preloaded"
+        }
+      ]
+    },
+    {
+      "skill": "android-background-work",
+      "primary": {
+        "agent": "android-developer",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "data-impl",
+          "mode": "conditional"
+        },
+        {
+          "agent": "test-engineer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "android-cli",
+      "primary": {
+        "agent": "mobile-performance-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "android-inspect-project",
+      "primary": {
+        "workflow": "project-inspection",
+        "mode": "workflow"
+      },
+      "secondary": [
+        {
+          "agent": "android-architect",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "android-select-architecture",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "android-ui-engineering",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "ci-cd-and-automation",
+      "primary": {
+        "agent": "android-release-engineer",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "android-build-resolver",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "code-review-and-quality",
+      "primary": {
+        "agent": "android-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "compose-ui-testing-patterns",
+      "primary": {
+        "agent": "ui-test-writer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "coroutines-patterns",
+      "primary": {
+        "agent": "android-developer",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "data-impl",
+          "mode": "conditional"
+        },
+        {
+          "agent": "android-code-fixer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "unit-test-writer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "debugging-and-error-recovery",
+      "primary": {
+        "agent": "android-code-fixer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "deprecation-and-migration",
+      "primary": {
+        "agent": "room-migration-planner",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "documentation-and-adrs",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "feature-planner",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "expect-actual",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "conditional"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "feature-vertical-slice",
+      "primary": {
+        "agent": "feature-planner",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "fundamentals",
+      "primary": {
+        "agent": "android-developer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "glance-canonical-layouts",
+      "primary": {
+        "agent": "device-form-factor-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "gradle-build",
+      "primary": {
+        "agent": "android-build-resolver",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "gradle-troubleshooting",
+      "primary": {
+        "agent": "android-build-resolver",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "hilt-di",
+      "primary": {
+        "agent": "wiring-impl",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "jetpack-compose",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "jetpack-compose-performance",
+      "primary": {
+        "agent": "mobile-performance-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "android-reviewer",
+          "mode": "preloaded"
+        },
+        {
+          "agent": "ui-impl",
+          "mode": "preloaded"
+        }
+      ]
+    },
+    {
+      "skill": "kotlin-api-design",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "android-developer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "android-reviewer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "leanback-to-compose-tv-migration",
+      "primary": {
+        "agent": "device-form-factor-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "localization-patterns",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "ui-test-writer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "test-engineer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "material3",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "conditional"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "ml-kit-genai-decision",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "conditional"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "mobile-memory",
+      "primary": {
+        "workflow": "main-session-checkpoint",
+        "mode": "workflow"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "mobile-verification",
+      "primary": {
+        "agent": "test-engineer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "modularization",
+      "primary": {
+        "agent": "android-architect",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "navigation",
+      "primary": {
+        "agent": "wiring-impl",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "ui-impl",
+          "mode": "conditional"
+        },
+        {
+          "agent": "feature-planner",
+          "mode": "conditional"
+        },
+        {
+          "agent": "ui-test-writer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "networking",
+      "primary": {
+        "agent": "data-impl",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "observability-and-instrumentation",
+      "primary": {
+        "agent": "mobile-performance-reviewer",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "android-developer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "android-security-reviewer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "offline-first",
+      "primary": {
+        "agent": "data-impl",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "android-architect",
+          "mode": "conditional"
+        },
+        {
+          "agent": "test-engineer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "orchestrate",
+      "primary": {
+        "workflow": "main-session-orchestration",
+        "mode": "workflow"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "performance-optimization",
+      "primary": {
+        "agent": "mobile-performance-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "planning-and-task-breakdown",
+      "primary": {
+        "agent": "feature-planner",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "platform",
+      "primary": {
+        "agent": "android-developer",
+        "mode": "conditional"
+      },
+      "secondary": [
+        {
+          "agent": "android-build-resolver",
+          "mode": "conditional"
+        },
+        {
+          "agent": "android-security-reviewer",
+          "mode": "conditional"
+        },
+        {
+          "agent": "device-form-factor-reviewer",
+          "mode": "conditional"
+        }
+      ]
+    },
+    {
+      "skill": "projected-hardware",
+      "primary": {
+        "agent": "device-form-factor-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "room",
+      "primary": {
+        "agent": "data-impl",
+        "mode": "preloaded"
+      },
+      "secondary": [
+        {
+          "agent": "room-migration-planner",
+          "mode": "preloaded"
+        }
+      ]
+    },
+    {
+      "skill": "security-and-hardening",
+      "primary": {
+        "agent": "android-security-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "shipping-and-launch",
+      "primary": {
+        "agent": "android-release-engineer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "testing",
+      "primary": {
+        "agent": "unit-test-writer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "ui-from-image",
+      "primary": {
+        "agent": "ui-impl",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "viewmodel-stateflow",
+      "primary": {
+        "agent": "android-developer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    },
+    {
+      "skill": "wear-compose-m3",
+      "primary": {
+        "agent": "device-form-factor-reviewer",
+        "mode": "preloaded"
+      },
+      "secondary": []
+    }
+  ],
+  "agents": [
+    {
+      "agent": "android-architect",
+      "outputKind": "architecture-decision",
+      "recommendedDownstream": [
+        "feature-planner"
+      ]
+    },
+    {
+      "agent": "android-build-resolver",
+      "outputKind": "build-diagnosis",
+      "recommendedDownstream": [
+        "android-code-fixer",
+        "android-release-engineer"
+      ]
+    },
+    {
+      "agent": "android-code-fixer",
+      "outputKind": "fix-proposal",
+      "recommendedDownstream": [
+        "test-engineer",
+        "android-reviewer"
+      ]
+    },
+    {
+      "agent": "android-developer",
+      "outputKind": "implementation-result",
+      "recommendedDownstream": [
+        "unit-test-writer",
+        "android-reviewer"
+      ]
+    },
+    {
+      "agent": "android-release-engineer",
+      "outputKind": "release-readiness",
+      "recommendedDownstream": []
+    },
+    {
+      "agent": "android-reviewer",
+      "outputKind": "review-findings",
+      "recommendedDownstream": [
+        "android-security-reviewer",
+        "mobile-performance-reviewer"
+      ]
+    },
+    {
+      "agent": "android-security-reviewer",
+      "outputKind": "security-verdict",
+      "recommendedDownstream": []
+    },
+    {
+      "agent": "data-impl",
+      "outputKind": "implementation-result",
+      "recommendedDownstream": [
+        "wiring-impl",
+        "unit-test-writer"
+      ]
+    },
+    {
+      "agent": "device-form-factor-reviewer",
+      "outputKind": "review-findings",
+      "recommendedDownstream": [
+        "ui-impl",
+        "test-engineer"
+      ]
+    },
+    {
+      "agent": "feature-planner",
+      "outputKind": "task-plan",
+      "recommendedDownstream": []
+    },
+    {
+      "agent": "mobile-performance-reviewer",
+      "outputKind": "review-findings",
+      "recommendedDownstream": []
+    },
+    {
+      "agent": "room-migration-planner",
+      "outputKind": "migration-plan",
+      "recommendedDownstream": [
+        "data-impl",
+        "unit-test-writer"
+      ]
+    },
+    {
+      "agent": "test-engineer",
+      "outputKind": "test-strategy",
+      "recommendedDownstream": []
+    },
+    {
+      "agent": "ui-impl",
+      "outputKind": "implementation-result",
+      "recommendedDownstream": [
+        "ui-test-writer",
+        "wiring-impl"
+      ]
+    },
+    {
+      "agent": "ui-test-writer",
+      "outputKind": "test-proposal",
+      "recommendedDownstream": [
+        "test-engineer"
+      ]
+    },
+    {
+      "agent": "unit-test-writer",
+      "outputKind": "test-proposal",
+      "recommendedDownstream": [
+        "test-engineer"
+      ]
+    },
+    {
+      "agent": "wiring-impl",
+      "outputKind": "implementation-result",
+      "recommendedDownstream": [
+        "test-engineer",
+        "android-reviewer"
+      ]
+    }
+  ],
+  "exceptions": []
+}

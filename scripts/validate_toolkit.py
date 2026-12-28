@@ -129,6 +129,18 @@ Toolkit conventions checked (stricter than Claude Code):
       not sharing a name with core or another pack (124), and
       default_enabled false with no pack path in the plugin manifest (125);
       scripts/packs.py holds the rules
+    - agent wiring catalog (catalog/agent-wiring.v1.json, required): strict
+      JSON with the shape of schemas/agent-wiring.v1.schema.json (126);
+      every canonical skill has one record and one primary route, every
+      canonical agent one record, and no skill names a consumer twice (127);
+      every name is a canonical inventory asset, every mode and workflow
+      entry point is supported (128); each agent's skills: frontmatter
+      equals its preloaded routes (129); no route or recommendation crosses
+      an optional pack or the Android platform boundary (130); an agent's
+      preloaded SKILL.md content is at most 24 KiB (131, warning) and 32
+      KiB (132), and it has at most four preloads (133), unless an approved
+      exception names a decision record; scripts/registry.py holds the
+      catalog rules
     - plugin commands (commands/*.md, listed as 'commands' in the manifest,
       which must then be './commands/'): top-level Markdown files with
       frontmatter, documented command fields, a description and a
@@ -525,6 +537,15 @@ RULES = {
     "AAT-STRUCT-123": "Pack isolation rule is broken",
     "AAT-STRUCT-124": "Pack asset is missing, unlisted or misplaced",
     "AAT-STRUCT-125": "Pack would be part of the core install",
+    # 126 to 133: agent wiring catalog (catalog/agent-wiring.v1.json)
+    "AAT-STRUCT-126": "Wiring catalog is missing, malformed or violates its schema",
+    "AAT-STRUCT-127": "Skill has no primary route or duplicate ownership records",
+    "AAT-STRUCT-128": "Wiring route references an unknown name, mode or entry point",
+    "AAT-STRUCT-129": "Catalog preloads differ from agent frontmatter",
+    "AAT-STRUCT-130": "Wiring crosses an optional pack or platform boundary",
+    "AAT-STRUCT-131": "Preloaded skill content exceeds 24 KiB",
+    "AAT-STRUCT-132": "Preloaded skill content exceeds 32 KiB without an exception",
+    "AAT-STRUCT-133": "Agent exceeds four preloads without an exception",
 }
 
 
@@ -3121,6 +3142,194 @@ class Validator:
                        % (problem.code, problem.where, problem.message),
                        rule="AAT-STRUCT-108")
 
+    def _agent_files(self):
+        """({agent name: agent file}, complete) of the canonical agents: the
+        top-level files of .claude/agents/ and each pack's agents/, never
+        through a link. complete is False when a directory is a link or
+        could not be fully listed, so a missing agent file is not judged."""
+        found = {}
+        complete = True
+        directories = [self.root / ".claude" / "agents"]
+        packs_dir = self.root / packs.PACKS_DIR
+        if not self.linked(packs_dir) and packs_dir.is_dir():
+            try:
+                pack_ids = list_directories(self.root, packs.PACKS_DIR, self.root_fd)
+            except (OSError, PathRefused):
+                pack_ids, complete = [], False  # reported by check_packs
+            directories += [packs_dir / pack_id / "agents" for pack_id in sorted(pack_ids)]
+        elif self.linked(packs_dir):
+            complete = False
+        for directory in directories:
+            if self.linked(directory):
+                complete = False
+                continue
+            if not directory.is_dir():
+                continue
+            prefix = self.rel(directory) + "/"
+            if any(u == self.rel(directory) or u.startswith(prefix) for u in self.unwalked):
+                complete = False
+            files, _ = self.lexical_walk(directory)
+            for relative in files:
+                if "/" not in relative and relative.endswith(".md"):
+                    found.setdefault(relative[:-len(".md")], directory / relative)
+        return found, complete
+
+    def _skill_bytes(self, agent_file, skill):
+        """UTF-8 byte length of the SKILL.md an agent preloads: its own
+        pack's skill first for a pack agent, then the core skill. None when
+        the file is missing or cannot be read."""
+        candidates = []
+        if self.rel(agent_file).startswith(packs.PACKS_DIR + "/"):
+            candidates.append(agent_file.parent.parent / "skills" / skill / "SKILL.md")
+        candidates.append(self.root / ".claude" / "skills" / skill / "SKILL.md")
+        for path in candidates:
+            if self.linked(path) or not path.is_file():
+                continue
+            try:
+                return len(safe_read(self.root, path, self.root_fd))
+            except (OSError, PathRefused):
+                return None
+        return None
+
+    def check_agent_wiring(self):
+        """The agent wiring catalog against the inventory, the routing
+        metadata, the agents' skills: frontmatter and the context limits of
+        permanent preloads (docs/decisions/002). scripts/registry.py holds
+        the catalog rules; the budgets are measured here from the agent files
+        and always checked, even when the catalog is invalid."""
+        catalog = self.root / registry.WIRING_PATH
+        wiring = None
+        if self.linked(catalog):
+            self.error(catalog, "wiring catalog: a link is not read; create a regular "
+                       "file", rule="AAT-STRUCT-126")
+        elif not catalog.is_file():
+            self.error(catalog, "wiring catalog: the file is missing; every canonical "
+                       "skill needs a consumption route in it", rule="AAT-STRUCT-126")
+        else:
+            text = self.read(catalog)
+            if text is not None:
+                try:
+                    wiring = inventory.parse(text)
+                except inventory.InventoryError as problem:
+                    self.error(catalog, "wiring catalog: %s" % problem,
+                               rule="AAT-STRUCT-126")
+        valid = False
+        if wiring is not None:
+            shape = registry.wiring_shape_problems(wiring)
+            for problem in shape:
+                self.error(catalog, "wiring catalog: %s: %s" % (problem.where, problem.message),
+                           rule="AAT-STRUCT-126")
+            valid = not shape
+        if valid:
+            self._check_wiring_references(catalog, wiring)
+        agent_files, complete = self._agent_files()
+        preloads = {}
+        unread = set()
+        for name, agent_file in sorted(agent_files.items()):
+            loaded = self.load_frontmatter_quiet(agent_file)
+            if loaded is None:
+                unread.add(name)  # reported by check_agents or check_packs
+            else:
+                preloads[name] = (agent_file, _as_list(loaded.get("skills", [])))
+        exceptions = registry.wiring_exceptions(wiring) if valid else set()
+        if valid:
+            declared = registry.preload_map(wiring)
+            known = {record["skill"] for record in wiring["skills"]}
+            for name, (agent_file, skills) in sorted(preloads.items()):
+                expected = declared.get(name, [])
+                missing = sorted(set(expected) - set(skills))
+                # A frontmatter value that is not a cataloged skill is shown
+                # only as a fingerprint, as AAT-STRUCT-048 does.
+                extra = sorted(skill if skill in known else "fingerprint %s" % fingerprint(skill)
+                               for skill in set(skills) - set(expected))
+                if missing or extra or len(set(skills)) != len(skills):
+                    self.error(agent_file, "frontmatter: skills: differs from the preloaded "
+                               "routes of %s (catalog only: %s; frontmatter only: %s%s); "
+                               "change both together"
+                               % (registry.WIRING_PATH, ", ".join(missing) or "none",
+                                  ", ".join(extra) or "none",
+                                  "; a skill is listed twice"
+                                  if len(set(skills)) != len(skills) else ""),
+                               rule="AAT-STRUCT-129")
+            absent = set(declared) - set(preloads) - unread
+            for name in sorted(absent if complete else ()):
+                self.error(catalog, "wiring catalog: agent %r has preloaded routes but no "
+                           "agent file with frontmatter" % name, rule="AAT-STRUCT-129")
+        for name, (agent_file, skills) in sorted(preloads.items()):
+            self._check_preload_budget(name, agent_file, skills, exceptions)
+
+    def load_frontmatter_quiet(self, path):
+        """Frontmatter data of a file without reporting anything: problems
+        are reported once, by check_agents and check_packs."""
+        if self.linked(path):
+            return None
+        try:
+            data = safe_read(self.root, path, self.root_fd).decode("utf-8")
+            return parse_simple_yaml(split_frontmatter(data)[0])
+        except (OSError, PathRefused, UnicodeDecodeError, FrontmatterError):
+            return None
+
+    def _check_wiring_references(self, catalog, wiring):
+        """AAT-STRUCT-127, 128 and 130 from registry.check_wiring. The
+        canonical skills and agents come from the capability inventory, so
+        without a valid inventory (whose absence the validator allows) they
+        are not judged; preload drift and budgets still are."""
+        inventory_file = self.root / inventory.CATALOG_PATH
+        if self.linked(inventory_file) or not inventory_file.is_file():
+            return
+        try:
+            document = inventory.parse(self.read(inventory_file) or "")
+        except inventory.InventoryError:
+            return  # reported by check_capability_inventory
+        routing = None
+        routing_file = self.root / registry.ROUTING_PATH
+        if not self.linked(routing_file) and routing_file.is_file():
+            try:
+                routing = inventory.parse(self.read(routing_file) or "")
+            except inventory.InventoryError:
+                routing = None  # reported by check_discovery_routing
+
+        def exists(relative):
+            target = self.root / relative
+            return not self.linked(target) and target.is_file()
+
+        rules = {"schema": "AAT-STRUCT-126", "route": "AAT-STRUCT-127",
+                 "reference": "AAT-STRUCT-128", "boundary": "AAT-STRUCT-130"}
+        for problem in registry.check_wiring(wiring, document, routing, exists):
+            message = "wiring catalog: %s: %s" % (problem.where, problem.message)
+            rule = rules.get(problem.code, "AAT-STRUCT-126")
+            if rule == "AAT-STRUCT-127":
+                self.error(catalog, message, rule="AAT-STRUCT-127")
+            elif rule == "AAT-STRUCT-128":
+                self.error(catalog, message, rule="AAT-STRUCT-128")
+            elif rule == "AAT-STRUCT-130":
+                self.error(catalog, message, rule="AAT-STRUCT-130")
+            else:
+                self.error(catalog, message, rule="AAT-STRUCT-126")
+
+    def _check_preload_budget(self, name, agent_file, skills, exceptions):
+        """Count and byte limits of one agent's permanent preloads."""
+        unique = list(dict.fromkeys(skills))
+        if (len(unique) > registry.PRELOAD_COUNT_LIMIT
+                and (name, "AAT-STRUCT-133") not in exceptions):
+            self.error(agent_file, "frontmatter: %d permanent preloads; at most %d without "
+                       "an approved exception in %s"
+                       % (len(unique), registry.PRELOAD_COUNT_LIMIT, registry.WIRING_PATH),
+                       rule="AAT-STRUCT-133")
+        sizes = [self._skill_bytes(agent_file, skill) for skill in unique]
+        total = sum(size for size in sizes if size is not None)
+        kib = "%.1f KiB (%d bytes of SKILL.md, not tokens)" % (total / 1024.0, total)
+        if (total > registry.PRELOAD_ERROR_BYTES
+                and (name, "AAT-STRUCT-132") not in exceptions):
+            self.error(agent_file, "frontmatter: preloaded skill content is %s; the "
+                       "limit is %d KiB without an approved exception"
+                       % (kib, registry.PRELOAD_ERROR_BYTES // 1024),
+                       rule="AAT-STRUCT-132")
+        elif total > registry.PRELOAD_WARNING_BYTES:
+            self.warn(agent_file, "frontmatter: preloaded skill content is %s, above the "
+                      "%d KiB warning threshold; prefer conditional routes"
+                      % (kib, registry.PRELOAD_WARNING_BYTES // 1024), rule="AAT-STRUCT-131")
+
     def _guarded(self, name, check, *args):
         """Return check(*args). An unexpected exception becomes one error that
         never holds the exception text, and None is returned. Once the root
@@ -3188,6 +3397,7 @@ class Validator:
         self._guarded("check_allowlist", self.check_allowlist)
         self._guarded("check_capability_inventory", self.check_capability_inventory)
         self._guarded("check_packs", self.check_packs, skill_names)
+        self._guarded("check_agent_wiring", self.check_agent_wiring)
         # Only the comparison with the opened root, after the last check.
         self._guarded("root", lambda: None)
         return self.errors
