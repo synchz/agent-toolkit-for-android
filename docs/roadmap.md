@@ -33,6 +33,28 @@ DX-03, automatic project detection, has left the backlog: it is
 |---|---|---|
 | DX-05 | Fast-path routing for simple tasks | `aat fast-path`; see [cli.md](cli.md#fast-path-routing) and [status.md](status.md). Structurally valid and fixture tested; not exercised in a live session |
 
+## Planned milestone v0.3.0: Contract-Driven Specialist Orchestration
+
+**Planned, not implemented.** This milestone starts only after the release
+candidate's feature freeze is lifted; until then the freeze above applies.
+It adds no agent or skill. It connects the existing 17 agents and 47 skills
+through one wiring catalog, standard handoff contracts and runtime specialist
+binding, and makes a required security review a gate that cannot be dropped.
+The decisions are in
+[decisions/002-contract-driven-specialist-orchestration.md](decisions/002-contract-driven-specialist-orchestration.md).
+
+Six issues, delivered as serialized pull requests to `beta`, each based on
+the accepted one before it:
+
+| Issue | Item | Depends on |
+|---|---|---|
+| ORCH-01, [#130](https://github.com/synchz/agent-toolkit-for-android/issues/130) | Architecture decision and baseline (documentation only) | Freeze lifted |
+| ORCH-02, [#131](https://github.com/synchz/agent-toolkit-for-android/issues/131) | Canonical skill wiring and context budget validation | ORCH-01 |
+| ORCH-03, [#132](https://github.com/synchz/agent-toolkit-for-android/issues/132) | Standard handoff contracts across all agents | ORCH-02 |
+| ORCH-04, [#133](https://github.com/synchz/agent-toolkit-for-android/issues/133) | Runtime specialist binding and mandatory security review gates | ORCH-03 |
+| ORCH-05, [#134](https://github.com/synchz/agent-toolkit-for-android/issues/134) | Unified interactive orchestration through the `orchestrate` skill | ORCH-04 |
+| ORCH-06, [#135](https://github.com/synchz/agent-toolkit-for-android/issues/135) | Live execution and comparative benchmarks | ORCH-05 |
+
 ## Open release gates
 
 These belong to the current release candidate, not to the backlog, and need
