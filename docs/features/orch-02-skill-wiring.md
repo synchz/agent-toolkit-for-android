@@ -190,7 +190,31 @@ this work. The five agents that gained a preload are all below 18 KiB.
 
 ## Tests and evidence
 
-To be completed with the checks run on the commit.
+Run with Python 3.13.5 on Linux on commit `080279b` (tree `2c27481`), the
+commit that holds every change except this section:
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 2 warning(s) (`AAT-STRUCT-131` on `mobile-performance-reviewer` and `device-form-factor-reviewer`), file set: git |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `ok` true, 0 errors, 2 warnings, file set git |
+| `python3 scripts/aat.py security-audit --format text` | 0 | 7 of 7 checks passed |
+| `python3 -m unittest scripts.test_registry scripts.test_validate_toolkit scripts.test_packs scripts.test_schemas scripts.test_inventory scripts.test_feature_docs scripts.test_reference_docs scripts.test_security_audit` | 0 | Ran 902 tests, OK (1 skipped) |
+| The 58 test modules of the full suite in `.claude/CLAUDE.md`, each as `python3 -m unittest scripts.<module>` | 0 for each | 3277 tests, OK (4 skipped) |
+| `python3 scripts/check_feature_docs.py --base feat/orch-01-capability-integration-design --head HEAD --branch feat/orch-02-skill-wiring` | 0 | 24 changed paths; feature doc changed and has all 7 sections |
+| `ruff check --no-cache .` (Ruff 0.17.6 in a temporary virtual environment) | 0 | All checks passed |
+| `release.check_markdown_links(".")`, the `docs-links` gate | 0 | 87 files, 911 relative links, no problem |
+
+The permission manifest and SBOM were regenerated with
+`python3 scripts/aat.py security-audit --root . --write-manifests` (exit 0)
+before the commit. The full suite was run module by module, eight at a time,
+rather than as one `unittest` command.
+
+The commit that adds this section changes only this file; the validator,
+the security audit and the feature docs check were repeated on it.
+
+Not run: case P3 or any other live Claude Code session (no Claude Code CLI in
+this environment), `claude plugin validate`, the CI workflow, the Python 3.11
+matrix, Gitleaks, Bandit, CodeQL and any Android build.
 
 ## Follow-ups
 
