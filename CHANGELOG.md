@@ -22,6 +22,7 @@ under [docs/features/](docs/features/README.md).
 - Add end-to-end demo walkthrough and release-readiness link verification ([#121](https://github.com/synchz/agent-toolkit-for-android/pull/121); [feature doc](docs/features/aat-12-demo-walkthrough-and-link-check.md)).
 - Add clean external onboarding timing benchmark and verification record ([#122](https://github.com/synchz/agent-toolkit-for-android/pull/122); [feature doc](docs/features/dx-08-onboarding-benchmark.md)).
 - Add the feature documentation convention, the feature docs index in [docs/features/README.md](docs/features/README.md), a pull request template, this changelog and the `feature docs` CI check, `scripts/check_feature_docs.py`.
+- Add user documentation: a user guide, a documentation index, a plugin commands page, README files for `catalog/` and `templates/`, a README contents list and quickstart output, terminal screenshots stored as plain-text SVG renderings of real `aat` output, and links to the Focus Garden emulator screenshots published in the demonstration app's repository ([feature doc](docs/features/docs-1228-user-documentation.md)).
 
 ### Changed
 

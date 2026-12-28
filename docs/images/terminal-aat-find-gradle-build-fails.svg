@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="338" viewBox="0 0 1010 338" role="img">
+<rect width="1010" height="338" fill="#1e2127"/>
+<rect width="1010" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 scripts/aat.py find gradle build fails --limit 3</tspan></text>
+<text><tspan x="16" y="69">1. SK-076 gradle-troubleshooting (skill, core-android, installed) score 12.57</tspan></text>
+<text><tspan x="16" y="87">   Trace Gradle errors to their configuration or dependency causes.</tspan></text>
+<text><tspan x="16" y="105">   why 'build' in category/consolidated; 'error' (synonym of 'fail') in summary/terms; 'gradle' in </tspan><tspan x="16" y="123">name/summary/terms/category/consolidated; 'troubleshoot' (synonym of 'fail') in name/terms</tspan></text>
+<text><tspan x="16" y="141">   use /agent-toolkit-for-android:gradle-troubleshooting</tspan></text>
+<text><tspan x="16" y="159">2. AG-014 android-build-resolver (agent, core-android, installed) score 11.07</tspan></text>
+<text><tspan x="16" y="177">   Diagnose Android compilation failures and suggest focused fixes.</tspan></text>
+<text><tspan x="16" y="195">   why 'build' in name/terms/category/consolidated; 'error' (synonym of 'fail') in terms/category/consolidated; 'failure' </tspan><tspan x="16" y="213">(synonym of 'fail') in summary/terms/category/consolidated; 'gradle' in category/consolidated</tspan></text>
+<text><tspan x="16" y="231">   use Ask for the agent-toolkit-for-android:android-build-resolver agent</tspan></text>
+<text><tspan x="16" y="249">3. SK-073 gradle-build (skill, core-android, installed) score 10.50</tspan></text>
+<text><tspan x="16" y="267">   Configure Gradle for Android builds.</tspan></text>
+<text><tspan x="16" y="285">   why query contains the name; 'build' in name/summary/category/consolidated; 'gradle' in name/summary/category/consolidated</tspan></text>
+<text><tspan x="16" y="303">   use /agent-toolkit-for-android:gradle-build</tspan></text>
+<text><tspan x="16" y="321">3 of 23 match(es) shown</tspan></text>
+</g>
+</svg>

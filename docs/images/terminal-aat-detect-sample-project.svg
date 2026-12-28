@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1159" height="374" viewBox="0 0 1159 374" role="img">
+<rect width="1159" height="374" fill="#1e2127"/>
+<rect width="1159" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py detect --root demo-app</tspan></text>
+<text><tspan x="16" y="69">archetype: brownfield_single_module (gradle-root-detected, one-subproject)</tspan></text>
+<text><tspan x="16" y="87">gradle root: .</tspan></text>
+<text><tspan x="16" y="105">modules: :app</tspan></text>
+<text><tspan x="16" y="123">ui stack: unknown</tspan></text>
+<text><tspan x="16" y="141">build health: broken</tspan></text>
+<text><tspan x="16" y="159">  error missing-gradlew at gradlew: No gradlew script at the Gradle root; restore the Gradle wrapper before building.</tspan></text>
+<text><tspan x="16" y="177">  error missing-wrapper-jar at gradle/wrapper/gradle-wrapper.jar: No gradle-wrapper.jar; gradlew cannot start without it.</tspan></text>
+<text><tspan x="16" y="195">  info missing-gradlew-bat at gradlew.bat: No gradlew.bat; the wrapper cannot be run on Windows.</tspan></text>
+<text><tspan x="16" y="213">  info sdk-location-not-recorded at local.properties: No local.properties; set sdk.dir there or ANDROID_HOME in the environment before building.</tspan></text>
+<text><tspan x="16" y="231">golden path: build-recovery</tspan></text>
+<text><tspan x="16" y="249">  The build setup has failing indicators: recover the build before changing features.</tspan></text>
+<text><tspan x="16" y="267">  then: brownfield-feature</tspan></text>
+<text><tspan x="16" y="285">next commands (run from the project directory):</tspan></text>
+<text><tspan x="16" y="303">  aat inspect --root .</tspan></text>
+<text><tspan x="16" y="321">  aat workflow-plan W08 --root . --log &lt;failing-build-log&gt;</tspan></text>
+<text><tspan x="16" y="339">  aat show android-build-resolver</tspan></text>
+<text><tspan x="16" y="357">  aat show gradle-troubleshooting</tspan></text>
+</g>
+</svg>

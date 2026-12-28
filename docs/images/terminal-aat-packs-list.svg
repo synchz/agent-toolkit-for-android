@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214" height="104" viewBox="0 0 1214 104" role="img">
+<rect width="1214" height="104" fill="#1e2127"/>
+<rect width="1214" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py packs list --root /path/to/agent-toolkit-for-android</tspan></text>
+<text><tspan x="16" y="69">pack pack-specialist-devices 0.2.0-rc.1 disabled (Specialist devices pack, default off) agents 1 skills 4 platforms android, wear, tv, auto, xr, widget</tspan></text>
+<text><tspan x="16" y="87">1 pack(s); the core install includes none of them</tspan></text>
+</g>
+</svg>

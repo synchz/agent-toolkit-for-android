@@ -5,6 +5,24 @@ CLI (`aat`) for Android developers. It helps you start a new Kotlin app,
 add features to an existing one, and fix, review or improve it, with
 deterministic checks and honest records of what was actually verified.
 
+New here? Read the [Quickstart](#quickstart), then the
+[user guide](docs/user-guide.md), which walks through installation, the main
+workflows, commands, skills and agents, configuration and troubleshooting.
+
+Contents:
+
+- [Status](#status) - what has been verified, and at which level
+- [Quickstart](#quickstart) - install, the first command and its output
+- [Golden paths](#golden-paths) - a new app, a new feature, a fix or review
+- [Explore the toolkit](#explore-the-toolkit) - commands, workflows, assets
+  and the full catalog
+- [Compatibility](#compatibility) and [Security and trust](#security-and-trust)
+- [Documentation](#documentation) - user guide, guides and reference, and
+  contributor pages; the [documentation index](docs/README.md) lists every
+  page
+- [Demonstration app](#demonstration-app), [Limitations](#limitations) and
+  [Roadmap](#roadmap)
+
 ## Status
 
 Release candidate `0.2.0-rc.1`, feature-frozen. Every asset passes the
@@ -55,6 +73,34 @@ file. Loading it was observed on Claude Code 2.1.332
 Claude session has yet invoked the slash commands themselves. For daily work,
 install the toolkit persistently as a local plugin, following
 "Plugin install (local clone)" in [docs/installation.md](docs/installation.md).
+
+### What to expect
+
+`/agent-toolkit-for-android:start` runs `aat start`, a read-only report, on
+your project. You can run the same report from a terminal; there is no `aat`
+on your `PATH`, so give the script path:
+
+```
+python3 /path/to/agent-toolkit-for-android/scripts/aat.py start --root <your-app>
+```
+
+![Terminal output of aat start on a sample project: the toolkit version, the core-android pack installed, the specialist pack optional and off, tool checks with Java and the Android SDK missing, two Gradle modules found, suggested next steps, and a final line saying nothing was changed and no build was run](docs/images/terminal-aat-start-sample-project.svg)
+
+*`aat start` on a small sample Gradle project, `demo-app`. The `next` lines
+suggest the first capability to use. The output depends on your machine and
+project: here Java and the Android SDK were not installed, so they are
+reported as MISSING.*
+
+`python3 scripts/aat.py doctor --root .` in the clone checks the
+prerequisites; exit code 3 means a required one is missing:
+
+![Terminal output of aat doctor: Python, platform, root, git and claude are OK; the Android SDK and Java are MISSING but not required; the summary reports 0 required prerequisites not met](docs/images/terminal-aat-doctor.svg)
+
+*`aat doctor` in the toolkit clone. The lines depend on your machine; Java
+and the Android SDK are needed to build an app, not to run the toolkit.*
+
+More output, with an explanation of each line, is in the
+[user guide](docs/user-guide.md#quick-start).
 
 A good first task on a new or early-stage app is the architecture skill:
 
@@ -177,8 +223,8 @@ outside the Android-only scope of this release candidate.
   project.
 - `python3 scripts/aat.py find --all` - the full catalog, with routing
   summaries; `aat agents` and `aat skills` list each kind.
-- [catalog/](catalog/) - the inventory, the routing metadata, the discovery
-  benchmark, the permission manifest and the SBOM.
+- [catalog/](catalog/README.md) - the inventory, the routing metadata, the
+  discovery benchmark, the permission manifest and the SBOM.
 - The capability table below, with the evidence for each group.
 
 | Asset | Type | Inputs | Output | Evidence |
@@ -255,6 +301,12 @@ How the skill, the agent and your Claude session relate is described in
 
 For users of the toolkit:
 
+- [docs/user-guide.md](docs/user-guide.md) - the user guide: install, quick
+  start, workflows, commands, skills and agents, configuration,
+  troubleshooting and frequently asked questions.
+- [docs/README.md](docs/README.md) - an index of every documentation page.
+- [docs/plugin-commands.md](docs/plugin-commands.md) - the eleven plugin
+  commands and their terminal equivalents.
 - [docs/installation.md](docs/installation.md) - session-only trial,
   persistent local plugin install, manual copy, conflict handling, upgrade,
   rollback and removal.
@@ -268,7 +320,8 @@ For users of the toolkit:
   is for toolkit maintainers.
 - [docs/ci-templates.md](docs/ci-templates.md) - GitHub Actions, GitLab CI
   and Jenkins templates that run the deterministic `aat` checks in your
-  Android project.
+  Android project; [templates/README.md](templates/README.md) lists every
+  template.
 - [docs/compatibility.md](docs/compatibility.md) - supported and tested
   versions and platforms.
 - [docs/troubleshooting.md](docs/troubleshooting.md) - common problems.
@@ -307,7 +360,11 @@ For contributors:
 separate onboarding demonstration app. The device runner workflow builds it
 and runs its connected tests on an API 34 emulator
 ([record](docs/verification/device-runner-emulator.md)); it has not been
-run on a physical device through the toolkit.
+run on a physical device through the toolkit. Three of its screens, from an
+API 34 emulator in its CI, are shown in the
+[user guide](docs/user-guide.md#the-demonstration-app), loaded from the
+screenshots published in the Focus Garden repository; they illustrate the
+app and are not device evidence for any toolkit capability.
 
 ## Limitations
 
