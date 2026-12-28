@@ -148,6 +148,28 @@ unless a reason is written into `AGENT_TOOL_EXCEPTIONS`. See
 [verification/agent-architect-readonly.md](verification/agent-architect-readonly.md)
 for what was observed and the limits.
 
+### Planned: contract-driven specialist orchestration (v0.3.0)
+
+**Planned for `v0.3.0`, not implemented.** Everything above describes the
+toolkit as it is. The decisions for the next milestone are in
+[decisions/002-contract-driven-specialist-orchestration.md](decisions/002-contract-driven-specialist-orchestration.md):
+
+- No new agent or skill. Every one of the 47 skills gets an explicit
+  `preloaded`, `conditional` or `workflow` route in one planned wiring
+  catalog, `catalog/agent-wiring.v1.json`; agent `skills:` frontmatter
+  becomes a validated projection of it. The capability inventory keeps asset
+  identities, aliases and status; agent Markdown keeps the instructions.
+- Every agent gets a standard `## Handoffs` section. A recommended downstream
+  specialist is a suggestion to the coordinator, never a call.
+- The `orchestrate` skill is the one interactive entry point. Interactive
+  specialists stay read-only and the main session delegates at most one
+  layer; headless sessions keep `Agent` and `Task` denied.
+- In headless runs the execution role keeps deciding authority, while the
+  canonical specialist and the selected skills decide the guidance a session
+  receives. Today the runtime sends only the role's built-in instructions.
+- A required security review cannot be dropped by mode, budget or reviewer
+  unavailability; the work blocks or halts instead.
+
 ## Default Android architecture the skill proposes
 
 The skill's default for an app expected to grow is five modules: an

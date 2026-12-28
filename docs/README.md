@@ -81,8 +81,11 @@ Workflows and features:
 - [ci.md](ci.md) - the CI and security workflows and pinned tool versions.
 - [repository-boundaries.md](repository-boundaries.md) - what belongs in this
   public repository and what stays private.
-- [decisions/](decisions/001-toolkit-and-consumer-separation.md) -
-  architecture decision records.
+- Architecture decision records in `decisions/`:
+  [001](decisions/001-toolkit-and-consumer-separation.md), toolkit and
+  consumer app as separate repositories, and
+  [002](decisions/002-contract-driven-specialist-orchestration.md),
+  contract-driven specialist orchestration, planned for `v0.3.0`.
 - [features/](features/README.md) - one feature document per change, with
   its acceptance criteria and evidence.
 - [verification/](verification/validation-campaign.md) - verification
