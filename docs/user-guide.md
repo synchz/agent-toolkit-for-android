@@ -234,6 +234,8 @@ From a terminal:
 
 Not sure which capability fits? Search by problem:
 
+Run this from the root of the toolkit clone:
+
 ```
 python3 scripts/aat.py find gradle build fails --limit 3
 ```
