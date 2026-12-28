@@ -52,8 +52,12 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
 1. Clone the toolkit:
 
    ```
-   git clone https://github.com/synchz/agent-toolkit-for-android.git
+   git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
    ```
+
+   The release candidate is on the `beta` branch; `main` still holds the
+   earlier version. For a long-term installation you may want to pin a
+   reviewed commit with `git checkout <commit>` in the clone.
 
 2. In your Android app repository, start Claude Code with the toolkit loaded
    for this session, using the absolute path of the clone:
@@ -69,8 +73,11 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
 `--plugin-dir` loads the plugin for one session only and changes no settings
 file. Loading it was observed on Claude Code 2.1.332
 ([docs/compatibility.md](docs/compatibility.md)); the `aat` commands behind
-`start` and `doctor` are covered by a smoke test without Claude, but no
-Claude session has yet invoked the slash commands themselves. For daily work,
+`start` and `doctor` are covered by a smoke test without Claude. Each of the
+11 plugin commands ran in a Claude Code session in the validation campaign,
+on Claude Code 2.1.332 with bypassed permission prompts
+([docs/verification/validation-campaign.md](docs/verification/validation-campaign.md));
+a run in the default permission mode is not recorded. For daily work,
 install the toolkit persistently as a local plugin, following
 "Plugin install (local clone)" in [docs/installation.md](docs/installation.md).
 
@@ -240,7 +247,7 @@ outside the Android-only scope of this release candidate.
 | [`validate_toolkit.py`](scripts/validate_toolkit.py) | Maintainer script | Toolkit root | Exit 0 or a list of structural errors | Fixture tests ([record](docs/verification/structural-validator.md)) |
 | [`aat.py`](scripts/aat.py) | Command line | Toolkit root, or an Android project for `inspect` | Validator result, a prerequisite report, or a static project profile | Fixture tests with a stub `claude` ([docs/cli.md](docs/cli.md)) |
 | [Plugin commands](commands/) | `/agent-toolkit-for-android:start`, `doctor`, `help`, `find`, `agents`, `skills`, `inspect` | A problem statement, name or project path | The output of the matching read-only `aat` command | Structural validation and a clean-workspace smoke test without Claude; each of the 11 plugin commands run in a Claude Code session in the validation campaign ([campaign](docs/verification/validation-campaign.md), [docs/cli.md](docs/cli.md#discovery)) |
-| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 54-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
+| [`registry.py`](scripts/registry.py) | Capability discovery | A problem statement, name, alias or filters | Ranked short routing summaries; full instructions only for a selected capability; alias and migration notices | Fixture tests and a 62-prompt deterministic benchmark ([docs/cli.md](docs/cli.md#discovery)) |
 | [`inspect_project.py`](scripts/inspect_project.py) | Static discovery | Android project directory | One project profile, JSON or text; nothing is run or written | Fixture tests with golden profiles; not exercised in Claude, not verified on an Android project ([docs/cli.md](docs/cli.md)) |
 | JSON schemas (`schemas/`) | Output contracts | Validator, `aat doctor` and `aat inspect` JSON output | Draft 2020-12 schemas with examples | Contract tests ([docs/schemas.md](docs/schemas.md)) |
 | [`orchestrator.py`](scripts/orchestrator.py) | `aat orchestrate` and run control | A project, a JSON plan of tasks, a mode, the stub or (with `--live`) the Claude Code runtime | Verified patches from isolated worktrees, digest-bound approvals, a redacted run record outside the project | Stub tests; live Claude runs on an Android-shaped fixture, not on a buildable app ([docs/orchestration.md](docs/orchestration.md), [record](docs/verification/live-orchestration.md)) |

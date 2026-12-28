@@ -42,8 +42,9 @@ workflow, schema, skill, agent, command or pack changes.
    for contributors and maintainers.
 5. `catalog/README.md` and `templates/README.md` describe each file in their
    directory and link to the detailed pages.
-6. The terminal images are renderings of captured real command output with
-   no line edited, added or removed; the app images are genuine Focus
+6. The terminal images are renderings of captured real command output, with
+   the command output lines themselves unchanged (the normalizations are
+   listed under What was implemented); the app images are genuine Focus
    Garden emulator captures; no caption claims device verification of
    a toolkit capability.
 7. Every relative link and image in the changed Markdown files resolves, and
@@ -79,7 +80,47 @@ workflow, schema, skill, agent, command or pack changes.
   sheet, embedded font or external reference. A check parsed each file and
   confirmed that the text of each `<text>` element, with folded rows
   rejoined, equals the capture file line for line, for all 11 files.
+  Provenance of the captures: in the captures of `inspect`, `start`,
+  `detect`, `packs list` and `agents`, the toolkit clone path on the command
+  line was replaced by `/path/to/agent-toolkit-for-android`; the `[exit N]`
+  marker added when capturing was omitted; long lines were
+  folded at a space. The command output lines themselves were not changed.
 - `CHANGELOG.md`: one line under Unreleased, Added.
+
+### Review round on 99a93ca
+
+Two independent reviews of the pull request at `99a93ca` asked for one
+blocking change and several clarifications. This round changes:
+
+- B01: the clone commands in `README.md`, `docs/user-guide.md` and
+  `docs/installation.md` now use `git clone --branch beta`, with one line
+  saying the release candidate is on `beta` while `main` holds the earlier
+  version; `docs/development.md` uses `git clone --branch beta <toolkit-url>`
+  with a short note. The README suggests pinning a reviewed commit with
+  `git checkout <commit>` for a long-term installation. No documentation
+  test checks the clone command, so no test changed. Historical verification
+  records were not changed.
+- The README Quickstart and `docs/installation.md` Path 1 now match
+  `docs/status.md`: each of the 11 plugin commands ran in a Claude Code
+  session in the validation campaign, on Claude Code 2.1.332 with bypassed
+  permission prompts, and a run in the default permission mode is not
+  recorded.
+- `docs/user-guide.md`: the Quick start says it uses the session-only trial
+  and names the next step for the persistent install and the manual copy;
+  Vibe Mode states the git checkout requirement, the default stub runtime
+  and that no live Vibe Mode execution is recorded; Verify states that
+  `aat ui-test` and `aat visual-diff` judge supplied evidence and run no
+  tests, Gradle or device tool; the network answer adds that Claude Code and
+  the Gradle builds and project scripts the toolkit runs can access the
+  network and that the toolkit provides no network isolation; the exit codes
+  match `docs/cli.md`; aliases are said to be resolved by the discovery
+  commands, not necessarily as slash commands.
+- `README.md` and `docs/cli.md` name a 62-prompt discovery benchmark,
+  matching `catalog/discovery-benchmark.v1.json` and
+  `python3 scripts/aat.py discovery-benchmark` (`prompts 62`).
+- `docs/features/README.md`: the PR column of this row names #128.
+- A plain-text copy of the onboarding output and a "Before your first
+  build" subsection were suggested as optional and were not added.
 
 ## Out of scope and known limits
 
@@ -99,30 +140,37 @@ workflow, schema, skill, agent, command or pack changes.
   scan of the security audit reported each one as kind `inline-image`, so
   the audit and the `security-audit` gate failed. The current plain-text
   SVG files and the remote Focus Garden images pass both.
-- The terminal SVG files were checked for rendering in a local headless
-  Chrome browser only (one file). That GitHub displays them and the remote
-  Focus Garden images was not checked.
+- Before the pull request was opened, the terminal SVG files were checked
+  for rendering in a local headless Chrome browser only (one file). After it
+  was opened, GitHub display was checked in review: the blob pages of
+  `README.md` and `docs/user-guide.md` on this branch render the terminal
+  SVG files inline, and the three remote Focus Garden images render inline.
 - The Focus Garden images depend on the demonstration app's public
   repository. If that repository or commit became unavailable, the user
   guide would show the alt text only.
 - The terminal images show the output of one Linux machine on 28 December
   2026, at toolkit version `0.2.0-rc.1`, with Java and the Android SDK not
-  installed. The path of the toolkit clone is shown as
-  `/path/to/agent-toolkit-for-android`. Lines longer than the image width are
-  folded at a space; no character is changed.
+  installed. Where the toolkit clone path appeared on the command line, it is
+  shown as `/path/to/agent-toolkit-for-android`; the capture-only `[exit N]`
+  marker is omitted, and lines longer than the image width are folded at a
+  space. The command output lines themselves are unchanged.
 - The Focus Garden images come from the CI of the separate demonstration
   app, on an API 34 emulator, as published in that app's repository. They are illustrations, not evidence for any
   toolkit capability.
-- The README Quickstart still says that no Claude session has invoked the
-  slash commands themselves, while `docs/status.md` records the 11 plugin
-  commands as run in the validation campaign. This change does not alter
-  evidence wording; see Follow-ups.
+- At `99a93ca` the README Quickstart and `docs/installation.md` still said
+  that no Claude session had invoked the slash commands, while
+  `docs/status.md` records the 11 plugin commands as run in the validation
+  campaign. The review round corrected both pages to match `docs/status.md`;
+  `docs/status.md` and the verification records were not changed.
+- `docs/status.md` and the verification records were not updated for the
+  62-prompt discovery benchmark; see Follow-ups.
 - No Claude Code session and no Android build were run for this change.
 
 ## Tests and evidence
 
-Run on the uncommitted working tree on 28 December 2026 with Python 3.13.5,
-based on `beta` 0b969c6. Nothing was committed, so no commit SHA applies.
+The change was committed as `ae78181` and `99a93ca`, on top of `beta`
+0b969c6. The local runs below were made on the working tree before the first
+commit, on 28 December 2026 with Python 3.13.5.
 
 | Command | Exit | Result |
 |---|---|---|
@@ -137,21 +185,46 @@ AAT-STRUCT-005 warnings and 80 tests failed in
 and `scripts.test_schemas`; with SVG files wrapping the PNG images, the
 security audit exited 1 with 6 of 7 checks passed.
 
-Not run: the full suite of [development.md](../development.md), including
-`scripts.test_validate_toolkit`, `scripts.test_aat` and
-`scripts.test_schemas` on the current tree; Ruff (not installed); any Claude
-Code session and any Android build.
+Later results, in GitHub Actions CI (not local): CI on `ae78181` and on
+`99a93ca` passed all checks. On `99a93ca`, both `checks (Python 3.11)` and
+`checks (Python 3.13)` ran 3214 tests, OK (skipped=3), with the validator at
+0 warnings and the security audit at 7 of 7 checks. GitHub display was
+checked in review on the pushed branch: the blob pages of `README.md` and
+`docs/user-guide.md` render the terminal SVG files inline, and the three
+remote Focus Garden images render inline.
+
+Not run locally: the full suite of [development.md](../development.md); the
+test counts above are from the CI `checks` jobs. Also not run: Ruff (not
+installed locally), any Claude Code session and any Android build.
+
+### Review round on 99a93ca
+
+The documentation changes of the review round (see What was implemented)
+were checked locally on the uncommitted working tree on top of `99a93ca`,
+with Python 3.13.5:
+
+| Command | Exit | Result |
+|---|---|---|
+| `python3 scripts/validate_toolkit.py` | 0 | OK, 0 warnings, file set git |
+| `python3 scripts/aat.py security-audit --root . --format text` | 0 | 7 of 7 checks passed |
+| `python3 -m unittest scripts.test_installation_docs scripts.test_inventory` | 0 | 130 tests, OK |
+| Relative link and anchor check of the changed Markdown files | 0 | 327 relative links and images, 0 missing targets, 0 missing anchors |
+
+Not run for this round: the full suite, Ruff, CI on the new tree, a fresh
+clone of `beta` following the corrected instructions, any Claude Code
+session and any Android build.
 
 ## Follow-ups
 
-- Check on GitHub that the terminal SVG files and the remote Focus Garden
-  images display in the README and the user guide once the branch is
-  pushed.
-- Reconcile the README Quickstart sentence about plugin commands not yet
-  being invoked in a Claude session with `docs/status.md` and
-  `docs/installation.md`, in a change that reviews the evidence records.
-- `README.md` and `docs/cli.md` name a 54-prompt discovery benchmark, while
-  `python3 scripts/aat.py discovery-benchmark` reported `prompts 62` on this
-  tree; update the count in a separate change.
+- Drop the `--branch beta` flag from the clone instructions when `main` is
+  released.
+- `docs/status.md` and the verification records
+  (`docs/verification/release-readiness-report.md` and
+  `docs/verification/evaluation-scorecard.md`) still name a 54-prompt
+  discovery benchmark, while the benchmark now has 62 prompts. Update
+  `docs/status.md` in a separate change; the verification records describe
+  past runs and should be superseded by a new record, not edited.
+- Record a run of the plugin commands in Claude Code's default permission
+  mode.
 - Refresh the terminal screenshots when the output of `start`, `doctor`,
   `find` or `help` changes.

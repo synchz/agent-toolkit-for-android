@@ -58,8 +58,11 @@ You need Claude Code, git, Python 3.11 or newer and an Android app repository
 Clone the toolkit:
 
 ```
-git clone https://github.com/synchz/agent-toolkit-for-android.git
+git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
 ```
+
+The release candidate is on the `beta` branch; `main` still holds the
+earlier version.
 
 Then choose one of the three install paths in
 [installation.md](installation.md):
@@ -106,6 +109,9 @@ structure only, not Claude discovery or Android builds. The file set line
 depends on whether the clone is a git checkout.*
 
 ## Quick start
+
+These steps use the session-only trial (`claude --plugin-dir`), which loads
+the toolkit for one session and changes no settings file.
 
 1. In your Android app repository, start Claude Code with the toolkit loaded
    for this session, using the absolute path of your clone:
@@ -161,6 +167,13 @@ A good first task on a new or early-stage app is the architecture skill:
 Review the architecture decision it writes before you let it change
 anything.
 
+Next step: for daily work, the
+[persistent local plugin install](installation.md#plugin-install-local-clone)
+gives you the same slash commands, loaded in every session in that app. With
+a [manual copy](installation.md#path-3-advanced-manual-copy) there are no
+plugin commands; the copied skill and agent use plain names, such as
+`/android-select-architecture` and the `android-architect` agent.
+
 ## Main workflows
 
 The toolkit has three golden paths, plus verification that applies to all of
@@ -179,8 +192,12 @@ run.
 - From a terminal in the app repository, `aat vibe start` runs intake and
   planning. When business questions are open the run stops in
   `waiting_for_input`; you answer with `aat vibe answer` and continue with
-  `aat vibe resume`. Execution with real Claude Code sessions needs
-  `--runtime claude --live --execute`.
+  `aat vibe resume`. Execution (`--execute`) needs a git checkout with an
+  existing commit. The stub runtime is the default; execution with real
+  Claude Code sessions needs `--runtime claude --live --execute`. No live
+  Vibe Mode execution (`--runtime claude --live`) is recorded in this
+  repository; see [vibe-mode.md](vibe-mode.md#execution) and
+  [status.md](status.md).
 
 The commands, states and run directory are in [vibe-mode.md](vibe-mode.md),
 and the README's [golden paths](../README.md#golden-paths) show a complete
@@ -258,8 +275,10 @@ The toolkit separates what it can prove from what it cannot:
   [verifier.md](verifier.md).
 - `aat ui-test` and `aat visual-diff`, and the plugin commands of the same
   names, judge UI interaction, accessibility and device gates, and compare
-  screenshots with immutable reference images; see
-  [cli.md](cli.md#ui-pipeline).
+  screenshots with immutable reference images. They judge the evidence you
+  supply in a JSON request file (test results, renders, device evidence);
+  they do not themselves run UI tests, Gradle or any device tool, and write
+  no file. See [cli.md](cli.md#ui-pipeline).
 - The `mobile-verification` skill keeps emulator runs apart from physical
   devices.
 
@@ -312,8 +331,8 @@ The terminal commands, grouped by purpose:
 | Toolkit audits | `security-audit`, `reliability-drills`, `eval-scorecard`, `release-readiness`, `onboarding-benchmark` |
 
 Every command, option and exit code is in [cli.md](cli.md). Exit code 0 is
-success, 1 is a failed check, 2 is invalid usage and 3 is a missing
-prerequisite.
+success, 1 is a failed check, 2 is invalid usage or configuration, and 3 is
+a missing prerequisite or an execution or environment error.
 
 ## Skills and agents
 
@@ -361,7 +380,10 @@ agent and 4 skills are in the optional pack. The original requirement list
 had more names; 151 of them are kept as compatibility aliases. An alias given
 to `aat find` or `aat show` resolves to its canonical asset with a notice
 naming it. The former plugin name `android-agent-toolkit` is accepted with a
-notice. Use the canonical names in new prompts and scripts. The counts are
+notice. Aliases and the former plugin name are resolved by the toolkit
+discovery commands (`aat find`, `aat show` and the matching plugin command
+`/agent-toolkit-for-android:find`);
+they are not necessarily usable directly as Claude Code slash commands. Use the canonical names in new prompts and scripts. The counts are
 explained in the README's
 [Explore the toolkit](../README.md#level-3-canonical-assets-and-compatibility-aliases)
 section.
@@ -480,8 +502,12 @@ permissions, so Claude Code's permission prompts still apply.
 
 **Does it open network connections?**
 The `aat` command line opens no network connection itself. Claude Code
-sessions, and live runs started with `--live`, use Claude Code as usual. See
-[security.md](security.md).
+sessions, and live runs started with `--live`, use Claude Code as usual, and
+Claude Code itself can access the network. Gradle builds and project scripts
+that the toolkit runs, for example through `aat verify` or
+`aat build --execute`, can also access the network. The toolkit does not
+provide network isolation; use a host firewall, proxy or container if you
+need it. See [security.md](security.md).
 
 **Does it work with XML Views?**
 Yes. An existing XML screen is changed in place with Views and ViewBinding,

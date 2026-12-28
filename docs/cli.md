@@ -46,7 +46,7 @@ it from text read from the project.
 | `aat find [QUERY...] [--kind KIND] [--pack PACK] [--platform NAME] [--status STATUS] [--category NAME] [--limit N] [--all] [--select NAME]` | Ranked capability search with short routing summaries |
 | `aat show NAME` | Loads the full instructions of one capability, chosen by name, alias or ID |
 | `aat agents [QUERY...] [--pack PACK] [--status STATUS]`, `aat skills ...` | Lists agents or skills with short routing summaries |
-| `aat discovery-benchmark` | Runs the 54-prompt discovery benchmark and prints its accuracy |
+| `aat discovery-benchmark` | Runs the 62-prompt discovery benchmark and prints its accuracy |
 | `aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime stub\|claude] [--live] [--store DIR]` | Runs a plan of tasks through specialists in isolated worktrees; see [Orchestration](#orchestration) |
 | `aat orchestrate-status\|orchestrate-pause\|orchestrate-resume\|orchestrate-cancel --root PATH [--store DIR] RUN_ID` | Read, pause, continue or cancel an orchestrated run |
 | `aat orchestrate-approve --root PATH --digest SHA RUN_ID` | Approves the verified final patch of a run by its digest |

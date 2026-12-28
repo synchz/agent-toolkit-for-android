@@ -29,9 +29,12 @@ checks below.
 ## Setup
 
 ```
-git clone <toolkit-url>
+git clone --branch beta <toolkit-url>
 cd agent-toolkit-for-android
 ```
+
+Contributions start from `beta`; the default branch `main` holds the earlier
+version.
 
 Use `py` in place of `python` on Windows if that is how Python is installed.
 
