@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="932" viewBox="0 0 1300 932" role="img">
+<rect width="1300" height="932" fill="#1e2127"/>
+<rect width="1300" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py skills</tspan></text>
+<text><tspan x="16" y="69">SK-003 adaptive (skill, core-android, installed) Adapt layouts to window size and device posture.</tspan></text>
+<text><tspan x="16" y="87">SK-006 android-accessibility (skill, core-android, installed) Check Android accessibility and assistive interactions.</tspan></text>
+<text><tspan x="16" y="105">SK-008 android-background-work (skill, core-android, installed) Choose scheduling mechanisms for background tasks.</tspan></text>
+<text><tspan x="16" y="123">SK-010 android-cli (skill, core-android, installed) Use the Android CLI to render Compose previews, read Crashlytics signals, profile and analyze artifacts.</tspan></text>
+<text><tspan x="16" y="141">SK-015 android-inspect-project (skill, core-android, installed) Inspect project files for existing Android architecture and conventions without running the build.</tspan></text>
+<text><tspan x="16" y="159">SK-021 android-select-architecture (skill, core-android, installed) Choose an architecture based on app requirements and constraints.</tspan></text>
+<text><tspan x="16" y="177">SK-022 android-ui-engineering (skill, core-android, installed) Implement Android screens and interaction behavior.</tspan></text>
+<text><tspan x="16" y="195">SK-030 ci-cd-and-automation (skill, core-android, installed) Automate build, test and deployment workflows.</tspan></text>
+<text><tspan x="16" y="213">SK-033 code-review-and-quality (skill, core-android, installed) Review code against correctness and quality criteria.</tspan></text>
+<text><tspan x="16" y="231">SK-043 compose-ui-testing-patterns (skill, core-android, installed) Write reliable Compose tests using semantics and synchronization.</tspan></text>
+<text><tspan x="16" y="249">SK-051 coroutines-patterns (skill, core-android, installed) Manage asynchronous Kotlin work, cancellation and scopes.</tspan></text>
+<text><tspan x="16" y="267">SK-056 debugging-and-error-recovery (skill, core-android, installed) Reproduce failures, isolate causes and verify fixes.</tspan></text>
+<text><tspan x="16" y="285">SK-059 deprecation-and-migration (skill, core-android, installed) Replace deprecated APIs through staged migration.</tspan></text>
+<text><tspan x="16" y="303">SK-061 documentation-and-adrs (skill, core-android, installed) Document decisions and their rationale in architecture records.</tspan></text>
+<text><tspan x="16" y="321">SK-065 expect-actual (skill, core-android, installed) Bridge common Kotlin declarations to platform implementations.</tspan></text>
+<text><tspan x="16" y="339">SK-068 feature-vertical-slice (skill, core-android, installed) Build one feature across UI, domain and data layers.</tspan></text>
+<text><tspan x="16" y="357">SK-069 fundamentals (skill, core-android, installed) Apply Android component and lifecycle basics.</tspan></text>
+<text><tspan x="16" y="375">SK-072 glance-canonical-layouts (skill, pack-specialist-devices, installed) Build Glance widgets with standard layout patterns.</tspan></text>
+<text><tspan x="16" y="393">SK-073 gradle-build (skill, core-android, installed) Configure Gradle for Android builds.</tspan></text>
+<text><tspan x="16" y="411">SK-076 gradle-troubleshooting (skill, core-android, installed) Trace Gradle errors to their configuration or dependency causes.</tspan></text>
+<text><tspan x="16" y="429">SK-078 hilt-di (skill, core-android, installed) Wire Android dependencies and scopes with Hilt.</tspan></text>
+<text><tspan x="16" y="447">SK-088 jetpack-compose (skill, core-android, installed) Build declarative Android screens with Compose.</tspan></text>
+<text><tspan x="16" y="465">SK-089 jetpack-compose-performance (skill, core-android, installed) Audit Jetpack Compose performance across seven categories and measure each fix.</tspan></text>
+<text><tspan x="16" y="483">SK-095 kotlin-api-design (skill, core-android, installed) Design Kotlin APIs for clarity and safe use.</tspan></text>
+<text><tspan x="16" y="501">SK-111 leanback-to-compose-tv-migration (skill, pack-specialist-devices, installed) Migrate Leanback screens to Compose for TV.</tspan></text>
+<text><tspan x="16" y="519">SK-115 localization-patterns (skill, core-android, installed) Adapt strings, formats and layouts for different locales.</tspan></text>
+<text><tspan x="16" y="537">SK-117 material3 (skill, core-android, installed) Apply Material 3 components, colors and typography.</tspan></text>
+<text><tspan x="16" y="555">SK-121 ml-kit-genai-decision (skill, core-android, installed) Choose the appropriate ML Kit generative AI API.</tspan></text>
+<text><tspan x="16" y="573">SK-129 mobile-memory (skill, core-android, installed) Carry project context between development sessions.</tspan></text>
+<text><tspan x="16" y="591">SK-132 mobile-verification (skill, core-android, installed) Check builds, tests and quality before delivery.</tspan></text>
+<text><tspan x="16" y="609">SK-133 modularization (skill, core-android, installed) Split the application into modules with clear dependencies.</tspan></text>
+<text><tspan x="16" y="627">SK-135 navigation (skill, core-android, installed) Configure screen transitions and destination arguments.</tspan></text>
+<text><tspan x="16" y="645">SK-139 networking (skill, core-android, installed) Implement API clients and network error handling.</tspan></text>
+<text><tspan x="16" y="663">SK-142 observability-and-instrumentation (skill, core-android, installed) Add logs, metrics and diagnostic signals.</tspan></text>
+<text><tspan x="16" y="681">SK-143 offline-first (skill, core-android, installed) Use local data as the primary source and synchronize remote updates.</tspan></text>
+<text><tspan x="16" y="699">SK-144 orchestrate (skill, core-android, installed) Coordinate repository work across multiple task leads.</tspan></text>
+<text><tspan x="16" y="717">SK-146 performance-optimization (skill, core-android, installed) Measure bottlenecks and validate optimizations.</tspan></text>
+<text><tspan x="16" y="735">SK-148 planning-and-task-breakdown (skill, core-android, installed) Break a project into ordered tasks and checkpoints.</tspan></text>
+<text><tspan x="16" y="753">SK-149 platform (skill, core-android, installed) Integrate OS services and device features.</tspan></text>
+<text><tspan x="16" y="771">SK-153 projected-hardware (skill, pack-specialist-devices, installed) Access cameras, microphones and permissions on connected XR glasses.</tspan></text>
+<text><tspan x="16" y="789">SK-160 room (skill, core-android, installed) Implement local persistence with Room.</tspan></text>
+<text><tspan x="16" y="807">SK-162 security-and-hardening (skill, core-android, installed) Review risks and strengthen application safeguards.</tspan></text>
+<text><tspan x="16" y="825">SK-167 shipping-and-launch (skill, core-android, installed) Prepare launch checks and release plans.</tspan></text>
+<text><tspan x="16" y="843">SK-176 testing (skill, core-android, installed) Choose and implement Android tests.</tspan></text>
+<text><tspan x="16" y="861">SK-181 ui-from-image (skill, core-android, installed) Turn a reference screenshot into an Android UI.</tspan></text>
+<text><tspan x="16" y="879">SK-184 viewmodel-stateflow (skill, core-android, installed) Expose screen state from ViewModels using StateFlow.</tspan></text>
+<text><tspan x="16" y="897">SK-185 wear-compose-m3 (skill, pack-specialist-devices, installed) Build Wear OS interfaces with Compose Material 3.</tspan></text>
+<text><tspan x="16" y="915">47 capability(ies)</tspan></text>
+</g>
+</svg>

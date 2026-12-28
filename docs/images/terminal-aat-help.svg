@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="775" height="950" viewBox="0 0 775 950" role="img">
+<rect width="775" height="950" fill="#1e2127"/>
+<rect width="775" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 scripts/aat.py help</tspan></text>
+<text><tspan x="16" y="69">Agent Toolkit for Android 0.2.0-rc.1</tspan></text>
+<text><tspan x="16" y="87"></tspan></text>
+<text><tspan x="16" y="105">[commands]</tspan></text>
+<text><tspan x="16" y="123">Plugin commands (type them in Claude Code):</tspan></text>
+<text><tspan x="16" y="141">  /agent-toolkit-for-android:start    onboarding: packs, tools, project facts, first step</tspan></text>
+<text><tspan x="16" y="159">  /agent-toolkit-for-android:doctor   prerequisites, tool versions and OS support</tspan></text>
+<text><tspan x="16" y="177">  /agent-toolkit-for-android:help     this help</tspan></text>
+<text><tspan x="16" y="195">  /agent-toolkit-for-android:find     ranked search by problem, name, alias or platform</tspan></text>
+<text><tspan x="16" y="213">  /agent-toolkit-for-android:agents   list agents</tspan></text>
+<text><tspan x="16" y="231">  /agent-toolkit-for-android:skills   list skills</tspan></text>
+<text><tspan x="16" y="249">  /agent-toolkit-for-android:inspect  static profile of an Android project</tspan></text>
+<text><tspan x="16" y="267">  /agent-toolkit-for-android:ui       screen contract from six kinds of UI input</tspan></text>
+<text><tspan x="16" y="285">  /agent-toolkit-for-android:ui-test  UI interaction, accessibility and device gates</tspan></text>
+<text><tspan x="16" y="303">  /agent-toolkit-for-android:visual-diff  screenshots against immutable references</tspan></text>
+<text><tspan x="16" y="321">  /agent-toolkit-for-android:vibe     Vibe Mode preview of a prompt or brief, or a run's status</tspan></text>
+<text><tspan x="16" y="339">Terminal equivalents: aat start, doctor --tools, help, find, agents, skills, inspect,</tspan></text>
+<text><tspan x="16" y="357">ui, ui-test, visual-diff, vibe preview, vibe status.</tspan></text>
+<text><tspan x="16" y="375"></tspan></text>
+<text><tspan x="16" y="393">[discovery]</tspan></text>
+<text><tspan x="16" y="411">aat find ranks capabilities by problem statement, synonym, category, canonical</tspan></text>
+<text><tspan x="16" y="429">name, alias, pack, kind and platform. Results are short routing summaries: ID,</tspan></text>
+<text><tspan x="16" y="447">name, kind, pack, status, whether it is installed, the reasons and the invocation.</tspan></text>
+<text><tspan x="16" y="465">Full instructions are loaded only for a selected capability:</tspan></text>
+<text><tspan x="16" y="483">aat find --select NAME or aat show NAME. A planned capability shows its catalog</tspan></text>
+<text><tspan x="16" y="501">entry only. aat find --all with no query browses every capability.</tspan></text>
+<text><tspan x="16" y="519">--status installed or --status planned on find, agents and skills keeps the</tspan></text>
+<text><tspan x="16" y="537">installed entries or every other one; a catalog status such as implemented</tspan></text>
+<text><tspan x="16" y="555">also works.</tspan></text>
+<text><tspan x="16" y="573"></tspan></text>
+<text><tspan x="16" y="591">[aliases]</tspan></text>
+<text><tspan x="16" y="609">A legacy name or alias resolves to its canonical capability with a notice that</tspan></text>
+<text><tspan x="16" y="627">names the canonical name. A consolidated capability resolves to the one that</tspan></text>
+<text><tspan x="16" y="645">replaced it. The former plugin name android-agent-toolkit is accepted with a</tspan></text>
+<text><tspan x="16" y="663">notice; the plugin is now agent-toolkit-for-android.</tspan></text>
+<text><tspan x="16" y="681"></tspan></text>
+<text><tspan x="16" y="699">[evidence]</tspan></text>
+<text><tspan x="16" y="717">Three evidence levels are kept apart: structurally valid (the validator passes),</tspan></text>
+<text><tspan x="16" y="735">exercised in Claude (a real session invoked the asset) and verified on target</tspan></text>
+<text><tspan x="16" y="753">(a consumer project built and ran). A planned capability has none of them.</tspan></text>
+<text><tspan x="16" y="771"></tspan></text>
+<text><tspan x="16" y="789">[safety]</tspan></text>
+<text><tspan x="16" y="807">start, doctor, help, find, show, agents, skills, inspect, ui, ui-test and</tspan></text>
+<text><tspan x="16" y="825">visual-diff are read-only. They never run Gradle, the wrapper or a project script,</tspan></text>
+<text><tspan x="16" y="843">and write no file. doctor asks claude, and with --tools git, for their version;</tspan></text>
+<text><tspan x="16" y="861">nothing else is started. ui, ui-test and visual-diff open no network connection</tspan></text>
+<text><tspan x="16" y="879">and treat text from designs as data.</tspan></text>
+<text><tspan x="16" y="897">The intent shortcuts feature, fix and check, and build without --execute, only</tspan></text>
+<text><tspan x="16" y="915">plan: they read the project statically and write no file. build --execute runs</tspan></text>
+<text><tspan x="16" y="933">one task the verifier allows, on a clean git checkout.</tspan></text>
+</g>
+</svg>

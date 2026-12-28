@@ -59,6 +59,7 @@ new document.
 | Story | Feature | Document | PR |
 |---|---|---|---|
 | AAT-12 | Demo walkthrough and Markdown link check | [aat-12-demo-walkthrough-and-link-check.md](aat-12-demo-walkthrough-and-link-check.md) | [#121](https://github.com/synchz/agent-toolkit-for-android/pull/121) |
+| DOCS-1228 | User guide, documentation index and screenshots | [docs-1228-user-documentation.md](docs-1228-user-documentation.md) | [#128](https://github.com/synchz/agent-toolkit-for-android/pull/128) |
 | DX-01 | Marketplace distribution readiness | [dx-01-marketplace-distribution-readiness.md](dx-01-marketplace-distribution-readiness.md) | [#119](https://github.com/synchz/agent-toolkit-for-android/pull/119) |
 | DX-02 | Non-destructive aat init onboarding | [dx-02-aat-init-onboarding.md](dx-02-aat-init-onboarding.md) | [#110](https://github.com/synchz/agent-toolkit-for-android/pull/110) |
 | DX-03 | Automatic project detection | [dx-03-automatic-project-detection.md](dx-03-automatic-project-detection.md) | [#115](https://github.com/synchz/agent-toolkit-for-android/pull/115) |

@@ -17,7 +17,9 @@ Evidence for each path is in [status.md](status.md).
   [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor --root .`
   in the toolkit clone reports what is missing.
 - git, and a clean clone of this repository:
-  `git clone https://github.com/synchz/agent-toolkit-for-android.git`.
+  `git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git`.
+  The release candidate is on the `beta` branch; `main` still holds the
+  earlier version.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
   Standard library only; nothing is installed with pip.
 - An Android app repository, new or existing. The toolkit never runs its
@@ -45,8 +47,11 @@ loaded for that session only, under the id
 the session to unload it; there is nothing to uninstall.
 
 Observed on Claude Code 2.1.332: `--plugin-dir` loads the plugin for the
-session; see [compatibility.md](compatibility.md). No Claude session has yet
-invoked the plugin commands themselves.
+session; see [compatibility.md](compatibility.md). Each of the 11 plugin
+commands ran in a Claude Code session in the validation campaign, on Claude
+Code 2.1.332 with bypassed permission prompts; see
+[verification/validation-campaign.md](verification/validation-campaign.md).
+A run in the default permission mode is not recorded.
 
 ## Path 2: Persistent local plugin install (recommended)
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="681" height="212" viewBox="0 0 681 212" role="img">
+<rect width="681" height="212" fill="#1e2127"/>
+<rect width="681" height="26" fill="#2d3139"/>
+<circle cx="14" cy="13" r="5" fill="#e06c75"/>
+<circle cx="32" cy="13" r="5" fill="#e5c07b"/>
+<circle cx="50" cy="13" r="5" fill="#98c379"/>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#dcdfe4" xml:space="preserve">
+<text fill="#98c379" font-weight="bold"><tspan x="16" y="51">$ python3 /path/to/agent-toolkit-for-android/scripts/aat.py inspect --root demo-app</tspan></text>
+<text><tspan x="16" y="69">support: supported</tspan></text>
+<text><tspan x="16" y="87">gradle root: .</tspan></text>
+<text><tspan x="16" y="105">modules: 2</tspan></text>
+<text><tspan x="16" y="123">module : (root project) type not-detected (no-type-plugin) dsl kotlin</tspan></text>
+<text><tspan x="16" y="141">module :app type android-application dsl kotlin</tspan></text>
+<text><tspan x="16" y="159">gradle: 8.11.1, support supported</tspan></text>
+<text><tspan x="16" y="177">androidGradlePlugin: 8.7.3, support supported</tspan></text>
+<text><tspan x="16" y="195">kotlin: 2.1.0, support supported</tspan></text>
+</g>
+</svg>
