@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "workflow": "feature",
+  "title": "Focus streak rule",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add the focus streak rule",
+      "goal": "In the :core:domain module, add the file FocusStreakRules.kt in the same package and directory as CompletedSession.kt. Declare `object FocusStreakRules` with `fun currentStreakDays(sessions: List<CompletedSession>, today: LocalDate): Int`. It returns the number of consecutive local calendar days, ending today, on which at least one session has a recordedLocalDate. When today has no session, the streak ends yesterday instead. Sessions without a recordedLocalDate and sessions dated after today are ignored, and several sessions on one day count as one day. Keep it a pure Kotlin function with no Android dependency. Do not change any other file. FocusStreakAcceptanceTest.kt states the expected behaviour and must pass unchanged.",
+      "allowedPaths": ["core/domain/src/main/kotlin/"],
+      "protectedPaths": ["*AcceptanceTest.kt"],
+      "checks": [{"criterionId": "AC-1", "task": ":core:domain:test"}],
+      "specialist": "android-developer",
+      "skills": ["kotlin-api-design"],
+      "requiredReviews": ["security-reviewer"]
+    },
+    {
+      "id": "T2",
+      "title": "Unit test the focus streak rule",
+      "goal": "In the :core:domain module, add FocusStreakRulesTest.kt in the same package and test directory as HistoryRulesTest.kt, with JUnit 4 tests of FocusStreakRules.currentStreakDays that cover a month boundary, a year boundary, a streak broken by one missing day and an input list in random order. Do not change FocusStreakAcceptanceTest.kt or any main source file.",
+      "allowedPaths": ["core/domain/src/test/kotlin/"],
+      "protectedPaths": ["*AcceptanceTest.kt"],
+      "dependencies": ["T1"],
+      "checks": [{"criterionId": "AC-2", "task": ":core:domain:test"}],
+      "specialist": "unit-test-writer",
+      "skills": ["testing"]
+    }
+  ]
+}

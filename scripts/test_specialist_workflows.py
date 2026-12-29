@@ -14,6 +14,7 @@ nothing is built or run.
 
 import contextlib
 import io
+import itertools
 import json
 import sys
 import tempfile
@@ -540,6 +541,190 @@ class InteractiveCoordinationCase(unittest.TestCase):
                      "`durable run`", "Never report a native consultation as a durable run"):
             self.assertIn(text, report)
         self.assertIn("It is not an AAT run and\nis never reported as one.", self.skill)
+
+
+
+# Specialist orchestration validation campaign (ORCH-06): static integration
+# of every canonical asset and registry routing.
+
+PACK = "pack-specialist-devices"
+# The invocation path of each workflow route: the skill the main session
+# loads and the aat subcommands the path runs, if any.
+WORKFLOW_PATHS = {"project-inspection": ("android-inspect-project", {"inspect"}),
+                  "main-session-checkpoint": ("mobile-memory", set()),
+                  "main-session-orchestration": ("orchestrate", {"orchestrate", "vibe"})}
+
+
+def skill_files():
+    """Every canonical skill file: the core install and the optional packs."""
+    return (sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md"))
+            + sorted(ROOT.glob("packs/*/skills/*/SKILL.md")))
+
+
+class StaticIntegrationCampaignCase(unittest.TestCase):
+    """47 of 47 skills have a validated consumption path and 17 of 17 agents
+    a validated handoff contract (DEC-01, DEC-02, DEC-04, DEC-06)."""
+
+    def setUp(self):
+        self.binder = registry.CapabilityBinder.from_root(ROOT, (PACK,))
+        self.wiring = self.binder.wiring
+
+    def test_the_campaign_covers_47_skills_and_17_agents(self):
+        self.assertEqual({p.parent.name for p in skill_files()}, set(self.wiring.skills))
+        self.assertEqual({p.stem for p in agent_files()}, set(self.wiring.agents))
+        self.assertEqual((len(self.wiring.skills), len(self.wiring.agents)), (47, 17))
+
+    def test_every_skill_route_binds_or_names_a_supported_invocation_path(self):
+        commands = subcommands()
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json")
+                              .read_text(encoding="utf-8"))
+        validated = set()
+        for skill in self.wiring.skills:
+            for route in self.wiring.routes(skill):
+                with self.subTest(skill=skill, route=route):
+                    if "workflow" in route:
+                        owner, needed = WORKFLOW_PATHS[route["workflow"]]
+                        self.assertEqual(owner, skill)
+                        self.assertTrue(needed <= commands, needed - commands)
+                        # The main session loads it from the plugin's skills
+                        # directory, so it must be a core skill.
+                        self.assertTrue((ROOT / manifest["skills"] / skill / "SKILL.md")
+                                        .is_file())
+                    else:
+                        bound = self.binder.bind(route["agent"], [skill])
+                        self.assertEqual(bound["blockers"], [])
+                        size = bound["specialist"]["bytes"] + bound["skills"][0]["bytes"]
+                        self.assertLessEqual(size, registry.GUIDANCE_BUDGET_BYTES)
+                        if route["mode"] == "preloaded":
+                            self.assertIn(skill, self.wiring.preloads(route["agent"]))
+                    if route == self.wiring.primary(skill):
+                        validated.add(skill)
+        self.assertEqual(len(validated), 47)
+
+    def test_every_agent_handoff_contract_is_projected_and_resolves(self):
+        files = {p.stem: p for p in agent_files()}
+        wiring = json.loads((ROOT / registry.WIRING_PATH).read_text(encoding="utf-8"))
+        exceptions = {(e["agent"], e["rule"]) for e in wiring["exceptions"]}
+        for agent in self.wiring.agents:
+            with self.subTest(agent=agent):
+                text = files[agent].read_text(encoding="utf-8")
+                meta = security_audit.frontmatter(text)
+                parsed = registry.parse_handoffs(registry._body(text))
+                self.assertEqual(parsed.problems, [])
+                record = {"agent": agent, "acceptedInputs": self.wiring.accepted_inputs(agent),
+                          "outputKind": self.wiring.output_kind(agent),
+                          "recommendedDownstream": self.wiring.downstream(agent)}
+                self.assertEqual(registry.check_handoffs(agent, parsed.declarations, record,
+                                                         set(self.wiring.agents)), [])
+                self.assertEqual(parsed.declarations["Authority"], ["read-only"])
+                # Each downstream recommendation names a specialist the
+                # coordinator can resolve; none is an executable call.
+                for name in self.wiring.downstream(agent):
+                    self.assertEqual(self.binder.check(name), [])
+                # Every preload of the agent binds. Its preloaded skill content
+                # stays within the DEC-03 preload limit unless an approved
+                # exception lifts it, and each dispatch selection, the
+                # specialist and at most MAX_SELECTED_SKILLS of its preloads,
+                # fits the guidance budget. Its tools stay read-only, so it
+                # cannot delegate.
+                preloads = self.wiring.preloads(agent)
+                bound = self.binder.bind(agent, preloads)
+                self.assertEqual(bound["blockers"], [])
+                self.assertEqual([s["name"] for s in bound["skills"]], list(preloads))
+                sizes = [s["bytes"] for s in bound["skills"]]
+                if (agent, "AAT-STRUCT-132") not in exceptions:
+                    self.assertLessEqual(sum(sizes), registry.PRELOAD_ERROR_BYTES)
+                for count in range(min(len(sizes), registry.MAX_SELECTED_SKILLS) + 1):
+                    for chosen in itertools.combinations(sizes, count):
+                        self.assertLessEqual(bound["specialist"]["bytes"] + sum(chosen),
+                                             registry.GUIDANCE_BUDGET_BYTES)
+                self.assertEqual(meta.get("tools"), "Read, Glob, Grep")
+
+    def test_every_output_kind_has_an_execution_role_or_an_advisory_path(self):
+        produced = {kind for role in rt.ROLES.values() for kind in role["outputKinds"]}
+        for agent in self.wiring.agents:
+            with self.subTest(agent=agent):
+                self.assertIn(self.wiring.output_kind(agent), produced)
+
+
+class RegistryRoutingCampaignCase(unittest.TestCase):
+    """Valid, ambiguous, unavailable and explicit selections (ORCH-04 routing)."""
+
+    def setUp(self):
+        self.core = registry.CapabilityBinder.from_root(ROOT)
+        self.with_pack = registry.CapabilityBinder.from_root(ROOT, (PACK,))
+
+    def suggestions(self, query):
+        found = self.core.registry.search(query)["results"]
+        return [{"kind": r["kind"], "name": r["canonical_name"]} for r in found]
+
+    def test_a_valid_query_selects_the_routed_specialist_and_skills(self):
+        rows = self.suggestions("room migration")
+        selected = self.core.select(rows, "android-developer",
+                                    rt.ROLES["implementer"]["outputKinds"])
+        self.assertEqual(selected["specialist"], "data-impl")
+        self.assertEqual(selected["skills"], ["room", "offline-first"])
+        bound = self.core.bind("data-impl", selected["skills"])
+        self.assertEqual(bound["blockers"], [])
+        # The migration planner ranks first but returns a migration plan,
+        # which an implementer does not produce, so it is rejected with a reason.
+        rejected = {r["name"]: r["reason"] for r in selected["rejected"]}
+        self.assertIn("does not produce", rejected["room-migration-planner"])
+
+    def test_an_ambiguous_query_selects_one_specialist_and_discloses_the_rest(self):
+        rows = self.suggestions("review")
+        agents = [r["name"] for r in rows if r["kind"] == "agent"]
+        self.assertGreaterEqual(len(agents), 4)
+        selected = self.core.select(rows, "android-reviewer",
+                                    rt.ROLES["reviewer"]["outputKinds"])
+        self.assertEqual(selected["specialist"], "android-reviewer")
+        rejected = {r["name"]: r["reason"] for r in selected["rejected"] if r["kind"] == "agent"}
+        self.assertEqual(set(rejected), set(agents) - {"android-reviewer"})
+        self.assertIn("does not produce", rejected["android-security-reviewer"])
+        self.assertIn("another specialist was selected",
+                      rejected["mobile-performance-reviewer"])
+        self.assertIn("not enabled", rejected["device-form-factor-reviewer"])
+        # The same query for the security reviewer role resolves differently.
+        security = self.core.select(rows, "android-security-reviewer",
+                                    rt.ROLES["security-reviewer"]["outputKinds"])
+        self.assertEqual(security["specialist"], "android-security-reviewer")
+
+    def test_an_unavailable_pack_specialist_is_blocked_until_the_pack_is_enabled(self):
+        for name, kind in (("device-form-factor-reviewer", "agent"), ("wear-compose-m3", "skill")):
+            with self.subTest(name):
+                if kind == "agent":
+                    blocked, allowed = self.core.check(name), self.with_pack.check(name)
+                else:
+                    blocked = self.core.check("android-developer", [name])
+                    allowed = self.with_pack.check("device-form-factor-reviewer", [name])
+                self.assertEqual([b["code"] for b in blocked], ["disabled"])
+                self.assertEqual(allowed, [])
+        rows = self.suggestions("wear os tile")
+        selected = self.core.select(rows, "android-reviewer",
+                                    rt.ROLES["reviewer"]["outputKinds"])
+        self.assertIsNone(selected["specialist"])
+        self.assertIn("wear-compose-m3", {r["name"] for r in selected["rejected"]})
+        enabled = self.with_pack.select(rows, "android-reviewer",
+                                        rt.ROLES["reviewer"]["outputKinds"])
+        self.assertEqual(enabled["specialist"], "device-form-factor-reviewer")
+        self.assertIn("wear-compose-m3", enabled["skills"])
+
+    def test_an_explicit_selection_wins_over_suggestions_and_is_validated(self):
+        plan, problems = orch.load_plan({"version": 1, "workflow": "feature", "tasks": [
+            planner_task("T1", ["app/src/main/"], "AC-1", "ui-impl", ["material3"],
+                         suggestedCapabilities=[{"kind": "agent", "name": "data-impl"},
+                                                {"kind": "skill", "name": "room"}])]})
+        self.assertEqual(problems, [])
+        declared = plan["tasks"][0]
+        self.assertEqual(self.core.check(declared["specialist"], declared["skills"],
+                                         rt.ROLES["implementer"]["outputKinds"]), [])
+        # An explicit skill that is not routed to the explicit specialist is a
+        # blocker, never silently swapped for a suggestion.
+        blocked = self.core.check("ui-impl", ["room"])
+        self.assertEqual([(b["name"], b["code"]) for b in blocked], [("room", "unresolved")])
+        # Aliases are refused: the canonical name is required.
+        alias = self.core.check("and-code-fixer")
+        self.assertEqual([b["code"] for b in alias], ["unresolved"])
 
 
 if __name__ == "__main__":

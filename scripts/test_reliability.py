@@ -151,6 +151,45 @@ class InstallDrillCase(Base):
                                  "Windows-style and escaping paths"])
 
 
+
+class CampaignInstallCase(Base):
+    """ORCH-06: an installed copy carries every wired core asset byte for
+    byte, and upgrade and rollback keep that copy exact."""
+
+    def test_install_upgrade_and_rollback_keep_every_wired_core_asset(self):
+        import maintenance
+        import registry
+        wiring = registry.Wiring.from_root(ROOT)
+        core_agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
+        core_skills = {p.parent.name for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md")}
+        # Every core asset is in the wiring catalog; the pack assets are not
+        # part of the core install.
+        self.assertTrue(core_agents <= set(wiring.agents))
+        self.assertTrue(core_skills <= set(wiring.skills))
+        self.assertEqual((len(core_agents), len(core_skills)), (16, 43))
+        project = self.work / "project"
+        project.mkdir()
+        maintenance.install(ROOT, project, "1.0.0")
+
+        def assert_exact():
+            self.assertEqual(maintenance.verify_installation(project), [])
+            for name in core_agents:
+                relative = ".claude/agents/%s.md" % name
+                self.assertEqual((project / relative).read_bytes(),
+                                 (ROOT / relative).read_bytes(), relative)
+            for name in core_skills:
+                relative = ".claude/skills/%s/SKILL.md" % name
+                self.assertEqual((project / relative).read_bytes(),
+                                 (ROOT / relative).read_bytes(), relative)
+
+        assert_exact()
+        maintenance.upgrade(ROOT, project, "1.0.1")
+        assert_exact()
+        maintenance.rollback(project)
+        assert_exact()
+        self.assertFalse((project / "packs").exists())
+
+
 class RunDrillsCase(unittest.TestCase):
     def test_every_drill_passes_with_zero_false_passes(self):
         report = rl.run_drills(ROOT)

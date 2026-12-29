@@ -22,7 +22,7 @@ import orchestrator as orch  # noqa: E402
 import recorder  # noqa: E402
 import runtime as rt  # noqa: E402
 from test_clarification import OWNER, RESPONDENTS, answer_for, offline_gap_scope  # noqa: E402
-from test_orchestrator import Base, Crash, edit, task  # noqa: E402
+from test_orchestrator import BINDER, Base, Crash, RoutingBase, edit, task  # noqa: E402
 
 RUN = "ORC-0123456789ab"
 SCHEMA = HERE.parent / "schemas" / "records" / "run-event.v1.schema.json"
@@ -628,6 +628,68 @@ class OrchestratedCase(Base):
             self.repo, plan, "enterprise")
         for path in self.recording(state["runId"]).iterdir():
             self.assertNotIn(b"sk-ant", path.read_bytes(), path.name)
+
+
+
+class RoutedRecordingCase(RoutingBase):
+    """ORCH-06: the retained evidence of an interrupted routed run with a
+    mandatory security review is complete, append-only and redacted."""
+
+    SCRIPT = {"T1:implementer": edit("app/src/main/A.kt", "changed A\n"),
+              "T2:implementer": edit("app/src/main/B.kt", "changed B\n")}
+
+    def test_an_interrupted_routed_run_keeps_complete_redacted_evidence(self):
+        tasks = (task("T1", ["app/src/main/A.kt"], specialist="data-impl", skills=["room"],
+                      requiredReviews=["security-reviewer"]),
+                 task("T2", ["app/src/main/B.kt"], ["T1"], specialist="unit-test-writer",
+                      skills=["testing"]))
+
+        def hook(name):
+            if name == "accepted:T1":
+                raise Crash()
+
+        with self.assertRaises(Crash):
+            self.orchestrator(rt.StubRuntime(self.SCRIPT), hook).start(
+                self.repo, self.plan(*tasks), "standard")
+        run_id = self.store.list_runs()[0]
+        done = self.orchestrator(rt.StubRuntime(self.SCRIPT)).resume(self.repo, run_id)
+        self.assertEqual(done["state"], orch.COMPLETED, done["stopReason"])
+        directory = self.store.run_dir(run_id) / recorder.DIRECTORY
+        self.assertEqual(recorder.verify_recording(directory), [])
+        events = lines(directory / recorder.EVENTS)
+        dispatched = [e for e in events if e["event_type"] == "agent_dispatched"]
+        # T1 implementer, reviewer and security reviewer; T2 implementer and
+        # reviewer. Nothing accepted before the interruption is dispatched again.
+        roles = sorted((e["task_id"], e["payload"]["role"]) for e in dispatched)
+        self.assertEqual(roles, [("T1", "implementer"), ("T1", "reviewer"),
+                                 ("T1", "security-reviewer"), ("T2", "implementer"),
+                                 ("T2", "reviewer")])
+        for event in dispatched:
+            binding = event["payload"]["capabilityBinding"]
+            with self.subTest(task=event["task_id"], role=event["payload"]["role"]):
+                self.assertIs(binding["nativeSubagentInvoked"], False)
+                self.assertEqual(binding["supplied"]["via"], "headless-prompt")
+                self.assertEqual(binding["executionRole"], event["payload"]["role"])
+        summary = json.loads((directory / "run-summary.json").read_text(encoding="utf-8"))
+        caps = summary["capabilities"]
+        self.assertEqual(caps["dispatches"], 5)
+        self.assertEqual(caps["suppliedSpecialists"]["data-impl"], 1)
+        self.assertEqual(caps["suppliedSpecialists"]["unit-test-writer"], 1)
+        self.assertEqual(caps["suppliedSpecialists"]["android-security-reviewer"], 1)
+        self.assertEqual(caps["nativeSubagentInvoked"], 0)
+        self.assertEqual(summary["mandatory_reviews"]["byVerdict"], {"approve": 1})
+        self.assertEqual(sum(e["event_type"] == "run_resumed" for e in events), 1)
+        # Names and digests only: no guidance text, no local path.
+        guidance = BINDER.bind("data-impl", ["room"])
+        texts = [guidance["specialist"]["text"][:300], guidance["skills"][0]["text"][:300]]
+        stored = [directory / name for name in sorted(p.name for p in directory.iterdir())]
+        stored += [self.store.run_dir(run_id) / "record.json"]
+        for path in stored:
+            data = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.name):
+                for text in texts:
+                    self.assertNotIn(text, data)
+                self.assertNotIn(str(self.tmp), data)
 
 
 class IssueCategoryCase(unittest.TestCase):

@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "workflow": "feature",
+  "title": "Conditional skill context for implementing specialists",
+  "tasks": [
+    {
+      "id": "W1",
+      "title": "ui-impl with conditional skills",
+      "goal": "Create the file docs/skill-context/W1.md and nothing else. In it, for each skill context you were given, write one line with the skill name followed by one complete sentence quoted from that skill. Write NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/skill-context/W1.md"
+      ],
+      "checks": [
+        {
+          "criterionId": "AC-W1",
+          "task": ":core:domain:test"
+        }
+      ],
+      "specialist": "ui-impl",
+      "skills": [
+        "adaptive",
+        "material3"
+      ]
+    },
+    {
+      "id": "W2",
+      "title": "ui-impl with conditional skills",
+      "goal": "Create the file docs/skill-context/W2.md and nothing else. In it, for each skill context you were given, write one line with the skill name followed by one complete sentence quoted from that skill. Write NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/skill-context/W2.md"
+      ],
+      "checks": [
+        {
+          "criterionId": "AC-W2",
+          "task": ":core:domain:test"
+        }
+      ],
+      "specialist": "ui-impl",
+      "skills": [
+        "localization-patterns"
+      ]
+    },
+    {
+      "id": "W3",
+      "title": "data-impl with conditional skills",
+      "goal": "Create the file docs/skill-context/W3.md and nothing else. In it, for each skill context you were given, write one line with the skill name followed by one complete sentence quoted from that skill. Write NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/skill-context/W3.md"
+      ],
+      "checks": [
+        {
+          "criterionId": "AC-W3",
+          "task": ":core:domain:test"
+        }
+      ],
+      "specialist": "data-impl",
+      "skills": [
+        "offline-first"
+      ]
+    },
+    {
+      "id": "W4",
+      "title": "android-developer with conditional skills",
+      "goal": "Create the file docs/skill-context/W4.md and nothing else. In it, for each skill context you were given, write one line with the skill name followed by one complete sentence quoted from that skill. Write NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/skill-context/W4.md"
+      ],
+      "checks": [
+        {
+          "criterionId": "AC-W4",
+          "task": ":core:domain:test"
+        }
+      ],
+      "specialist": "android-developer",
+      "skills": [
+        "android-background-work",
+        "platform"
+      ]
+    }
+  ]
+}

@@ -505,5 +505,62 @@ class RedactorCase(unittest.TestCase):
         self.assertEqual(redactor.text(None), "")
 
 
+
+class CampaignGuidanceCase(unittest.TestCase):
+    """ORCH-06: the actual specialist and skill text reaches the headless
+    session through the argument array of a Claude Code session, for every
+    canonical agent, while the authority of the execution role stays the same."""
+
+    def setUp(self):
+        sys.path.insert(0, str(HERE))
+        import registry
+        self.registry = registry
+        self.binder = registry.CapabilityBinder.from_root(HERE.parent,
+                                                          ("pack-specialist-devices",))
+
+    def role_for(self, output_kind):
+        for name in ("implementer", "reviewer", "security-reviewer", "architect", "explainer"):
+            if output_kind in rt.ROLES[name]["outputKinds"]:
+                return name
+        self.fail("no execution role returns %s" % output_kind)
+
+    def test_every_agent_and_a_routed_skill_reach_the_session_verbatim(self):
+        wiring = self.binder.wiring
+        for agent in wiring.agents:
+            with self.subTest(agent=agent):
+                skills = wiring.skills_of(agent)[:1]
+                role = self.role_for(wiring.output_kind(agent))
+                bound = self.binder.bind(agent, skills, rt.ROLES[role]["outputKinds"])
+                self.assertEqual(bound["blockers"], [])
+                items = [bound["specialist"]] + bound["skills"]
+                binding = {"executionRole": role, "nativeSubagentInvoked": False,
+                           "expectedOutput": bound["outputKind"]}
+                plain = request(role)
+                guided = request(role, binding=binding, guidance=items)
+                seen = []
+
+                def runner(argv, cwd, env, timeout):
+                    seen.append(argv)
+                    return 0, result_json(), b"", False
+
+                session = rt.ClaudeCodeRuntime(runner=runner, env={})
+                response = session.invoke(guided)
+                argv = seen[0]
+                prompt = argv[argv.index("--") + 1]
+                for item in items:
+                    self.assertIn(item["text"], prompt)
+                    self.assertIn(item["sha256"], prompt)
+                # The flags before the prompt are those of the role without guidance.
+                bare = rt.claude_argv("claude", plain)
+                self.assertEqual(argv[:argv.index("--")], bare[:bare.index("--")])
+                denied = argv[argv.index("--disallowedTools") + 1:
+                              argv.index("--strict-mcp-config")]
+                self.assertTrue({"Agent", "Task", "Bash"} <= set(denied))
+                # Real usage fields are read from the session result.
+                self.assertEqual(response["usage"]["tokens"], 165)
+                self.assertEqual(response["usage"]["costUsd"], 0.0123)
+                self.assertEqual(response["status"], "completed")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,10 @@ Workflows and features:
 - [verification/](verification/validation-campaign.md) - verification
   records; [status.md](status.md) links each one. The validation campaign
   record is the main one.
+- [verification/specialist-orchestration.md](verification/specialist-orchestration.md) -
+  the ORCH-06 specialist orchestration campaign: native and headless Claude
+  Code sessions, the single-agent and multi-agent benchmark, and the blocked
+  API 34 emulator checks.
 - [../CHANGELOG.md](../CHANGELOG.md) - notable changes.
 
 ## Images
