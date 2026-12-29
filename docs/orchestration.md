@@ -84,6 +84,52 @@ Each role names the catalog entry whose guidance it follows (for example
 implemented; a role whose entry is missing uses its built-in instructions, and
 the record says so.
 
+## Interactive coordination
+
+The `orchestrate` skill is the one interactive entry point for complex work
+(DEC-07 of
+[ADR 002](decisions/002-contract-driven-specialist-orchestration.md)):
+`/agent-toolkit-for-android:orchestrate <request>` as an installed plugin,
+`/orchestrate <request>` in a project-local or manual install. It is a skill
+that runs in the main Claude Code session, not an agent and not a plugin
+command, and ORCH-05 added no agent, plugin command or `aat` subcommand. The
+user describes the outcome; the session selects the specialists and says
+which and why.
+
+| Step | What the session does | Writes or runs |
+|---|---|---|
+| Triage | A read-only request (a question, an explanation, a search, a review of named code) is answered directly or routed to one skill with `aat fast-path`. A one-layer change uses the routed skill. Anything spanning two or more layers or capabilities is complex, even when the fast path reports it eligible | Nothing; no plan and no run |
+| Inspect | `aat inspect --root .` | Nothing |
+| Clarify | `aat vibe preview` lists the open business questions; the user answers them | Nothing; the session never answers a business question |
+| Decompose | Consults `feature-planner` for the spec, acceptance criteria and dependency-ordered tasks with `allowedPaths`, a check, a recommended `specialist`, `skills` and `requiredReviews` | Nothing |
+| Select | Combines the planner's recommendation, `aat find` and each agent's `## Handoffs` section; adds `requiredReviews: ["security-reviewer"]` to security-sensitive tasks | Nothing |
+| Consult | Optionally starts a read-only specialist as a subagent with a bounded packet and no write paths | Nothing |
+| Prepare | Writes the plan and story outside the project and checks them with `aat refine` | A plan file, through the normal permission prompt |
+| Hand off | Shows the `aat orchestrate --plan` or `aat vibe start --execute` command and runs it only when the user agrees | A durable run in the run store |
+| Report | Labels the result `advisory`, `interactive edit` or `durable run` | Nothing |
+
+Native delegation is one layer deep (DEC-09). Claude Code itself allows a
+subagent to start further subagents when its tools permit it; the toolkit
+prevents that by giving every agent only `Read`, `Glob` and `Grep`, so a
+consulted specialist has no tool that starts another agent. Its recommended
+downstream specialists return to the main session, which decides
+(DEC-06). Headless sessions keep `Agent` and `Task` in `--disallowedTools`
+(DEC-10). Domain leads are logical task groups of a plan, not agents
+(DEC-08).
+
+The skill pre-approves only `Read`, `Glob` and `Grep`. Every `aat` command,
+plan file write and subagent start goes through the session's normal
+permission settings. Real `claude` sessions in a run need `--runtime claude
+--live`, which only the user chooses.
+
+Advisory work is never reported as an AAT run. Planning and consultations
+produce no run id, no checkpoint and no verification record; only a run that
+`aat orchestrate` or `aat vibe` started has those, and only checks its
+verifier recorded are reported as verified. When the user asks the session to
+edit files itself, that is ordinary interactive editing, reported as such.
+The decision record compares the two authorities in
+[Execution authority](decisions/002-contract-driven-specialist-orchestration.md#execution-authority).
+
 ## Specialist routing
 
 Three things stay separate in every dispatch (decision DEC-11 of
@@ -364,6 +410,7 @@ serializations and whether the final patches are identical.
 | N03, N04 (external records, worktree safety) | Run store outside `--root`; isolated worktrees; `record.json` |
 | N06 (profile caching) | `checkpoint.ProfileCache` |
 | N07, A13 (budgets, budget routing) | `runtime.Budget`, `runtime.allocate` |
+| D02, D03, D04, D08, O01, O03, O12 for ORCH-05 (one interactive entry point, planner decomposition, advisory consultation, hand-off to the control plane) | `.claude/skills/orchestrate/SKILL.md`, `.claude/agents/feature-planner.md`; [features/orch-05-interactive-coordination.md](features/orch-05-interactive-coordination.md) |
 | O03 to O11, D08, A08, A13, A15, A16 for ORCH-04 (specialist binding, mandatory security review) | `registry.CapabilityBinder`, `Orchestrator._bind`, `runtime.review_gate_problems`, `checkpoint.review_obligation_problems`; [features/orch-04-specialist-routing.md](features/orch-04-specialist-routing.md) |
 | A11 (zero-test rejection) | Plan check; `evidencecheck.acceptance_problems` |
 | A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
@@ -387,3 +434,8 @@ serializations and whether the final patches are identical.
   supplied. Its effect on a live model has not been measured.
 - A mandatory security review is declared per task. No policy or path rule
   makes it mandatory by itself.
+- Interactive coordination is a skill's instructions to the main session.
+  Its triage, specialist selection and labels depend on the model following
+  them; the tests check the instructions and the commands they name, not a
+  model's behaviour. The plan file is written by the session, and no command
+  converts a planner's output into a plan.

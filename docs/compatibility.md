@@ -277,3 +277,24 @@ Consequences to settle in F01.04 and F01.05:
 - The validator measures preload size as the UTF-8 byte length of the
   complete `SKILL.md` files (AAT-STRUCT-131 to AAT-STRUCT-133). A byte count
   is not a token count; real context consumption is measured in ORCH-06.
+
+### ORCH-05 interactive coordination
+
+- The entry point is the `orchestrate` skill:
+  `/agent-toolkit-for-android:orchestrate` as an installed plugin and
+  `/orchestrate` in a project-local or manual install. Plugin skill
+  namespacing is Documented; the namespaced invocation is Observed on
+  2.1.332 in three headless sessions with the plugin installed from the
+  local marketplace, scope `local`
+  ([feature record](features/orch-05-interactive-coordination.md#live-installed-plugin-cases)).
+- Subagent nesting: Documented as allowed up to a default depth. The
+  toolkit's one-layer limit comes from every agent's `tools` being `Read`,
+  `Glob` and `Grep`. Observed once: the `feature-planner` subagent started
+  from the skill used only `Glob` and `Read`.
+- `allowed-tools` pre-approves and does not restrict: Documented. Observed:
+  with only `Read Glob Grep` pre-approved, `aat` commands that were not
+  allowed by the session's settings were denied in a non-interactive
+  session.
+- Not run: an interactive terminal session with a person answering the
+  prompts, a project-local `/orchestrate`, the `user` and `project` scopes,
+  other Claude Code versions, and a hand-off to a durable run.

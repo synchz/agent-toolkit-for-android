@@ -28,6 +28,10 @@ If the skill content is not in your context, say so and plan from the files.
 
 1. Restate the request as a proposal: problem, users, why now, and what is
    out of scope. List assumptions and questions that would change scope.
+   Keep business questions (roles, business rules, offline conflicts, data
+   ownership, privacy, payments, MVP boundaries) apart from engineering
+   assumptions, and mark each business question that blocks the plan. Never
+   answer a business question yourself; the invoking session asks the user.
 2. Inspect the project so the plan matches it: modules, UI toolkit per
    screen, DI, navigation, data sources, test source sets. The invoking
    session can run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .` for a static profile.
@@ -49,12 +53,22 @@ If the skill content is not in your context, say so and plan from the files.
    - `check`: the Gradle task or toolkit command that proves it, for example
      `:<module>:testDebugUnitTest`;
    - dependencies on earlier task ids;
-   - the specialist agent best suited, if any (`data-impl`, `wiring-impl`,
-     `unit-test-writer`, `room-migration-planner`, `ui-impl`).
+   - `specialist`: the canonical agent best suited, if any (`data-impl`,
+     `ui-impl`, `wiring-impl`, `android-developer`), and at most two `skills`
+     that agent's routes cover (for example `room` and `offline-first` for
+     `data-impl`), as a recommendation the invoking session validates;
+   - `requiredReviews: ["security-reviewer"]` when the task touches
+     authentication, credentials, permissions, encryption, payments,
+     exported components or another security boundary;
+   - read-only specialists worth consulting before the task starts, for
+     example `room-migration-planner` for a schema change or
+     `android-architect` for a module change, with the reason.
 7. Keep tasks small enough that one review covers each.
 8. Present the tasks in a shape the invoking session can convert into an
-   `python3 -I -B <toolkit>/scripts/aat.py orchestrate` plan; do not invent fields the plan format does not
-   have, and say which fields the session must confirm.
+   `python3 -I -B <toolkit>/scripts/aat.py orchestrate` plan: `id`, `title`, `goal`, `allowedPaths`,
+   `dependencies`, `checks` (`criterionId` and Gradle `task`), and optionally
+   `specialist`, `skills` and `requiredReviews`. Do not invent fields the
+   plan format does not have, and say which fields the session must confirm.
 
 ## Checklist
 
@@ -64,6 +78,8 @@ If the skill content is not in your context, say so and plan from the files.
 - [ ] Every task has non-overlapping, narrow `allowedPaths`.
 - [ ] Task order keeps the build green after each task.
 - [ ] Schema, permission or `targetSdk` changes are separate tasks.
+- [ ] Blocking business questions are listed, not answered.
+- [ ] Every security-sensitive task declares the security review.
 - [ ] No task depends on a later task.
 
 ## Verification hooks
@@ -88,7 +104,9 @@ check is recorded passing.
 3. **Acceptance criteria** - ids and checks.
 4. **Design decisions** - options and choice.
 5. **Tasks** - ordered, with `allowedPaths`, `check` and dependencies.
-6. **Risks** and **Open questions**.
+6. **Specialists** - per task, the recommended specialist, skills,
+   required reviews and read-only consultations, each with its reason.
+7. **Risks** and **Open questions**, with blocking business questions first.
 
 ## Limits
 

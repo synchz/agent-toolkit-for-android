@@ -9,7 +9,9 @@ together, end to end, on the same fixtures as `test_vibe`,
 `test_clarification` and `test_orchestrator`: temporary projects, a temporary
 git repository whose `gradlew` is a shell stub, the stub runtime and a fake
 capability registry. Two further cases check the repository boundaries page
-and the `references/` links of skills and packs.
+and the `references/` links of skills and packs, and two check the interactive
+coordination path of the `orchestrate` skill (ORCH-05): its advisory steps
+start no run, and its durable hand-off is one orchestrated run.
 
 Everything is deterministic: no network, no live runtime session, no
 Gradle, no device and no sleeping. Synthetic credentials are assembled at run
@@ -48,6 +50,7 @@ import redaction  # noqa: E402
 import runtime as rt  # noqa: E402
 import test_clarification as tc  # noqa: E402
 import test_orchestrator as to  # noqa: E402
+import test_specialist_workflows as tsw  # noqa: E402
 import test_vibe as tv  # noqa: E402
 import vibe  # noqa: E402
 
@@ -1101,6 +1104,98 @@ class ReferenceLinksCase(unittest.TestCase):
                 if candidate.is_file():
                     with self.subTest(path=str(path.relative_to(ROOT)), target=target):
                         self.assertTrue(candidate.resolve().is_relative_to(skill.resolve()))
+
+
+# Interactive coordination (ORCH-05): advisory steps, then one durable run
+
+PLANNER_STORY = """# Offline task list
+
+## Acceptance criteria
+
+- Tasks saved while offline are listed after the app restarts
+- A task edited offline is uploaded once the device is online
+- The task list screen shows an empty state when there are no tasks
+
+## Tasks
+
+- T1 [C1] paths: app/src/main/java/tasks/data/
+- T2 [C2] paths: app/src/main/java/tasks/sync/ after: T1
+- T3 [C3] paths: app/src/main/java/tasks/ui/ after: T1
+"""
+
+
+class InteractiveAdvisoryScenario(unittest.TestCase):
+    """The read-only commands the skill runs before a hand-off start no run,
+    write nothing in the project and leave the business questions open."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.project = self.tmp / "project"
+        for name, text in {"settings.gradle.kts": 'include(":app")\n',
+                           "app/build.gradle.kts": "plugins {}\n"}.items():
+            path = self.project / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.state = self.tmp / "state"
+        self.story = self.tmp / "plan" / "story.md"
+        self.story.parent.mkdir()
+        self.story.write_text(PLANNER_STORY, encoding="utf-8")
+
+    def project_files(self):
+        return sorted((str(p.relative_to(self.project)), p.read_bytes())
+                      for p in self.project.rglob("*") if p.is_file())
+
+    def test_advisory_steps_start_no_run_and_keep_the_clarification_gate(self):
+        before = self.project_files()
+        root = str(self.project)
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.state)}):
+            steps = {
+                "fast-path": in_process("fast-path", "--root", root,
+                                        "--request", tsw.SIMPLE_REQUEST),
+                "inspect": in_process("inspect", "--root", root, "--format", "json"),
+                "find": in_process("find", "Room", "persistence", "--kind", "agent"),
+                "preview": in_process("vibe", "preview", "--mode", "new",
+                                      "--project-root", root,
+                                      "--prompt", tsw.COMPLEX_REQUEST, "--format", "json"),
+                "refine": in_process("refine", "--root", root, "--story", self.story),
+            }
+        for name, (code, _, err) in steps.items():
+            with self.subTest(name):
+                self.assertEqual(code, 0, err)
+        self.assertFalse(self.state.exists())
+        self.assertEqual(self.project_files(), before)
+        preview = json.loads(steps["preview"][1])
+        body = json.dumps(preview)
+        self.assertIn(vibe.WAITING_FOR_INPUT, body)
+        self.assertIn("offline_and_sync", body)
+        self.assertIn("status ready", steps["refine"][1])
+        self.assertIn("order T1 T2 T3", steps["refine"][1])
+
+
+class InteractiveHandoffScenario(to.RoutingBase):
+    """The validated plan is one durable run of the existing orchestrator; its
+    specialist guidance is headless and never a native subagent invocation."""
+
+    def test_the_hand_off_is_one_orchestrated_run_with_headless_guidance(self):
+        self.assertEqual(self.store.list_runs(), [])
+        planned = tsw.planner_plan()["tasks"][0]
+        task = to.task("T1", ["app/src/main/"], specialist=planned["specialist"],
+                       skills=planned["skills"])
+        runtime_impl = to.Recording(rt.StubRuntime(
+            {"T1:implementer": to.edit("app/src/main/A.kt", "tasks\n")}))
+        state, _, _ = self.run_plan({}, task, runtime_impl=runtime_impl)
+        self.assertEqual(state["state"], orch.COMPLETED)
+        runs = self.store.list_runs()
+        self.assertEqual(len(runs), 1)
+        request = next(r for r in runtime_impl.requests if r["role"] == "implementer")
+        binding = request["capabilityBinding"]
+        self.assertEqual(binding["selected"]["specialist"], "data-impl")
+        self.assertEqual(binding["supplied"]["via"], "headless-prompt")
+        self.assertIs(binding["nativeSubagentInvoked"], False)
+        self.assertIn("Agent", rt.DENIED_TOOLS)
+        self.assert_project_untouched()
 
 
 if __name__ == "__main__":

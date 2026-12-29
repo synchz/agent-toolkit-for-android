@@ -200,7 +200,7 @@
       "pack": "core",
       "path": ".claude/agents/feature-planner.md",
       "readOnly": true,
-      "sha256": "6cb0e43a671529648e3c8dbde8c52e3f3145d896724b008fb8fc5a3b5f7fb049",
+      "sha256": "fe28153d08c87802f495a52cf9db9497bc16c16754beef89b9e115cb85f9b4d8",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2745,7 +2745,7 @@
       "pack": "core",
       "path": ".claude/skills/orchestrate/",
       "readOnly": true,
-      "sha256": "1182e8d8c742d4908d59d2c53be9e387f722dc388c6688a2cf57041a47a38a52",
+      "sha256": "dabe596553b5e6f55c60c849b9a829219ee59a37423a895b8ae51c84eb8d49d1",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "41ad8819ea35bb0be6490c7f5ac0211ed97e639315a026aaa0e2697930014413",
+  "contentSha256": "37993f17f5a360dd2f19ca3924aaed9bab5ea8972d9c4a24370669549662f295",
   "counts": {
     "agent": 17,
     "command": 11,

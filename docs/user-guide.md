@@ -207,10 +207,19 @@ command sequence.
 
 1. Run `/agent-toolkit-for-android:start` in the app, or `aat detect` from a
    terminal, to classify the project and get a suggested path.
-2. Ask for the feature. The `feature-planner` agent and the
-   `feature-vertical-slice`, `android-ui-engineering`, data and wiring assets
-   plan it layer by layer, each step with a check.
-3. `aat feature --root . --request "<feature>"` prints the same plan from a
+2. Start the work with `/agent-toolkit-for-android:orchestrate <feature>`
+   (`/orchestrate <feature>` in a project-local or manual install). You do
+   not need to name any agent. The session inspects the project, asks you the
+   business questions the request leaves open, consults the `feature-planner`
+   agent for acceptance criteria and ordered tasks, selects the specialists
+   and tells you which and why. A plain question gets a direct answer
+   instead, with no plan.
+3. Planning and consultations are advisory and start no run. When you want
+   the work implemented and verified durably, the session shows the
+   `aat orchestrate` or `aat vibe start --execute` command and runs it only
+   when you agree; your normal permission prompts apply. See
+   [orchestration.md](orchestration.md#interactive-coordination).
+4. `aat feature --root . --request "<feature>"` prints a feature plan from a
    terminal; it writes nothing.
 
 ![Terminal output of aat detect on a sample project: archetype brownfield_single_module, build health broken because the Gradle wrapper is missing, golden path build-recovery and the next commands](images/terminal-aat-detect-sample-project.svg)
@@ -306,6 +315,10 @@ file. [plugin-commands.md](plugin-commands.md) describes each one.
 | `/agent-toolkit-for-android:ui-test` | UI interaction, accessibility and device gates |
 | `/agent-toolkit-for-android:visual-diff` | Screenshots against immutable references |
 | `/agent-toolkit-for-android:vibe` | Vibe Mode preview of a prompt or brief, or a run's status |
+
+`/agent-toolkit-for-android:orchestrate` is the `orchestrate` skill, the
+entry point for complex work, not a plugin command; see
+[Add a feature to an existing app](#add-a-feature-to-an-existing-app).
 
 ### Terminal commands
 

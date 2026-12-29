@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Coordinate Android repository work across skills, specialist agents and task leads, route a request to the right skill or specialist with aat find, select only the context each task needs, build bounded task packets, delegate and integrate results, lead one assigned task, follow open pull requests until blockers clear, and choose an orchestration pattern (evaluator_optimizer, generator_critic, blackboard, mapreduce, hierarchical_team, adaptive_model_routing, consensus_and_voting, peer_to_peer_collaboration) with aat pattern and aat orchestrate. Use when a request spans several layers or specialists, when work should run in parallel, or when deciding how to split, review and stop a multi-step effort.
+description: Coordinate Android repository work across skills, specialist agents and task leads, route a request to the right skill or specialist with aat find, select only the context each task needs, build bounded task packets, delegate and integrate results, lead one assigned task, follow open pull requests until blockers clear, and choose an orchestration pattern (evaluator_optimizer, generator_critic, blackboard, mapreduce, hierarchical_team, adaptive_model_routing, consensus_and_voting, peer_to_peer_collaboration) with aat pattern and aat orchestrate. It is also the single interactive entry point for complex Android work, consulting feature-planner, selecting specialists and handing durable execution to aat orchestrate or aat vibe. Use when a request spans several layers or specialists, when work should run in parallel, or when deciding how to split, review and stop a multi-step effort.
 argument-hint: "<request-or-plan>"
 allowed-tools: Read Glob Grep
 ---
@@ -22,6 +22,99 @@ write the plan (see `planning-and-task-breakdown`).
 
 Covers: orchestrate, context-engineering, delegation,
 implement-with-subagents, lead-task, shepherd, skills, using-agent-skills.
+
+## Entry point
+
+Installed as a plugin, this skill is invoked as
+`/agent-toolkit-for-android:orchestrate <request>`. In a project-local or
+manual install it is `/orchestrate <request>`. Both are this one skill; there
+is no separate orchestration agent or command. The user describes the
+outcome and does not need to name a specialist: this session selects them
+and says which it selected and why.
+
+This session is the coordinator. It holds the decisions, the integration and
+everything that needs the user's answers. Specialists it consults return
+advice; they never coordinate, delegate or execute on their own.
+
+## Triage
+
+Decide first whether the request needs coordination at all.
+
+- **Read-only request**: a question, an explanation, a search, a status, or
+  a review or check of named code. Answer it, or invoke the one skill or
+  agent that covers it (run
+  `python3 -I -B <toolkit>/scripts/aat.py fast-path --root . --request "<request>"`
+  for the route). Do not consult `feature-planner`, do not write a plan and
+  do not start `python3 -I -B <toolkit>/scripts/aat.py orchestrate` or
+  `python3 -I -B <toolkit>/scripts/aat.py vibe start`.
+- **Small change**: one layer and one skill, where the fast path is
+  eligible. Use the routed skill in this session.
+- **Complex work**: anything else, and any change that spans two or more
+  layers or capabilities (data, UI, wiring, background work, tests, build),
+  even when the fast path reports it eligible. Continue with the steps below.
+  The fast path matches phrases and can rate a comma-separated multi-layer
+  request as one task; this rule overrides it.
+
+## Interactive coordination
+
+1. **Inspect.** Run `python3 -I -B <toolkit>/scripts/aat.py inspect --root .`
+   and keep the profile for the packets below.
+2. **Clarify.** When the request leaves a consequential business decision
+   open (roles and permissions, business rules, offline conflicts, data
+   ownership and retention, privacy and consent, authentication, payments,
+   notifications, MVP boundaries or acceptance criteria), run
+   `python3 -I -B <toolkit>/scripts/aat.py vibe preview --mode existing --project-root . --prompt "<request>"`
+   (`--mode new` for a new app) and show its business questions to the user.
+   Wait for the user's answers. Never answer a business question yourself,
+   never take a recommended option or a specialist's opinion as the answer,
+   and never mark the question resolved without the user. Engineering choices
+   may be proposed; label them as proposals.
+3. **Decompose.** Consult the `feature-planner` agent
+   (`agent-toolkit-for-android:feature-planner` when installed as a plugin)
+   with the request, the profile and the user's answers. It returns the spec,
+   acceptance criteria with ids, and dependency-ordered tasks, each with
+   `allowedPaths`, a check and a recommended specialist.
+4. **Select specialists.** For each task and concern, combine the planner's
+   recommendation, `python3 -I -B <toolkit>/scripts/aat.py find <problem>`
+   and the "Recommended downstream specialists" in each consulted agent's
+   `## Handoffs` section. Use canonical names. Add the `android-architect`
+   for module or architecture changes, `room-migration-planner` for a schema
+   change, and `android-security-reviewer` with
+   `"requiredReviews": ["security-reviewer"]` for any task that touches
+   authentication, credentials, permissions, encryption, payments, exported
+   components or another security boundary. Tell the user who was selected
+   and why.
+5. **Consult, advisory only.** Start a selected specialist as a subagent
+   only when its read-only analysis changes the plan. Give it a bounded
+   packet (step 4 of the Procedure below) with no write paths. Consultations
+   that share nothing may run in parallel. One layer only: every toolkit
+   agent's `tools` are `Read`, `Glob` and `Grep`, it has no tool that starts
+   another agent, and it is never asked to delegate. Its recommended
+   downstream specialists come back to this session, which decides whether
+   to consult anyone else.
+6. **Prepare the plan.** Convert the tasks into an orchestrator plan
+   (see Running a plan) with `specialist`, at most two `skills` routed to that
+   specialist, `requiredReviews` where step 4 requires it and a check for
+   every writing task. Write the plan and story outside the project, for
+   example in a temporary directory, through the normal permission prompt.
+   Check the story and its task graph with
+   `python3 -I -B <toolkit>/scripts/aat.py refine --root . --story <story.md>`.
+7. **Hand off durable work.** Implementation and verification that must be
+   durable, scheduled, verified or resumable go to the existing control
+   plane. Show the exact command and run it only after the user agrees:
+   `python3 -I -B <toolkit>/scripts/aat.py orchestrate --root . --plan <plan.json> --require-approval`,
+   or `python3 -I -B <toolkit>/scripts/aat.py vibe start --mode existing --project-root . --run-dir <run-dir> --prompt "<request>" --execute`
+   when the business scope should travel with the run. Real sessions need
+   `--runtime claude --live`, which only the user may choose. A plan with
+   problems is refused before any run starts; fix it and show it again. Do
+   not schedule, retry or verify tasks in the conversation instead.
+8. **Report.** Label every result with how it was produced (see Report).
+
+Every shell command above runs through the normal permission prompt; this
+skill never asks the user to bypass or pre-approve permissions. If the user
+asks this session to make the change itself instead, that is ordinary
+interactive editing under the session's permissions. It is not an AAT run and
+is never reported as one.
 
 ## Procedure
 
@@ -105,8 +198,26 @@ passed; it is not a physical-device verification.
 - Stop when a stop rule fires; never extend iterations silently.
 - Stop and ask when packets conflict or a task needs paths outside its scope.
 - Never delegate secrets, credentials or decisions the user must make.
+- Stop and ask while a business question from step 2 is unanswered.
+- Stop when a mandatory security review cannot be satisfied; never drop it.
 
 ## Report
+
+Start with the execution mode, one of:
+
+- `advisory`: triage, clarification, planning and read-only consultations.
+  Say "No AAT run was started." Advice is not evidence that anything was
+  implemented, built or verified.
+- `interactive edit`: changes made in this session under its permissions,
+  with the checks this session ran. Not an AAT run.
+- `durable run`: a run started with the orchestrate or vibe start command of
+  step 7. Give the run id and state that
+  `python3 -I -B <toolkit>/scripts/aat.py orchestrate-status <run-id>` or
+  `python3 -I -B <toolkit>/scripts/aat.py vibe status --run-dir <run-dir>` prints,
+  and report as verified only the checks the run's verifier recorded.
+
+Never report a native consultation as a durable run, and never report a run
+id, a verification or a completed task that a command did not print.
 
 1. Routing: sub-problem, skill or specialist, reason.
 2. Packets issued.
