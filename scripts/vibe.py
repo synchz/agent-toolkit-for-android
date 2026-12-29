@@ -108,11 +108,11 @@ CLARIFICATION_ACTOR = "vibe:clarification"
 TOOLKIT_ROOT = SCRIPTS.parent
 FOUNDATION_CRITERION = "The project builds and its unit tests run."
 BRIEF_KEYS = {"title", "summary", "prompt", "requirements", "epics", "out_of_scope",
-              "acceptance_criteria", "decisions"}
+              "acceptance_criteria", "decisions", "required_reviews"}
 EPIC_KEYS = {"id", "title", "depends_on", "requirement_ids", "requirements", "stories",
              "allowed_paths"}
 STORY_KEYS = {"id", "title", "text", "acceptance_criteria", "requirement_ids"}
-REQUIREMENT_KEYS = {"id", "text", "acceptance_criteria", "mvp"}
+REQUIREMENT_KEYS = {"id", "text", "acceptance_criteria", "mvp", "required_reviews"}
 REQ_ID = re.compile(r"^REQ-(\d{3,})$")
 # Themed epics for requirements a brief does not place in an epic. A
 # verification requirement (VERIFICATION) goes to `verification`; otherwise
@@ -285,7 +285,18 @@ def _raw():
             "out_of_scope": [], "criteria": [], "decisions": []}
 
 
-def _requirement(text, epic=None, ident=None, criteria=(), mvp="in"):
+def _reviews(value, where, problems):
+    """The mandatory review roles of a brief value; problems are appended."""
+    if value is None:
+        return []
+    found = contracts.required_review_problems(value, True)
+    if found:
+        problems.extend("%s: %s" % (where, p) for p in found)
+        return []
+    return list(value)
+
+
+def _requirement(text, epic=None, ident=None, criteria=(), mvp="in", reviews=()):
     text = _clean(text)
     marked = OUT_MARK.search(text)
     if marked:
@@ -294,7 +305,7 @@ def _requirement(text, epic=None, ident=None, criteria=(), mvp="in"):
     if explicit and ident is None:
         ident, text = explicit.group("id"), _clean(explicit.group("text"))
     return {"id": ident, "text": text, "criteria": [_clean(c) for c in criteria if _clean(c)],
-            "mvp": mvp, "epic": epic}
+            "mvp": mvp, "epic": epic, "reviews": list(reviews)}
 
 
 def _epic(key, title, ident=None):
@@ -509,9 +520,15 @@ def parse_json(data):
     raw["summary"] = _clean(data.get("summary") or "") if isinstance(
         data.get("summary"), str) else ""
 
+    # DEC-13: a mandatory review comes from the accepted requirements, either
+    # one requirement's `required_reviews` or the brief's own, which is the
+    # review policy of every requirement in the brief.
+    policy = _reviews(data.get("required_reviews"), "the brief required_reviews", problems)
+    raw["reviews"] = list(policy)
+
     def requirement(item, where, epic=None):
         if isinstance(item, str):
-            return _requirement(item, epic)
+            return _requirement(item, epic, reviews=policy)
         if not isinstance(item, dict) or not isinstance(item.get("text"), str):
             problems.append("%s needs text" % where)
             return None
@@ -525,9 +542,11 @@ def parse_json(data):
         if ident is not None and not (isinstance(ident, str) and REQ_ID.match(ident)):
             problems.append("%s id must look like REQ-001" % where)
             ident = None
+        own = _reviews(item.get("required_reviews"), where + " required_reviews", problems)
         return _requirement(item["text"], epic, ident,
                             _texts(item.get("acceptance_criteria"), where + " criteria",
-                                   problems), mvp)
+                                   problems), mvp,
+                            runtime.required_reviews({"requiredReviews": policy + own}))
 
     items = data.get("requirements") or []
     if not isinstance(items, list):
@@ -651,7 +670,8 @@ def normalize(raw, previous=None):
             refs = list(story["requirement_refs"])
             if not refs:
                 text = story["title"] + ((". " + story["text"]) if story["text"] else "")
-                items.append(_requirement(text, epic["key"], criteria=story["criteria"]))
+                items.append(_requirement(text, epic["key"], criteria=story["criteria"],
+                                          reviews=raw.get("reviews", ())))
                 refs = [items[-1]]
             stories.append({"title": story["title"], "refs": refs})
         epics.append(dict(epic, stories=stories))
@@ -690,7 +710,8 @@ def normalize(raw, previous=None):
             "id": item["id"], "text": item["text"], "mvp": item["mvp"],
             "acceptanceCriteria": [{"id": "%s-AC%d" % (item["id"], n + 1), "text": c}
                                    for n, c in enumerate(item["criteria"])],
-            "epicKey": item["epic"]})
+            "epicKey": item["epic"],
+            **({"requiredReviews": list(item["reviews"])} if item["reviews"] else {})})
     by_object = {id(i): i["id"] for i in items}
     known = {r["id"] for r in requirements}
     out_epics = []
@@ -1361,6 +1382,8 @@ def orchestrator_plan(state, binder=None):
     plan = state["plan"]
     stories = {s["id"]: s for s in plan["stories"]}
     role = runtime.ROLES["implementer"]
+    required = {r["id"]: r.get("requiredReviews") or []
+                for r in (state.get("requirements") or {}).get("requirements", [])}
     tasks = []
     for task in plan["tasks"]:
         story = stories[task["storyId"]]
@@ -1374,6 +1397,10 @@ def orchestrator_plan(state, binder=None):
         suggested = [{"kind": c["kind"], "name": c["name"]} for c in task["capabilities"]]
         if suggested:
             out["suggestedCapabilities"] = suggested
+        reviews = runtime.required_reviews({"requiredReviews": [
+            r for ident in story["requirementIds"] for r in required.get(ident, [])]})
+        if reviews:
+            out["requiredReviews"] = reviews
         if binder is not None and suggested:
             selection = binder.select(suggested, role["capability"], role["outputKinds"])
             if selection["specialist"]:
@@ -1835,7 +1862,8 @@ def amend(run_dir, *, prompt=None, brief=None, add=(), remove=(), out_of_scope=(
                 continue
             raw["requirements"].append(_requirement(
                 req["text"], req.get("epicKey"), req["id"],
-                [c["text"] for c in req["acceptanceCriteria"]], req["mvp"]))
+                [c["text"] for c in req["acceptanceCriteria"]], req["mvp"],
+                req.get("requiredReviews") or ()))
         for text in add:
             raw["requirements"].append(_requirement(text))
         for epic in current["epics"]:

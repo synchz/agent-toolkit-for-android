@@ -205,9 +205,13 @@ session gets the implementer's own specialist, `android-developer`. Each
 dispatch then records the suggested, selected and supplied capabilities
 apart; see [orchestration.md](orchestration.md#specialist-routing). The
 `vibe-plan` record is unchanged: its tasks keep `capabilities` as the
-suggestions. A Vibe Mode brief cannot declare a mandatory security review
-yet; a plan run with `aat orchestrate` can
-([orchestration.md](orchestration.md#mandatory-security-review)).
+suggestions. A JSON brief may declare `"required_reviews":
+["security-reviewer"]` on a requirement, or at the top level as the policy of
+every requirement in the brief. The accepted requirement keeps it as
+`requiredReviews`, amendments preserve it, and every task of a story that
+implements it carries the mandatory review in the orchestrator plan and its
+checkpoint ([orchestration.md](orchestration.md#mandatory-security-review)).
+A prompt or Markdown brief cannot declare it.
 
 The orchestrated run's state is folded into the Vibe Mode run:
 

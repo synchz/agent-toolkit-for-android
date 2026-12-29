@@ -1422,7 +1422,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "2a0c2ea5b23de78208086e75e92f3b355ebde0871a6b43d465c9de4151720c08",
+      "sha256": "920592648979e401cc1fe98d5a7b4f0ba1fe9d5c6fa692ff16a4f6084bad0bf1",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1945,7 +1945,7 @@
       "path": "scripts/vibe.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "3a896e1e6b5a99a359c8612fa1fac3051d0a81500fcb045ea1f2c024f2597a6a",
+      "sha256": "7bfb7a56f106b135e09859bfba0214c611858115ede488956b291d2fcb1f818a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "3ea8a4a2b21bca7a20a86a0eaf9eedcbab715e87dba00ce24ffe86ac0d116a2a",
+  "contentSha256": "d7121fac99d2c1985b95e2fbbbd7e331b584148446df509a8c8977a228abb5c2",
   "counts": {
     "agent": 17,
     "command": 11,

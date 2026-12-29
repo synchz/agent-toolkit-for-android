@@ -110,6 +110,10 @@ Mandatory regression scenarios of the plan:
 | Security reviewer rejects patch | No integration | `test_a_rejected_patch_is_not_integrated`, `test_a_failed_security_review_does_not_satisfy_the_gate` |
 | Security approval becomes stale | Fresh review required | `test_a_stale_security_approval_needs_a_fresh_review`, `test_an_approval_with_a_stale_security_verdict_is_refused` |
 | Resume after budget exhaustion | Mandatory obligation retained | `test_resume_after_budget_exhaustion_keeps_the_obligation`, `test_resume_refuses_a_checkpoint_that_lost_the_obligation` |
+| Mandatory review from the accepted requirements or the plan policy | Every affected task carries it, in direct and Vibe Mode runs | `test_plan_policy_makes_every_task_carry_the_mandatory_review`; in `scripts/test_vibe.py`, `test_a_required_review_from_the_brief_reaches_the_orchestrated_run` and `test_a_brief_review_policy_applies_to_every_requirement` |
+| Cost or time used up before the mandatory review | Halt with the gate closed; resume runs the review | `test_exhausted_cost_halts_before_the_mandatory_review` |
+| Another task integrates first (rebase needed) | Rebase refused; the task runs again on the new base | `test_a_rebased_patch_needs_a_review_of_the_integrated_revision` |
+| Required guidance unreadable or over the guidance budget | Blocked at the preflight, before any dispatch | `test_unreadable_required_guidance_blocks_at_the_preflight`, `test_required_guidance_over_the_budget_blocks_at_the_preflight` |
 | Optional review with limited budget | Existing disclosed fallback permitted | `test_optional_review_with_a_limited_budget_keeps_the_disclosed_fallback`, and the unchanged `BudgetCase.test_budget_routing_drops_optional_roles_before_halting` |
 
 ## What was implemented
@@ -140,16 +144,30 @@ Mandatory regression scenarios of the plan:
 - `scripts/orchestrator.py`: plan tasks accept `specialist`, `skills`,
   `requiredReviews` and `suggestedCapabilities`, each validated and kept only
   when declared, so an existing plan keeps its digest. `Orchestrator` takes a
-  `binder`. `_preflight` runs on start and resume: capability blockers stop
+  `binder`. A plan-level `requiredReviews` is the review policy of the whole
+  plan: it is validated and added to every task's own declaration. `_preflight` runs on start and resume: capability blockers stop
   the run as `blocked` (`capabilityBlockers`, an `issue_raised` event of
   category `capability`), and a budget that cannot hold the remaining tasks
-  with their mandatory reviews halts it. `_bind` builds the
+  with their mandatory reviews halts it. The preflight binds each required
+  capability as a dispatch does, so an asset that cannot be read or does not
+  fit the guidance budget blocks before any dispatch; every dispatch binds
+  again. Before each mandatory review the remaining budget is checked; when
+  calls, time, cost or tokens are used up the run halts with the gate
+  closed, the task queued and its obligation kept for resume
+  (`_halt_for_review`). `_bind` builds the
   `capabilityBinding` of every dispatch (task role, architect and each
   reviewer). `_review` records a dispatch event for every review, keeps each
   mandatory verdict in the task's `reviewGate`, and blocks the run when the
   canonical reviewer cannot be supplied. A new attempt moves earlier
   verdicts to `reviewGate.stale`. `_accept_writing` integrates only when
-  `review_gate_problems` is empty; `gate_problems` is checked again by the
+  `review_gate_problems` is empty. A task with a mandatory review is never
+  rebased: when another task was integrated after it started, its approval
+  is bound to a revision that integration would replace, so integration is
+  refused and the task runs again on the new integration head, where its
+  mandatory review reviews the revision that is integrated (DEC-13 point 5).
+  This choice reruns the implementer as well as the review; re-reviewing a
+  rebased commit was not chosen because the integrated commit would also
+  need fresh independent verification. `gate_problems` is checked again by the
   final result and by `approve`. `single_agent_plan` keeps the mandatory
   reviews. The text rendering lists mandatory reviews and blockers.
 - `scripts/checkpoint.py`: `review_obligation_problems`, used by `resume`
@@ -160,7 +178,12 @@ Mandatory regression scenarios of the plan:
   `nativeSubagentInvoked`) and `mandatory_reviews`.
 - `scripts/vibe.py`: `orchestrator_plan(state, binder)` passes suggestions as
   `suggestedCapabilities` and selects a validated `specialist` and `skills`;
-  the "Suggested capabilities" goal prose is removed. `capability_binder`
+  the "Suggested capabilities" goal prose is removed. A JSON brief accepts
+  `required_reviews` on a requirement and at the top level (the brief's
+  policy for every requirement); each accepted requirement keeps it as
+  `requiredReviews`, amendments preserve it, and `orchestrator_plan` gives
+  every task of a story that implements such a requirement the mandatory
+  review, which `load_plan` validates. `capability_binder`
   builds the binder; `_runner` gives it to the orchestrator.
 - `scripts/aat.py`: `aat orchestrate` builds the binder for the project's
   enabled packs and passes it to the orchestrator.
@@ -219,9 +242,14 @@ How the criteria are met:
 
 ## Out of scope and known limits
 
-- A mandatory security review is declared per orchestrator plan task. No
-  policy record, path rule or Vibe Mode brief makes it mandatory; a
-  security-sensitive path still gets only the optional `enterprise` reviewer.
+- A mandatory security review comes from an orchestrator plan task, the
+  plan-level policy, a Vibe Mode JSON brief requirement or the brief's
+  policy. No path rule makes it mandatory, and a prompt or Markdown brief
+  cannot declare it; a security-sensitive path still gets only the optional
+  `enterprise` reviewer.
+- A task with a mandatory review that would need a rebase runs again on
+  the new base, which costs another implementer call and counts as a failed
+  attempt.
 - When the budget cannot hold every remaining task with its mandatory
   reviews, the whole run halts, not only the affected tasks.
 - Guidance is supplied as prompt text to a headless session. A skill's
@@ -259,7 +287,6 @@ Claude Code session and any Android build or device.
 - ORCH-06: measure, in live sessions, whether supplied guidance changes the
   result and what it costs in tokens, and run a mandatory security review
   live.
-- Let a Vibe Mode brief or a policy record declare a mandatory security
-  review.
+- Let a Markdown brief or a path rule declare a mandatory security review.
 - Consider halting only the tasks whose mandatory review does not fit the
   budget.
