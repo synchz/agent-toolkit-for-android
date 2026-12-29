@@ -948,6 +948,7 @@ class WiringCatalogCase(unittest.TestCase):
         self.assertEqual((alias["name"], alias["matched_by"]), ("android-code-fixer", "alias"))
         self.assertIn("alias", alias["notice"])
         self.assertEqual(alias["downstream"], ["test-engineer", "android-reviewer"])
+        self.assertEqual(alias["acceptedInputs"], ["taskspec", "evidence"])
         self.assertEqual(reg.wiring("android-inspector", self.catalog)["primary"],
                          {"workflow": "project-inspection", "mode": "workflow"})
         by_id = reg.wiring("AG-013", self.catalog)
@@ -1134,6 +1135,247 @@ class WiringCatalogCase(unittest.TestCase):
             if name not in pack_skills:
                 self.assertNotEqual(self.catalog.primary(name).get("agent"),
                                     "device-form-factor-reviewer")
+
+
+HANDOFF_BODY = """
+# Agent
+
+Text.
+
+## Handoffs
+
+Coordinator note.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+### Expected outputs
+
+Output kind: `review-findings`
+
+### Recommended downstream specialists
+
+Downstream: none
+
+### Escalation conditions
+
+- Stop.
+
+### Execution authority
+
+Authority: `read-only`
+"""
+
+
+class HandoffParserCase(unittest.TestCase):
+    """parse_handoffs and check_handoffs, the rules behind AAT-STRUCT-134 to
+    AAT-STRUCT-136."""
+
+    def setUp(self):
+        self.wiring = registry.load_wiring(ROOT)
+        self.agents = {r["agent"] for r in self.wiring["agents"]}
+
+    def test_a_standard_section_parses(self):
+        parsed = registry.parse_handoffs(HANDOFF_BODY)
+        self.assertEqual(parsed.problems, [])
+        self.assertEqual(parsed.declarations, {
+            "Contract types": ["taskspec", "evidence"], "Output kind": ["review-findings"],
+            "Downstream": [], "Authority": ["read-only"]})
+
+    def test_every_agent_file_projects_its_catalog_record(self):
+        files = {p.stem: p for p in (ROOT / ".claude" / "agents").glob("*.md")}
+        files.update({p.stem: p for p in (ROOT / "packs").glob("*/agents/*.md")})
+        self.assertEqual(set(files), self.agents)
+        for record in self.wiring["agents"]:
+            name = record["agent"]
+            with self.subTest(agent=name):
+                _, body = validate_toolkit.split_frontmatter(
+                    files[name].read_text(encoding="utf-8"))
+                parsed = registry.parse_handoffs(body)
+                self.assertEqual(parsed.problems, [])
+                self.assertEqual(parsed.declarations, {
+                    "Contract types": record["acceptedInputs"],
+                    "Output kind": [record["outputKind"]],
+                    "Downstream": record["recommendedDownstream"],
+                    "Authority": ["read-only"]})
+                self.assertEqual(registry.check_handoffs(name, parsed.declarations, record,
+                                                         self.agents), [])
+
+    def test_headings_inside_fences_and_closing_hashes(self):
+        body = HANDOFF_BODY.replace("### Escalation conditions\n",
+                                    "### Escalation conditions ###\n\n````\n## Other\n"
+                                    "```\n### Required inputs\n````\n")
+        self.assertEqual(registry.parse_handoffs(body).problems, [])
+        fenced = "```\n" + HANDOFF_BODY + "```\n"
+        self.assertEqual(registry.parse_handoffs(fenced).problems,
+                         ["no '## Handoffs' section"])
+
+    def test_malformed_sections(self):
+        cases = (
+            (HANDOFF_BODY.replace("## Handoffs", "## Handoff"), "no '## Handoffs' section"),
+            (HANDOFF_BODY.replace("### Expected outputs", "#### Expected outputs"),
+             "'### Expected outputs' is missing"),
+            (HANDOFF_BODY + "\n### Notes\n\nMore.\n", "'### Notes' is not part"),
+            (HANDOFF_BODY + "\n### Escalation conditions\n\nMore.\n",
+             "'### Escalation conditions' appears 2 times"),
+            (HANDOFF_BODY.replace("- Stop.\n", ""), "'### Escalation conditions' is empty"),
+            (HANDOFF_BODY.replace("Authority: `read-only`", "  Authority: `read-only`"),
+             "no 'Authority: ' declaration line"),
+            (HANDOFF_BODY.replace("Downstream: none", "Downstream: none, `ui-impl`"),
+             "'Downstream:' must be followed"),
+            (HANDOFF_BODY.replace("Contract types: `taskspec`, `evidence`",
+                                  "Contract types: `taskspec` `evidence`"),
+             "'Contract types:' must be followed"),
+            (HANDOFF_BODY.replace("Authority: `read-only`", "Authority: `read-only`, `write`"),
+             "'Authority:' names 2 values; it takes exactly one"),
+        )
+        for body, text in cases:
+            with self.subTest(text=text):
+                problems = registry.parse_handoffs(body).problems
+                self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_fenced_and_commented_declarations_are_not_declarations(self):
+        # A fenced or commented example line never counts as the declaration.
+        for opener, closer in (("```text\n", "```\n"), ("~~~~\n", "~~~~\n"),
+                               ("<!--\n", "-->\n")):
+            with self.subTest(opener=opener):
+                hidden = HANDOFF_BODY.replace(
+                    "Output kind: `review-findings`\n",
+                    opener + "Output kind: `review-findings`\n" + closer + "\nSee above.\n")
+                self.assertIn("subsection '### Expected outputs' has no 'Output kind: ' "
+                              "declaration line", registry.parse_handoffs(hidden).problems)
+                extra = HANDOFF_BODY.replace(
+                    "Output kind: `review-findings`\n",
+                    "Output kind: `review-findings`\n\n" + opener
+                    + "Output kind: `essay`\n" + closer)
+                parsed = registry.parse_handoffs(extra)
+                self.assertEqual(parsed.problems, [])
+                self.assertEqual(parsed.declarations["Output kind"], ["review-findings"])
+        # A fence left open hides the rest of the file, its headings included.
+        unclosed = HANDOFF_BODY.replace("### Escalation conditions\n",
+                                        "```\n### Escalation conditions\n")
+        self.assertTrue(any("'### Escalation conditions' is missing" in p
+                            for p in registry.parse_handoffs(unclosed).problems))
+        # A backtick line whose info string holds a backtick does not open a fence.
+        inline = HANDOFF_BODY.replace("- Stop.\n", "``` not a `fence`\n- Stop.\n")
+        self.assertEqual(registry.parse_handoffs(inline).problems, [])
+
+    def test_indented_and_closed_headings_follow_markdown(self):
+        body = HANDOFF_BODY.replace("## Handoffs\n", "   ## Handoffs ##\n")
+        self.assertEqual(registry.parse_handoffs(body).problems, [])
+        joined = HANDOFF_BODY.replace("### Execution authority", "###Execution authority")
+        self.assertTrue(any("'### Execution authority' is missing" in p
+                            for p in registry.parse_handoffs(joined).problems))
+
+    def test_declarations_outside_their_subsection_fail(self):
+        body = HANDOFF_BODY.replace("- Stop.\n", "- Stop.\n\nContract types: `workitem`\n")
+        self.assertIn("'Contract types:' declaration line is outside '### Required inputs'",
+                      registry.parse_handoffs(body).problems)
+        before = HANDOFF_BODY.replace("### Required inputs\n",
+                                      "Authority: `read-only`\n\n### Required inputs\n")
+        self.assertIn("'Authority:' declaration line is outside '### Execution authority'",
+                      registry.parse_handoffs(before).problems)
+
+    def test_values_are_whole_backticked_tokens(self):
+        cases = (
+            ("Contract types: `taskspec`, `evidence`", "Contract types: `taskspec, evidence`",
+             ["taskspec, evidence"]),
+            ("Contract types: `taskspec`, `evidence`", "Contract types: `taskspec`,`evidence`",
+             None),
+            ("Contract types: `taskspec`, `evidence`", "Contract types: `taskspec`, `evidence` ",
+             None),
+            ("Contract types: `taskspec`, `evidence`", "Contract types:`taskspec`", None),
+            ("Contract types: `taskspec`, `evidence`", "Contract types: ``", None),
+            ("Contract types: `taskspec`, `evidence`", "Contract types: `taskspec`, evidence",
+             None),
+            ("Downstream: none", "Downstream: `none`", ["none"]),
+            ("Downstream: none", "Downstream: none.", None),
+        )
+        for old, new, names in cases:
+            with self.subTest(line=new):
+                parsed = registry.parse_handoffs(HANDOFF_BODY.replace(old, new))
+                label = new.split(":")[0]
+                if names is None:
+                    self.assertNotIn(label, parsed.declarations)
+                    self.assertTrue(any("'%s:' must be followed" % label in p
+                                        for p in parsed.problems), parsed.problems)
+                else:
+                    self.assertEqual(parsed.declarations[label], names)
+        # A token holding a separator is one value, and it is not a supported name.
+        declarations = registry.parse_handoffs(HANDOFF_BODY.replace(
+            "`taskspec`, `evidence`", "`taskspec, evidence`")).declarations
+        found = registry.check_handoffs("android-reviewer", declarations, None, self.agents)
+        self.assertEqual([(p.code, p.where) for p in found],
+                         [("unsupported", "Required inputs")])
+        self.assertIn("a value that is not a name", found[0].message)
+
+    def test_check_reports_unsupported_before_disagreement(self):
+        record = agent_record(self.wiring, "android-reviewer")
+        declarations = {"Contract types": ["run"], "Output kind": ["review-findings"],
+                        "Downstream": ["android-reviewer"], "Authority": ["write"]}
+        found = registry.check_handoffs("android-reviewer", declarations, record, self.agents)
+        self.assertEqual([(p.code, p.where) for p in found],
+                         [("unsupported", "Required inputs"),
+                          ("unsupported", "Recommended downstream specialists"),
+                          ("unsupported", "Execution authority")])
+
+    def test_check_compares_with_the_catalog_in_order(self):
+        record = agent_record(self.wiring, "android-reviewer")
+        declarations = {"Contract types": ["evidence", "taskspec"],
+                        "Output kind": ["review-findings"], "Downstream": [],
+                        "Authority": ["read-only"]}
+        found = registry.check_handoffs("android-reviewer", declarations, record, self.agents)
+        self.assertEqual([(p.code, p.where) for p in found],
+                         [("disagree", "Required inputs"),
+                          ("disagree", "Recommended downstream specialists")])
+        # Without a catalog record only support is judged.
+        self.assertEqual(registry.check_handoffs("android-reviewer", declarations, None,
+                                                 self.agents), [])
+
+    def test_downstream_is_not_judged_without_a_known_agent_set(self):
+        declarations = {"Downstream": ["ui-impl"], "Authority": ["write"]}
+        found = registry.check_handoffs("device-form-factor-reviewer", declarations, None,
+                                        None)
+        self.assertEqual([(p.code, p.where) for p in found],
+                         [("unsupported", "Execution authority")])
+
+    def test_contract_types_are_the_handoff_kinds_of_the_catalog(self):
+        used = {kind for r in self.wiring["agents"] for kind in r["acceptedInputs"]}
+        self.assertLessEqual(used, set(registry.HANDOFF_CONTRACT_TYPES))
+        self.assertEqual(registry.HANDOFF_AUTHORITIES, ("read-only",))
+
+
+class EscalationConditionsCase(unittest.TestCase):
+    """The escalation conditions of the agents whose contracts report a gap
+    and continue (PR #138 review): missing evidence never stops a partial
+    review, and the performance reviewer compares a baseline and candidate of
+    different revisions."""
+
+    AGENTS = (".claude/agents/mobile-performance-reviewer.md",
+              ".claude/agents/test-engineer.md",
+              ".claude/agents/ui-test-writer.md",
+              "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md")
+
+    def section(self, path):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        start = text.index("### Escalation conditions\n")
+        return " ".join(text[start:text.index("### Execution authority", start)].split())
+
+    def test_gaps_are_reported_and_the_work_continues(self):
+        for path in self.AGENTS:
+            with self.subTest(agent=path):
+                section = self.section(path)
+                self.assertIn("not a reason to stop", section)
+                self.assertIn("withhold only", section)
+                self.assertNotIn("Stop and return", section)
+                self.assertIn("Return to the coordinator, with the reason, only when", section)
+
+    def test_revisions_may_differ_but_device_and_variant_may_not(self):
+        section = self.section(self.AGENTS[0])
+        self.assertNotIn("variants or revisions", section)
+        self.assertIn("A different revision is expected", section)
+        self.assertIn("device, ABI, variant or iterations", section)
 
 
 class WiringValidatorCase(ValidatorCase):

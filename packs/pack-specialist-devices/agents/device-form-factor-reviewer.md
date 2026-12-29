@@ -110,3 +110,61 @@ exercised in Claude and verified in Android apart.
 - Read-only. No emulators, adb or builds.
 - Store listing and review policies change; point to current Play
   documentation rather than stating them from memory.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the form factors and modules to review.
+- `evidence`: emulator or device results, when they exist.
+
+### Expected outputs
+
+Output kind: `review-findings`
+
+- The Output contract above: device compatibility findings per form
+  factor and the emulator and device coverage still needed.
+
+### Recommended downstream specialists
+
+Downstream: `ui-impl`, `test-engineer`
+
+- `ui-impl`: to plan layout and input changes for a form factor.
+- `test-engineer`: to judge emulator and device evidence for the form
+  factor.
+
+### Escalation conditions
+
+Missing evidence is a gap, not a reason to stop. Report it, continue the
+source and manifest review and withhold only the conclusions that depend on
+it:
+
+- No emulator or device evidence exists for a form factor in scope: list the
+  coverage still needed and claim no runtime result.
+- A store or review policy must be checked against current Play
+  documentation: name the policy and leave it as a check for a person.
+- The manifest or variant for a form factor cannot be found: report it and
+  review the form factors that can be found.
+
+Return to the coordinator, with the reason, only when no source for any form
+factor in scope can be found.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

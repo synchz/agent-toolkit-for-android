@@ -100,3 +100,53 @@ A green build proves compilation only; it is not a device run.
 - Never proposes deleting `~/.gradle` wholesale, adding untrusted
   repositories, or disabling dependency verification.
 - Stops and asks when a fix requires a JDK or SDK install on the machine.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the failing module, task and allowed paths.
+- `evidence`: the failing build record, with the command, exit code,
+  revision and the first error of the log.
+
+### Expected outputs
+
+Output kind: `build-diagnosis`
+
+- The Output contract above: failure classification, version inventory
+  and an ordered recovery plan with proposed build file diffs.
+
+### Recommended downstream specialists
+
+Downstream: `android-code-fixer`, `android-release-engineer`
+
+- `android-code-fixer`: when the failure is a source defect rather than
+  a build configuration problem.
+- `android-release-engineer`: when the fix touches signing, R8, versioning
+  or another release setting.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The fix needs a JDK, SDK or tool installation on the machine.
+- The fix needs several major version upgrades at once.
+- The log is incomplete and the first error cannot be identified.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

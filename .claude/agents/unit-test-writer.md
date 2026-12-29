@@ -87,3 +87,48 @@ JVM tests do not prove device behaviour; report them as JVM evidence only.
 - Reads and reports only; never claims a test passes.
 - Never proposes weakening an assertion to make a test pass.
 - Defers UI interaction tests to `ui-test-writer`.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the logic under test, its criteria and allowed paths.
+
+### Expected outputs
+
+Output kind: `test-proposal`
+
+- The Output contract above: unit test proposals, fakes and the
+  coverage targets they address.
+
+### Recommended downstream specialists
+
+Downstream: `test-engineer`
+
+- `test-engineer`: to judge the evidence once the tests have run.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The behaviour needs an instrumented test instead of a JVM test.
+- The code under test cannot be isolated without a structural change.
+- A test would pass only with a weakened assertion.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

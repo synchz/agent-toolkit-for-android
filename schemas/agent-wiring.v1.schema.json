@@ -66,10 +66,20 @@
     },
     "agent": {
       "type": "object",
-      "required": ["agent", "outputKind", "recommendedDownstream"],
+      "required": ["agent", "acceptedInputs", "outputKind", "recommendedDownstream"],
       "additionalProperties": false,
       "properties": {
         "agent": {"$ref": "#/$defs/name"},
+        "acceptedInputs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["workitem", "taskspec", "evidence", "policy", "clarification",
+                     "vibe-plan", "requirements-traceability"]
+          }
+        },
         "outputKind": {
           "type": "string",
           "enum": ["architecture-decision", "build-diagnosis", "fix-proposal",
@@ -79,6 +89,7 @@
         },
         "recommendedDownstream": {
           "type": "array",
+          "uniqueItems": true,
           "items": {"$ref": "#/$defs/name"}
         }
       }

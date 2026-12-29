@@ -97,3 +97,54 @@ only when one was recorded.
 - Never reads, prints or asks for keystore passwords or signing keys.
 - Never proposes committing secrets or disabling R8 to make a build pass.
 - Does not upload, tag or publish; those are the invoking session's actions.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`, `policy`
+
+- `taskspec`: the module and release candidate to check.
+- `evidence`: build and test records of the candidate revision.
+- `policy`: the release policy, for example the paths and actions that
+  need approval.
+
+### Expected outputs
+
+Output kind: `release-readiness`
+
+- The Output contract above: blockers, warnings, the checklist result
+  and a staged rollout plan.
+
+### Recommended downstream specialists
+
+Downstream: none
+
+- None. The readiness report goes back to the coordinator, and the
+  owner decides whether to release.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- A secret, keystore password or signing key appears in the repository.
+- Evidence for the candidate revision is missing or from another revision.
+- A Play policy or targetSdk deadline cannot be met by the candidate.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

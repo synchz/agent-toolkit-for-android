@@ -75,3 +75,51 @@ composable structure and state (follow the `jetpack-compose` skill), and
 Material 3 Expressive design (follow the `material3` skill; propose
 Expressive components only where the project's Material 3 version provides
 them, and say to check the current release notes otherwise).
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the ready screen contract, criteria and allowed paths.
+
+### Expected outputs
+
+Output kind: `implementation-result`
+
+- The Output contract above: the UI implementation plan and its state
+  and event contracts, in the toolkit the screen already uses.
+
+### Recommended downstream specialists
+
+Downstream: `ui-test-writer`, `wiring-impl`
+
+- `ui-test-writer`: to propose interaction and accessibility tests for
+  the screen.
+- `wiring-impl`: to connect the screen's state holder and navigation
+  entry.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The screen contract is not ready or leaves a decision open.
+- The change would migrate an XML screen to Compose without a request.
+- A design token or component the contract names does not exist.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

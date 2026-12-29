@@ -247,6 +247,7 @@ KEYWORDS = {
     "minLength": _size,
     "maxLength": _size,
     "minItems": _size,
+    "uniqueItems": lambda v: v is True,
     "pattern": _text,
     "$defs": _schemas,
     "$ref": _text,
@@ -333,6 +334,9 @@ def _failures(root, schema, value, at):
     elif isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             yield failed("minItems")
+        if schema.get("uniqueItems") and len({json.dumps(i, sort_keys=True) for i in value}) \
+                != len(value):
+            yield failed("uniqueItems")
         if "items" in schema:
             for index, item in enumerate(value):
                 yield from _failures(root, schema["items"], item, at + (index,))
@@ -1153,6 +1157,8 @@ class WiringSchemaCase(unittest.TestCase):
                          reg.WORKFLOW_ENTRY_POINTS)
         self.assertEqual(tuple(defs["agent"]["properties"]["outputKind"]["enum"]),
                          reg.OUTPUT_KINDS)
+        self.assertEqual(tuple(defs["agent"]["properties"]["acceptedInputs"]["items"]["enum"]),
+                         reg.HANDOFF_CONTRACT_TYPES)
         self.assertEqual(tuple(defs["exception"]["properties"]["rule"]["enum"]),
                          reg.EXCEPTION_RULES)
         self.assertEqual(set(reg.AGENT_MODES) | {"workflow"}, set(reg.CONSUMPTION_MODES))
@@ -1186,6 +1192,17 @@ class WiringSchemaCase(unittest.TestCase):
                {("skills/0/primary", "oneOf")})
         yield ("output kind", lambda d: d["agents"][0].update(outputKind="essay"),
                {("agents/0/outputKind", "enum")})
+        yield ("no accepted inputs", lambda d: d["agents"][0].update(acceptedInputs=[]),
+               {("agents/0/acceptedInputs", "minItems")})
+        yield ("unknown contract type", lambda d: d["agents"][0].update(
+            acceptedInputs=["run-event"]), {("agents/0/acceptedInputs/0", "enum")})
+        yield ("repeated accepted input", lambda d: d["agents"][0].update(
+            acceptedInputs=["taskspec", "taskspec"]), {("agents/0/acceptedInputs", "uniqueItems")})
+        yield ("repeated downstream", lambda d: d["agents"][0].update(
+            recommendedDownstream=["ui-impl", "ui-impl"]),
+            {("agents/0/recommendedDownstream", "uniqueItems")})
+        yield ("missing accepted inputs", lambda d: d["agents"][0].pop("acceptedInputs"),
+               {("agents/0", "required")})
         yield ("downstream name", lambda d: d["agents"][0].update(
             recommendedDownstream=["Feature-Planner"]),
             {("agents/0/recommendedDownstream/0", "pattern")})

@@ -20,8 +20,11 @@ capability is selected:
 
 and, through load_wiring(), Wiring and Registry.wiring(), the agent wiring
 catalog, catalog/agent-wiring.v1.json: the consumption route of every
-canonical skill and the recommended downstream specialists of every canonical
-agent. check_wiring() holds its rules; the validator applies them.
+canonical skill and the accepted input contract types, output kind and
+recommended downstream specialists of every canonical agent. check_wiring()
+holds its rules; the validator applies them. parse_handoffs() reads the
+standardized ## Handoffs section of an agent file and check_handoffs()
+compares its declarations with the catalog.
 
 Search, browse and resolve return short routing summaries built from those
 files only. The instructions of a capability (its SKILL.md or agent file and
@@ -808,6 +811,7 @@ class Registry:
             detail.update(preloads=catalog.preloads(asset),
                           conditional=catalog.skills_of(asset, "conditional"),
                           downstream=catalog.downstream(asset),
+                          acceptedInputs=catalog.accepted_inputs(asset),
                           outputKind=catalog.output_kind(asset))
             return detail
         raise KeyError(name)
@@ -840,7 +844,9 @@ class Registry:
 # The agent wiring catalog
 #
 # catalog/agent-wiring.v1.json holds the consumption routes of every canonical
-# skill and the recommended downstream specialists of every canonical agent.
+# skill and, for every canonical agent, the record kinds it accepts as input
+# (acceptedInputs), the role semantics of its result (outputKind) and its
+# recommended downstream specialists.
 # Names in it are canonical asset names (an agent's file stem, a skill's
 # directory name); descriptions, aliases, packs and permissions stay in the
 # inventory, the routing metadata and the pack manifests, so they are never
@@ -861,7 +867,7 @@ WIRING_PATH = "catalog/agent-wiring.v1.json"
 WIRING_SCHEMA_PATH = "schemas/agent-wiring.v1.schema.json"
 WIRING_KEYS = ("schema_version", "tool", "skills", "agents", "exceptions")
 WIRING_SKILL_KEYS = ("skill", "primary", "secondary")
-WIRING_AGENT_KEYS = ("agent", "outputKind", "recommendedDownstream")
+WIRING_AGENT_KEYS = ("agent", "acceptedInputs", "outputKind", "recommendedDownstream")
 WIRING_EXCEPTION_KEYS = ("agent", "rule", "decision", "reason")
 AGENT_ROUTE_KEYS = ("agent", "mode")
 WORKFLOW_ROUTE_KEYS = ("workflow", "mode")
@@ -879,6 +885,11 @@ OUTPUT_KINDS = ("architecture-decision", "build-diagnosis", "fix-proposal",
                 "implementation-result", "migration-plan", "release-readiness",
                 "review-findings", "security-verdict", "task-plan", "test-proposal",
                 "test-strategy")
+# Record kinds of scripts/contracts.py (HANDOFF_KINDS) that a coordinator may
+# hand to an agent. Toolkit scripts do not import contracts.py, so this is a
+# copy; scripts/test_contracts.py asserts that the two agree.
+HANDOFF_CONTRACT_TYPES = ("workitem", "taskspec", "evidence", "policy", "clarification",
+                          "vibe-plan", "requirements-traceability")
 # Context limits of permanent preloads (docs/decisions/002). Preloaded content
 # is the UTF-8 byte length of the complete SKILL.md files an agent preloads; a
 # byte count is not a token count.
@@ -991,6 +1002,13 @@ def _record_shape(key, record, where):
             for index, route in enumerate(record["secondary"]):
                 found += _route_shape(route, "%s.secondary[%d]" % (where, index))
     elif key == "agents":
+        inputs = record["acceptedInputs"]
+        if not (isinstance(inputs, list) and inputs
+                and all(isinstance(i, str) and i in HANDOFF_CONTRACT_TYPES for i in inputs)):
+            found.append(Problem("schema", where, "acceptedInputs must be a nonempty list of "
+                                 "%s" % ", ".join(HANDOFF_CONTRACT_TYPES)))
+        elif len(set(inputs)) != len(inputs):
+            found.append(Problem("schema", where, "acceptedInputs names a contract type twice"))
         if record["outputKind"] not in OUTPUT_KINDS:
             found.append(Problem("schema", where, "outputKind must be one of %s"
                                  % ", ".join(OUTPUT_KINDS)))
@@ -1238,6 +1256,10 @@ class Wiring:
     def downstream(self, agent):
         return list(self._agents[agent]["recommendedDownstream"])
 
+    def accepted_inputs(self, agent):
+        """The record kinds of scripts/contracts.py an agent accepts as input."""
+        return list(self._agents[agent]["acceptedInputs"])
+
     def output_kind(self, agent):
         return self._agents[agent]["outputKind"]
 
@@ -1272,6 +1294,219 @@ def wiring_exceptions(wiring, problems=()):
 def wiring_shape_problems(wiring):
     """The schema problems of a parsed wiring catalog, without references."""
     return _check_shape(wiring)
+
+
+# Agent handoff sections
+#
+# Every canonical agent file ends its instructions with this section
+# (docs/decisions/002, DEC-04):
+#
+#     ## Handoffs
+#     ### Required inputs                     Contract types: `taskspec`, `evidence`
+#     ### Expected outputs                    Output kind: `review-findings`
+#     ### Recommended downstream specialists  Downstream: `test-engineer` (or none)
+#     ### Escalation conditions               prose only
+#     ### Execution authority                 Authority: `read-only`
+#
+# The five subsections appear once each, in this order. Four of them hold one
+# declaration line, written at column 0 as "<label>: " followed by `none` or
+# by backticked names separated by ", ". The declarations are a projection of
+# the wiring catalog, which stays the only machine-readable graph: they are
+# parsed to be compared with it, never read as routing by themselves.
+
+HANDOFF_HEADING = "Handoffs"
+HANDOFF_SUBSECTIONS = ("Required inputs", "Expected outputs",
+                       "Recommended downstream specialists", "Escalation conditions",
+                       "Execution authority")
+# {subsection: (declaration label, catalog field or None, allows none, single value)}
+HANDOFF_DECLARATIONS = {
+    "Required inputs": ("Contract types", "acceptedInputs", False, False),
+    "Expected outputs": ("Output kind", "outputKind", False, True),
+    "Recommended downstream specialists": ("Downstream", "recommendedDownstream", True, False),
+    "Execution authority": ("Authority", None, False, True),
+}
+# Every canonical agent reads and reports only. A recommendation never grants
+# launch, write, network or integration authority (DEC-06).
+HANDOFF_AUTHORITIES = ("read-only",)
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_COMMENT_RE = re.compile(r"^ {0,3}<!--")
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
+_CLOSING_HASHES_RE = re.compile(r"(?:^|[ \t]+)#+$")
+_VALUE_LIST_RE = re.compile(r"`[^`\n]+`(?:, `[^`\n]+`)*")
+_VALUE_RE = re.compile(r"`([^`\n]+)`")
+
+
+# A parsed ## Handoffs section. declarations maps a declaration label to its
+# list of values (empty for none) when the line is well formed; problems lists
+# what is missing or malformed in the section.
+Handoffs = namedtuple("Handoffs", "declarations problems")
+
+
+def _hidden_lines(lines):
+    """Indexes of the lines that are not Markdown text: the lines of fenced
+    code blocks and of HTML comments, delimiters included. An unclosed fence
+    or comment runs to the end. Headings and declarations are read only from
+    the other lines, so a fenced or commented example is never one."""
+    hidden, fence, comment = set(), None, False
+    for index, line in enumerate(lines):
+        if fence is not None:
+            hidden.add(index)
+            closing = _FENCE_RE.match(line)
+            if closing and closing.group(1)[0] == fence[0] \
+                    and len(closing.group(1)) >= len(fence) and not closing.group(2).strip():
+                fence = None
+            continue
+        if comment:
+            hidden.add(index)
+            comment = "-->" not in line
+            continue
+        opened = _FENCE_RE.match(line)
+        # A backtick fence's info string cannot hold a backtick (CommonMark).
+        if opened and not (opened.group(1)[0] == "`" and "`" in opened.group(2)):
+            fence = opened.group(1)
+            hidden.add(index)
+        elif _COMMENT_RE.match(line):
+            hidden.add(index)
+            comment = "-->" not in line[line.index("<!--") + 4:]
+    return hidden
+
+
+def _headings(lines, hidden):
+    """[(line index, level, title)] of the ATX headings of Markdown lines,
+    outside fenced code blocks and HTML comments."""
+    found = []
+    for index, line in enumerate(lines):
+        match = None if index in hidden else _HEADING_RE.match(line)
+        if match:
+            title = _CLOSING_HASHES_RE.sub("", match.group(2) or "").strip()
+            found.append((index, len(match.group(1)), title))
+    return found
+
+
+def parse_handoffs(body):
+    """The ## Handoffs section of an agent file body (the text after its
+    frontmatter), as Handoffs. Nothing here knows the catalog."""
+    lines = body.splitlines()
+    hidden = _hidden_lines(lines)
+    headings = _headings(lines, hidden)
+    sections = [h for h in headings if h[1] == 2 and h[2] == HANDOFF_HEADING]
+    if not sections:
+        return Handoffs({}, ["no '## %s' section" % HANDOFF_HEADING])
+    problems = []
+    if len(sections) > 1:
+        problems.append("'## %s' appears %d times; keep one" % (HANDOFF_HEADING, len(sections)))
+    start = sections[0][0]
+    end = next((i for i, level, _ in headings if i > start and level <= 2), len(lines))
+    subsections = [(i, title) for i, level, title in headings
+                   if start < i < end and level == 3]
+    titles = [title for _, title in subsections]
+    for title in HANDOFF_SUBSECTIONS:
+        if title not in titles:
+            problems.append("subsection '### %s' is missing" % title)
+        elif titles.count(title) > 1:
+            problems.append("subsection '### %s' appears %d times" % (title, titles.count(title)))
+    for title in titles:
+        if title not in HANDOFF_SUBSECTIONS:
+            problems.append("subsection '### %s' is not part of the standard section" % title)
+    present = [t for t in dict.fromkeys(titles) if t in HANDOFF_SUBSECTIONS]
+    if present != [t for t in HANDOFF_SUBSECTIONS if t in present]:
+        problems.append("subsections are out of order; use %s"
+                        % ", ".join("'%s'" % t for t in HANDOFF_SUBSECTIONS))
+    declarations = {}
+    bounds = [i for i, _ in subsections] + [end]
+    owner = {}  # line index: the subsection title it belongs to
+    for position, (index, title) in enumerate(subsections):
+        owner.update((i, title) for i in range(index + 1, bounds[position + 1]))
+    for index in range(start + 1, end):
+        if index in hidden:
+            continue
+        for title, (label, _, _, _) in HANDOFF_DECLARATIONS.items():
+            if lines[index].startswith(label + ":") and owner.get(index) != title:
+                problems.append("'%s:' declaration line is outside '### %s'" % (label, title))
+    for position, (index, title) in enumerate(subsections):
+        if title not in HANDOFF_SUBSECTIONS or titles.count(title) > 1:
+            continue
+        content = [line for line in lines[index + 1:bounds[position + 1]] if line.strip()]
+        if not content:
+            problems.append("subsection '### %s' is empty" % title)
+            continue
+        if title not in HANDOFF_DECLARATIONS:
+            continue
+        label, _, allows_none, single = HANDOFF_DECLARATIONS[title]
+        prefix = label + ":"
+        found = [line for i, line in enumerate(lines[index + 1:bounds[position + 1]], index + 1)
+                 if i not in hidden and line.startswith(prefix)]
+        if not found:
+            problems.append("subsection '### %s' has no '%s ' declaration line"
+                            % (title, prefix))
+            continue
+        if len(found) > 1:
+            problems.append("subsection '### %s' has %d '%s' declaration lines; keep one"
+                            % (title, len(found), prefix))
+            continue
+        value = found[0][len(prefix):]
+        if value.startswith(" ") and value[1:] == "none" and allows_none:
+            declarations[label] = []
+            continue
+        value = value[1:] if value.startswith(" ") else None
+        if value is None or not _VALUE_LIST_RE.fullmatch(value):
+            problems.append("'%s' must be followed by %s separated by ', '%s"
+                            % (prefix, "one backticked name" if single
+                               else "backticked names", " or by none" if allows_none else ""))
+            continue
+        names = _VALUE_RE.findall(value)
+        if single and len(names) != 1:
+            problems.append("'%s' names %d values; it takes exactly one" % (prefix, len(names)))
+        elif len(set(names)) != len(names):
+            problems.append("'%s' names a value twice" % prefix)
+        else:
+            declarations[label] = names
+    return Handoffs(declarations, problems)
+
+
+def _shown(value):
+    return repr(value) if WIRING_NAME_RE.fullmatch(value) else "a value that is not a name"
+
+
+def check_handoffs(agent, declarations, record, agents):
+    """Problems of the well-formed declarations of one agent's handoff
+    section. agents is the set of canonical agent names, or None when it is
+    not known, and then downstream names are not judged; record is the
+    agent's catalog record, or None when the catalog cannot be compared.
+
+    Codes: unsupported  a contract type, output kind, authority or
+                        downstream specialist the toolkit does not support
+           disagree     a supported declaration that differs from the catalog
+    """
+    supported = {"Contract types": HANDOFF_CONTRACT_TYPES, "Output kind": OUTPUT_KINDS,
+                 "Downstream": None if agents is None else set(agents) - {agent},
+                 "Authority": HANDOFF_AUTHORITIES}
+    found = []
+    for title, (label, field, _, _) in HANDOFF_DECLARATIONS.items():
+        values = declarations.get(label)
+        if values is None:
+            continue
+        if supported[label] is None:
+            continue
+        bad = [v for v in values if v not in supported[label]]
+        if bad:
+            what = {"Contract types": "a supported contract type (%s)"
+                                      % ", ".join(HANDOFF_CONTRACT_TYPES),
+                    "Output kind": "a supported output kind",
+                    "Downstream": "a canonical agent other than %r" % agent,
+                    "Authority": "a supported authority (%s)"
+                                 % ", ".join(HANDOFF_AUTHORITIES)}[label]
+            found.append(Problem("unsupported", title, "'%s:' names %s, which is not %s"
+                                 % (label, ", ".join(_shown(v) for v in bad), what)))
+            continue
+        if record is None or field is None:
+            continue
+        expected = record[field] if isinstance(record[field], list) else [record[field]]
+        if values != expected:
+            found.append(Problem("disagree", title, "'%s:' declares %s; %s records %s for %r"
+                                 % (label, ", ".join(values) or "none", WIRING_PATH,
+                                    ", ".join(expected) or "none", agent)))
+    return found
 
 
 # Plugin commands

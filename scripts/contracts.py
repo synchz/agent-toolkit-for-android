@@ -26,6 +26,14 @@ import re
 SCHEMA_VERSION = 1
 KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification", "run-event",
          "vibe-plan", "requirements-traceability")
+# Record kinds a coordinator may hand to a specialist agent as its input
+# (docs/decisions/002, DEC-05). They are existing kinds, not new contracts; a
+# run event is a recording line, never an input. catalog/agent-wiring.v1.json
+# names them in each agent's `acceptedInputs`, and scripts/registry.py keeps a
+# copy, HANDOFF_CONTRACT_TYPES, because toolkit scripts do not import this
+# module; scripts/test_contracts.py asserts that the two agree.
+HANDOFF_KINDS = ("workitem", "taskspec", "evidence", "policy", "clarification",
+                 "vibe-plan", "requirements-traceability")
 
 VERDICTS = ("passed", "failed", "blocked", "skipped", "unavailable")
 VERIFICATIONS = ("test", "manual")

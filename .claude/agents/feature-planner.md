@@ -94,3 +94,51 @@ check is recorded passing.
 
 - Reads and reports only; never starts `python3 -I -B <toolkit>/scripts/aat.py orchestrate` or edits files.
 - Stops and asks when scope is ambiguous enough to change the task list.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `workitem`, `clarification`
+
+- `workitem`: the feature request or proposal with its acceptance
+  criteria.
+- `clarification`: answered questions that settle scope and behaviour.
+
+### Expected outputs
+
+Output kind: `task-plan`
+
+- The Output contract above: a spec, acceptance criteria and
+  dependency-ordered tasks, each with allowed paths and a check.
+
+### Recommended downstream specialists
+
+Downstream: none
+
+- None. The task plan goes back to the coordinator, which validates it
+  and decides how to run it.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The scope is ambiguous enough to change the task list.
+- Two tasks would own the same paths without a dependency between them.
+- A task would depend on itself through other tasks.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

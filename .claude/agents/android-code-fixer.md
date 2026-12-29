@@ -107,3 +107,52 @@ not a device run, and an emulator run is not a physical-device result.
   available; propose `retrace` with the mapping file instead of guessing.
 - Never proposes deleting user data or clearing app storage as a fix.
 - Never proposes suppressing a crash reporter or a lint check to hide it.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the defect, the affected module and the allowed paths.
+- `evidence`: the failing record or crash report, with the stack trace,
+  revision and reproduction environment.
+
+### Expected outputs
+
+Output kind: `fix-proposal`
+
+- The Output contract above: root cause with path:line, the smallest
+  proposed fix as a diff and a regression test.
+
+### Recommended downstream specialists
+
+Downstream: `test-engineer`, `android-reviewer`
+
+- `test-engineer`: to judge whether the regression evidence proves the
+  fix at the tested revision.
+- `android-reviewer`: to review the proposed fix before it is accepted.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The stack trace is obfuscated and no mapping file is available.
+- The defect cannot be reproduced from the given evidence.
+- The only fix would delete user data or suppress a check.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

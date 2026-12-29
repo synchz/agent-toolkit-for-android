@@ -69,3 +69,4 @@ new document.
 | FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | [#126](https://github.com/synchz/agent-toolkit-for-android/pull/126) |
 | ORCH-01 | Contract-driven specialist orchestration architecture and baseline | [orch-01-capability-integration-design.md](orch-01-capability-integration-design.md) | Issue [#130](https://github.com/synchz/agent-toolkit-for-android/issues/130); pull request not yet opened |
 | ORCH-02 | Canonical skill wiring and context budget validation | [orch-02-skill-wiring.md](orch-02-skill-wiring.md) | Issue [#131](https://github.com/synchz/agent-toolkit-for-android/issues/131); pull request not yet opened |
+| ORCH-03 | Standardized specialist handoff contracts | [orch-03-agent-handoffs.md](orch-03-agent-handoffs.md) | Issue [#132](https://github.com/synchz/agent-toolkit-for-android/issues/132); pull request not yet opened |

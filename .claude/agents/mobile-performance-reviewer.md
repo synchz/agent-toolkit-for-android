@@ -108,3 +108,62 @@ An emulator result is not a physical-device result; label each.
 - Never reports an improvement without a recorded `python3 -I -B <toolkit>/scripts/aat.py perf-compare` result.
 - Never compares measurements from different devices or variants.
 - Stops and asks when no physical device is available for benchmarks.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the screen, flow or change to review.
+- `evidence`: traces, benchmarks and baseline and post-change
+  measurements, when they exist.
+
+### Expected outputs
+
+Output kind: `review-findings`
+
+- The Output contract above: performance findings, a measurement plan
+  and a comparison verdict only when both measurements were supplied.
+
+### Recommended downstream specialists
+
+Downstream: none
+
+- None. The findings go back to the coordinator.
+
+### Escalation conditions
+
+Missing or incomparable evidence is a gap, not a reason to stop. Report it,
+continue the source review and measurement plan, and withhold only the
+conclusions that depend on it:
+
+- No physical device is available for benchmarks: label emulator results as
+  such and claim no physical-device result.
+- The baseline and candidate differ in device, ABI, variant or iterations:
+  report the mismatch and draw no comparison. A different revision is
+  expected; the baseline is measured before the change and the candidate
+  after it.
+- An improvement is claimed without a recorded comparison: treat it as
+  unmeasured and request the comparison.
+
+Return to the coordinator, with the reason, only when the task asks you to
+accept a performance change and no comparable baseline and candidate exist.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

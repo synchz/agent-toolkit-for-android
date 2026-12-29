@@ -92,3 +92,51 @@ The invoking session runs these and records each exit code.
 - Reads and reports only; never claims code builds or tests pass.
 - Never proposes destructive Room migrations or clearing user data.
 - Never proposes disabling TLS verification or hardcoding credentials.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the data types, sources, criteria and allowed paths.
+
+### Expected outputs
+
+Output kind: `implementation-result`
+
+- The Output contract above: repository, persistence and data contract
+  design with a file by file plan and proposed code.
+
+### Recommended downstream specialists
+
+Downstream: `wiring-impl`, `unit-test-writer`
+
+- `wiring-impl`: to bind the new repositories and data sources in
+  dependency injection.
+- `unit-test-writer`: to propose tests for repositories and mappers.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The change needs a Room schema migration; that plan belongs to
+  `room-migration-planner` through the coordinator.
+- The API contract or error model is unknown.
+- The only option would clear user data or weaken TLS.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

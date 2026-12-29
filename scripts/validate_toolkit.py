@@ -141,6 +141,16 @@ Toolkit conventions checked (stricter than Claude Code):
       KiB (132), and it has at most four preloads (133), unless an approved
       exception names a decision record; scripts/registry.py holds the
       catalog rules
+    - agent handoff sections (every canonical agent file): one '## Handoffs'
+      section with the subsections Required inputs, Expected outputs,
+      Recommended downstream specialists, Escalation conditions and
+      Execution authority, once each and in that order, none empty, and a
+      well-formed 'Contract types:', 'Output kind:', 'Downstream:' and
+      'Authority:' declaration line (134); the declared contract types,
+      output kind and downstream specialists equal the agent's record in the
+      wiring catalog (135); every declared value is a supported contract
+      type, output kind, authority or canonical agent (136);
+      scripts/registry.py parses the section
     - plugin commands (commands/*.md, listed as 'commands' in the manifest,
       which must then be './commands/'): top-level Markdown files with
       frontmatter, documented command fields, a description and a
@@ -546,6 +556,10 @@ RULES = {
     "AAT-STRUCT-131": "Preloaded skill content exceeds 24 KiB",
     "AAT-STRUCT-132": "Preloaded skill content exceeds 32 KiB without an exception",
     "AAT-STRUCT-133": "Agent exceeds four preloads without an exception",
+    # 134 to 136: agent handoff sections (## Handoffs in each agent file)
+    "AAT-STRUCT-134": "Agent lacks the standardized handoff section or a subsection",
+    "AAT-STRUCT-135": "Agent handoff declarations disagree with the wiring catalog",
+    "AAT-STRUCT-136": "Handoff declaration names an unsupported contract type or specialist",
 }
 
 
@@ -3260,6 +3274,36 @@ class Validator:
                            "agent file with frontmatter" % name, rule="AAT-STRUCT-129")
         for name, (agent_file, skills) in sorted(preloads.items()):
             self._check_preload_budget(name, agent_file, skills, exceptions)
+        self._check_handoffs(agent_files, complete, wiring if valid else None)
+
+    def _check_handoffs(self, agent_files, complete, wiring):
+        """AAT-STRUCT-134 to 136: the ## Handoffs section of every canonical
+        agent file. The declarations are compared with the wiring catalog
+        only when its shape is valid; an agent without a catalog record is
+        reported by AAT-STRUCT-127. A downstream name is judged against the
+        agent files and the catalog records together, and not at all when
+        neither is complete (an agents directory that could not be listed
+        and an invalid catalog)."""
+        records = {r["agent"]: r for r in wiring["agents"]} if wiring is not None else {}
+        agents = set(agent_files) | set(records) if complete or records else None
+        for name, agent_file in sorted(agent_files.items()):
+            if self.linked(agent_file):
+                continue  # reported by check_links
+            try:
+                text = safe_read(self.root, agent_file, self.root_fd).decode("utf-8")
+                _, body = split_frontmatter(text)
+            except (OSError, PathRefused, UnicodeDecodeError, FrontmatterError):
+                continue  # reported by check_agents or check_packs
+            parsed = registry.parse_handoffs(body)
+            for problem in parsed.problems:
+                self.error(agent_file, "handoffs: %s" % problem, rule="AAT-STRUCT-134")
+            for problem in registry.check_handoffs(name, parsed.declarations,
+                                                   records.get(name), agents):
+                message = "handoffs: %s: %s" % (problem.where, problem.message)
+                if problem.code == "unsupported":
+                    self.error(agent_file, message, rule="AAT-STRUCT-136")
+                else:
+                    self.error(agent_file, message, rule="AAT-STRUCT-135")
 
     def load_frontmatter_quiet(self, path):
         """Frontmatter data of a file without reporting anything: problems
