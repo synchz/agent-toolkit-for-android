@@ -1323,5 +1323,159 @@ class MandatoryReviewCase(RoutingBase):
         self.assertEqual(stub.calls, [("T1", "implementer", 1)])
 
 
+
+# Specialist orchestration validation campaign (ORCH-06)
+
+class SecurityRegressionMatrixCase(RoutingBase):
+    """Every mandatory security review regression scenario in every execution
+    mode, for the multi-agent plan and its single-agent baseline (DEC-13)."""
+
+    EDIT = MandatoryReviewCase.EDIT
+    BASELINE_EDIT = {"BASELINE:implementer": edit("app/src/main/A.kt", "x\n")}
+    OUTCOMES = ("approve", "changes_requested", "failed", "unavailable", "budget")
+
+    def scenario(self, mode, pattern, outcome):
+        task_id = "BASELINE" if pattern == "single-agent" else "T1"
+        script = dict(self.EDIT, **self.BASELINE_EDIT)
+        overrides = None
+        self.binder = BINDER
+        if outcome == "changes_requested":
+            script["%s:security-reviewer" % task_id] = {"verdict": "changes_requested"}
+        elif outcome == "failed":
+            script["%s:security-reviewer" % task_id] = {"status": "failed"}
+        elif outcome == "unavailable":
+            self.binder = UnavailableBinder(at_check=False)
+        elif outcome == "budget":
+            overrides = {"maxCalls": 1}
+        state, stub, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"],
+                                                    requiredReviews=SECURITY),
+                                       mode=mode, overrides=overrides, pattern=pattern)
+        return state, stub, task_id
+
+    def test_no_mode_or_pattern_integrates_without_an_approving_security_verdict(self):
+        expected = {"approve": orch.COMPLETED, "changes_requested": orch.FAILED,
+                    "failed": orch.FAILED, "unavailable": orch.BLOCKED,
+                    "budget": orch.HALTED}
+        for mode in rt.MODES:
+            for pattern in orch.PATTERNS:
+                for outcome in self.OUTCOMES:
+                    with self.subTest(mode=mode, pattern=pattern, outcome=outcome):
+                        self.setUp()
+                        state, stub, task_id = self.scenario(mode, pattern, outcome)
+                        self.assertEqual(state["state"], expected[outcome])
+                        record = state["tasks"][task_id]
+                        self.assertEqual(record["requiredReviews"], SECURITY)
+                        self.assertIn("security-reviewer", record["roles"])
+                        reviews = [c for c in stub.calls if c[1] == "security-reviewer"]
+                        if outcome == "approve":
+                            self.assertGreaterEqual(len(reviews), 1)
+                            self.assertEqual(orch.gate_problems(state), [])
+                            self.assertNotEqual(state["integrationHead"], self.base)
+                            verdict = record["reviewGate"]["verdicts"]["security-reviewer"]
+                            self.assertEqual(verdict["patchSha256"], record["patchSha256"])
+                            continue
+                        # Every other outcome leaves the project and the gate closed.
+                        self.assertEqual(state["integrationHead"], self.base)
+                        self.assertIsNone(record.get("approval"))
+                        self.assertIsNone(state["final"])
+                        if outcome == "budget":
+                            self.assertEqual(stub.calls, [])
+                            self.assertIn("budget insufficient for the mandatory reviews",
+                                          state["stopReason"])
+                        self.assert_project_untouched()
+
+    def test_resume_of_every_stopped_outcome_keeps_the_obligation(self):
+        for outcome in ("unavailable", "budget"):
+            with self.subTest(outcome=outcome):
+                self.setUp()
+                state, stub, _ = self.scenario("quick", "multi-agent", outcome)
+                self.binder = BINDER
+                resumed = self.orchestrator(stub).resume(self.repo, state["runId"],
+                                                         {"maxCalls": 6})
+                self.assertEqual(resumed["state"], orch.COMPLETED)
+                record = resumed["tasks"]["T1"]
+                self.assertEqual(record["requiredReviews"], SECURITY)
+                self.assertEqual(
+                    record["reviewGate"]["verdicts"]["security-reviewer"]["verdict"], "approve")
+                self.assertEqual(len([c for c in stub.calls if c[1] == "implementer"]),
+                                 1 if outcome == "budget" else 2)
+
+
+class CampaignReliabilityCase(RoutingBase):
+    """Resume, interruption, stale results and invalidation of a routed run
+    with a mandatory review."""
+
+    SCRIPT = {"T1:implementer": edit("app/src/main/A.kt", "x\n"),
+              "T2:implementer": edit("app/src/main/B.kt", "y\n")}
+
+    def tasks(self):
+        return (task("T1", ["app/src/main/A.kt"], specialist="data-impl", skills=["room"],
+                     requiredReviews=SECURITY),
+                task("T2", ["app/src/main/B.kt"], ["T1"], specialist="ui-impl",
+                     skills=["material3"]))
+
+    def crash_at(self, label):
+        def hook(name):
+            if name == label:
+                raise Crash()
+        return hook
+
+    def test_an_interrupted_routed_run_resumes_without_repeating_accepted_work(self):
+        stub = Recording(rt.StubRuntime(self.SCRIPT))
+        engine = self.orchestrator(stub, self.crash_at("accepted:T1"))
+        with self.assertRaises(Crash):
+            engine.start(self.repo, self.plan(*self.tasks()), "quick")
+        run_id = self.store.list_runs()[0]
+        saved = self.store.load(run_id)
+        self.assertEqual(saved["tasks"]["T1"]["status"], "accepted")
+        first = [r["capabilityBinding"] for r in stub.requests]
+        resumed = self.orchestrator(stub).resume(self.repo, run_id)
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        calls = [(r["taskId"], r["role"]) for r in stub.requests]
+        self.assertEqual(calls.count(("T1", "implementer")), 1)
+        self.assertEqual(calls.count(("T1", "security-reviewer")), 1)
+        self.assertEqual(calls.count(("T2", "implementer")), 1)
+        # The routed specialists and their digests are the same after resume.
+        t2 = next(r["capabilityBinding"] for r in stub.requests if r["taskId"] == "T2")
+        self.assertEqual(t2["supplied"]["specialist"]["name"], "ui-impl")
+        self.assertEqual(t2["supplied"]["skills"][0]["sha256"],
+                         asset_sha(".claude/skills/material3/SKILL.md"))
+        self.assertEqual(first[0]["supplied"]["specialist"]["sha256"],
+                         asset_sha(".claude/agents/data-impl.md"))
+        self.assertEqual(resumed["tasks"]["T1"]["reviewGate"]["verdicts"][
+            "security-reviewer"]["verdict"], "approve")
+        self.assertEqual(orch.gate_problems(resumed), [])
+
+    def test_a_lease_interrupted_in_flight_is_reclaimed_and_its_late_answer_is_stale(self):
+        stub = Recording(rt.StubRuntime(self.SCRIPT))
+        engine = self.orchestrator(stub, self.crash_at("dispatched:T1"))
+        with self.assertRaises(Crash):
+            engine.start(self.repo, self.plan(*self.tasks()), "quick")
+        run_id = self.store.list_runs()[0]
+        saved = self.store.load(run_id)
+        self.assertEqual(saved["tasks"]["T1"]["status"], "running")
+        old_token = saved["tasks"]["T1"]["leaseToken"]
+        resumed = self.orchestrator(stub).resume(self.repo, run_id)
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        record = resumed["tasks"]["T1"]
+        self.assertEqual(record["attempts"][0]["status"], "interrupted")
+        self.assertGreater(record["leaseToken"], old_token)
+        verdict = record["reviewGate"]["verdicts"]["security-reviewer"]
+        self.assertEqual(verdict["leaseToken"], record["leaseToken"])
+        self.assertEqual(verdict["patchSha256"], record["patchSha256"])
+
+    def test_a_new_attempt_invalidates_the_earlier_security_verdict(self):
+        script = dict(self.SCRIPT, **{"T1:security-reviewer": [
+            {"verdict": "changes_requested"}, {}]})
+        state, stub, _ = self.run_plan(script, *self.tasks(), mode="standard")
+        self.assertEqual(state["state"], orch.COMPLETED)
+        gate = state["tasks"]["T1"]["reviewGate"]
+        self.assertEqual([(v["verdict"], v["attempt"]) for v in gate["stale"]],
+                         [("changes_requested", 1)])
+        self.assertEqual(gate["verdicts"]["security-reviewer"]["attempt"], 2)
+        self.assertEqual(gate["verdicts"]["security-reviewer"]["patchSha256"],
+                         state["tasks"]["T1"]["patchSha256"])
+
+
 if __name__ == "__main__":
     unittest.main()

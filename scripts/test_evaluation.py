@@ -1250,5 +1250,76 @@ class FilesystemAuditCase(unittest.TestCase):
         self.assertFalse(report["ok"])
 
 
+
+class SpecialistBenchmarkCase(unittest.TestCase):
+    """ORCH-06: the single-agent and multi-agent arms of the specialist
+    benchmark take the same inputs and the same acceptance criteria, and
+    their comparison uses the measured usage of each run."""
+
+    PLAN = HERE / "fixtures" / "contracts" / "plan-specialist-benchmark.json"
+    ACCEPTANCE = "core/domain/src/test/kotlin/pkg/FocusStreakAcceptanceTest.kt"
+
+    def setUp(self):
+        import orchestrator
+        import registry
+        import worker
+        self.orch, self.worker = orchestrator, worker
+        self.plan, problems = orchestrator.load_plan(
+            json.loads(self.PLAN.read_text(encoding="utf-8")))
+        self.assertEqual(problems, [])
+        self.binder = registry.CapabilityBinder.from_root(ROOT)
+
+    def test_both_arms_share_inputs_and_acceptance_criteria(self):
+        multi = self.plan["tasks"]
+        single = self.orch.single_agent_plan(self.plan)["tasks"]
+        self.assertEqual(len(single), 1)
+        criteria = lambda tasks: sorted((c["criterionId"], c["task"])  # noqa: E731
+                                        for t in tasks for c in t["checks"])
+        self.assertEqual(criteria(single), criteria(multi))
+        self.assertEqual(sorted(single[0]["allowedPaths"]),
+                         sorted(p for t in multi for p in t["allowedPaths"]))
+        self.assertEqual(single[0]["requiredReviews"], ["security-reviewer"])
+        for name in ("multi-agent", "single-agent"):
+            tasks = multi if name == "multi-agent" else single
+            for item in tasks:
+                with self.subTest(arm=name, task=item["id"]):
+                    # The acceptance test is outside every writable scope.
+                    self.assertTrue(self.worker.is_protected(
+                        self.ACCEPTANCE, self.worker.protected_paths(item)))
+        for item in multi:
+            with self.subTest(task=item["id"]):
+                self.assertEqual(self.binder.check(item["specialist"], item["skills"],
+                                                   runtime.ROLES["implementer"]["outputKinds"]),
+                                 [])
+
+    def record(self, pattern, **changes):
+        base = {"runId": "ORC-%s" % pattern, "pattern": pattern, "mode": "standard",
+                "runtime": "claude", "state": "completed", "baseRevision": "a" * 40,
+                "planSha256": self.orch.plan_digest(self.plan),
+                "tasks": {"T1": {"status": "accepted"}},
+                "final": {"verified": True, "patchSha256": "b" * 64},
+                "budget": {"used": {"seconds": 100.0, "calls": 2, "costUsd": 0.5,
+                                    "tokens": 1000}},
+                "metrics": {"conflicts": 0, "retries": 0, "serializations": 0}}
+        base.update(changes)
+        return base
+
+    def test_the_comparison_reads_measured_usage_and_refuses_other_inputs(self):
+        baseline = self.record("single-agent")
+        candidate = self.record("multi-agent", budget={"used": {
+            "seconds": 250.0, "calls": 5, "costUsd": 1.25, "tokens": 4000}})
+        result = self.orch.compare(baseline, candidate)
+        self.assertTrue(result["comparable"], result["problems"])
+        self.assertEqual(result["delta"], {"tasksAccepted": 0, "latencySeconds": 150.0,
+                                           "calls": 3, "costUsd": 0.75, "tokens": 3000,
+                                           "conflicts": 0, "retries": 0})
+        for change in ({"baseRevision": "c" * 40}, {"runtime": "stub"},
+                       {"planSha256": "d" * 64}):
+            with self.subTest(change=change):
+                other = self.orch.compare(baseline, dict(candidate, **change))
+                self.assertFalse(other["comparable"])
+        self.assertFalse(self.orch.compare(candidate, baseline)["comparable"])
+
+
 if __name__ == "__main__":
     unittest.main()

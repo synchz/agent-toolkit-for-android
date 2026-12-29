@@ -35,9 +35,15 @@ DX-03, automatic project detection, has left the backlog: it is
 
 ## Planned milestone v0.3.0: Contract-Driven Specialist Orchestration
 
-**Planned, not implemented.** This milestone starts only after the release
+**Implemented on stacked branches, not yet merged into `beta`.** Each of the
+six issues has a feature record under [features/](features/README.md), and
+none of them has a pull request yet. They are merged only after the release
 candidate's feature freeze is lifted; until then the freeze above applies.
-It adds no agent or skill. It connects the existing 17 agents and 47 skills
+The ORCH-06 validation campaign is
+recorded in
+[verification/specialist-orchestration.md](verification/specialist-orchestration.md).
+Its API 34 emulator checks are blocked, so the milestone is not verified in
+Android. The milestone adds no agent or skill. It connects the existing 17 agents and 47 skills
 through one wiring catalog, standard handoff contracts and runtime specialist
 binding, and makes a required security review a gate that cannot be dropped.
 The decisions are in

@@ -298,3 +298,30 @@ Consequences to settle in F01.04 and F01.05:
 - Not run: an interactive terminal session with a person answering the
   prompts, a project-local `/orchestrate`, the `user` and `project` scopes,
   other Claude Code versions, and a hand-off to a durable run.
+
+### ORCH-06 specialist integration
+
+Observed on Claude Code 2.1.332 on Linux on 29 December 2026; see
+[verification/specialist-orchestration.md](verification/specialist-orchestration.md).
+
+- Subagent preloads with the plugin installed from the local marketplace,
+  scope `local`: Observed for all 16 core agents. Each one, run as
+  `agent-toolkit-for-android:<name>`, reported exactly the skills of its
+  `skills:` declaration, and quoted a sentence of each that is verbatim in
+  the `SKILL.md`. This extends case P3 of ORCH-02 from 5 agents to 16.
+- Project-local pack agent: Observed. `device-form-factor-reviewer` was not
+  listed while `pack-specialist-devices` was disabled. It was listed and had
+  its four preloads while the pack was enabled, and was gone again after
+  `aat packs disable`.
+- Parallel read-only consultations from the `orchestrate` skill: Observed
+  once. Three subagents ran together and used only `Read`, `Glob` and
+  `Grep`.
+- Headless sessions started by `aat orchestrate --runtime claude --live`:
+  - Observed: the supplied skill text reaches the session.
+  - Observed: the specialist's own `skills:` preloads do not reach the
+    session unless the task selects them. This is the documented ORCH-04
+    behaviour, not a Claude Code behaviour.
+  - The usage fields `total_cost_usd` and the token counts of the session
+    result were read for every call.
+- Not run: other Claude Code versions, the `user` and `project` scopes, a
+  remote marketplace, and an interactive terminal session.

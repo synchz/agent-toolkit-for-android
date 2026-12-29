@@ -1198,5 +1198,58 @@ class InteractiveHandoffScenario(to.RoutingBase):
         self.assert_project_untouched()
 
 
+
+class SpecialistBenchmarkScenario(to.RoutingBase):
+    """ORCH-06: the benchmark plan of the live campaign runs end to end in
+    both arms with the stub runtime: the same base, plan digest and checks,
+    the mandatory security review in both, routed specialists only in the
+    multi-agent arm, and a comparison that the existing command accepts."""
+
+    PLAN = HERE / "fixtures" / "contracts" / "plan-specialist-benchmark.json"
+    MAIN = "core/domain/src/main/kotlin/pkg/FocusStreakRules.kt"
+    TEST = "core/domain/src/test/kotlin/pkg/FocusStreakRulesTest.kt"
+
+    def test_both_arms_run_the_same_plan_and_are_comparable(self):
+        data = json.loads(self.PLAN.read_text(encoding="utf-8"))
+        plan, problems = orch.load_plan(data)
+        self.assertEqual(problems, [])
+        script = {"T1:implementer": to.edit(self.MAIN, "object FocusStreakRules\n"),
+                  "T2:implementer": to.edit(self.TEST, "class FocusStreakRulesTest\n"),
+                  "BASELINE:implementer": {"edits": [
+                      {"path": self.MAIN, "content": "object FocusStreakRules\n"},
+                      {"path": self.TEST, "content": "class FocusStreakRulesTest\n"}]}}
+        multi_runtime = to.Recording(rt.StubRuntime(script))
+        engine = self.orchestrator(multi_runtime)
+        multi = engine.start(self.repo, plan, "standard")
+        single_runtime = to.Recording(rt.StubRuntime(script))
+        single = self.orchestrator(single_runtime).start(self.repo, plan, "standard",
+                                                          pattern="single-agent")
+        for state in (multi, single):
+            with self.subTest(pattern=state["pattern"]):
+                self.assertEqual(state["state"], orch.COMPLETED, state["stopReason"])
+                self.assertEqual(orch.gate_problems(state), [])
+                self.assertTrue(state["final"]["verified"])
+        multi_calls = [(r["taskId"], r["role"]) for r in multi_runtime.requests]
+        self.assertEqual(sorted(multi_calls), [("T1", "implementer"), ("T1", "reviewer"),
+                                               ("T1", "security-reviewer"),
+                                               ("T2", "implementer"), ("T2", "reviewer")])
+        self.assertEqual([(r["taskId"], r["role"]) for r in single_runtime.requests],
+                         [("BASELINE", "implementer"), ("BASELINE", "security-reviewer")])
+        selected = {(r["taskId"], r["role"]): r["capabilityBinding"]["selected"]
+                    for r in multi_runtime.requests + single_runtime.requests}
+        self.assertEqual(selected[("T1", "implementer")]["specialist"], "android-developer")
+        self.assertEqual(selected[("T1", "implementer")]["skills"], ["kotlin-api-design"])
+        self.assertEqual(selected[("T2", "implementer")]["specialist"], "unit-test-writer")
+        self.assertEqual(selected[("BASELINE", "implementer")]["source"], "role-default")
+        self.assertEqual(selected[("BASELINE", "security-reviewer")]["source"],
+                         "mandatory-review")
+        result = orch.compare(self.store.record(single["runId"]),
+                              self.store.record(multi["runId"]))
+        self.assertTrue(result["comparable"], result["problems"])
+        self.assertTrue(result["samePatch"])
+        self.assertEqual((result["baseline"]["calls"], result["candidate"]["calls"]), (2, 5))
+        self.assert_project_untouched()
+
+
 if __name__ == "__main__":
     unittest.main()

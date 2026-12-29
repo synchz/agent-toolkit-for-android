@@ -980,6 +980,42 @@ class SpecialistDevicesLifecycleCase(unittest.TestCase):
     def installed(self):
         return sorted(a[3] for a in DEVICE_ASSETS)
 
+    def test_pack_specialists_are_routed_only_while_the_pack_is_enabled(self):
+        # ORCH-06 pack boundary: the binder that aat orchestrate and aat vibe
+        # build for the project follows the project's pack state.
+        import runtime as rt
+        reviewer = rt.ROLES["reviewer"]["outputKinds"]
+        selection = ("device-form-factor-reviewer", ["wear-compose-m3"])
+
+        def binder():
+            self.assertIsNotNone(aat._binder(self.project))
+            return aat._binder(self.project)
+
+        def codes():
+            return sorted({b["code"] for b in binder().check(*selection, reviewer)})
+
+        self.assertEqual(registry.project_enabled_packs(self.project), ())
+        self.assertEqual(codes(), ["disabled"])
+        code, _ = self.packs_json("enable", DEVICES)
+        self.assertEqual(code, 0)
+        self.assertEqual(registry.project_enabled_packs(self.project), (DEVICES,))
+        self.assertEqual(codes(), [])
+        bound = binder().bind(*selection, reviewer)
+        self.assertEqual([s["name"] for s in bound["skills"]], ["wear-compose-m3"])
+        # The guidance is read from the toolkit's pack, not from the copy in
+        # the project, so an edited copy cannot change what a session gets.
+        self.assertEqual(bound["specialist"]["assetPath"],
+                         "packs/%s/agents/device-form-factor-reviewer.md" % DEVICES)
+        self.assertEqual(bound["specialist"]["sha256"], hashlib.sha256(
+            (ROOT / bound["specialist"]["assetPath"]).read_bytes()).hexdigest())
+        # A core specialist is unaffected by the pack in either state.
+        self.assertEqual(binder().check("android-reviewer", [], reviewer), [])
+        code, _ = self.packs_json("disable", DEVICES)
+        self.assertEqual(code, 0)
+        self.assertEqual(registry.project_enabled_packs(self.project), ())
+        self.assertEqual(codes(), ["disabled"])
+        self.assertEqual(binder().check("android-reviewer", [], reviewer), [])
+
     def test_dry_run_enable_lists_every_asset_and_writes_nothing(self):
         code, body = self.packs_json("enable", DEVICES, "--dry-run")
         self.assertEqual((code, body["dryRun"], body["enabled"]), (0, True, False))

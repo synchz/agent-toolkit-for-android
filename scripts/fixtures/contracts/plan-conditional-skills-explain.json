@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "workflow": "explain",
+  "title": "Conditional skill context for read-only specialists",
+  "tasks": [
+    {
+      "id": "E1",
+      "title": "Architect with two conditional skills",
+      "goal": "Do not change any file. In your summary, for each skill context you were given, name the skill and quote one complete sentence from it. Say NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/"
+      ],
+      "requiresTests": false,
+      "specialist": "android-architect",
+      "skills": [
+        "documentation-and-adrs",
+        "expect-actual"
+      ]
+    },
+    {
+      "id": "E2",
+      "title": "Architect with one conditional skill",
+      "goal": "Do not change any file. In your summary, for each skill context you were given, name the skill and quote one complete sentence from it. Say NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/"
+      ],
+      "requiresTests": false,
+      "specialist": "android-architect",
+      "skills": [
+        "ml-kit-genai-decision"
+      ]
+    },
+    {
+      "id": "E3",
+      "title": "Performance reviewer with one conditional skill",
+      "goal": "Do not change any file. In your summary, for each skill context you were given, name the skill and quote one complete sentence from it. Say NONE if you were given no skill context.",
+      "allowedPaths": [
+        "docs/"
+      ],
+      "requiresTests": false,
+      "specialist": "mobile-performance-reviewer",
+      "skills": [
+        "observability-and-instrumentation"
+      ]
+    }
+  ]
+}
