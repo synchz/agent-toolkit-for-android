@@ -94,3 +94,50 @@ A schema that compiles is not a tested migration; report the level reached.
   database file without explicit approval from the user.
 - Never edits or regenerates an already-shipped schema JSON.
 - Stops and asks when a shipped schema is missing.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `workitem`, `taskspec`
+
+- `workitem`: the entity or schema change and why it is needed.
+- `taskspec`: the database module, allowed paths and checks.
+
+### Expected outputs
+
+Output kind: `migration-plan`
+
+- The Output contract above: the migration plan, the schema chain from
+  every shipped version and the migration tests it requires.
+
+### Recommended downstream specialists
+
+Downstream: `data-impl`, `unit-test-writer`
+
+- `data-impl`: to plan the repository and DAO changes on the new schema.
+- `unit-test-writer`: to propose tests beside the migration tests.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- A shipped schema JSON is missing.
+- The change would need destructive migration or deleting user data.
+- The shipped versions of the database cannot be determined.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

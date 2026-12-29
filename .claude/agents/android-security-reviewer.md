@@ -95,3 +95,56 @@ Static review does not prove absence of vulnerabilities; say so.
 - Never proposes weakening TLS, disabling lint security checks or adding
   trust-all code, even for debugging.
 - Stops and recommends rotation when a real credential appears in history.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`, `policy`
+
+- `taskspec`: the change or release scope to audit.
+- `evidence`: check results of the change at the reviewed revision, when
+  they exist.
+- `policy`: the security policy and the paths it protects.
+
+### Expected outputs
+
+Output kind: `security-verdict`
+
+- The Output contract above: an independent `approve` or
+  `changes_requested` verdict, findings with severity and safeguards,
+  and accepted risks.
+
+### Recommended downstream specialists
+
+Downstream: none
+
+- None. The verdict goes back to the coordinator, which binds it to the
+  reviewed revision.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- A real credential appears in the source or in history; recommend
+  rotation.
+- The scope or revision to audit is missing.
+- A safeguard needs a decision about an accepted risk from the owner.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

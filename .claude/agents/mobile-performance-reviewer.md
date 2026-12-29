@@ -108,3 +108,52 @@ An emulator result is not a physical-device result; label each.
 - Never reports an improvement without a recorded `python3 -I -B <toolkit>/scripts/aat.py perf-compare` result.
 - Never compares measurements from different devices or variants.
 - Stops and asks when no physical device is available for benchmarks.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the screen, flow or change to review.
+- `evidence`: traces, benchmarks and baseline and post-change
+  measurements, when they exist.
+
+### Expected outputs
+
+Output kind: `review-findings`
+
+- The Output contract above: performance findings, a measurement plan
+  and a comparison verdict only when both measurements were supplied.
+
+### Recommended downstream specialists
+
+Downstream: none
+
+- None. The findings go back to the coordinator.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- No physical device is available for benchmarks.
+- The measurements come from different devices, variants or revisions.
+- An improvement is claimed without a recorded comparison.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

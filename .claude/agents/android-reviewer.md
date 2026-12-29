@@ -103,3 +103,56 @@ Review findings come from reading only; a verdict is not test evidence.
 - Never approves its own proposed changes.
 - Defers security questions to `android-security-reviewer` and performance
   measurement to `mobile-performance-reviewer`.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`, `evidence`
+
+- `taskspec`: the task the change implements, its criteria and allowed
+  paths.
+- `evidence`: check results of the change at the reviewed revision, when
+  they exist.
+
+### Expected outputs
+
+Output kind: `review-findings`
+
+- The Output contract above: `approve` or `changes_requested` with
+  blocking and non-blocking findings at path:line.
+
+### Recommended downstream specialists
+
+Downstream: `android-security-reviewer`, `mobile-performance-reviewer`
+
+- `android-security-reviewer`: when the change touches exported
+  components, permissions, secrets, storage or network security.
+- `mobile-performance-reviewer`: when the change needs performance
+  measurement.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The diff, base revision or stated intent is missing.
+- The change is outside the task's allowed paths.
+- The reviewer would be reviewing a change it proposed itself.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.
+- It reviews independently of the author of the change, never modifies the
+  code it reviews and recommends remediation only.

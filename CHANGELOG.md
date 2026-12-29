@@ -25,6 +25,7 @@ under [docs/features/](docs/features/README.md).
 - Add user documentation: a user guide, a documentation index, a plugin commands page, README files for `catalog/` and `templates/`, a README contents list and quickstart output, terminal screenshots stored as plain-text SVG renderings of real `aat` output, and links to the Focus Garden emulator screenshots published in the demonstration app's repository ([feature doc](docs/features/docs-1228-user-documentation.md)).
 - Add the contract-driven specialist orchestration decision record, ADR 002, and its baseline inventory for the planned v0.3.0 milestone ([#130](https://github.com/synchz/agent-toolkit-for-android/issues/130); [feature doc](docs/features/orch-01-capability-integration-design.md)).
 - Add the agent wiring catalog with a route for all 47 canonical skills, the five DEC-03 agent preloads and validator rules AAT-STRUCT-126 to AAT-STRUCT-133 for routes, preload drift, pack boundaries and preload budgets ([#131](https://github.com/synchz/agent-toolkit-for-android/issues/131); [feature doc](docs/features/orch-02-skill-wiring.md)).
+- Add a standardized `## Handoffs` section to all 17 agents, accepted input contract types in the agent wiring catalog and validator rules AAT-STRUCT-134 to AAT-STRUCT-136 that check each section against the catalog ([#132](https://github.com/synchz/agent-toolkit-for-android/issues/132); [feature doc](docs/features/orch-03-agent-handoffs.md)).
 
 ### Changed
 

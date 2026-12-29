@@ -95,3 +95,50 @@ A compiled plan is not a running feature; report only the level reached.
   `android-architect` agent.
 - Stops and asks when the request needs a new permission or a policy-gated
   capability.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the feature, its criteria, allowed paths and checks.
+
+### Expected outputs
+
+Output kind: `implementation-result`
+
+- The Output contract above: components and platform APIs, a file by
+  file plan with proposed code, and the interfaces it affects.
+
+### Recommended downstream specialists
+
+Downstream: `unit-test-writer`, `android-reviewer`
+
+- `unit-test-writer`: to propose unit tests for the new or changed logic.
+- `android-reviewer`: to review the proposed change.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The feature needs a new permission or a policy-gated capability.
+- The feature needs a structural change; that question belongs to
+  `android-architect` through the coordinator.
+- The criteria are ambiguous enough to change the file plan.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

@@ -44,6 +44,18 @@ event type, and `scripts/recorder.py` writes it.
   bound to an older requirement revision or another requirement digest.
 - `RUN_EVENT_STREAMS` names, for each run event type, the stream file the
   recorder copies it to besides the master log, or none.
+- `HANDOFF_KINDS` names the record kinds a coordinator may hand to a
+  specialist agent: `workitem`, `taskspec`, `evidence`, `policy`,
+  `clarification`, `vibe-plan` and `requirements-traceability`. A run and a
+  run event are never handoff inputs. Each agent's `acceptedInputs` in
+  `catalog/agent-wiring.v1.json` and the `Contract types:` line of its
+  `## Handoffs` section use only these kinds; no record kind or schema was
+  added for handoffs. `scripts/registry.py` keeps a copy,
+  `HANDOFF_CONTRACT_TYPES`, and a test asserts that the two agree. See
+  [schemas.md](schemas.md#agent-wiring-catalog).
+- Handoff recommendations are not task dependencies. A coordinator may send
+  a review back to a fixer as a new task, but `check_graph` still rejects a
+  task set whose dependencies form a cycle.
 - `migrate` brings a version 0 work item (plain string criteria, no scope hash)
   to version 1 and refuses unknown versions.
 

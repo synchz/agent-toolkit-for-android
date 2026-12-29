@@ -64,3 +64,48 @@ Return exactly these sections:
 6. **Checks for the invoking session** - the Gradle tasks to run, the
    `python3 -I -B <toolkit>/scripts/aat.py ui-test` command and, when proposed, the `android preview render`
    command for the screen's previews.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the screen, its criteria and the controls to test.
+
+### Expected outputs
+
+Output kind: `test-proposal`
+
+- The Output contract above: UI test proposals, the expected behaviour of
+  each control and the ui-test request with results left `not_run`.
+
+### Recommended downstream specialists
+
+Downstream: `test-engineer`
+
+- `test-engineer`: to judge the evidence once the tests have run.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- A control has no handler or a dead navigation target.
+- A control identifier cannot be made concrete.
+- Colors for a contrast check are unknown.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

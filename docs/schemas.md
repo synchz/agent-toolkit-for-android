@@ -203,7 +203,8 @@ levels apart: `structural_valid`, `exercised_in_claude` and
 Schema: `schemas/agent-wiring.v1.schema.json`. Like the capability inventory
 it describes an input: the catalog `catalog/agent-wiring.v1.json`, which
 gives every canonical skill its consumption routes and every canonical agent
-its recommended downstream specialists. The decision behind it is
+its accepted input contract types, output kind and recommended downstream
+specialists. The decision behind it is
 [decisions/002-contract-driven-specialist-orchestration.md](decisions/002-contract-driven-specialist-orchestration.md).
 `scripts/registry.py` (`load_wiring`, `check_wiring` and the `Wiring` reader)
 checks the same shape and what a schema cannot express: one record and one
@@ -211,7 +212,9 @@ primary route per canonical skill, one record per canonical agent, one route
 per consumer, names that resolve to canonical inventory assets rather than
 aliases, pack and Android platform boundaries, and decision records that
 exist. The validator applies them as AAT-STRUCT-126 to AAT-STRUCT-130 and
-measures the preload budgets as AAT-STRUCT-131 to AAT-STRUCT-133; see
+measures the preload budgets as AAT-STRUCT-131 to AAT-STRUCT-133. It also
+compares the `## Handoffs` section of every agent file with the agent's
+record as AAT-STRUCT-134 to AAT-STRUCT-136; see
 [validator-rules.md](validator-rules.md). The schema lists the consumption
 modes and workflow entry points; the validator reports an unknown one as
 AAT-STRUCT-128, not AAT-STRUCT-126, so the message names what is unknown.
@@ -236,14 +239,28 @@ permission), or a workflow route, `workflow` and `mode`, where `mode` is
 main-session orchestration workflow). The preloaded routes of an agent are
 its permanent preloads; no other list of them exists.
 
-An agent record has `agent` (the agent's file stem), `outputKind` and
-`recommendedDownstream`, a list of agent names. An empty list means the
+An agent record has `agent` (the agent's file stem), `acceptedInputs`,
+`outputKind` and `recommendedDownstream`, a list of agent names.
+`acceptedInputs` is a nonempty list, without repeats, of the record kinds of
+[contracts.md](contracts.md) that a coordinator may hand to the agent:
+`workitem`, `taskspec`, `evidence`, `policy`, `clarification`, `vibe-plan`
+or `requirements-traceability`. They are existing contract types, not new
+schemas; a run and a run event are never handoff inputs. An empty list means the
 result goes back to the coordinator only. A recommendation is never a call:
 the coordinator decides whether to dispatch. `outputKind` is one of
 `architecture-decision`, `build-diagnosis`, `fix-proposal`,
 `implementation-result`, `migration-plan`, `release-readiness`,
 `review-findings`, `security-verdict`, `task-plan`, `test-proposal` or
 `test-strategy`; these are role semantics, not separate schemas.
+
+Each agent file projects its record in a `## Handoffs` section with the
+subsections Required inputs, Expected outputs, Recommended downstream
+specialists, Escalation conditions and Execution authority. The lines
+`Contract types:`, `Output kind:` and `Downstream:` repeat `acceptedInputs`,
+`outputKind` and `recommendedDownstream` in the same order, and
+`Authority:` is `read-only` for every agent. The catalog stays the only
+machine-readable graph; the section is checked against it, never read as
+routing by itself.
 
 An exception record has `agent`, `rule` (`AAT-STRUCT-132` or
 `AAT-STRUCT-133`, the only limits an exception can lift), `decision` (a

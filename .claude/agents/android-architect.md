@@ -83,3 +83,54 @@ application's structure and module responsibilities, or drawing boundaries
 across mobile platforms and shared code. For shared code, judge which
 modules would be shared and which stay Android-only, and design only the
 Android side; the modules of other targets are outside this toolkit.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `workitem`, `clarification`, `taskspec`
+
+- `workitem`: the feature or change request and its acceptance criteria.
+- `clarification`: answered questions that constrain the structure.
+- `taskspec`: for a review, the task and its allowed paths, plus the
+  project path to inspect.
+
+### Expected outputs
+
+Output kind: `architecture-decision`
+
+- The Output contract above: module table, dependency direction,
+  interface decisions and trade-offs, or review findings with severity.
+
+### Recommended downstream specialists
+
+Downstream: `feature-planner`
+
+- `feature-planner`: to turn the accepted architecture constraints into
+  ordered tasks with allowed paths and checks.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- Requirements are missing or contradict each other in a way that
+  changes the module structure.
+- The request needs code outside the Android scope of this toolkit.
+- The existing structure cannot be read, for example a build file is
+  missing or generated.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

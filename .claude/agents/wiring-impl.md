@@ -90,3 +90,51 @@ The invoking session runs these and records each exit code.
 
 - Reads and reports only; never claims the graph compiles.
 - Does not change module boundaries; refers those to `android-architect`.
+
+## Handoffs
+
+The invoking session acts as the coordinator and reads this section to
+route the result. A recommendation here is never a call: the coordinator
+validates it against the task and decides whether to dispatch anyone. The
+declaration lines below are a projection of the toolkit's agent wiring
+catalog, which is their machine-readable source.
+
+### Required inputs
+
+Contract types: `taskspec`
+
+- `taskspec`: the implemented layers to connect, criteria and allowed
+  paths.
+
+### Expected outputs
+
+Output kind: `implementation-result`
+
+- The Output contract above: dependency injection, navigation and
+  configuration changes that integrate the layers.
+
+### Recommended downstream specialists
+
+Downstream: `test-engineer`, `android-reviewer`
+
+- `test-engineer`: to judge the evidence that the wired graph works.
+- `android-reviewer`: to review the proposed wiring.
+
+### Escalation conditions
+
+Stop and return to the coordinator, with the reason, when:
+
+- The wiring needs a change to module boundaries; that question belongs
+  to `android-architect` through the coordinator.
+- A binding has no implementation yet.
+- Two bindings conflict and the intended one is unknown.
+
+### Execution authority
+
+Authority: `read-only`
+
+- Tools are `Read`, `Glob` and `Grep` only. It does not create, edit or delete
+  files, run commands or builds, reach the network, start other agents or
+  integrate a change.
+- It cannot widen the task scope, grant a permission or pass execution to
+  another specialist. Every next step goes back through the coordinator.

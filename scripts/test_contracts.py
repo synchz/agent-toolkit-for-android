@@ -210,6 +210,45 @@ class GraphCase(unittest.TestCase):
         self.assertEqual(contracts.check_graph([first, second]), [])
 
 
+class HandoffKindsCase(unittest.TestCase):
+    """The contract types of agent handoff sections are existing record
+    kinds (docs/decisions/002, DEC-05), and recommendations never become
+    task dependencies."""
+
+    def test_handoff_kinds_are_existing_record_kinds(self):
+        self.assertLessEqual(set(contracts.HANDOFF_KINDS), set(contracts.KINDS))
+        self.assertNotIn("run-event", contracts.HANDOFF_KINDS)
+        self.assertNotIn("run", contracts.HANDOFF_KINDS)
+        self.assertEqual(len(set(contracts.HANDOFF_KINDS)), len(contracts.HANDOFF_KINDS))
+
+    def test_registry_copy_agrees(self):
+        import registry
+        self.assertEqual(registry.HANDOFF_CONTRACT_TYPES, contracts.HANDOFF_KINDS)
+
+    def test_catalog_inputs_are_handoff_kinds_with_a_schema(self):
+        catalog = json.loads((HERE.parent / "catalog" / "agent-wiring.v1.json")
+                             .read_text(encoding="utf-8"))
+        for record in catalog["agents"]:
+            with self.subTest(agent=record["agent"]):
+                self.assertTrue(record["acceptedInputs"])
+                for kind in record["acceptedInputs"]:
+                    self.assertIn(kind, contracts.HANDOFF_KINDS)
+                    self.assertTrue((SCHEMAS / (kind + ".v1.schema.json")).is_file())
+
+    def test_a_repair_cycle_as_task_dependencies_is_still_rejected(self):
+        # A coordinator may send a review back to a fixer and the fix back
+        # to a reviewer, but each round is a new task; a plan whose tasks
+        # depend on each other in a cycle stays invalid.
+        fix = load("taskspec-bug")
+        review = copy.deepcopy(fix)
+        review.update(id="TASK-REVIEW", allowedPaths=["docs/review/"],
+                      dependencies=[fix["id"]])
+        fix["dependencies"] = ["TASK-REVIEW"]
+        self.assertTrue(any("cycle" in p for p in contracts.check_graph([fix, review])))
+        fix["dependencies"] = []
+        self.assertEqual(contracts.check_graph([fix, review]), [])
+
+
 class EvidenceCase(unittest.TestCase):
     def setUp(self):
         self.task = load("taskspec-bug")

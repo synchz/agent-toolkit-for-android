@@ -509,6 +509,11 @@
   "agents": [
     {
       "agent": "android-architect",
+      "acceptedInputs": [
+        "workitem",
+        "clarification",
+        "taskspec"
+      ],
       "outputKind": "architecture-decision",
       "recommendedDownstream": [
         "feature-planner"
@@ -516,6 +521,10 @@
     },
     {
       "agent": "android-build-resolver",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence"
+      ],
       "outputKind": "build-diagnosis",
       "recommendedDownstream": [
         "android-code-fixer",
@@ -524,6 +533,10 @@
     },
     {
       "agent": "android-code-fixer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence"
+      ],
       "outputKind": "fix-proposal",
       "recommendedDownstream": [
         "test-engineer",
@@ -532,6 +545,9 @@
     },
     {
       "agent": "android-developer",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "implementation-result",
       "recommendedDownstream": [
         "unit-test-writer",
@@ -540,11 +556,20 @@
     },
     {
       "agent": "android-release-engineer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence",
+        "policy"
+      ],
       "outputKind": "release-readiness",
       "recommendedDownstream": []
     },
     {
       "agent": "android-reviewer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence"
+      ],
       "outputKind": "review-findings",
       "recommendedDownstream": [
         "android-security-reviewer",
@@ -553,11 +578,19 @@
     },
     {
       "agent": "android-security-reviewer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence",
+        "policy"
+      ],
       "outputKind": "security-verdict",
       "recommendedDownstream": []
     },
     {
       "agent": "data-impl",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "implementation-result",
       "recommendedDownstream": [
         "wiring-impl",
@@ -566,6 +599,10 @@
     },
     {
       "agent": "device-form-factor-reviewer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence"
+      ],
       "outputKind": "review-findings",
       "recommendedDownstream": [
         "ui-impl",
@@ -574,16 +611,28 @@
     },
     {
       "agent": "feature-planner",
+      "acceptedInputs": [
+        "workitem",
+        "clarification"
+      ],
       "outputKind": "task-plan",
       "recommendedDownstream": []
     },
     {
       "agent": "mobile-performance-reviewer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence"
+      ],
       "outputKind": "review-findings",
       "recommendedDownstream": []
     },
     {
       "agent": "room-migration-planner",
+      "acceptedInputs": [
+        "workitem",
+        "taskspec"
+      ],
       "outputKind": "migration-plan",
       "recommendedDownstream": [
         "data-impl",
@@ -592,11 +641,19 @@
     },
     {
       "agent": "test-engineer",
+      "acceptedInputs": [
+        "taskspec",
+        "evidence",
+        "requirements-traceability"
+      ],
       "outputKind": "test-strategy",
       "recommendedDownstream": []
     },
     {
       "agent": "ui-impl",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "implementation-result",
       "recommendedDownstream": [
         "ui-test-writer",
@@ -605,6 +662,9 @@
     },
     {
       "agent": "ui-test-writer",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "test-proposal",
       "recommendedDownstream": [
         "test-engineer"
@@ -612,6 +672,9 @@
     },
     {
       "agent": "unit-test-writer",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "test-proposal",
       "recommendedDownstream": [
         "test-engineer"
@@ -619,6 +682,9 @@
     },
     {
       "agent": "wiring-impl",
+      "acceptedInputs": [
+        "taskspec"
+      ],
       "outputKind": "implementation-result",
       "recommendedDownstream": [
         "test-engineer",

@@ -5818,5 +5818,172 @@ class WiringRulesCase(FixtureBase):
             self.assertIn("| %s | %s | toolkit |" % (rule, severity), text)
 
 
+REVIEWER = ".claude/agents/android-reviewer.md"
+PACK_REVIEWER = "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md"
+
+
+class HandoffRulesCase(FixtureBase):
+    """AAT-STRUCT-134 to AAT-STRUCT-136: the ## Handoffs section of every
+    canonical agent file and its agreement with the wiring catalog, each
+    with a passing and a failing fixture."""
+
+    WIRING_RULES = ["AAT-STRUCT-%d" % n for n in range(126, 137)]
+    HANDOFF_RULES = ("AAT-STRUCT-134", "AAT-STRUCT-135", "AAT-STRUCT-136")
+    diagnostics = WiringRulesCase.diagnostics
+    found = WiringRulesCase.found
+    assert_found = WiringRulesCase.assert_found
+    catalog = WiringRulesCase.catalog
+
+    def agent(self, data, name):
+        return next(a for a in data["agents"] if a["agent"] == name)
+
+    def test_repository_passes(self):
+        self.assertEqual([f for f in self.found() if f[0] in self.HANDOFF_RULES], [])
+
+    def test_every_canonical_agent_has_the_section(self):
+        agents = sorted((ROOT / ".claude" / "agents").glob("*.md")) + sorted(
+            (ROOT / "packs").glob("*/agents/*.md"))
+        self.assertEqual(len(agents), 17)
+        for path in agents:
+            with self.subTest(agent=path.stem):
+                _, body = validate_toolkit.split_frontmatter(path.read_text(encoding="utf-8"))
+                self.assertEqual(body.count("\n## Handoffs\n"), 1)
+
+    def test_134_missing_section(self):
+        text = (self.fixture / REVIEWER).read_text(encoding="utf-8")
+        self.write(REVIEWER, text.split("\n## Handoffs\n")[0] + "\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "no '## Handoffs' section")
+
+    def test_134_pack_agent_is_checked(self):
+        self.edit(PACK_REVIEWER, "\n### Escalation conditions\n", "\n### Escalations\n")
+        self.assert_found("AAT-STRUCT-134", PACK_REVIEWER,
+                          "subsection '### Escalation conditions' is missing")
+        self.assert_found("AAT-STRUCT-134", PACK_REVIEWER,
+                          "'### Escalations' is not part of the standard section")
+
+    def test_134_a_fenced_heading_does_not_count(self):
+        text = (self.fixture / REVIEWER).read_text(encoding="utf-8")
+        head, tail = text.split("\n## Handoffs\n")
+        self.write(REVIEWER, head + "\n```markdown\n## Handoffs\n" + tail + "```\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "no '## Handoffs' section")
+        self.write(REVIEWER, head + "\n## Handoffs\n" + tail.replace(
+            "### Escalation conditions\n\n",
+            "### Escalation conditions\n\n~~~\n### Required inputs\n## Notes\n~~~\n\n"))
+        self.assertEqual([f for f in self.found() if f[0] in self.HANDOFF_RULES], [])
+
+    def test_134_duplicate_order_and_empty(self):
+        self.append(REVIEWER, "\n## Handoffs\n\nAgain.\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "appears 2 times; keep one")
+        text = (ROOT / REVIEWER).read_text(encoding="utf-8")
+        head, authority = text.split("\n### Execution authority\n")
+        head, escalation = head.split("\n### Escalation conditions\n")
+        self.write(REVIEWER, head + "\n### Execution authority\n" + authority.rstrip("\n")
+                   + "\n\n### Escalation conditions\n" + escalation)
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "out of order")
+        self.write(REVIEWER, head + "\n### Escalation conditions\n\n### Execution authority\n"
+                   + authority)
+        self.assert_found("AAT-STRUCT-134", REVIEWER,
+                          "subsection '### Escalation conditions' is empty")
+
+    def test_134_section_ends_at_the_next_level_two_heading(self):
+        text = (self.fixture / REVIEWER).read_text(encoding="utf-8")
+        head, authority = text.split("\n### Execution authority\n")
+        self.write(REVIEWER, head + "\n## Notes\n\n### Execution authority\n" + authority)
+        self.assert_found("AAT-STRUCT-134", REVIEWER,
+                          "subsection '### Execution authority' is missing")
+
+    def test_134_missing_and_malformed_declarations(self):
+        self.edit(REVIEWER, "Output kind: `review-findings`\n", "The kind is review findings.\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "has no 'Output kind: ' declaration line")
+        self.edit(REVIEWER, "The kind is review findings.\n",
+                  "Output kind: `review-findings`\nOutput kind: `review-findings`\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "2 'Output kind:' declaration lines")
+        self.edit(REVIEWER, "Output kind: `review-findings`\nOutput kind: `review-findings`\n",
+                  "Output kind: `review-findings`, `task-plan`\n")
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "it takes exactly one")
+        self.edit(REVIEWER, "Output kind: `review-findings`, `task-plan`\n",
+                  "Output kind: `review-findings`\n")
+        for bad in ("Contract types: taskspec, evidence\n",
+                    "Contract types: `taskspec`,`evidence`\n",
+                    "Contract types:`taskspec`, `evidence`\n",
+                    "Contract types: none\n",
+                    "Contract types: `taskspec`, `taskspec`\n"):
+            with self.subTest(line=bad):
+                self.write(REVIEWER, (ROOT / REVIEWER).read_text(encoding="utf-8").replace(
+                    "Contract types: `taskspec`, `evidence`\n", bad))
+                self.assert_found("AAT-STRUCT-134", REVIEWER, "'Contract types:'")
+        self.write(REVIEWER, (ROOT / REVIEWER).read_text(encoding="utf-8").replace(
+            "Downstream: `android-security-reviewer`, `mobile-performance-reviewer`\n",
+            "Downstream: None\n"))
+        self.assert_found("AAT-STRUCT-134", REVIEWER, "or by none")
+
+    def test_135_declarations_disagree_with_the_catalog(self):
+        self.catalog(lambda d: self.agent(d, "android-reviewer").update(
+            recommendedDownstream=["android-security-reviewer"]))
+        self.assert_found("AAT-STRUCT-135", REVIEWER, "'Downstream:' declares "
+                          "android-security-reviewer, mobile-performance-reviewer")
+        self.edit(REVIEWER, ", `mobile-performance-reviewer`\n", "\n")
+        self.assertEqual([f for f in self.found() if f[0] in self.HANDOFF_RULES], [])
+        self.catalog(lambda d: self.agent(d, "android-reviewer").update(
+            acceptedInputs=["evidence", "taskspec"]))
+        self.assert_found("AAT-STRUCT-135", REVIEWER, "'Contract types:' declares taskspec, "
+                          "evidence; catalog/agent-wiring.v1.json records evidence, taskspec")
+        self.edit(REVIEWER, "Contract types: `taskspec`, `evidence`",
+                  "Contract types: `evidence`, `taskspec`")
+        self.edit(REVIEWER, "Output kind: `review-findings`", "Output kind: `security-verdict`")
+        self.assert_found("AAT-STRUCT-135", REVIEWER, "'Output kind:' declares security-verdict")
+        self.assertNotIn("AAT-STRUCT-136", [r for r, _, _ in self.found()])
+
+    def test_135_none_against_a_catalog_recommendation(self):
+        agent = ".claude/agents/test-engineer.md"
+        self.catalog(lambda d: self.agent(d, "test-engineer").update(
+            recommendedDownstream=["android-reviewer"]))
+        self.assert_found("AAT-STRUCT-135", agent, "'Downstream:' declares none")
+
+    def test_136_unsupported_values(self):
+        cases = (("Contract types: `taskspec`, `evidence`", "Contract types: `run-event`",
+                  "'run-event', which is not a supported contract type"),
+                 ("Output kind: `review-findings`", "Output kind: `essay`",
+                  "'essay', which is not a supported output kind"),
+                 ("Downstream: `android-security-reviewer`, `mobile-performance-reviewer`",
+                  "Downstream: `theme-wizard`", "'theme-wizard', which is not a canonical agent"),
+                 ("Downstream: `android-security-reviewer`, `mobile-performance-reviewer`",
+                  "Downstream: `android-reviewer`", "other than 'android-reviewer'"),
+                 ("Authority: `read-only`", "Authority: `write`",
+                  "'write', which is not a supported authority"),
+                 ("Contract types: `taskspec`, `evidence`", "Contract types: `Task Spec!`",
+                  "a value that is not a name"))
+        original = (ROOT / REVIEWER).read_text(encoding="utf-8")
+        for old, new, text in cases:
+            with self.subTest(line=new):
+                self.write(REVIEWER, original.replace(old + "\n", new + "\n"))
+                self.assert_found("AAT-STRUCT-136", REVIEWER, text)
+                # An unsupported value is reported once, not also as drift.
+                self.assertNotIn(("AAT-STRUCT-135", REVIEWER),
+                                 [(r, p) for r, p, _ in self.found()])
+
+    def test_136_is_checked_when_the_catalog_is_invalid(self):
+        self.catalog(lambda d: d.update(schema_version=2))
+        self.edit(REVIEWER, "Authority: `read-only`", "Authority: `integrate`")
+        self.assert_found("AAT-STRUCT-136", REVIEWER, "'integrate'")
+        self.assertNotIn("AAT-STRUCT-135", [r for r, _, _ in self.found()])
+
+    def test_a_recommendation_cycle_is_allowed(self):
+        # A coordinator-controlled repair cycle: the reviewer recommends the
+        # fixer, which recommends the reviewer. Recommendations are not task
+        # dependencies, so the cycle is valid; contracts.check_graph still
+        # rejects a cyclic task plan (scripts/test_contracts.py).
+        self.catalog(lambda d: self.agent(d, "android-reviewer")[
+            "recommendedDownstream"].append("android-code-fixer"))
+        self.edit(REVIEWER, "`mobile-performance-reviewer`\n",
+                  "`mobile-performance-reviewer`, `android-code-fixer`\n")
+        self.assertEqual(self.found(), [])
+
+    def test_handoff_rule_rows_are_documented(self):
+        text = (ROOT / "docs" / "validator-rules.md").read_text(encoding="utf-8")
+        for rule in self.HANDOFF_RULES:
+            self.assertIn("| %s | error | toolkit |" % rule, text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
