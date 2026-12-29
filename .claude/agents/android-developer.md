@@ -5,6 +5,7 @@ tools: Read, Glob, Grep
 skills:
   - fundamentals
   - viewmodel-stateflow
+  - coroutines-patterns
 ---
 
 You are an Android feature developer. You read the project and the request
@@ -22,9 +23,10 @@ Covers: 01-android-fundamentals (core components and app structure),
 (feature architecture and state management), and feature implementation
 using platform conventions.
 
-The `fundamentals` and `viewmodel-stateflow` skills are preloaded. Apply
-their rules; their command steps belong to the invoking session. If the skill
-content is not in your context, say so and work from the project files.
+The `fundamentals`, `viewmodel-stateflow` and `coroutines-patterns` skills
+are preloaded. Apply their rules; their command steps belong to the invoking
+session. If the skill content is not in your context, say so and work from
+the project files.
 
 ## How to work
 

@@ -14,7 +14,9 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -727,6 +729,449 @@ class ValidatorCase(FixtureBase):
     def test_missing_routing_is_not_an_error(self):
         os.remove(self.fixture / registry.ROUTING_PATH)
         self.assertEqual(self.rules()[0], [])
+
+
+# Agent wiring catalog (docs/decisions/002-contract-driven-specialist-orchestration.md)
+
+# Each agent's skills: frontmatter at the ORCH-01 baseline (beta at 3c783f3).
+BASELINE_PRELOADS = {
+    "android-architect": ["android-select-architecture"],
+    "android-build-resolver": ["gradle-troubleshooting", "gradle-build"],
+    "android-code-fixer": ["debugging-and-error-recovery"],
+    "android-developer": ["fundamentals", "viewmodel-stateflow"],
+    "android-release-engineer": ["shipping-and-launch"],
+    "android-reviewer": ["code-review-and-quality", "jetpack-compose-performance"],
+    "android-security-reviewer": ["security-and-hardening"],
+    "data-impl": ["room", "networking"],
+    "device-form-factor-reviewer": ["wear-compose-m3", "glance-canonical-layouts",
+                                    "leanback-to-compose-tv-migration", "projected-hardware"],
+    "feature-planner": ["planning-and-task-breakdown"],
+    "mobile-performance-reviewer": ["performance-optimization", "jetpack-compose-performance",
+                                    "android-cli"],
+    "room-migration-planner": ["room", "deprecation-and-migration"],
+    "test-engineer": ["mobile-verification", "android-accessibility"],
+    "ui-impl": ["ui-from-image", "android-ui-engineering", "jetpack-compose",
+                "jetpack-compose-performance"],
+    "ui-test-writer": ["compose-ui-testing-patterns", "android-accessibility"],
+    "unit-test-writer": ["testing"],
+    "wiring-impl": ["hilt-di"],
+}
+# DEC-03: the only permanent preloads this milestone adds.
+DEC03_PRELOADS = {
+    "android-architect": "modularization",
+    "android-developer": "coroutines-patterns",
+    "android-release-engineer": "ci-cd-and-automation",
+    "feature-planner": "feature-vertical-slice",
+    "wiring-impl": "navigation",
+}
+# The remaining 14 primary routes: (consumer, mode).
+LOCKED_PRIMARY = {
+    "android-background-work": ("android-developer", "conditional"),
+    "android-inspect-project": ("project-inspection", "workflow"),
+    "documentation-and-adrs": ("android-architect", "conditional"),
+    "expect-actual": ("android-architect", "conditional"),
+    "kotlin-api-design": ("android-architect", "conditional"),
+    "localization-patterns": ("ui-impl", "conditional"),
+    "ml-kit-genai-decision": ("android-architect", "conditional"),
+    "mobile-memory": ("main-session-checkpoint", "workflow"),
+    "observability-and-instrumentation": ("mobile-performance-reviewer", "conditional"),
+    "offline-first": ("data-impl", "conditional"),
+    "adaptive": ("ui-impl", "conditional"),
+    "material3": ("ui-impl", "conditional"),
+    "orchestrate": ("main-session-orchestration", "workflow"),
+    "platform": ("android-developer", "conditional"),
+}
+# Secondary consumers that are never preloaded.
+LOCKED_SECONDARY = {
+    "android-background-work": {"data-impl", "test-engineer"},
+    "android-inspect-project": {"android-architect"},
+    "coroutines-patterns": {"data-impl", "android-code-fixer", "unit-test-writer"},
+    "ci-cd-and-automation": {"android-build-resolver"},
+    "documentation-and-adrs": {"feature-planner"},
+    "kotlin-api-design": {"android-developer", "android-reviewer"},
+    "localization-patterns": {"ui-test-writer", "test-engineer"},
+    "observability-and-instrumentation": {"android-developer", "android-security-reviewer"},
+    "offline-first": {"android-architect", "test-engineer"},
+    "adaptive": {"device-form-factor-reviewer", "test-engineer"},
+    "navigation": {"ui-impl", "feature-planner", "ui-test-writer"},
+    "platform": {"android-build-resolver", "android-security-reviewer",
+                 "device-form-factor-reviewer"},
+}
+LOCKED_DOWNSTREAM = {
+    "android-architect": ["feature-planner"],
+    "android-build-resolver": ["android-code-fixer", "android-release-engineer"],
+    "android-code-fixer": ["test-engineer", "android-reviewer"],
+    "android-developer": ["unit-test-writer", "android-reviewer"],
+    "android-release-engineer": [],
+    "android-reviewer": ["android-security-reviewer", "mobile-performance-reviewer"],
+    "android-security-reviewer": [],
+    "data-impl": ["wiring-impl", "unit-test-writer"],
+    "device-form-factor-reviewer": ["ui-impl", "test-engineer"],
+    "feature-planner": [],
+    "mobile-performance-reviewer": [],
+    "room-migration-planner": ["data-impl", "unit-test-writer"],
+    "test-engineer": [],
+    "ui-impl": ["ui-test-writer", "wiring-impl"],
+    "ui-test-writer": ["test-engineer"],
+    "unit-test-writer": ["test-engineer"],
+    "wiring-impl": ["test-engineer", "android-reviewer"],
+}
+
+
+def wiring_documents():
+    document, routing = documents()
+    return registry.load_wiring(ROOT), document, routing
+
+
+def skill_record(wiring, name):
+    return next(r for r in wiring["skills"] if r["skill"] == name)
+
+
+def agent_record(wiring, name):
+    return next(r for r in wiring["agents"] if r["agent"] == name)
+
+
+def consumer(route):
+    return route.get("agent", route.get("workflow"))
+
+
+class WiringCatalogCase(unittest.TestCase):
+    """The content of catalog/agent-wiring.v1.json and the shared reader."""
+
+    def setUp(self):
+        self.wiring, self.document, self.routing = wiring_documents()
+        self.catalog = registry.Wiring(self.wiring, self.document, self.routing)
+
+    def problems(self, change=None):
+        wiring = copy.deepcopy(self.wiring)
+        if change is not None:
+            change(wiring)
+        return registry.check_wiring(wiring, self.document, self.routing,
+                                     lambda relative: (ROOT / relative).is_file())
+
+    def assert_code(self, code, change, text=None):
+        found = self.problems(change)
+        self.assertIn(code, {p.code for p in found}, found)
+        if text is not None:
+            self.assertTrue(any(text in p.message for p in found if p.code == code), found)
+
+    def test_real_catalog_is_valid(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_all_canonical_skills_and_agents_are_recorded_once(self):
+        assets = registry.canonical_assets(self.document)
+        skills = sorted(n for k, n in assets if k == "skill")
+        agents = sorted(n for k, n in assets if k == "agent")
+        self.assertEqual((len(skills), len(agents)), (47, 17))
+        self.assertEqual([r["skill"] for r in self.wiring["skills"]], skills)
+        self.assertEqual([r["agent"] for r in self.wiring["agents"]], agents)
+        on_disk = sorted([p.parent.name for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md")]
+                         + [p.parent.name for p in (ROOT / "packs").glob("*/skills/*/SKILL.md")])
+        self.assertEqual(skills, on_disk)
+        self.assertEqual(agents, sorted(BASELINE_PRELOADS))
+
+    def test_preloads_are_the_baseline_plus_exactly_the_five_dec03_additions(self):
+        for agent, before in sorted(BASELINE_PRELOADS.items()):
+            expected = set(before) | ({DEC03_PRELOADS[agent]} if agent in DEC03_PRELOADS
+                                      else set())
+            with self.subTest(agent=agent):
+                self.assertEqual(set(self.catalog.preloads(agent)), expected)
+        added = {(a, s) for a in BASELINE_PRELOADS for s in self.catalog.preloads(a)
+                 if s not in BASELINE_PRELOADS[a]}
+        self.assertEqual(added, set(DEC03_PRELOADS.items()))
+
+    def test_every_skill_has_one_primary_route_and_no_orphan(self):
+        for name in self.catalog.skills:
+            with self.subTest(skill=name):
+                routes = self.catalog.routes(name)
+                self.assertEqual(routes[0], self.catalog.primary(name))
+                consumers = [consumer(r) for r in routes]
+                self.assertEqual(len(consumers), len(set(consumers)))
+        for skill, (owner, mode) in LOCKED_PRIMARY.items():
+            with self.subTest(skill=skill):
+                primary = self.catalog.primary(skill)
+                self.assertEqual((consumer(primary), primary["mode"]), (owner, mode))
+        for agent, skill in DEC03_PRELOADS.items():
+            self.assertEqual(self.catalog.primary(skill), {"agent": agent, "mode": "preloaded"})
+
+    def test_locked_secondary_consumers_are_conditional(self):
+        for skill, expected in LOCKED_SECONDARY.items():
+            with self.subTest(skill=skill):
+                secondary = self.catalog.routes(skill)[1:]
+                self.assertEqual({r["agent"] for r in secondary}, expected)
+                self.assertEqual({r["mode"] for r in secondary}, {"conditional"})
+        locked = set(LOCKED_SECONDARY)
+        for name in self.catalog.skills:
+            if name not in locked:
+                for route in self.catalog.routes(name)[1:]:
+                    with self.subTest(skill=name, route=route):
+                        # Only a skill several agents already preloaded has
+                        # another secondary route: the extra preload itself.
+                        self.assertEqual(route["mode"], "preloaded")
+                        self.assertIn(name, BASELINE_PRELOADS[route["agent"]])
+
+    def test_downstream_recommendations_match_the_matrix(self):
+        for agent, expected in LOCKED_DOWNSTREAM.items():
+            with self.subTest(agent=agent):
+                self.assertEqual(self.catalog.downstream(agent), expected)
+                self.assertIn(self.catalog.output_kind(agent), registry.OUTPUT_KINDS)
+        # Cycles are allowed: they are coordinator-mediated recommendations.
+        self.assertIn("android-reviewer", self.catalog.downstream("android-code-fixer"))
+
+    def test_catalog_repeats_no_inventory_metadata(self):
+        text = (ROOT / registry.WIRING_PATH).read_text(encoding="utf-8")
+        for word in ('"summary"', '"aliases"', '"description"', '"tools"', '"pack"',
+                     '"permissions"', '"asset_path"'):
+            self.assertNotIn(word, text)
+
+    def test_exceptions_are_empty_and_lookups_work(self):
+        self.assertEqual(self.wiring["exceptions"], [])
+        self.assertIsNone(self.catalog.exception("ui-impl", "AAT-STRUCT-133"))
+        self.assertEqual(self.catalog.skills_of("android-architect", "conditional"),
+                         ["android-inspect-project", "documentation-and-adrs",
+                          "expect-actual", "kotlin-api-design", "ml-kit-genai-decision",
+                          "offline-first"])
+
+    def test_from_root_and_a_visualizer_need_only_the_catalog_and_inventory(self):
+        loaded = registry.Wiring.from_root(ROOT)
+        self.assertEqual(loaded.skills, self.catalog.skills)
+        # A consumer resolves descriptions through the inventory by name.
+        assets = registry.canonical_assets(self.document)
+        for name in loaded.skills:
+            self.assertTrue(assets[("skill", name)]["summary"])
+        for name in loaded.agents:
+            self.assertTrue(assets[("agent", name)]["summary"])
+
+    def test_registry_wiring_resolves_aliases_ids_and_former_names(self):
+        reg = build()
+        alias = reg.wiring("and-code-fixer", self.catalog)
+        self.assertEqual((alias["name"], alias["matched_by"]), ("android-code-fixer", "alias"))
+        self.assertIn("alias", alias["notice"])
+        self.assertEqual(alias["downstream"], ["test-engineer", "android-reviewer"])
+        self.assertEqual(reg.wiring("android-inspector", self.catalog)["primary"],
+                         {"workflow": "project-inspection", "mode": "workflow"})
+        by_id = reg.wiring("AG-013", self.catalog)
+        self.assertIn("modularization", by_id["preloads"])
+        former = reg.wiring("06-architecture", self.catalog)
+        self.assertEqual((former["name"], former["matched_by"]),
+                         ("android-architect", "consolidation"))
+        plugin = reg.wiring("agent-toolkit-for-android:navigation", self.catalog)
+        self.assertEqual(plugin["primary"], {"agent": "wiring-impl", "mode": "preloaded"})
+        with self.assertRaises(KeyError):
+            reg.wiring("no-such-capability", self.catalog)
+        with self.assertRaises(KeyError):
+            reg.wiring("REF-001", self.catalog)
+        self.assertEqual(build().wiring("orchestrate")["primary"]["workflow"],
+                         "main-session-orchestration")
+
+    def test_wiring_refuses_an_invalid_catalog(self):
+        broken = copy.deepcopy(self.wiring)
+        broken["skills"].pop()
+        with self.assertRaises(registry.RegistryError):
+            registry.Wiring(broken, self.document, self.routing)
+
+    def test_shape_problems_are_schema(self):
+        for change in (lambda w: w.pop("agents"), lambda w: w.update(tool="x"),
+                       lambda w: w.update(schema_version=True),
+                       lambda w: w["skills"][0].update(primary={"agent": "ui-impl"}),
+                       lambda w: w["skills"][0].update(secondary={}),
+                       lambda w: w["agents"][0].update(recommendedDownstream=["a", "a"]),
+                       lambda w: w["skills"].append(["not", "an", "object"])):
+            self.assert_code("schema", change)
+        self.assertEqual(registry.check_wiring([], self.document)[0].code, "schema")
+
+    def test_missing_route_and_duplicate_records(self):
+        def drop(name):
+            return lambda w: w["skills"].remove(skill_record(w, name))
+        self.assert_code("route", drop("material3"), "'material3' has no primary")
+        self.assert_code("route", lambda w: w["skills"].append(
+            copy.deepcopy(skill_record(w, "room"))), "also recorded")
+        self.assert_code("route", lambda w: w["agents"].append(
+            copy.deepcopy(agent_record(w, "ui-impl"))), "also recorded")
+        self.assert_code("route", lambda w: w["agents"].remove(agent_record(w, "ui-impl")),
+                         "'ui-impl' has no record")
+        self.assert_code("route", lambda w: skill_record(w, "room")["secondary"].append(
+            {"agent": "data-impl", "mode": "conditional"}), "one route per consumer")
+
+    def test_unknown_identifiers_modes_and_entry_points(self):
+        def primary(value):
+            return lambda w: skill_record(w, "material3").update(primary=value)
+        self.assert_code("reference", primary({"agent": "ui-wizard", "mode": "conditional"}),
+                         "not a canonical agent")
+        self.assert_code("reference", primary({"agent": "ui-impl", "mode": "always"}),
+                         "consumption mode")
+        self.assert_code("reference", primary({"agent": "ui-impl", "mode": "workflow"}),
+                         "consumption mode")
+        self.assert_code("reference", primary({"workflow": "nightly", "mode": "workflow"}),
+                         "not supported")
+        self.assert_code("reference", primary({"workflow": "project-inspection",
+                                               "mode": "conditional"}), "mode 'workflow'")
+        self.assert_code("reference", lambda w: skill_record(w, "material3").update(
+            skill="material-you"), "not a canonical skill")
+        self.assert_code("reference", lambda w: agent_record(w, "ui-impl")[
+            "recommendedDownstream"].append("ui-wizard"), "recommended downstream agent")
+        self.assert_code("reference", lambda w: agent_record(w, "ui-impl")[
+            "recommendedDownstream"].append("ui-impl"), "recommends itself")
+        # An alias is not a canonical name, and the message names the owner.
+        self.assert_code("reference", lambda w: skill_record(w, "android-inspect-project")[
+            "secondary"][0].update(agent="06-architecture"), "'android-architect'")
+        self.assert_code("reference", lambda w: w["exceptions"].append(
+            {"agent": "ui-wizard", "rule": "AAT-STRUCT-133",
+             "decision": "docs/decisions/002-contract-driven-specialist-orchestration.md",
+             "reason": "r"}), "not a canonical agent")
+
+    def test_exception_records(self):
+        record = {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                  "decision": "docs/decisions/002-contract-driven-specialist-orchestration.md",
+                  "reason": "reviewed"}
+        self.assertEqual(self.problems(lambda w: w["exceptions"].append(dict(record))), [])
+        self.assert_code("schema", lambda w: w["exceptions"].extend([dict(record),
+                                                                     dict(record)]),
+                         "already has an exception")
+        self.assert_code("schema", lambda w: w["exceptions"].append(
+            dict(record, decision="docs/decisions/999-missing.md")), "does not exist")
+        self.assert_code("schema", lambda w: w["exceptions"].append(
+            dict(record, rule="AAT-STRUCT-131")), "may lift only")
+
+    def test_without_an_inventory_the_inventory_independent_checks_still_run(self):
+        def problems(change=None):
+            wiring = copy.deepcopy(self.wiring)
+            if change is not None:
+                change(wiring)
+            return registry.check_wiring(wiring, None, self.routing,
+                                         lambda relative: (ROOT / relative).is_file())
+
+        self.assertEqual(problems(), [])
+        # Names are not judged without the inventory.
+        self.assertEqual(problems(lambda w: skill_record(w, "material3").update(
+            primary={"agent": "theme-wizard", "mode": "conditional"})), [])
+        cases = [
+            (lambda w: skill_record(w, "material3").update(
+                primary={"agent": "ui-impl", "mode": "workflow"}),
+             "reference", "consumption mode 'workflow'"),
+            (lambda w: skill_record(w, "orchestrate").update(
+                primary={"workflow": "slack-bot", "mode": "workflow"}),
+             "reference", "not supported"),
+            (lambda w: skill_record(w, "orchestrate").update(
+                primary={"workflow": "project-inspection", "mode": "preloaded"}),
+             "reference", "mode 'workflow'"),
+            (lambda w: w["skills"].append(dict(skill_record(w, "testing"))),
+             "route", "also recorded"),
+            (lambda w: w["exceptions"].append(
+                {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                 "decision": "docs/decisions/999-missing.md", "reason": "r"}),
+             "schema", "does not exist"),
+        ]
+        for change, code, text in cases:
+            with self.subTest(text=text):
+                found = problems(change)
+                self.assertTrue(any(p.code == code and text in p.message for p in found),
+                                found)
+
+    def test_an_invalid_exception_lifts_nothing(self):
+        wiring = copy.deepcopy(self.wiring)
+        wiring["exceptions"] = [
+            {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+             "decision": "docs/decisions/002-contract-driven-specialist-orchestration.md",
+             "reason": "r"},
+            {"agent": "android-code-fixer", "rule": "AAT-STRUCT-132",
+             "decision": "docs/decisions/999-missing.md", "reason": "r"}]
+        found = registry.check_wiring(wiring, self.document, self.routing,
+                                      lambda relative: (ROOT / relative).is_file())
+        self.assertEqual(registry.wiring_exceptions(wiring, found),
+                         {("ui-impl", "AAT-STRUCT-133")})
+
+    def test_from_root_requires_the_decision_record_of_an_exception(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shutil.copytree(ROOT / "catalog", root / "catalog")
+            wiring_file = root / registry.WIRING_PATH
+            data = json.loads(wiring_file.read_text(encoding="utf-8"))
+            decision = "docs/decisions/002-contract-driven-specialist-orchestration.md"
+            data["exceptions"].append({"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                                       "decision": decision, "reason": "reviewed"})
+            wiring_file.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(registry.RegistryError) as raised:
+                registry.Wiring.from_root(root)
+            self.assertIn("does not exist", str(raised.exception))
+            # A copy that ships the record beside the catalog reads normally.
+            (root / decision).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / decision, root / decision)
+            catalog = registry.Wiring.from_root(root)
+            self.assertIsNotNone(catalog.exception("ui-impl", "AAT-STRUCT-133"))
+        # The real toolkit root, which an installed plugin copies whole.
+        self.assertEqual(registry.Wiring.from_root(ROOT).skills, self.catalog.skills)
+
+    def test_pack_and_platform_boundaries(self):
+        self.assert_code("boundary", lambda w: skill_record(w, "wear-compose-m3")[
+            "secondary"].append({"agent": "ui-impl", "mode": "conditional"}),
+            "core agent 'ui-impl' cannot consume")
+        self.assert_code("boundary", lambda w: skill_record(w, "wear-compose-m3").update(
+            primary={"workflow": "project-inspection", "mode": "workflow"}), "workflow route")
+        self.assert_code("boundary", lambda w: skill_record(w, "adaptive").update(
+            primary={"agent": "device-form-factor-reviewer", "mode": "conditional"},
+            secondary=[{"agent": "ui-impl", "mode": "conditional"}]), "primary route")
+        self.assert_code("boundary", lambda w: agent_record(w, "ui-impl")[
+            "recommendedDownstream"].append("device-form-factor-reviewer"), "optional pack")
+        routing = copy.deepcopy(self.routing)
+        material3 = next(e["id"] for e in self.document["capabilities"]
+                         if e["canonical_name"] == "material3")
+        routing["capability_platforms"][material3] = ["ios"]
+        found = registry.check_wiring(self.wiring, self.document, routing)
+        self.assertEqual([p.code for p in found], ["boundary"])
+        self.assertIn("not an Android capability", found[0].message)
+
+    def test_disabled_pack_is_not_required_by_core_agents(self):
+        pack_skills = {"wear-compose-m3", "glance-canonical-layouts",
+                       "leanback-to-compose-tv-migration", "projected-hardware"}
+        for agent in self.catalog.agents:
+            if agent == "device-form-factor-reviewer":
+                continue
+            with self.subTest(agent=agent):
+                self.assertFalse(set(self.catalog.skills_of(agent)) & pack_skills)
+                self.assertNotIn("device-form-factor-reviewer", self.catalog.downstream(agent))
+        for name in self.catalog.skills:
+            if name not in pack_skills:
+                self.assertNotEqual(self.catalog.primary(name).get("agent"),
+                                    "device-form-factor-reviewer")
+
+
+class WiringValidatorCase(ValidatorCase):
+    """AAT-STRUCT-126 to AAT-STRUCT-128 and 130 through the validator; the
+    preload and budget rules are in test_validate_toolkit.WiringRulesCase."""
+
+    def wiring(self, change):
+        path = self.fixture / registry.WIRING_PATH
+        data = json.loads(path.read_text(encoding="utf-8"))
+        change(data)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def test_missing_and_malformed_catalogs(self):
+        os.remove(self.fixture / registry.WIRING_PATH)
+        self.assert_rule("AAT-STRUCT-126", "the file is missing")
+        (self.fixture / registry.WIRING_PATH).write_text('{"tool": 1, "tool": 2}',
+                                                       encoding="utf-8")
+        self.assert_rule("AAT-STRUCT-126", "duplicate JSON object key")
+        (self.fixture / registry.WIRING_PATH).write_text("[]", encoding="utf-8")
+        self.assert_rule("AAT-STRUCT-126", "must be a JSON object")
+
+    def test_schema_violation(self):
+        self.wiring(lambda w: w.update(schema_version=2))
+        self.assert_rule("AAT-STRUCT-126", "schema_version must be 1")
+
+    def test_missing_primary_route(self):
+        self.wiring(lambda w: w["skills"].remove(skill_record(w, "mobile-memory")))
+        self.assert_rule("AAT-STRUCT-127", "'mobile-memory' has no primary")
+
+    def test_unknown_reference(self):
+        self.wiring(lambda w: skill_record(w, "orchestrate").update(
+            primary={"workflow": "slack-bot", "mode": "workflow"}))
+        self.assert_rule("AAT-STRUCT-128", "not supported")
+
+    def test_pack_boundary(self):
+        self.wiring(lambda w: skill_record(w, "projected-hardware")["secondary"].append(
+            {"agent": "android-developer", "mode": "conditional"}))
+        self.assert_rule("AAT-STRUCT-130", "cannot consume")
 
 
 # The Android CLI subcommands and flags documented on developer.android.com

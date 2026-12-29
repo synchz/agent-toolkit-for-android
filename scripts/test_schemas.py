@@ -29,13 +29,15 @@ sys.path.insert(0, str(SCRIPTS))
 import aat  # noqa: E402
 import validate_toolkit  # noqa: E402
 from test_aat import CliBase, UNTESTED  # noqa: E402
-from test_validate_toolkit import HAS_GIT, scrubbed_git_environ  # noqa: E402
+from test_validate_toolkit import (  # noqa: E402
+    BUDGET_WARNING_PATHS, HAS_GIT, scrubbed_git_environ, without_budget_warnings)
 
 SCHEMAS = ROOT / "schemas"
 REPORT = "validation-report.v1.schema.json"
 DOCTOR = "doctor-report.v1.schema.json"
 PROFILE = "project-profile.v1.schema.json"
 INVENTORY = "capability-inventory.v1.schema.json"  # an input; see test_inventory.py
+WIRING = "agent-wiring.v1.schema.json"  # an input; see WiringSchemaCase
 CLARIFICATION = "clarification.v1.schema.json"  # a record; see test_contracts.py
 SCHEMA_FILES = {"report": REPORT, "doctor": DOCTOR, "profile": PROFILE}  # by name prefix
 VALID = SCHEMAS / "examples" / "valid"
@@ -180,9 +182,11 @@ def json_equal(a, b):
 
 
 # The regular expression subset on which Python and ECMA-262 agree once "$" is
-# translated. Anything else (escapes, groups, ".") is refused, not guessed.
+# translated. A "." is accepted only inside a character class, where it is a
+# literal in both. Anything else (escapes, groups, a bare ".") is refused, not
+# guessed.
 PATTERN_TOKEN = re.compile(
-    r"(?:\[\^?[A-Za-z0-9/_-]+\]|[A-Za-z0-9/_-])(?:(?:\{[0-9]+\}|[*+?])(?![*+?{]))?"
+    r"(?:\[\^?[A-Za-z0-9/_.-]+\]|[A-Za-z0-9/_-])(?:(?:\{[0-9]+\}|[*+?])(?![*+?{]))?"
     r"|[\^$]")
 
 
@@ -224,6 +228,10 @@ def _schemas(value):
     return isinstance(value, dict)
 
 
+def _alternatives(value):
+    return isinstance(value, list) and value != [] and all(map(_schemas, value))
+
+
 # Every supported keyword with the check of its value.
 KEYWORDS = {
     "$schema": lambda v: v == DIALECT,
@@ -242,6 +250,7 @@ KEYWORDS = {
     "pattern": _text,
     "$defs": _schemas,
     "$ref": _text,
+    "oneOf": _alternatives,
 }
 
 
@@ -285,6 +294,8 @@ def check_schema(schema, root=None):
             check_schema(child, root)
     if "items" in schema:
         check_schema(schema["items"], root)
+    for child in schema.get("oneOf", ()):
+        check_schema(child, root)
 
 
 def evaluate(schema, instance):
@@ -299,6 +310,10 @@ def _failures(root, schema, value, at):
 
     if "$ref" in schema:
         yield from _failures(root, resolve(root, schema["$ref"]), value, at)
+    if "oneOf" in schema and sum(
+            not any(True for _ in _failures(root, child, value, at))
+            for child in schema["oneOf"]) != 1:
+        yield failed("oneOf")
     if "type" in schema and not TYPES[schema["type"]](value):
         yield failed("type")
     if "const" in schema and not json_equal(schema["const"], value):
@@ -553,6 +568,25 @@ class EvaluatorCase(unittest.TestCase):
         self.assertEqual(evaluate(schema, 2), {("(root)", "minimum")})
         self.assertEqual(evaluate(schema, "x"), {("(root)", "type")})
 
+    def test_one_of_needs_exactly_one_passing_alternative(self):
+        schema = minimal(oneOf=[{"type": "string"}, {"type": "string", "minLength": 2},
+                                {"type": "integer"}])
+        self.assertEqual(evaluate(schema, 1), set())
+        self.assertEqual(evaluate(schema, "a"), set())
+        self.assertEqual(evaluate(schema, "ab"), {("(root)", "oneOf")})
+        self.assertEqual(evaluate(schema, True), {("(root)", "oneOf")})
+        # A failure inside an alternative is reported only as oneOf.
+        nested = minimal(properties={"r": {"oneOf": [{"type": "object", "required": ["a"],
+                                                       "properties": {"a": {}}}]}})
+        self.assertEqual(evaluate(nested, {"r": {}}), {("r", "oneOf")})
+
+    def test_dot_is_accepted_only_inside_a_character_class(self):
+        self.assertEqual(evaluate(minimal(type="string", pattern="^a[.]md$"), "a.md"), set())
+        self.assertEqual(evaluate(minimal(type="string", pattern="^a[.]md$"), "axmd"),
+                         {("(root)", "pattern")})
+        with self.assertRaises(SchemaError):
+            evaluate(minimal(pattern="a.md"), "a.md")
+
     def test_unsupported_schemas_fail_closed(self):
         self.assertEqual(evaluate(minimal(), {}), set())
         bad = [
@@ -577,6 +611,8 @@ class EvaluatorCase(unittest.TestCase):
             minimal(**{"$defs": {"a": {"$ref": "#/$defs/a"}}}),
             minimal(**{"$defs": {"a": {"$ref": "#/$defs/b"},
                                  "b": {"$ref": "#/$defs/a"}}}),
+            minimal(oneOf=[]), minimal(oneOf={}), minimal(oneOf=[True]),
+            minimal(oneOf=[{"not": {}}]),
         ]
         bad += [minimal(pattern=p) for p in (
             "\\d", "(a)", "a|b", ".", "[", "[]a]", "[^]", "a++", "a{2}+", "a??",
@@ -639,7 +675,8 @@ class SchemaFilesCase(unittest.TestCase):
 
     def test_schema_directory_holds_exactly_the_known_schemas(self):
         self.assertEqual(sorted(p.name for p in SCHEMAS.iterdir()),
-                         sorted([REPORT, DOCTOR, PROFILE, INVENTORY, "examples", "records"]))
+                         sorted([REPORT, DOCTOR, PROFILE, INVENTORY, WIRING, "examples",
+                                 "records"]))
         self.assertEqual(sorted(p.name for p in (SCHEMAS / "examples").iterdir()),
                          ["invalid", "valid"])
 
@@ -959,11 +996,14 @@ class ConformanceCase(CliBase):
 
     def pass_warn_fail(self, file_set):
         values = {"severity": set(), "source": set()}
+        # A copy of the repository carries only its known budget warnings.
+        known = len(BUDGET_WARNING_PATHS)
         document = self.report(0, file_set)
-        self.assertEqual(document["diagnostics"], [])
+        self.assertEqual(without_budget_warnings(document["diagnostics"]), [])
+        self.assertEqual(document["summary"], {"errors": 0, "warnings": known})
         self.add_warning()
         document = self.report(0, file_set)
-        self.assertEqual(document["summary"], {"errors": 0, "warnings": 1})
+        self.assertEqual(document["summary"], {"errors": 0, "warnings": known + 1})
         self.add_errors()
         document = self.report(1, file_set)
         for found in document["diagnostics"]:
@@ -1072,6 +1112,139 @@ class ConformanceCase(CliBase):
             self.assertEqual((done.returncode, done.stdout), (2, b""))
             with self.assertRaises(ValueError):
                 self.conform("report", done.returncode, done.stdout)
+
+
+class WiringSchemaCase(unittest.TestCase):
+    """schemas/agent-wiring.v1.schema.json, the wiring catalog and the shape
+    rules of scripts/registry.py say the same thing (AAT-STRUCT-126)."""
+
+    def setUp(self):
+        import registry
+        self.registry = registry
+        self.schema = load(SCHEMAS / WIRING)
+        self.catalog = load(ROOT / registry.WIRING_PATH)
+
+    def test_schema_is_valid_and_closed(self):
+        check_schema(self.schema)
+        closed = 0
+        for at, schema in objects_in(self.schema):
+            if schema.get("type") == "object":
+                closed += 1
+                with self.subTest(at=location(at)):
+                    self.assertIs(schema["additionalProperties"], False)
+                    self.assertEqual(sorted(schema["required"]), sorted(schema["properties"]))
+        self.assertEqual(closed, 6)
+
+    def test_constants_match_the_registry(self):
+        defs, reg = self.schema["$defs"], self.registry
+        self.assertEqual(tuple(self.schema["required"]), reg.WIRING_KEYS)
+        self.assertEqual(self.schema["properties"]["schema_version"]["const"],
+                         reg.SCHEMA_VERSION)
+        self.assertEqual(self.schema["properties"]["tool"]["const"], reg.TOOL)
+        self.assertEqual(tuple(defs["skill"]["required"]), reg.WIRING_SKILL_KEYS)
+        self.assertEqual(tuple(defs["agent"]["required"]), reg.WIRING_AGENT_KEYS)
+        self.assertEqual(tuple(defs["exception"]["required"]), reg.WIRING_EXCEPTION_KEYS)
+        self.assertEqual(tuple(defs["agentRoute"]["required"]), reg.AGENT_ROUTE_KEYS)
+        self.assertEqual(tuple(defs["workflowRoute"]["required"]), reg.WORKFLOW_ROUTE_KEYS)
+        self.assertEqual(tuple(defs["agentRoute"]["properties"]["mode"]["enum"]),
+                         reg.AGENT_MODES)
+        self.assertEqual(defs["workflowRoute"]["properties"]["mode"]["const"], "workflow")
+        self.assertEqual(tuple(defs["workflowRoute"]["properties"]["workflow"]["enum"]),
+                         reg.WORKFLOW_ENTRY_POINTS)
+        self.assertEqual(tuple(defs["agent"]["properties"]["outputKind"]["enum"]),
+                         reg.OUTPUT_KINDS)
+        self.assertEqual(tuple(defs["exception"]["properties"]["rule"]["enum"]),
+                         reg.EXCEPTION_RULES)
+        self.assertEqual(set(reg.AGENT_MODES) | {"workflow"}, set(reg.CONSUMPTION_MODES))
+
+    def test_catalog_conforms(self):
+        self.assertEqual(evaluate(self.schema, self.catalog), set())
+        self.assertEqual(self.registry.wiring_shape_problems(self.catalog), [])
+
+    def mutations(self):
+        """(name, change, expected schema failures) of shape-invalid catalogs."""
+        def route(**value):
+            return lambda d: d["skills"][0].update(primary=value)
+        yield ("version", lambda d: d.update(schema_version=2), {("schema_version", "const")})
+        yield ("tool", lambda d: d.update(tool="android-agent-toolkit"), {("tool", "const")})
+        yield ("unknown field", lambda d: d.update(extra=[]),
+               {("(root)", "additionalProperties")})
+        yield ("missing field", lambda d: d.pop("exceptions"), {("(root)", "required")})
+        yield ("no skills", lambda d: d.update(skills=[]), {("skills", "minItems")})
+        yield ("missing secondary", lambda d: d["skills"][0].pop("secondary"),
+               {("skills/0", "required")})
+        yield ("agent and workflow", route(agent="ui-impl", workflow="project-inspection",
+                                           mode="workflow"), {("skills/0/primary", "oneOf")})
+        yield ("unknown mode", route(agent="ui-impl", mode="always"),
+               {("skills/0/primary", "oneOf")})
+        yield ("workflow mode on an agent", route(agent="ui-impl", mode="workflow"),
+               {("skills/0/primary", "oneOf")})
+        yield ("agent mode on a workflow", route(workflow="project-inspection",
+                                                 mode="conditional"),
+               {("skills/0/primary", "oneOf")})
+        yield ("unknown workflow", route(workflow="nightly-build", mode="workflow"),
+               {("skills/0/primary", "oneOf")})
+        yield ("output kind", lambda d: d["agents"][0].update(outputKind="essay"),
+               {("agents/0/outputKind", "enum")})
+        yield ("downstream name", lambda d: d["agents"][0].update(
+            recommendedDownstream=["Feature-Planner"]),
+            {("agents/0/recommendedDownstream/0", "pattern")})
+        exception = {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                     "decision": "docs/decisions/002-x.md", "reason": "measured"}
+        yield ("exception rule", lambda d: d.update(exceptions=[dict(exception,
+                                                                     rule="AAT-STRUCT-129")]),
+               {("exceptions/0/rule", "enum")})
+        yield ("exception decision", lambda d: d.update(exceptions=[dict(
+            exception, decision="notes/why.txt")]), {("exceptions/0/decision", "pattern")})
+        yield ("exception reason", lambda d: d.update(exceptions=[dict(exception, reason="")]),
+               {("exceptions/0/reason", "minLength")})
+
+    # The schema enumerates modes and workflow entry points for readers of
+    # the file; the validator reports those two as AAT-STRUCT-128 (reference)
+    # instead of AAT-STRUCT-126, so the message can name what is unknown.
+    REFERENCE_CASES = {"unknown mode", "workflow mode on an agent", "agent mode on a workflow",
+                       "unknown workflow"}
+
+    def test_invalid_catalogs_fail_in_the_schema_and_the_registry(self):
+        import inventory
+        document_ = inventory.load(ROOT / inventory.CATALOG_PATH)
+        seen = set()
+        for name, change, expected in self.mutations():
+            seen.add(name)
+            document = copy.deepcopy(self.catalog)
+            change(document)
+            with self.subTest(case=name):
+                self.assertEqual(evaluate(self.schema, document), expected)
+                shape = self.registry.wiring_shape_problems(document)
+                if name in self.REFERENCE_CASES:
+                    self.assertEqual(shape, [])
+                    codes = {p.code for p in self.registry.check_wiring(document, document_)}
+                    self.assertIn("reference", codes)
+                else:
+                    self.assertNotEqual(shape, [])
+        self.assertLessEqual(self.REFERENCE_CASES, seen)
+
+    def test_a_valid_exception_passes_both(self):
+        document = copy.deepcopy(self.catalog)
+        document["exceptions"] = [{"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                                   "decision": "docs/decisions/002-x.md", "reason": "r"}]
+        self.assertEqual(evaluate(self.schema, document), set())
+        self.assertEqual(self.registry.wiring_shape_problems(document), [])
+
+    def test_documented_in_the_schema_page(self):
+        text = SCHEMAS_DOC.read_text(encoding="utf-8")
+        heading = "\n## Agent wiring catalog\n"
+        self.assertEqual(text.count(heading), 1)
+        section = text.split(heading)[1].split("\n## ")[0]
+        wanted = {"schemas/" + WIRING, self.registry.WIRING_PATH}
+        for _, schema in objects_in(self.schema):
+            if schema.get("type") == "object":
+                wanted.update(schema["required"])
+            if isinstance(schema.get("enum"), list):
+                wanted.update(schema["enum"])
+        for token in sorted(wanted):
+            with self.subTest(token=token):
+                self.assertIn("`%s`" % token, section)
 
 
 class DocumentationCase(unittest.TestCase):

@@ -18,6 +18,11 @@ capability is selected:
                                           legacy plugin name
     catalog/discovery-benchmark.v1.json   labeled prompts for the benchmark
 
+and, through load_wiring(), Wiring and Registry.wiring(), the agent wiring
+catalog, catalog/agent-wiring.v1.json: the consumption route of every
+canonical skill and the recommended downstream specialists of every canonical
+agent. check_wiring() holds its rules; the validator applies them.
+
 Search, browse and resolve return short routing summaries built from those
 files only. The instructions of a capability (its SKILL.md or agent file and
 the names of its supporting files) are read only by select(), after an
@@ -773,6 +778,40 @@ class Registry:
                        "message": None})
         return detail
 
+    # -- wiring -------------------------------------------------------------
+
+    def wiring(self, name, catalog=None):
+        """The wiring of one agent or skill chosen by name, alias or ID.
+
+        catalog is a Wiring; without it the catalog is loaded from the root.
+        An alias or consolidated ID resolves to its canonical asset first and
+        the notice says so. Raises KeyError when nothing matches or the match
+        has no wiring record (a reference document, or a planned entry).
+        """
+        resolution = self.resolve(name)
+        if resolution is None:
+            raise KeyError(name)
+        entry = resolution.entry
+        asset = asset_name(entry) if _is_installed(entry) else None
+        if catalog is None:
+            if self.root is None:
+                raise RegistryError("no toolkit root to read the wiring catalog from",
+                                    "unreadable")
+            catalog = Wiring.from_root(self.root)
+        detail = {"id": entry["id"], "kind": entry["kind"], "name": asset,
+                  "pack": entry["pack"], "notice": resolution.notice,
+                  "matched_by": resolution.matched_by}
+        if entry["kind"] == "skill" and asset in catalog.skills:
+            detail.update(primary=catalog.primary(asset), routes=catalog.routes(asset))
+            return detail
+        if entry["kind"] == "agent" and asset in catalog.agents:
+            detail.update(preloads=catalog.preloads(asset),
+                          conditional=catalog.skills_of(asset, "conditional"),
+                          downstream=catalog.downstream(asset),
+                          outputKind=catalog.output_kind(asset))
+            return detail
+        raise KeyError(name)
+
     # -- benchmark ----------------------------------------------------------
 
     def benchmark(self, dataset, k=None):
@@ -796,6 +835,443 @@ class Registry:
         threshold = float(dataset.get("threshold", 0.9))
         return {"prompts": len(rows), "k": k, "top1": round(top1, 4), "topk": round(topk, 4),
                 "threshold": threshold, "passed": topk >= threshold, "rows": rows}
+
+
+# The agent wiring catalog
+#
+# catalog/agent-wiring.v1.json holds the consumption routes of every canonical
+# skill and the recommended downstream specialists of every canonical agent.
+# Names in it are canonical asset names (an agent's file stem, a skill's
+# directory name); descriptions, aliases, packs and permissions stay in the
+# inventory, the routing metadata and the pack manifests, so they are never
+# repeated here. check_wiring() returns problems with these codes:
+#
+#     json        the file is not strict JSON
+#     schema      a field is missing, unknown, of the wrong type or malformed
+#     route       a canonical skill has no record or no primary route, a
+#                 canonical agent has no record, or a skill, agent or route
+#                 is recorded twice
+#     reference   a route or recommendation names an unknown agent, skill,
+#                 consumption mode or workflow entry point, or a name that is
+#                 only an alias
+#     boundary    a route or recommendation crosses an optional pack or the
+#                 Android platform boundary
+
+WIRING_PATH = "catalog/agent-wiring.v1.json"
+WIRING_SCHEMA_PATH = "schemas/agent-wiring.v1.schema.json"
+WIRING_KEYS = ("schema_version", "tool", "skills", "agents", "exceptions")
+WIRING_SKILL_KEYS = ("skill", "primary", "secondary")
+WIRING_AGENT_KEYS = ("agent", "outputKind", "recommendedDownstream")
+WIRING_EXCEPTION_KEYS = ("agent", "rule", "decision", "reason")
+AGENT_ROUTE_KEYS = ("agent", "mode")
+WORKFLOW_ROUTE_KEYS = ("workflow", "mode")
+CONSUMPTION_MODES = ("preloaded", "conditional", "workflow")
+AGENT_MODES = ("preloaded", "conditional")
+# Invocation paths of the main session or the control plane that a workflow
+# route may name: the existing project inspection workflow (the
+# android-inspect-project skill and aat inspect), the main-session checkpoint
+# workflow (checkpoints as git commits) and the main-session orchestration
+# workflow (the orchestrate skill, aat orchestrate and aat vibe).
+WORKFLOW_ENTRY_POINTS = ("main-session-checkpoint", "main-session-orchestration",
+                         "project-inspection")
+# Role semantics of an agent's result. They are not separate schemas.
+OUTPUT_KINDS = ("architecture-decision", "build-diagnosis", "fix-proposal",
+                "implementation-result", "migration-plan", "release-readiness",
+                "review-findings", "security-verdict", "task-plan", "test-proposal",
+                "test-strategy")
+# Context limits of permanent preloads (docs/decisions/002). Preloaded content
+# is the UTF-8 byte length of the complete SKILL.md files an agent preloads; a
+# byte count is not a token count.
+PRELOAD_COUNT_LIMIT = 4
+PRELOAD_WARNING_BYTES = 24 * 1024
+PRELOAD_ERROR_BYTES = 32 * 1024
+# Rules an approved exception may lift, and where its decision record lives.
+EXCEPTION_RULES = ("AAT-STRUCT-132", "AAT-STRUCT-133")
+DECISIONS_PREFIX = "docs/decisions/"
+CORE_PACK = "core-android"
+ANDROID_PLATFORM = "android"
+WIRING_NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.ASCII)
+DECISION_RE = re.compile(r"docs/decisions/[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.md", re.ASCII)
+
+
+def load_wiring(root):
+    """The parsed wiring catalog of a toolkit root (RegistryError if it is
+    missing, unreadable or not strict JSON)."""
+    return _load_json(root, WIRING_PATH)
+
+
+def canonical_assets(document):
+    """{(kind, name): entry} of the inventory entries that own an installed
+    agent or skill asset: their canonical name is the asset's name."""
+    found = {}
+    for entry in inventory.select(document) if isinstance(document, dict) else []:
+        if entry.get("kind") not in ("agent", "skill") or not _is_installed(entry):
+            continue
+        name = asset_name(entry)
+        if name is not None and entry.get("canonical_name") == name:
+            found.setdefault((entry["kind"], name), entry)
+    return found
+
+
+def _alias_owners(document):
+    """{(kind, name_key): canonical asset name} for every other name or alias
+    of an installed entry, to explain a wiring name that is only an alias."""
+    found = {}
+    for entry in inventory.select(document) if isinstance(document, dict) else []:
+        owner = asset_name(entry) if _is_installed(entry) else None
+        if owner is None:
+            continue
+        for name in [entry.get("canonical_name")] + list(entry.get("aliases") or []):
+            if isinstance(name, str) and name != owner:
+                found.setdefault((entry.get("kind"), name_key(name)), owner)
+    return found
+
+
+def _route_shape(route, where):
+    """Problems of one route object, or [] when its shape is valid."""
+    if not isinstance(route, dict):
+        return [Problem("schema", where, "a route must be an object")]
+    keys = set(route)
+    if keys not in (set(AGENT_ROUTE_KEYS), set(WORKFLOW_ROUTE_KEYS)):
+        return [Problem("schema", where, "a route holds agent and mode, or workflow and mode")]
+    if not all(isinstance(route[k], str) and route[k].strip() for k in route):
+        return [Problem("schema", where, "route values must be nonblank strings")]
+    return []
+
+
+def _check_shape(wiring):
+    """Schema problems of the wiring catalog, checked before any reference."""
+    if not isinstance(wiring, dict):
+        return [Problem("schema", "(root)", "the wiring catalog must be a JSON object")]
+    found = [Problem("schema", "(root)", "missing field %r" % key)
+             for key in WIRING_KEYS if key not in wiring]
+    found += [Problem("schema", "(root)", "unknown field %r" % key)
+              for key in sorted(set(wiring) - set(WIRING_KEYS))]
+    if found:
+        return found
+    version = wiring["schema_version"]
+    if isinstance(version, bool) or version != SCHEMA_VERSION:
+        found.append(Problem("schema", "(root)", "schema_version must be %d" % SCHEMA_VERSION))
+    if wiring["tool"] != TOOL:
+        found.append(Problem("schema", "(root)", "tool must be %r" % TOOL))
+    for key, fields in (("skills", WIRING_SKILL_KEYS), ("agents", WIRING_AGENT_KEYS),
+                        ("exceptions", WIRING_EXCEPTION_KEYS)):
+        records = wiring[key]
+        if not isinstance(records, list) or (key != "exceptions" and not records):
+            found.append(Problem("schema", key, "%s must be a %slist" % (
+                key, "" if key == "exceptions" else "nonempty ")))
+            continue
+        for index, record in enumerate(records):
+            where = "%s[%d]" % (key, index)
+            if not isinstance(record, dict):
+                found.append(Problem("schema", where, "a record must be an object"))
+                continue
+            found += [Problem("schema", where, "missing field %r" % f)
+                      for f in fields if f not in record]
+            found += [Problem("schema", where, "unknown field %r" % f)
+                      for f in sorted(set(record) - set(fields))]
+            if set(record) != set(fields):
+                continue
+            found += _record_shape(key, record, where)
+    return found
+
+
+def _record_shape(key, record, where):
+    found = []
+    name_field = {"skills": "skill", "agents": "agent", "exceptions": "agent"}[key]
+    name = record[name_field]
+    if not (isinstance(name, str) and WIRING_NAME_RE.fullmatch(name)):
+        found.append(Problem("schema", where, "%s must be lowercase letters, digits and "
+                                              "single hyphens" % name_field))
+    if key == "skills":
+        found += _route_shape(record["primary"], where + ".primary")
+        if not isinstance(record["secondary"], list):
+            found.append(Problem("schema", where + ".secondary", "secondary must be a list"))
+        else:
+            for index, route in enumerate(record["secondary"]):
+                found += _route_shape(route, "%s.secondary[%d]" % (where, index))
+    elif key == "agents":
+        if record["outputKind"] not in OUTPUT_KINDS:
+            found.append(Problem("schema", where, "outputKind must be one of %s"
+                                 % ", ".join(OUTPUT_KINDS)))
+        downstream = record["recommendedDownstream"]
+        if not (isinstance(downstream, list) and all(
+                isinstance(d, str) and WIRING_NAME_RE.fullmatch(d) for d in downstream)):
+            found.append(Problem("schema", where, "recommendedDownstream must be a list of "
+                                                  "agent names"))
+        elif len(set(downstream)) != len(downstream):
+            found.append(Problem("schema", where, "recommendedDownstream names an agent twice"))
+    else:
+        if record["rule"] not in EXCEPTION_RULES:
+            found.append(Problem("schema", where, "an exception may lift only %s"
+                                 % " or ".join(EXCEPTION_RULES)))
+        if not (isinstance(record["decision"], str) and DECISION_RE.fullmatch(record["decision"])):
+            found.append(Problem("schema", where, "decision must be a record under %s"
+                                 % DECISIONS_PREFIX))
+        if not (isinstance(record["reason"], str) and record["reason"].strip()):
+            found.append(Problem("schema", where, "reason must be nonblank text"))
+    return found
+
+
+def check_wiring(wiring, document, routing=None, exists=None):
+    """Every problem of the wiring catalog against the inventory document.
+
+    document may be None when no valid capability inventory is available:
+    the canonical names, missing routes and pack boundaries are then not
+    judged, but the shape, duplicate records and consumers, route modes,
+    workflow entry points, duplicate exceptions and decision records still
+    are. routing, when given, supplies the platforms of each capability for
+    the Android platform boundary; exists(relative), when given, tells
+    whether a decision record named by an exception is a file.
+    """
+    found = _check_shape(wiring)
+    if found:
+        return found
+    inventoried = document is not None
+    assets = canonical_assets(document) if inventoried else {}
+    aliases = _alias_owners(document) if inventoried else {}
+    skills = {name for kind, name in assets if kind == "skill"}
+    agents = {name for kind, name in assets if kind == "agent"}
+
+    def pack_of(kind, name):
+        entry = assets.get((kind, name))
+        return entry.get("pack") if entry else None
+
+    def unknown(kind, name, where, label=None):
+        """True when name is not a canonical asset; without an inventory
+        nothing is judged unknown."""
+        if not inventoried or (kind, name) in assets:
+            return False
+        owner = aliases.get((kind, name_key(name)))
+        text = "%s %r is not a canonical %s" % (label or kind, name, kind)
+        if owner is not None:
+            text += "; it is an alias or former name of %r, use the canonical name" % owner
+        found.append(Problem("reference", where, text))
+        return True
+
+    seen_skills = {}
+    for index, record in enumerate(wiring["skills"]):
+        where = "skills[%d]" % index
+        skill = record["skill"]
+        if skill in seen_skills:
+            found.append(Problem("route", where, "skill %r is also recorded at %s"
+                                 % (skill, seen_skills[skill])))
+            continue
+        seen_skills[skill] = where
+        known_skill = not unknown("skill", skill, where)
+        consumers = {}
+        routes = [("primary", record["primary"])] + [
+            ("secondary[%d]" % i, r) for i, r in enumerate(record["secondary"])]
+        for label, route in routes:
+            at = "%s.%s" % (where, label)
+            if "agent" in route:
+                consumer = ("agent", route["agent"])
+                if route["mode"] not in AGENT_MODES:
+                    found.append(Problem("reference", at, "consumption mode %r is not one of "
+                                         "%s for an agent route"
+                                         % (route["mode"], ", ".join(AGENT_MODES))))
+                if not unknown("agent", route["agent"], at) and known_skill and inventoried:
+                    found += _route_boundary(skill, route["agent"], label == "primary",
+                                             pack_of, at)
+            else:
+                consumer = ("workflow", route["workflow"])
+                if route["mode"] != "workflow":
+                    found.append(Problem("reference", at, "a workflow route has mode 'workflow', "
+                                         "not %r" % route["mode"]))
+                if route["workflow"] not in WORKFLOW_ENTRY_POINTS:
+                    found.append(Problem("reference", at, "workflow entry point %r is not "
+                                         "supported; use one of %s"
+                                         % (route["workflow"], ", ".join(WORKFLOW_ENTRY_POINTS))))
+                elif inventoried and pack_of("skill", skill) != CORE_PACK:
+                    found.append(Problem("boundary", at, "a workflow route is core; the optional "
+                                         "pack skill %r cannot have one" % skill))
+            if consumer in consumers:
+                found.append(Problem("route", at, "%s %r already consumes %r at %s; a skill "
+                                     "has one route per consumer"
+                                     % (consumer[0], consumer[1], skill, consumers[consumer])))
+            consumers.setdefault(consumer, at)
+    for name in sorted(skills - set(seen_skills)):
+        found.append(Problem("route", "skills", "canonical skill %r has no primary "
+                                                "consumption route" % name))
+
+    seen_agents = {}
+    for index, record in enumerate(wiring["agents"]):
+        where = "agents[%d]" % index
+        agent = record["agent"]
+        if agent in seen_agents:
+            found.append(Problem("route", where, "agent %r is also recorded at %s"
+                                 % (agent, seen_agents[agent])))
+            continue
+        seen_agents[agent] = where
+        known_agent = not unknown("agent", agent, where)
+        for target in record["recommendedDownstream"]:
+            if target == agent:
+                found.append(Problem("reference", where, "agent %r recommends itself" % agent))
+                continue
+            if unknown("agent", target, where, "recommended downstream agent"):
+                continue
+            if inventoried and known_agent and pack_of("agent", agent) == CORE_PACK \
+                    and pack_of("agent", target) != CORE_PACK:
+                found.append(Problem("boundary", where, "core agent %r recommends %r of the "
+                                     "optional pack %s" % (agent, target,
+                                                           pack_of("agent", target))))
+    for name in sorted(agents - set(seen_agents)):
+        found.append(Problem("route", "agents", "canonical agent %r has no record" % name))
+
+    seen_exceptions = set()
+    for index, record in enumerate(wiring["exceptions"]):
+        where = "exceptions[%d]" % index
+        unknown("agent", record["agent"], where)
+        if (record["agent"], record["rule"]) in seen_exceptions:
+            found.append(Problem("schema", where, "%s already has an exception for %s"
+                                 % (record["agent"], record["rule"])))
+        seen_exceptions.add((record["agent"], record["rule"]))
+        if exists is not None and not exists(record["decision"]):
+            found.append(Problem("schema", where, "decision record %s does not exist"
+                                 % record["decision"]))
+
+    if inventoried and isinstance(routing, dict):
+        found += _platform_boundary(wiring, assets, routing)
+    return found
+
+
+def _route_boundary(skill, agent, primary, pack_of, where):
+    """Pack boundary of one agent route: a core agent never consumes a pack
+    skill, a pack skill stays inside its pack, and a core skill's primary
+    route never depends on an optional pack."""
+    skill_pack, agent_pack = pack_of("skill", skill), pack_of("agent", agent)
+    if skill_pack != CORE_PACK and agent_pack != skill_pack:
+        return [Problem("boundary", where, "%s agent %r cannot consume %r of the optional "
+                        "pack %s" % ("core" if agent_pack == CORE_PACK else "pack", agent,
+                                     skill, skill_pack))]
+    if skill_pack == CORE_PACK and agent_pack != CORE_PACK and primary:
+        return [Problem("boundary", where, "the primary route of core skill %r needs the "
+                        "optional pack %s; give it a core consumer" % (skill, agent_pack))]
+    return []
+
+
+def _platform_boundary(wiring, assets, routing):
+    """Every wired agent and skill is an Android capability: the toolkit is
+    Android only, so no route reaches a capability without the android
+    platform."""
+    pack_platforms = routing.get("pack_platforms") or {}
+    overrides = routing.get("capability_platforms") or {}
+    found = []
+
+    def check(kind, name, where):
+        entry = assets.get((kind, name))
+        if entry is None:
+            return
+        platforms = overrides.get(entry["id"]) or pack_platforms.get(entry.get("pack")) or []
+        if ANDROID_PLATFORM not in platforms:
+            found.append(Problem("boundary", where, "%s %r is not an Android capability"
+                                 % (kind, name)))
+
+    for index, record in enumerate(wiring["skills"]):
+        check("skill", record["skill"], "skills[%d]" % index)
+        for route in [record["primary"]] + list(record["secondary"]):
+            if "agent" in route:
+                check("agent", route["agent"], "skills[%d]" % index)
+    for index, record in enumerate(wiring["agents"]):
+        check("agent", record["agent"], "agents[%d]" % index)
+    return found
+
+
+class Wiring:
+    """Read access to a checked wiring catalog. Build it with from_root() or
+    from the parsed catalog and inventory; it raises RegistryError when the
+    catalog has a problem. Names are canonical asset names; Registry.wiring()
+    resolves aliases first."""
+
+    def __init__(self, wiring, document, routing=None, exists=None):
+        problems = check_wiring(wiring, document, routing, exists)
+        if problems:
+            raise RegistryError("wiring catalog is invalid: %s: %s"
+                                % (problems[0].where, problems[0].message))
+        self.document = wiring
+        self._skills = {r["skill"]: r for r in wiring["skills"]}
+        self._agents = {r["agent"]: r for r in wiring["agents"]}
+        self._exceptions = {(r["agent"], r["rule"]): r for r in wiring["exceptions"]}
+
+    @classmethod
+    def from_root(cls, root):
+        root = Path(root)
+        try:
+            document = inventory.load(root / inventory.CATALOG_PATH)
+        except inventory.InventoryError as exc:
+            raise RegistryError(str(exc), exc.kind) from None
+        def exists(relative):
+            # A decision record ships with the catalog: the plugin root and
+            # an installed copy both hold docs/decisions/ beside catalog/.
+            target = root / relative
+            return not target.is_symlink() and target.is_file()
+
+        return cls(load_wiring(root), document, load_routing(root), exists)
+
+    @property
+    def skills(self):
+        return sorted(self._skills)
+
+    @property
+    def agents(self):
+        return sorted(self._agents)
+
+    def primary(self, skill):
+        """The primary route of a skill: {agent, mode} or {workflow, mode}."""
+        return dict(self._skills[skill]["primary"])
+
+    def routes(self, skill):
+        """Every route of a skill, the primary first."""
+        record = self._skills[skill]
+        return [dict(record["primary"])] + [dict(r) for r in record["secondary"]]
+
+    def skills_of(self, agent, mode=None):
+        """Skills routed to an agent, in catalog order, optionally of one mode."""
+        return [name for name, record in self._skills.items()
+                for route in [record["primary"]] + record["secondary"]
+                if route.get("agent") == agent and (mode is None or route["mode"] == mode)]
+
+    def preloads(self, agent):
+        """The permanent preloads of an agent: its skills: frontmatter."""
+        return self.skills_of(agent, "preloaded")
+
+    def downstream(self, agent):
+        return list(self._agents[agent]["recommendedDownstream"])
+
+    def output_kind(self, agent):
+        return self._agents[agent]["outputKind"]
+
+    def exception(self, agent, rule):
+        """The approved exception record of an agent for a rule, or None."""
+        record = self._exceptions.get((agent, rule))
+        return dict(record) if record else None
+
+
+def preload_map(wiring):
+    """{agent: [skill, ...]} of the preloaded routes of a wiring catalog whose
+    shape is valid, in catalog order; used by the validator, which compares
+    them with each agent's skills: frontmatter."""
+    found = {}
+    for record in wiring["skills"]:
+        for route in [record["primary"]] + list(record["secondary"]):
+            if route.get("mode") == "preloaded" and "agent" in route:
+                found.setdefault(route["agent"], []).append(record["skill"])
+    return found
+
+
+def wiring_exceptions(wiring, problems=()):
+    """{(agent, rule)} of the approved exceptions of a shape-valid catalog.
+    An exception named by one of problems (from check_wiring), for example
+    one whose decision record is missing or whose agent is unknown, is not
+    approved and lifts nothing."""
+    invalid = {p.where for p in problems if p.where.startswith("exceptions[")}
+    return {(r["agent"], r["rule"]) for index, r in enumerate(wiring["exceptions"])
+            if "exceptions[%d]" % index not in invalid}
+
+
+def wiring_shape_problems(wiring):
+    """The schema problems of a parsed wiring catalog, without references."""
+    return _check_shape(wiring)
 
 
 # Plugin commands

@@ -153,6 +153,34 @@ def fingerprint(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
+# The AAT-STRUCT-131 warnings of the real repository: two agents whose
+# preloaded SKILL.md content is above 24 KiB and below 32 KiB, both unchanged
+# by the wiring catalog (docs/features/orch-02-skill-wiring.md). Every fixture
+# is a copy of the repository, so tests of other rules that compare all
+# findings leave exactly these out; WiringRulesCase asserts that they exist.
+BUDGET_WARNING_PATHS = (
+    ".claude/agents/mobile-performance-reviewer.md",
+    "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
+)
+
+
+def is_budget_warning(diagnostic):
+    return (diagnostic["ruleId"] == "AAT-STRUCT-131" and diagnostic["severity"] == "warning"
+            and diagnostic["path"] in BUDGET_WARNING_PATHS)
+
+
+def without_budget_warnings(diagnostics):
+    return [d for d in diagnostics if not is_budget_warning(d)]
+
+
+def without_budget_warning_lines(lines):
+    """Text output lines or warning strings without the known budget
+    warnings."""
+    return [line for line in lines
+            if not ("[AAT-STRUCT-131]" in line or "preloaded skill content is" in line)
+            or not any(path in line for path in BUDGET_WARNING_PATHS)]
+
+
 NETWORK_MODULES = {"socket", "ssl", "http", "urllib.request", "ftplib", "smtplib",
                    "poplib", "imaplib", "telnetlib", "xmlrpc", "asyncio"}
 ENVIRONMENT_NAMES = {"environ", "environb", "getenv", "getenvb", "putenv"}
@@ -1249,6 +1277,24 @@ class BoundaryCase(FixtureBase):
                 kept.append(line)
         path.write_text("".join(["---\n"] + kept + ["skills: [%s]\n" % skill]
                                 + lines[end:]), encoding="utf-8")
+        # Keep the wiring catalog in step (AAT-STRUCT-129): the agent's other
+        # preloaded routes become conditional, and a cataloged skill becomes
+        # preloaded.
+        catalog = self.fixture / WIRING
+        data = json.loads(catalog.read_text(encoding="utf-8"))
+        agent = Path(self.AGENT).stem
+        for record in data["skills"]:
+            routes = [record["primary"]] + record["secondary"]
+            for route in routes:
+                if route.get("agent") == agent and route["mode"] == "preloaded":
+                    route["mode"] = "conditional"
+            if record["skill"] == skill:
+                route = next((r for r in routes if r.get("agent") == agent), None)
+                if route is None:
+                    record["secondary"].append({"agent": agent, "mode": "preloaded"})
+                else:
+                    route["mode"] = "preloaded"
+        catalog.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     def rules_at(self, *paths):
         with scrubbed_git_environ():
@@ -2471,7 +2517,7 @@ class BoundaryCase(FixtureBase):
                  "synthetic example"}
         errors, warnings = self.validate(allowlist=allow)
         self.assertEqual(errors, [])
-        self.assertEqual(len(warnings), 1, warnings)
+        self.assertEqual(len(without_budget_warning_lines(warnings)), 1, warnings)
 
     @unittest.skipUnless(HAS_GIT, "git that supports the validator's read options is not installed")
     def test_allowlist_entry_is_not_stale_when_one_copy_is_not_utf8(self):
@@ -3425,8 +3471,9 @@ class PluginBoundaryCase(unittest.TestCase):
 
 
 def json_findings(stdout):
-    """The diagnostics in a --format json document."""
-    return json.loads(stdout)["diagnostics"]
+    """The diagnostics in a --format json document, without the repository's
+    known preload budget warnings (see without_budget_warnings)."""
+    return without_budget_warnings(json.loads(stdout)["diagnostics"])
 
 
 def diagnostic_key(found):
@@ -3461,7 +3508,9 @@ class ContractCase(FixtureBase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         document = json.loads(result.stdout)
         self.assertIs(document["ok"], True)
-        self.assertEqual(document["diagnostics"], [])
+        self.assertEqual(without_budget_warnings(document["diagnostics"]), [])
+        self.assertEqual(document["summary"], {"errors": 0,
+                                               "warnings": len(BUDGET_WARNING_PATHS)})
 
     def test_contract_missing_manifest(self):
         (self.fixture / MANIFEST).unlink()
@@ -3770,7 +3819,7 @@ class ContractCase(FixtureBase):
         self.assertEqual(findings, sorted(findings, key=diagnostic_key))
         with scrubbed_git_environ():
             direct, mode = validate_toolkit.validate_diagnostics(self.fixture)
-        self.assertEqual(direct, findings)
+        self.assertEqual(without_budget_warnings(direct), findings)
         self.assertEqual(mode, json.loads(first.stdout)["fileSet"])
         with self.subTest(case="undecodable name next to an ordinary one"):
             self.write("docs/order/a.pem", "x\n")
@@ -3783,7 +3832,7 @@ class ContractCase(FixtureBase):
                              ["docs/order/\\xff.pem", "docs/order/a.pem"])
             with scrubbed_git_environ():
                 direct, _ = validate_toolkit.validate_diagnostics(self.fixture)
-            self.assertEqual(direct, found)
+            self.assertEqual(without_budget_warnings(direct), found)
             self.assertEqual(found, sorted(found, key=diagnostic_key))
 
     def test_contract_json_output(self):
@@ -3833,8 +3882,10 @@ class LinkAndRootCase(FixtureBase):
     MARKER = "Outside" + "Marker" + "K4w8"
 
     def findings(self):
+        """Every finding except the repository's known budget warnings."""
         with scrubbed_git_environ():
-            return validate_toolkit.validate_diagnostics(self.fixture)[0]
+            return without_budget_warnings(
+                validate_toolkit.validate_diagnostics(self.fixture)[0])
 
     def make_swapped(self):
         """docs/swapped/victim.md, its twin outside and the swap actions."""
@@ -4304,7 +4355,8 @@ class LinkAndRootCase(FixtureBase):
                         found, mode = validate_toolkit.validate_diagnostics(
                             self.fixture)
                     self.assertEqual(mode, "tree")
-                    self.assertEqual([(d["ruleId"], d["path"]) for d in found],
+                    self.assertEqual([(d["ruleId"], d["path"])
+                                      for d in without_budget_warnings(found)],
                                      [("AAT-STRUCT-011", "docs/brief")])
                     self.assertNotIn(self.MARKER, json.dumps(found))
 
@@ -5182,7 +5234,7 @@ class InternalErrorCase(FixtureBase):
             self.skipTest("filesystem refuses control characters")
         result = self.run_cli()
         self.assertEqual(result.returncode, 1, result.stderr)
-        lines = result.stdout.splitlines()
+        lines = without_budget_warning_lines(result.stdout.splitlines())
         self.assertEqual(len(lines), 2, lines)
         self.assertTrue(lines[0].startswith(
             "ERROR [toolkit] docs/a\\nb\\rc\\td\\x1be.pem: "), lines)
@@ -5198,7 +5250,8 @@ class InternalErrorCase(FixtureBase):
 
         with mock.patch.object(validate_toolkit.Validator, "check_index", report):
             _, out, _ = self.run_main()
-        self.assertEqual(out.splitlines()[0], "ERROR [toolkit] .: "
+        self.assertEqual(without_budget_warning_lines(out.splitlines())[0],
+                         "ERROR [toolkit] .: "
                          "a\\nb\\x00\\x7f\\x85\\u2028c [AAT-STRUCT-001]")
 
     def test_allowlist_path_outside_the_root_is_not_printed(self):
@@ -5206,7 +5259,7 @@ class InternalErrorCase(FixtureBase):
         with scrubbed_git_environ():
             found, _ = validate_toolkit.validate_diagnostics(
                 self.fixture, allowlist={key: "reason"})
-        self.assertEqual([(d["ruleId"], d["path"]) for d in found],
+        self.assertEqual([(d["ruleId"], d["path"]) for d in without_budget_warnings(found)],
                          [("AAT-STRUCT-099", ".")])
 
 
@@ -5581,6 +5634,219 @@ class UiPipelineAssetsCase(unittest.TestCase):
             data = validate_toolkit.parse_simple_yaml(fm)
             self.assertEqual(set(validate_toolkit.tool_permission_entries(data["tools"])),
                              {"Read", "Glob", "Grep"})
+
+
+WIRING = "catalog/agent-wiring.v1.json"
+DECISION_002 = "docs/decisions/002-contract-driven-specialist-orchestration.md"
+
+
+class WiringRulesCase(FixtureBase):
+    """AAT-STRUCT-126 to AAT-STRUCT-133: the agent wiring catalog, preload
+    drift and the context limits of permanent preloads, each with a passing
+    and a failing fixture."""
+
+    WIRING_RULES = ["AAT-STRUCT-%d" % n for n in range(126, 134)]
+
+    def diagnostics(self):
+        with scrubbed_git_environ():
+            found, _ = validate_toolkit.validate_diagnostics(self.fixture)
+        return [d for d in found if d["ruleId"] in self.WIRING_RULES]
+
+    def found(self, severity="error"):
+        return [(d["ruleId"], d["path"], d["message"]) for d in self.diagnostics()
+                if d["severity"] == severity]
+
+    def assert_found(self, rule, path=None, text=None, severity="error"):
+        found = self.found(severity)
+        self.assertTrue(any(r == rule and (path is None or p == path)
+                            and (text is None or text in m) for r, p, m in found), found)
+
+    def catalog(self, change):
+        path = self.fixture / WIRING
+        data = json.loads(path.read_text(encoding="utf-8"))
+        change(data)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def record(data, skill):
+        return next(r for r in data["skills"] if r["skill"] == skill)
+
+    def exception(self, agent, rule):
+        self.catalog(lambda d: d["exceptions"].append(
+            {"agent": agent, "rule": rule, "decision": DECISION_002,
+             "reason": "measured and reviewed"}))
+
+    def grow(self, skill, data):
+        self.append(".claude/skills/%s/SKILL.md" % skill, "\n" + data + "\n")
+
+    def test_repository_passes_with_two_budget_warnings(self):
+        self.assertEqual(self.found(), [])
+        self.assertEqual(sorted(p for r, p, _ in self.found("warning")),
+                         [".claude/agents/mobile-performance-reviewer.md",
+                          "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md"])
+        self.assertEqual({r for r, _, _ in self.found("warning")}, {"AAT-STRUCT-131"})
+
+    def test_126_missing_malformed_and_schema(self):
+        os.remove(self.fixture / WIRING)
+        self.assert_found("AAT-STRUCT-126", WIRING, "the file is missing")
+        # Budgets are measured from the agent files even without a catalog.
+        self.assert_found("AAT-STRUCT-131", ".claude/agents/mobile-performance-reviewer.md",
+                          severity="warning")
+        self.write(WIRING, "{not json")
+        self.assert_found("AAT-STRUCT-126", WIRING)
+        self.write(WIRING, json.dumps({"schema_version": 1, "tool": "agent-toolkit-for-android",
+                                       "skills": [], "agents": [], "exceptions": []}))
+        self.assert_found("AAT-STRUCT-126", WIRING, "nonempty list")
+        # A shape-invalid catalog is not judged further.
+        self.assertEqual({r for r, _, _ in self.found()}, {"AAT-STRUCT-126"})
+
+    def test_126_every_parsed_value_that_is_not_an_object(self):
+        for text in ("null", "[]", "1", '"catalog"', "true"):
+            with self.subTest(text=text):
+                self.write(WIRING, text)
+                self.assert_found("AAT-STRUCT-126", WIRING, "must be a JSON object")
+                self.assert_found("AAT-STRUCT-131",
+                                  ".claude/agents/mobile-performance-reviewer.md",
+                                  severity="warning")
+
+    def test_without_an_inventory_routes_and_exceptions_are_still_checked(self):
+        os.remove(self.fixture / "catalog" / "capability-inventory.v1.json")
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "consumption mode 'workflow'")
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "conditional"}))
+        self.catalog(lambda d: self.record(d, "mobile-memory").update(
+            primary={"workflow": "cron", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "'cron' is not supported")
+        self.catalog(lambda d: self.record(d, "mobile-memory").update(
+            primary={"workflow": "main-session-checkpoint", "mode": "workflow"}))
+        agent = ".claude/agents/android-code-fixer.md"
+        self.grow("debugging-and-error-recovery", "word " * 6000)
+        self.catalog(lambda d: d["exceptions"].append(
+            {"agent": "android-code-fixer", "rule": "AAT-STRUCT-132",
+             "decision": "docs/decisions/999-missing.md", "reason": "measured"}))
+        self.assert_found("AAT-STRUCT-126", WIRING, "does not exist")
+        # The invalid exception does not waive the budget error.
+        self.assert_found("AAT-STRUCT-132", agent, "without an approved exception")
+
+    def test_127_missing_route_and_duplicate_ownership(self):
+        self.catalog(lambda d: d["skills"].remove(self.record(d, "expect-actual")))
+        self.assert_found("AAT-STRUCT-127", WIRING, "'expect-actual' has no primary")
+        self.catalog(lambda d: d["skills"].append(dict(self.record(d, "testing"))))
+        self.assert_found("AAT-STRUCT-127", WIRING, "'testing' is also recorded")
+        self.catalog(lambda d: self.record(d, "hilt-di")["secondary"].append(
+            {"agent": "wiring-impl", "mode": "conditional"}))
+        self.assert_found("AAT-STRUCT-127", WIRING, "one route per consumer")
+
+    def test_128_unknown_agent_skill_mode_and_entry_point(self):
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "theme-wizard", "mode": "conditional"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "'theme-wizard' is not a canonical agent")
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "consumption mode 'workflow'")
+        self.catalog(lambda d: self.record(d, "mobile-memory").update(
+            primary={"workflow": "cron", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "'cron' is not supported")
+        self.catalog(lambda d: self.record(d, "material3").update(skill="material-you"))
+        self.assert_found("AAT-STRUCT-128", WIRING, "'material-you' is not a canonical skill")
+
+    def test_129_preload_drift_in_either_direction(self):
+        self.edit(".claude/agents/wiring-impl.md", "  - navigation\n", "")
+        self.assert_found("AAT-STRUCT-129", ".claude/agents/wiring-impl.md",
+                          "catalog only: navigation; frontmatter only: none")
+        self.edit(".claude/agents/android-code-fixer.md", "  - debugging-and-error-recovery\n",
+                  "  - debugging-and-error-recovery\n  - material3\n")
+        self.assert_found("AAT-STRUCT-129", ".claude/agents/android-code-fixer.md",
+                          "frontmatter only: material3")
+        self.edit(".claude/agents/unit-test-writer.md", "  - testing\n",
+                  "  - testing\n  - testing\n")
+        self.assert_found("AAT-STRUCT-129", ".claude/agents/unit-test-writer.md",
+                          "listed twice")
+
+    def test_129_catalog_preload_without_an_agent_file(self):
+        os.remove(self.fixture / ".claude/agents/unit-test-writer.md")
+        self.assert_found("AAT-STRUCT-129", WIRING, "'unit-test-writer' has preloaded routes")
+
+    def test_129_moving_a_preload_to_a_conditional_route_needs_the_frontmatter_too(self):
+        self.catalog(lambda d: self.record(d, "android-cli").update(
+            primary={"agent": "mobile-performance-reviewer", "mode": "conditional"}))
+        self.assert_found("AAT-STRUCT-129", ".claude/agents/mobile-performance-reviewer.md",
+                          "frontmatter only: android-cli")
+        self.edit(".claude/agents/mobile-performance-reviewer.md", "  - android-cli\n", "")
+        self.assertEqual(self.found(), [])
+        # 26.0 KiB less the Android CLI skill is below the warning threshold.
+        self.assertNotIn(".claude/agents/mobile-performance-reviewer.md",
+                         [p for _, p, _ in self.found("warning")])
+
+    def test_130_prohibited_pack_reference(self):
+        self.catalog(lambda d: self.record(d, "glance-canonical-layouts")["secondary"].append(
+            {"agent": "ui-impl", "mode": "preloaded"}))
+        self.edit(".claude/agents/ui-impl.md", "  - jetpack-compose-performance\n",
+                  "  - jetpack-compose-performance\n  - glance-canonical-layouts\n")
+        self.assert_found("AAT-STRUCT-130", WIRING, "core agent 'ui-impl' cannot consume")
+        self.catalog(lambda d: next(a for a in d["agents"] if a["agent"] == "test-engineer")[
+            "recommendedDownstream"].append("device-form-factor-reviewer"))
+        self.assert_found("AAT-STRUCT-130", WIRING, "of the optional pack")
+
+    def test_130_a_pack_agent_may_consume_a_core_skill(self):
+        self.catalog(lambda d: self.record(d, "material3")["secondary"].append(
+            {"agent": "device-form-factor-reviewer", "mode": "conditional"}))
+        self.assertEqual(self.found(), [])
+
+    def test_131_counts_utf8_bytes_not_characters(self):
+        # 6,390 bytes plus 9,500 two-byte characters: under 24 KiB in
+        # characters, over it in bytes.
+        self.grow("debugging-and-error-recovery", "\u00e9" * 9500)
+        self.assert_found("AAT-STRUCT-131", ".claude/agents/android-code-fixer.md",
+                          "bytes of SKILL.md, not tokens", severity="warning")
+        self.assertEqual(self.found(), [])
+
+    def test_131_and_132_thresholds(self):
+        agent = ".claude/agents/android-code-fixer.md"
+        self.grow("debugging-and-error-recovery", "word " * 3600)  # about 23.8 KiB in all
+        self.assertNotIn(agent, [p for _, p, _ in self.found("warning")])
+        self.grow("debugging-and-error-recovery", "word " * 200)   # about 24.8 KiB
+        self.assert_found("AAT-STRUCT-131", agent, severity="warning")
+        self.assertEqual(self.found(), [])
+        self.grow("debugging-and-error-recovery", "word " * 1700)  # about 33.1 KiB
+        self.assert_found("AAT-STRUCT-132", agent, "without an approved exception")
+        self.assertNotIn(agent, [p for _, p, _ in self.found("warning")])
+
+    def test_132_approved_exception(self):
+        agent = ".claude/agents/android-code-fixer.md"
+        self.grow("debugging-and-error-recovery", "word " * 6000)
+        self.assert_found("AAT-STRUCT-132", agent)
+        self.exception("android-code-fixer", "AAT-STRUCT-132")
+        self.assertEqual(self.found(), [])
+        # The content is still above the warning threshold.
+        self.assert_found("AAT-STRUCT-131", agent, severity="warning")
+        # An exception for another rule, or with a missing record, does not help.
+        self.catalog(lambda d: d["exceptions"][0].update(rule="AAT-STRUCT-133"))
+        self.assert_found("AAT-STRUCT-132", agent)
+        self.catalog(lambda d: d["exceptions"][0].update(
+            rule="AAT-STRUCT-132", decision="docs/decisions/999-missing.md"))
+        self.assert_found("AAT-STRUCT-126", WIRING, "does not exist")
+        self.assert_found("AAT-STRUCT-132", agent)
+
+    def test_133_more_than_four_preloads(self):
+        agent = ".claude/agents/ui-impl.md"
+        # ui-impl already has four, the limit.
+        self.assertEqual(self.found(), [])
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "preloaded"}))
+        self.edit(agent, "  - jetpack-compose-performance\n",
+                  "  - jetpack-compose-performance\n  - material3\n")
+        self.assert_found("AAT-STRUCT-133", agent, "5 permanent preloads; at most 4")
+        self.exception("ui-impl", "AAT-STRUCT-133")
+        self.assertEqual(self.found(), [])
+
+    def test_rule_rows_are_documented_with_their_severity(self):
+        text = (ROOT / "docs" / "validator-rules.md").read_text(encoding="utf-8")
+        for rule in self.WIRING_RULES:
+            severity = "warning" if rule == "AAT-STRUCT-131" else "error"
+            self.assertIn("| %s | %s | toolkit |" % (rule, severity), text)
 
 
 if __name__ == "__main__":

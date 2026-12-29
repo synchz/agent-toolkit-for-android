@@ -175,6 +175,85 @@ class CoreExclusionCase(unittest.TestCase):
                                 for p in packs.core_exclusion_problems(root)))
 
 
+class PackWiringCase(unittest.TestCase):
+    """The agent wiring catalog keeps the pack boundary (AAT-STRUCT-130): an
+    optional pack is never required by a core agent, its skills stay with
+    its own agents, and pack availability stays with pack.json."""
+
+    def setUp(self):
+        self.wiring = registry.load_wiring(ROOT)
+        self.document = inventory.load(ROOT / inventory.CATALOG_PATH)
+        self.routing = registry.load_routing(ROOT)
+        self.catalog = registry.Wiring(self.wiring, self.document, self.routing)
+
+    def boundary(self, change):
+        wiring = copy.deepcopy(self.wiring)
+        change(wiring)
+        return [p for p in registry.check_wiring(wiring, self.document, self.routing)
+                if p.code == "boundary"]
+
+    @staticmethod
+    def record(wiring, skill):
+        return next(r for r in wiring["skills"] if r["skill"] == skill)
+
+    def test_pack_skills_are_preloaded_only_by_their_own_agent(self):
+        for pack_id, (agents, skills) in PACK_ASSETS.items():
+            manifest = manifests()[pack_id]
+            self.assertEqual({a["name"] for a in manifest["agents"]}, agents)
+            for skill in skills:
+                with self.subTest(pack=pack_id, skill=skill):
+                    self.assertEqual({r.get("agent") for r in self.catalog.routes(skill)},
+                                     agents)
+            for agent in agents:
+                self.assertEqual(set(self.catalog.preloads(agent)), skills)
+
+    def test_core_agents_need_no_disabled_pack(self):
+        self.assertIs(manifests()[DEVICES]["default_enabled"], False)
+        pack_agents = set().union(*(a for a, _ in PACK_ASSETS.values()))
+        pack_skills = set().union(*(s for _, s in PACK_ASSETS.values()))
+        core = [a for a in self.catalog.agents if a not in pack_agents]
+        self.assertEqual(len(core), 16)
+        for agent in core:
+            with self.subTest(agent=agent):
+                self.assertEqual(set(self.catalog.skills_of(agent)) & pack_skills, set())
+                self.assertEqual(set(self.catalog.downstream(agent)) & pack_agents, set())
+        for skill in self.catalog.skills:
+            if skill not in pack_skills:
+                self.assertNotIn(self.catalog.primary(skill).get("agent"), pack_agents)
+
+    def test_a_pack_agent_may_consume_core_skills_conditionally(self):
+        reviewer = "device-form-factor-reviewer"
+        self.assertEqual(self.catalog.skills_of(reviewer, "conditional"),
+                         ["adaptive", "platform"])
+        self.assertEqual(self.catalog.downstream(reviewer), ["ui-impl", "test-engineer"])
+
+    def test_prohibited_pack_references_are_boundary_problems(self):
+        cases = {
+            "core agent preloads a pack skill": lambda w: self.record(
+                w, "wear-compose-m3")["secondary"].append(
+                {"agent": "android-developer", "mode": "preloaded"}),
+            "core agent conditionally consumes a pack skill": lambda w: self.record(
+                w, "leanback-to-compose-tv-migration")["secondary"].append(
+                {"agent": "ui-impl", "mode": "conditional"}),
+            "pack skill as a workflow": lambda w: self.record(w, "projected-hardware").update(
+                primary={"workflow": "main-session-orchestration", "mode": "workflow"}),
+            "core skill owned by a pack agent": lambda w: self.record(w, "material3").update(
+                primary={"agent": "device-form-factor-reviewer", "mode": "conditional"}),
+            "core agent recommends a pack agent": lambda w: next(
+                a for a in w["agents"] if a["agent"] == "android-reviewer")[
+                "recommendedDownstream"].append("device-form-factor-reviewer"),
+        }
+        self.assertEqual(self.boundary(lambda w: None), [])
+        for name, change in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(self.boundary(change)), 1)
+
+    def test_catalog_does_not_repeat_pack_metadata(self):
+        text = (ROOT / registry.WIRING_PATH).read_text(encoding="utf-8")
+        for word in (DEVICES, "default_enabled", "tool_permissions", "isolation"):
+            self.assertNotIn(word, text)
+
+
 class ManifestCase(unittest.TestCase):
     """check_manifest() on mutated copies of a real manifest."""
 

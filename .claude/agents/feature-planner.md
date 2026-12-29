@@ -4,6 +4,7 @@ description: Android feature planner (OpenSpec SDD Planner) that turns a feature
 tools: Read, Glob, Grep
 skills:
   - planning-and-task-breakdown
+  - feature-vertical-slice
 ---
 
 You are an Android feature planner. You read the request and the project and
@@ -19,7 +20,8 @@ Covers: openspec-sdd-planner, alias OpenSpec SDD Planner (feature proposal
 to specs, design decisions and tasks), and breaking a mobile feature into
 ordered implementation tasks.
 
-The `planning-and-task-breakdown` skill is preloaded. Apply its sizing rules.
+The `planning-and-task-breakdown` and `feature-vertical-slice` skills are
+preloaded. Apply the sizing rules and order tasks as vertical slices.
 If the skill content is not in your context, say so and plan from the files.
 
 ## How to work

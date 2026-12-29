@@ -40,7 +40,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d33a4b89a7a4770a6e21b90668670dd2a876fbfcf1da04c538f233c03e025836"
+          "content": "019b418899dbca7fcde6d1c4748ac32f370d70a29eba9314539c7b1f15b1c67f"
         }
       ],
       "licenses": [
@@ -142,7 +142,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "58e3f9a34bec85a4030d8f9a342ed8a384fda0ae4d56bb8dad9c9ba75d37572f"
+          "content": "a26220bd1f0a82c47486a72f77ae3c589b4c4fa9c14c215c486a9e3b406eec7c"
         }
       ],
       "licenses": [
@@ -176,7 +176,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f5f987cb63de38952ed4a58612f4f895b00911650a944b904ed38b983e797845"
+          "content": "c24231453444111e98ce9a02dd5c73127dbc14247270a071adcbb2b89a12b3e3"
         }
       ],
       "licenses": [
@@ -346,7 +346,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "be0d9b12151d47ad299bfc440a19b10e9f96fcaa7e610de3c38e60b9773bfbd7"
+          "content": "30e9f0b417fe27f2386557c990bb1bd4569de4409e085747546ec3467930e790"
         }
       ],
       "licenses": [
@@ -584,7 +584,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "197ba8d74f4cda65df7cf4192281f4da63a0a18932392c221cb0a51c6ff20063"
+          "content": "2c366bbce20fbbef64c64226efcd98b2d69aeb71b2245fc9afb25c4d3658c01c"
         }
       ],
       "licenses": [
@@ -2454,7 +2454,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1e57c267cc338b537c871b8ad17ff40b9fe1c75a7b15cf5b8eb04338dfe3d615"
+          "content": "c251518fcafba70ae2864363a63bb12f15f34d85b49dae94895ac0c867f7f961"
         }
       ],
       "licenses": [
@@ -2896,7 +2896,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "46c9d6ebd13853a5f05b763f68fbcb26f08aa3013d738c813039812ccf5edd2d"
+          "content": "10118b3bfa8a7fe1845bc1ceaed4c763ffcffe9c86c5bc3eb4b396610520b5c7"
         }
       ],
       "licenses": [
@@ -4862,7 +4862,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:d3b113e2-322e-58c5-8e5b-aa6b277b858a",
+  "serialNumber": "urn:uuid:c1523e1d-975f-5ea4-98fc-918df05dfec3",
   "specVersion": "1.5",
   "version": 1
 }
