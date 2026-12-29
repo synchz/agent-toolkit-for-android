@@ -333,5 +333,37 @@ class ProfileCacheCase(Base):
         self.assertEqual(len(stored["fingerprint"]["head"]), 40)
 
 
+
+class ReviewObligationCase(unittest.TestCase):
+    def state(self, **record):
+        task = {"id": "T1", "requiredReviews": ["security-reviewer"]}
+        base = {"requiredReviews": ["security-reviewer"],
+                "roles": ["implementer", "security-reviewer"],
+                "reviewGate": {"required": ["security-reviewer"], "verdicts": {},
+                               "stale": []}}
+        base.update(record)
+        return {"plan": {"tasks": [task, {"id": "T2"}]},
+                "tasks": {"T1": base, "T2": {"roles": ["implementer"]}}}
+
+    def test_a_sound_state_and_a_plan_without_mandatory_reviews(self):
+        self.assertEqual(cp.review_obligation_problems(self.state()), [])
+        self.assertEqual(cp.review_obligation_problems(
+            {"plan": {"tasks": [{"id": "T1"}]}, "tasks": {"T1": {}}}), [])
+
+    def test_a_lost_obligation_is_reported(self):
+        cases = {"does not keep its mandatory reviews": {"requiredReviews": []},
+                 "does not allocate its mandatory security-reviewer": {"roles": ["implementer"]},
+                 "has no review gate": {"reviewGate": None}}
+        for text, change in cases.items():
+            with self.subTest(text):
+                found = cp.review_obligation_problems(self.state(**change))
+                self.assertTrue(any(text in p for p in found), found)
+        missing = self.state()
+        del missing["tasks"]["T1"]
+        self.assertEqual(cp.review_obligation_problems(missing), ["task T1 has no record"])
+        self.assertEqual(cp.review_obligation_problems(None),
+                         ["checkpoint state is not an object"])
+
+
 if __name__ == "__main__":
     unittest.main()

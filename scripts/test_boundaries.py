@@ -31,6 +31,16 @@ class RealTreeCase(unittest.TestCase):
         self.assertTrue(any("workflow module runtime imports wiring module orchestrator" == p
                             for p in bd.check_module("runtime", "import orchestrator\n")))
 
+    def test_capability_binding_stays_out_of_the_workflow_layer(self):
+        # The binder reads the catalog in the toolkit layer and is injected by
+        # the wiring; the runtime contract and the packet builder never import it.
+        for name in ("runtime", "packets", "checkpoint", "recorder", "contracts"):
+            with self.subTest(name):
+                roots, _ = bd.imports_of((HERE / (name + ".py")).read_text(encoding="utf-8"))
+                self.assertNotIn("registry", roots)
+        roots, _ = bd.imports_of((HERE / "registry.py").read_text(encoding="utf-8"))
+        self.assertLessEqual(roots - bd.STDLIB, {"inventory", "packs"})
+
     def test_layers_do_not_share_members(self):
         sets = [bd.WORKFLOW, bd.ANDROID, bd.WIRING, bd.TOOLKIT]
         for i, a in enumerate(sets):

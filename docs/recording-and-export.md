@@ -50,6 +50,21 @@ Each line of `events.jsonl` has these fields:
 | `availability_notes` | `{field, reason}` for every value the source did not report |
 | `prev_event_sha256` | SHA-256 of the canonical previous event, or null for the first |
 
+Every `agent_dispatched` event, for the task role, the architect and each
+reviewer, carries `capabilityBinding`: the execution role, the suggested,
+selected and supplied specialist and skills, the SHA-256 of each supplied
+asset, what was not supplied and why, the expected output kind and
+`nativeSubagentInvoked` (always `false` for a headless session). A review's
+`agent_dispatched` and `verification_run` events carry `mandatoryReview` and
+the patch digest and revision it reviews. The guidance text itself is never
+recorded. `run-summary.json` counts these claims apart under `capabilities`
+(`suggested`, `selectedSpecialists`, `selectedSkills`,
+`suppliedSpecialists`, `suppliedSkills`, `suppliedVia`, `notSupplied` and
+`nativeSubagentInvoked`) and the mandatory review verdicts under
+`mandatory_reviews`. A supplied specialist is a claim about the prompt, not
+about how a model used it, and a guidance supplied through the headless
+runtime is never counted as a native subagent invocation.
+
 ### What is never invented
 
 A field that a runtime does not report is not filled with a guess or a zero.

@@ -5,7 +5,20 @@ The orchestrator wires the control plane together:
 
 - `inspect_project` gives the project profile, cached by `checkpoint.ProfileCache`
   under a fingerprint of the git revision and the Gradle build files;
-- `registry` names the catalog entry behind each specialist role;
+- `registry` names the catalog entry behind each specialist role, and an
+  injected `registry.CapabilityBinder` resolves the canonical specialist and
+  skill context of every dispatch. Execution role, specialist and skills stay
+  separate (docs/decisions/002, DEC-11): the role keeps its tools and write
+  rules; the binder only supplies guidance text within a byte budget and the
+  digests of the files it came from. A declared specialist or skill, or the
+  specialist of a mandatory review, that is absent, disabled or unresolved
+  stops the run as `blocked` before anything is dispatched;
+- a task's `requiredReviews` (DEC-13) makes the security review mandatory:
+  every mode runs it, the budget counts it, a run that cannot afford it halts
+  before dispatching, and a task is integrated only with an approving,
+  independent verdict bound to its patch digest and revision. A failed,
+  blocked, unavailable or stale review leaves the gate closed, and resume,
+  approval and the final result check the gate again;
 - `runtime` runs each specialist (the Claude Code adapter or the stub) and
   sets the mode, the roster and the budget;
 - `scheduler` decides what may run at once: lanes, dependencies, and leases
@@ -55,6 +68,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -99,16 +113,26 @@ TERMINAL = (COMPLETED, FAILED, CANCELLED, REPLAN_REQUIRED)
 T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
 T_FAILED, T_CANCELLED = "failed", "cancelled"
 PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review",
-             "modelRouting"}
+             "modelRouting", "requiredReviews"}
 # "fixed" sends every session to runtime.DEFAULT_MODEL; "adaptive" lets
 # orchestration_patterns.route_model pick a tier per task and role.
 MODEL_ROUTING = ("fixed", "adaptive")
 TASK_KEYS = {"id", "title", "goal", "allowedPaths", "dependencies", "checks",
-             "requiresTests", "protectedPaths", "heavy"}
+             "requiresTests", "protectedPaths", "heavy", "specialist", "skills",
+             "requiredReviews", "suggestedCapabilities"}
+# A canonical agent or skill name (catalog/agent-wiring.v1.json).
+CAPABILITY_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.ASCII)
+# At most this many skills are selected for one dispatch (DEC-03 context
+# limits); registry.MAX_SELECTED_SKILLS holds the same value.
+MAX_TASK_SKILLS = 2
+# The byte budget of the guidance supplied to one session; equal to
+# registry.GUIDANCE_BUDGET_BYTES.
+GUIDANCE_BUDGET_BYTES = 32 * 1024
 GIT_TIMEOUT = 120
 PACKET_CHARS = 6000
 # How a failure reason is classified in the recorded issues, first match wins.
 ISSUE_CATEGORIES = (
+    ("mandatory ", "review-gate"),
     ("stale response", "stale-response"), ("permission denied", "permission-denied"),
     ("stale requirement", "stale-requirement"), ("allowed paths", "scope"),
     ("protected path", "scope"), ("read-only specialist", "scope"),
@@ -190,6 +214,13 @@ def load_plan(data):
     result_glob = data.get("resultGlob", verifier.RESULT_GLOB)
     if not isinstance(result_glob, str) or verifier.result_glob_problem(result_glob):
         problems.append("plan resultGlob is not usable")
+    # A plan-level `requiredReviews` is the review policy of the whole plan
+    # (DEC-13): it is added to every task's own declaration, so each task
+    # carries the obligation in the normalised plan and in its checkpoint.
+    policy = data.get("requiredReviews", [])
+    policy_problems = contracts.required_review_problems(policy, writes)
+    problems += ["plan %s" % p for p in policy_problems]
+    policy = [] if policy_problems else list(policy)
     tasks = data.get("tasks")
     if not isinstance(tasks, list) or not tasks:
         return None, problems + ["plan needs a non empty list of tasks"]
@@ -243,11 +274,18 @@ def load_plan(data):
         for key in ("title", "goal"):
             if key in task and not isinstance(task[key], str):
                 problems.append("%s %s must be text" % (where, key))
-        out.append({"id": task_id, "title": str(task.get("title", task_id)),
-                    "goal": str(task.get("goal", task.get("title", ""))),
-                    "allowedPaths": list(paths), "dependencies": list(deps),
-                    "checks": checks, "requiresTests": requires,
-                    "protectedPaths": list(protected), "heavy": bool(task.get("heavy"))})
+        normalized = {"id": task_id, "title": str(task.get("title", task_id)),
+                      "goal": str(task.get("goal", task.get("title", ""))),
+                      "allowedPaths": list(paths), "dependencies": list(deps),
+                      "checks": checks, "requiresTests": requires,
+                      "protectedPaths": list(protected), "heavy": bool(task.get("heavy"))}
+        own = task.get("requiredReviews", [])
+        if policy and isinstance(own, list):
+            task = dict(task, requiredReviews=list(own) + [r for r in policy if r not in own])
+        capability_problems, capability_fields = _task_capabilities(task, where, writes)
+        problems += capability_problems
+        normalized.update(capability_fields)
+        out.append(normalized)
     graph = contracts.check_graph([{"id": t["id"], "dependencies": t["dependencies"],
                                     "allowedPaths": t["allowedPaths"]} for t in out])
     problems += [p for p in graph if " both own " not in p]
@@ -269,6 +307,47 @@ def load_plan(data):
     if routing != "fixed":
         plan["modelRouting"] = routing
     return plan, problems
+
+
+def _names(value):
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _task_capabilities(task, where, writes):
+    """`(problems, fields)` of the specialist, skills, mandatory reviews and
+    suggestions a plan task declares. Only declared fields are returned, so a
+    plan that declares none keeps its digest."""
+    problems, fields = [], {}
+    specialist = task.get("specialist")
+    if specialist is not None:
+        if isinstance(specialist, str) and CAPABILITY_NAME.fullmatch(specialist):
+            fields["specialist"] = specialist
+        else:
+            problems.append("%s specialist must be a canonical agent name" % where)
+    skills = task.get("skills", [])
+    if not _names(skills) or not all(CAPABILITY_NAME.fullmatch(v) for v in skills):
+        problems.append("%s skills must be a list of canonical skill names" % where)
+    elif len(set(skills)) != len(skills):
+        problems.append("%s lists a skill twice" % where)
+    elif len(skills) > MAX_TASK_SKILLS:
+        problems.append("%s selects %d skills; at most %d are selected for one dispatch"
+                        % (where, len(skills), MAX_TASK_SKILLS))
+    elif skills:
+        fields["skills"] = list(skills)
+    required = task.get("requiredReviews", [])
+    found = contracts.required_review_problems(required, writes)
+    problems += ["%s %s" % (where, p) for p in found]
+    if required and not found:
+        fields["requiredReviews"] = runtime.required_reviews(task)
+    suggested = task.get("suggestedCapabilities", [])
+    if not (isinstance(suggested, list) and all(
+            isinstance(row, dict) and set(row) == {"kind", "name"}
+            and row["kind"] in ("agent", "skill") and isinstance(row["name"], str)
+            and row["name"] for row in suggested)):
+        problems.append("%s suggestedCapabilities must be a list of {kind, name}" % where)
+    elif suggested:
+        fields["suggestedCapabilities"] = [dict(row) for row in suggested]
+    return problems, fields
 
 
 def plan_digest(plan):
@@ -316,6 +395,13 @@ def single_agent_plan(plan):
             "requiresTests": any(t["requiresTests"] for t in plan["tasks"]),
             "protectedPaths": sorted({p for t in plan["tasks"] for p in t["protectedPaths"]}),
             "heavy": False}
+    # A mandatory review of any task is a mandatory review of the baseline. A
+    # specialist or skill of one task does not apply to the whole plan, so the
+    # baseline uses the role's own specialist.
+    required = runtime.required_reviews(
+        {"requiredReviews": [r for t in plan["tasks"] for r in t.get("requiredReviews", [])]})
+    if required:
+        task["requiredReviews"] = required
     return dict(plan, tasks=[task])
 
 
@@ -369,6 +455,37 @@ def profile_summary(profile):
             "dsl": value(workspace.get("dsl")), "modules": names}
 
 
+# Task records and the mandatory review gate
+
+def _task_record(allocation, task):
+    required = (allocation.get("mandatory") or {}).get(task["id"], [])
+    record = {"status": T_QUEUED, "attempt": 0, "failures": 0, "leaseToken": 0, "base": "",
+              "head": "", "roles": allocation["taskRoles"][task["id"]], "attempts": [],
+              "patch": None, "patchSha256": "", "approval": None,
+              "independentVerification": [], "summary": None, "reason": "",
+              "requiredReviews": list(required)}
+    if required:
+        record["reviewGate"] = {"required": list(required), "verdicts": {}, "stale": []}
+    return record
+
+
+MAX_STALE_VERDICTS = 10
+
+
+def gate_problems(state):
+    """Why an accepted task's mandatory review gate is not satisfied for the
+    patch digest and head it was accepted with. Empty means every gate holds."""
+    found = []
+    for task_id, record in sorted(state["tasks"].items()):
+        required = record.get("requiredReviews") or []
+        if not required or record["status"] != T_ACCEPTED:
+            continue
+        gate = record.get("reviewGate") or {}
+        found += ["task %s: %s" % (task_id, p) for p in runtime.review_gate_problems(
+            required, gate.get("verdicts"), record.get("patchSha256"), record.get("head"))]
+    return found
+
+
 # The orchestrator
 
 class _Context:
@@ -388,11 +505,14 @@ class _Context:
 class Orchestrator:
     def __init__(self, store, runtime_impl, *, inspector=None, capabilities=None,
                  workroot=None, clock=time.monotonic, hook=None, redactor=None,
-                 verify_timeout=1800, recording=True):
+                 verify_timeout=1800, recording=True, binder=None):
         self.store = store
         self.runtime = runtime_impl
         self.inspector = inspector
         self.capabilities = capabilities or (lambda role: None)
+        # A registry.CapabilityBinder, or None: then no guidance is supplied
+        # and any declared or mandatory capability is a blocker.
+        self.binder = binder
         self.workroot = workroot
         self.clock = clock
         self.hook = hook or (lambda name: None)
@@ -473,12 +593,7 @@ class Orchestrator:
             "budget": runtime.Budget(settings["budget"]).to_dict(),
             "metrics": {k: 0 for k in METRIC_KEYS},
             "architect": None, "permissionFallbacks": [],
-            "tasks": {t["id"]: {"status": T_QUEUED, "attempt": 0, "failures": 0,
-                                "leaseToken": 0, "base": "", "head": "", "roles":
-                                allocation["taskRoles"][t["id"]], "attempts": [],
-                                "patch": None, "patchSha256": "", "approval": None,
-                                "independentVerification": [], "summary": None,
-                                "reason": ""} for t in plan["tasks"]},
+            "tasks": {t["id"]: _task_record(allocation, t) for t in plan["tasks"]},
             "final": None, "startedAt": _now(), "finishedAt": "", "seq": 0,
         }
         state["execution"]["parallel"] = self._parallel_possible(state)
@@ -547,6 +662,10 @@ class Orchestrator:
             raise OrchestratorError("the run belongs to another project root")
         if state["state"] not in RESUMABLE:
             raise OrchestratorError("the run is %s and cannot be resumed" % state["state"])
+        obligations = checkpoint.review_obligation_problems(state)
+        if obligations:
+            raise OrchestratorError("the checkpoint does not keep the mandatory reviews of "
+                                    "its plan: %s" % "; ".join(obligations))
         for key, value in (overrides or {}).items():
             if value is None:
                 continue
@@ -601,6 +720,8 @@ class Orchestrator:
         final = state["final"] or {}
         problems = review.check_bundle(str(root), final.get("bundle") or {})
         problems += self._requirement_problems(state, final)
+        problems += checkpoint.review_obligation_problems(state)
+        problems += gate_problems(state)
         if problems:
             raise OrchestratorError("the verified patch is no longer current: %s"
                                     % "; ".join(problems))
@@ -1033,6 +1154,9 @@ class Orchestrator:
             ctx.stop = "input"
             state["stopReason"] = waiting_reason(ledger)
             return
+        self._preflight(state, ctx, tasks)
+        if ctx.stop is not None:
+            return
         if state["allocation"]["runRoles"] and state["architect"] is None:
             self._control(state, ctx)
             if ctx.stop is None:
@@ -1060,6 +1184,8 @@ class Orchestrator:
                                            "ceiling": refusal})
                         break
                     self._dispatch(state, ctx, pool, tasks[task_id], flow)
+                    if ctx.stop is not None:
+                        break
                 self._note_serialization(state, ctx, noted)
             if not ctx.inflight:
                 break
@@ -1070,6 +1196,146 @@ class Orchestrator:
                 request, cwd = ctx.inflight.pop(future)
                 self._complete(state, ctx, tasks[request["taskId"]], request, cwd,
                                future.result(), flow)
+
+    # Capability binding and the mandatory review gate
+
+    def _preflight(self, state, ctx, tasks):
+        """Stop before any dispatch when a required capability is missing or the
+        budget cannot hold the mandatory reviews. Run on start and on resume."""
+        blockers = self._capability_blockers(state, tasks)
+        state["capabilityBlockers"] = blockers
+        if blockers:
+            ctx.stop = "blocked"
+            state["stopReason"] = "required capabilities are not available: %s" % "; ".join(
+                "task %s: %s" % (b["taskId"], b["reason"]) for b in blockers[:5])
+            self.store.event(state["runId"], "capability-blocked",
+                             blockers=len(blockers))
+            self._rec(state, "issue_raised", status="blocked", payload={
+                "category": "capability", "reason": state["stopReason"],
+                "blockers": blockers[:50]})
+            return
+        shortfall = self._mandatory_shortfall(state, ctx)
+        if shortfall:
+            ctx.stop = "budget"
+            state["stopReason"] = "budget insufficient for the mandatory reviews: %s" % shortfall
+            self.store.event(state["runId"], "budget-exceeded", ceiling="calls",
+                             mandatory=True)
+            self._rec(state, "issue_raised", status="halted", payload={
+                "category": "budget", "reason": state["stopReason"], "ceiling": "calls",
+                "mandatoryReview": True})
+
+    def _capability_blockers(self, state, tasks):
+        flow = runtime.WORKFLOWS[state["workflow"]]
+        found = []
+        for task_id in sorted(state["tasks"]):
+            record = state["tasks"][task_id]
+            if record["status"] == T_ACCEPTED or task_id not in tasks:
+                continue
+            task = tasks[task_id]
+            checks = [(flow["taskRole"], True)]
+            checks += [(role, False) for role in record.get("requiredReviews") or []]
+            for role, task_role in checks:
+                specialist, skills, required = self._selection(state, task, role, task_role)
+                if not required:
+                    continue
+                if self.binder is None:
+                    problems = [{"kind": "binder", "name": "capability-binder",
+                                 "code": "absent",
+                                 "reason": "no capability binder is configured, so %s for "
+                                           "the %s role cannot be resolved"
+                                           % (specialist, role)}]
+                else:
+                    # The same binding as a dispatch: the assets are read and
+                    # must fit the guidance budget, not only exist in metadata.
+                    problems = self._bind(state, task, role, task_role)[2]
+                found += [dict(b, taskId=task_id, role=role) for b in problems]
+        return found
+
+    def _mandatory_shortfall(self, state, ctx):
+        """Why the calls left cannot hold every remaining task with its mandatory
+        reviews, or None (also when no task declares a mandatory review)."""
+        pending = [r for r in state["tasks"].values() if r["status"] != T_ACCEPTED]
+        if not any(r.get("requiredReviews") for r in pending):
+            return None
+        needed = sum(1 + len(r.get("requiredReviews") or []) for r in pending)
+        left = ctx.budget.limits["maxCalls"] - ctx.budget.used["calls"]
+        if needed <= left:
+            return None
+        return ("%d calls are needed for the remaining tasks and their mandatory reviews and "
+                "%d of maxCalls %d are left" % (needed, max(left, 0),
+                                                ctx.budget.limits["maxCalls"]))
+
+    @staticmethod
+    def _selection(state, task, role, task_role):
+        """`(specialist, skills, required)` of one dispatch. The task role gets the
+        plan's specialist and skills; any other role gets its own specialist.
+        Declared capabilities and the specialist of a mandatory review are
+        required; a role's own specialist is not."""
+        if task_role and (task.get("specialist") or task.get("skills")):
+            return (task.get("specialist") or runtime.ROLES[role]["capability"],
+                    list(task.get("skills") or []), True)
+        record = state["tasks"].get(task["id"]) or {}
+        if not task_role and role in (record.get("requiredReviews") or []):
+            return runtime.REQUIRED_REVIEWS[role], [], True
+        return runtime.ROLES[role]["capability"], [], False
+
+    def _bind(self, state, task, role, task_role):
+        """`(binding, guidance, blockers)` of one dispatch.
+
+        The binding records the execution role, the suggested, selected and
+        supplied capabilities separately, what was not supplied and why, the
+        expected output kind, and that no native subagent was invoked. The
+        guidance is the text to send; it is kept in the request only. Blockers
+        are returned only for a required capability.
+        """
+        specialist, skills, required = self._selection(state, task, role, task_role)
+        declared = task_role and bool(task.get("specialist"))
+        binding = {
+            "executionRole": role, "authority": "execution-role",
+            "suggested": [dict(r) for r in task.get("suggestedCapabilities") or []]
+            if task_role else [],
+            "selected": {"specialist": specialist, "skills": list(skills),
+                         "source": "plan" if declared or skills else (
+                             "mandatory-review" if required else "role-default")},
+            "supplied": {"via": "none", "specialist": None, "skills": [], "bytes": 0,
+                         "budgetBytes": GUIDANCE_BUDGET_BYTES},
+            "notSupplied": [], "required": required,
+            "expectedOutput": runtime.ROLES[role]["outputKinds"][0],
+            "nativeSubagentInvoked": False}
+        if self.binder is None:
+            blockers = [{"kind": "binder", "name": "capability-binder", "code": "absent",
+                         "reason": "no capability binder is configured"}]
+            binding["notSupplied"] = [{"kind": "agent", "name": specialist, "code": "absent",
+                                       "reason": blockers[0]["reason"]}]
+            return binding, [], blockers if required else []
+        try:
+            bound = self.binder.bind(specialist, skills, runtime.ROLES[role]["outputKinds"])
+        except Exception as exc:  # noqa: BLE001 - any binder failure leaves nothing supplied
+            bound = {"specialist": None, "skills": [], "outputKind": None, "blockers": [
+                {"kind": "agent", "name": specialist, "code": "unreadable",
+                 "reason": "the capability binder failed (%s)" % exc.__class__.__name__}]}
+        blockers = list(bound["blockers"])
+        items = ([bound["specialist"]] if bound["specialist"] else []) + list(bound["skills"])
+        chosen = packets.guidance(items, GUIDANCE_BUDGET_BYTES)
+        blockers += [{"kind": o["kind"], "name": o["name"], "code": "budget",
+                      "reason": "%s %s (%d bytes) does not fit the guidance budget of %d "
+                                "bytes" % (o["kind"], o["name"], o["bytes"],
+                                           GUIDANCE_BUDGET_BYTES)}
+                     for o in chosen["omitted"]]
+        binding["notSupplied"] = [{k: b[k] for k in ("kind", "name", "code", "reason")}
+                                  for b in blockers]
+        if bound.get("outputKind"):
+            binding["expectedOutput"] = bound["outputKind"]
+        meta = [{k: item[k] for k in ("kind", "name", "id", "assetPath", "sha256", "bytes")}
+                for item in chosen["chosen"]]
+        binding["supplied"].update(
+            via=runtime.SUPPLIED_VIA if meta else "none", bytes=chosen["bytes"],
+            specialist=next((m for m in meta if m["kind"] == "agent"), None),
+            skills=[m for m in meta if m["kind"] == "skill"])
+        if required and binding["supplied"]["specialist"] is None and not blockers:
+            blockers.append({"kind": "agent", "name": specialist, "code": "unreadable",
+                             "reason": "the guidance of %s was not supplied" % specialist})
+        return binding, chosen["chosen"], blockers if required else []
 
     def _held(self, state, task_id):
         """Whether an open blocking question holds the task back; the reason is noted."""
@@ -1169,7 +1435,7 @@ class Orchestrator:
         return decision["model"]
 
     def _request(self, state, ctx, task, role, attempt, token, base, cwd, extra=(),
-                 packet=None):
+                 packet=None, binding=None, guidance=None):
         timeout, budget_usd = self._session_limits(state, ctx)
         if packet is None:
             packet = self._packet(state, task, role, extra)
@@ -1177,7 +1443,8 @@ class Orchestrator:
             run_id=state["runId"], task_id=task["id"], role=role, attempt=attempt,
             lease_token=token, base_revision=base, packet=packet, cwd=cwd,
             allowed_paths=task["allowedPaths"], timeout_seconds=timeout,
-            budget_usd=budget_usd, model=self._model_for(state, ctx, task, role))
+            budget_usd=budget_usd, model=self._model_for(state, ctx, task, role),
+            binding=binding, guidance=guidance)
 
     def _run_architect(self, state, ctx, tasks):
         if ctx.budget.dispatch_refusal(1):
@@ -1189,12 +1456,14 @@ class Orchestrator:
                  "goal": "\n".join("%s: %s" % (t["id"], t["goal"]) for t in tasks.values()),
                  "allowedPaths": sorted({p for t in tasks.values() for p in t["allowedPaths"]}),
                  "dependencies": [], "checks": []}
+        binding, guidance, _ = self._bind(state, whole, "architect", False)
         request = self._request(state, ctx, whole, "architect", 1, 0,
-                                state["baseRevision"], cwd)
+                                state["baseRevision"], cwd, binding=binding, guidance=guidance)
         self._rec(state, "agent_dispatched", actor="specialist:architect", status="dispatched",
                   correlation_id="architect", key="dispatch:architect:%d" % state["seq"],
                   payload={"role": "architect", "attempt": 1, "model": request.get("model"),
                            "capability": state["capabilities"].get("architect"),
+                           "capabilityBinding": binding,
                            "tools": request.get("tools"), "writes": request.get("writes"),
                            "packetSha256": _sha(json.dumps(request.get("packet"),
                                                            sort_keys=True))})
@@ -1206,7 +1475,7 @@ class Orchestrator:
         state["architect"] = {"status": response.get("status"),
                               "summary": self.redactor.text(response.get("summary", "")),
                               "outputSha256": response.get("outputSha256", ""),
-                              "readOnlyRespected": not changed}
+                              "readOnlyRespected": not changed, "capabilityBinding": binding}
         if response.get("status") == runtime.BLOCKED:
             ctx.stop = "blocked"
             state["stopReason"] = "the runtime is blocked: %s" % state["architect"]["summary"]
@@ -1236,18 +1505,38 @@ class Orchestrator:
                 clarification.assert_dispatchable(ledger, task["id"], packet["context"])
             except clarification.ClarificationBlocked as exc:
                 raise OrchestratorError(str(exc)) from None
+        # The specialist and skills are bound before the task is started too: a
+        # required capability that went missing stops the run as blocked.
+        binding, guidance, blockers = self._bind(state, task, flow["taskRole"], True)
+        if blockers:
+            ctx.stop = "blocked"
+            state["capabilityBlockers"] = [dict(b, taskId=task["id"], role=flow["taskRole"])
+                                           for b in blockers]
+            state["stopReason"] = "required capabilities are not available: task %s: %s" % (
+                task["id"], "; ".join(b["reason"] for b in blockers[:5]))
+            self._rec(state, "issue_raised", task_id=task["id"], status="blocked", payload={
+                "category": "capability", "reason": state["stopReason"],
+                "blockers": state["capabilityBlockers"]})
+            return
         token = ctx.sched.start(task["id"])
         record["attempt"] += 1
         record.update(status=T_RUNNING, leaseToken=token, base=base)
+        gate = record.get("reviewGate")
+        if gate is not None and gate.get("verdicts"):
+            # Verdicts of an earlier attempt never count for a new patch.
+            gate["stale"] = (gate.get("stale", []) + list(gate["verdicts"].values())
+                             )[-MAX_STALE_VERDICTS:]
+            gate["verdicts"] = {}
         if ledger is not None:
             record["requirement"] = clarification.binding(ledger)
         cwd = self._add_worktree(ctx, revision, "task-%s" % task["id"])
         request = self._request(state, ctx, task, flow["taskRole"], record["attempt"], token,
-                                base, cwd, extra, packet=packet)
+                                base, cwd, extra, packet=packet, binding=binding,
+                                guidance=guidance)
         record["attempts"].append({"attempt": record["attempt"], "leaseToken": token,
                                    "base": base, "role": flow["taskRole"],
                                    "status": "dispatched", "reason": "",
-                                   "startedAt": _now()})
+                                   "startedAt": _now(), "capabilityBinding": binding})
         self._save(state, ctx, "dispatched", task["id"])
         role = flow["taskRole"]
         self._rec(state, "agent_dispatched", actor="specialist:%s" % role, task_id=task["id"],
@@ -1257,6 +1546,7 @@ class Orchestrator:
                   payload={"role": role, "attempt": record["attempt"], "leaseToken": token,
                            "baseRevision": base, "model": request.get("model"),
                            "capability": state["capabilities"].get(role),
+                           "capabilityBinding": binding,
                            "tools": request.get("tools"), "writes": request.get("writes"),
                            "allowedPaths": task["allowedPaths"],
                            "packetSha256": _sha(json.dumps(packet, sort_keys=True)),
@@ -1482,15 +1772,41 @@ class Orchestrator:
         return results
 
     def _review(self, state, ctx, task, role, head, digest):
-        """One read-only reviewer on the verified head. Returns (approved, note)."""
+        """One read-only reviewer on the verified head.
+
+        Returns `(approved, note, blocked)`. A mandatory review records its
+        verdict in the task's review gate, whatever it is; one whose canonical
+        specialist cannot be supplied is not dispatched and blocks the run.
+        """
         record = state["tasks"][task["id"]]
+        mandatory = role in (record.get("requiredReviews") or [])
+        binding, guidance, blockers = self._bind(state, task, role, False)
+        correlation_id = recorder.correlation(task["id"], role, "a%d" % record["attempt"])
+        if blockers:
+            note = "the mandatory %s review is unavailable: %s" % (
+                role, "; ".join(b["reason"] for b in blockers[:5]))
+            self._gate_verdict(record, role, "unavailable", digest, head, binding, False, {})
+            state["capabilityBlockers"] = [dict(b, taskId=task["id"], role=role)
+                                           for b in blockers]
+            return False, note, True
         path = self._add_worktree(ctx, head, "review-%s" % task["id"])
         try:
             diff = diff_bytes(ctx.root, record["base"], head).decode("utf-8", "replace")
             extra = [{"id": "patch", "project": state["runId"], "kind": "code",
                       "tasks": [task["id"]], "text": diff[:PACKET_CHARS // 2]}]
             request = self._request(state, ctx, task, role, record["attempt"],
-                                    record["leaseToken"], record["base"], path, extra)
+                                    record["leaseToken"], record["base"], path, extra,
+                                    binding=binding, guidance=guidance)
+            self._rec(state, "agent_dispatched", actor="specialist:%s" % role,
+                      task_id=task["id"], status="dispatched", correlation_id=correlation_id,
+                      key="dispatch:%s:%s:%d" % (task["id"], role, record["attempt"]),
+                      payload={"role": role, "attempt": record["attempt"],
+                               "leaseToken": record["leaseToken"],
+                               "baseRevision": record["base"], "model": request.get("model"),
+                               "capability": state["capabilities"].get(role),
+                               "capabilityBinding": binding, "mandatoryReview": mandatory,
+                               "patchSha256": digest, "revision": head,
+                               "tools": request.get("tools"), "writes": request.get("writes")})
             response = self._call(request)
             ctx.budget.charge(response.get("usage"))
             changed = self._changed(path)
@@ -1508,11 +1824,17 @@ class Orchestrator:
                   payload={"scope": "review", "kind": "security" if "security" in role
                            else "review", "role": role, "verdict": verdict,
                            "patchSha256": digest, "revision": head,
-                           "readOnlyRespected": not changed,
+                           "readOnlyRespected": not changed, "mandatoryReview": mandatory,
                            "exitCode": response.get("exitCode")})
+        note["capabilityBinding"] = binding
         record["attempts"][-1].setdefault("reviews", []).append(note)
         stale = runtime.stale_reasons(response, self.expected_identity(
             state, ctx, task["id"], role))
+        if mandatory:
+            outcome = "stale" if stale else verdict
+            self._gate_verdict(record, role, outcome, digest, head, binding,
+                               not stale and not changed and not runtime.ROLES[role]["writes"],
+                               response)
         if stale:
             state["metrics"]["staleRejected"] += 1
             return False, "stale review rejected: %s" % "; ".join(stale), False
@@ -1525,6 +1847,20 @@ class Orchestrator:
         if response.get("verdict") != runtime.APPROVE:
             return False, "the %s requested changes: %s" % (role, note["summary"][:300]), False
         return True, "", False
+
+    @staticmethod
+    def _gate_verdict(record, role, verdict, digest, head, binding, independent, response):
+        """Record the verdict of a mandatory review in the task's review gate."""
+        gate = record.setdefault("reviewGate", {"required": list(record.get(
+            "requiredReviews") or []), "verdicts": {}, "stale": []})
+        supplied = (binding.get("supplied") or {}).get("specialist") or {}
+        gate["verdicts"][role] = {
+            "role": role, "verdict": verdict if isinstance(verdict, str) else "unknown",
+            "patchSha256": digest, "revision": head, "base": record["base"],
+            "attempt": record["attempt"], "leaseToken": record["leaseToken"],
+            "specialist": supplied.get("name"), "specialistSha256": supplied.get("sha256"),
+            "independent": bool(independent),
+            "outputSha256": (response or {}).get("outputSha256", ""), "at": _now()}
 
     def _accept_writing(self, state, ctx, task, response, patch):
         task_id = task["id"]
@@ -1574,10 +1910,15 @@ class Orchestrator:
         digest = bundle["patchSha256"]
         approvers = []
         for role in record["roles"][1:]:
+            if role in (record.get("requiredReviews") or []):
+                refusal = ctx.budget.dispatch_refusal(1)
+                if refusal:
+                    return self._halt_for_review(state, ctx, task, role, refusal)
             approved, note, blocked = self._review(state, ctx, task, role, head, digest)
             if blocked:
                 ctx.stop = "blocked"
-                state["stopReason"] = "the runtime is blocked"
+                state["stopReason"] = note if note.startswith("the mandatory") \
+                    else "the runtime is blocked"
                 ctx.sched.reclaim(task_id)
                 record["status"] = T_QUEUED
                 record["attempts"][-1].update(status="blocked", reason=note)
@@ -1586,13 +1927,30 @@ class Orchestrator:
             if not approved:
                 return self._fail(state, ctx, task, note)
             approvers.append(role)
+        required = record.get("requiredReviews") or []
+        if required:
+            problems = runtime.review_gate_problems(
+                required, (record.get("reviewGate") or {}).get("verdicts"), digest, head)
+            if problems:
+                return self._fail(state, ctx, task, "mandatory review gate is closed: %s"
+                                  % "; ".join(problems))
         approval = {"verdict": "approved", "patchSha256": digest, "base": record["base"],
                     "head": head, "by": approvers or ["independent-verifier"],
                     "evidenceSha256": [r["evidenceSha256"]
                                        for r in record["independentVerification"]]}
+        if required:
+            approval["requiredReviews"] = list(required)
         # Integrate on the current integration head.
         target = state["integrationHead"]
         integrated = head
+        if required and record["base"] != target:
+            # DEC-13: a mandatory verdict is bound to the revision it reviewed.
+            # A rebase would integrate a revision no mandatory reviewer saw, so
+            # it is refused and the task runs again on the new base.
+            state["metrics"]["invalidatedApprovals"] += 1
+            return self._fail(state, ctx, task, "the mandatory review approved revision %s, "
+                              "but integration would produce a new revision on %s; the "
+                              "task is run again on the new base" % (head[:12], target[:12]))
         if record["base"] != target:
             integrated = self._rebase(ctx, target, diff_bytes(ctx.root, record["base"], head),
                                       task_id)
@@ -1616,6 +1974,24 @@ class Orchestrator:
                                                      "files", "ready")})
         record["attempts"][-1]["status"] = "accepted"
         return self._save(state, ctx, "accepted", task_id)
+
+    def _halt_for_review(self, state, ctx, task, role, ceiling):
+        """Halt before a mandatory review the budget cannot pay for. The gate stays
+        closed and the task is queued again, so the obligation survives resume."""
+        task_id = task["id"]
+        record = state["tasks"][task_id]
+        ctx.stop = "budget"
+        state["stopReason"] = ("budget exceeded before the mandatory %s review of task %s: %s"
+                               % (role, task_id, ceiling))
+        ctx.sched.reclaim(task_id)
+        record["status"] = T_QUEUED
+        record["attempts"][-1].update(status="halted", reason=state["stopReason"])
+        self.store.event(state["runId"], "budget-exceeded", task_id, ceiling=ceiling,
+                         mandatory=True)
+        self._rec(state, "issue_raised", task_id=task_id, status="halted", payload={
+            "category": "budget", "reason": state["stopReason"], "ceiling": ceiling,
+            "mandatoryReview": True, "role": role})
+        return self._save(state, ctx, "halted", task_id)
 
     def _rebase(self, ctx, target, patch, task_id):
         path = self._add_worktree(ctx, target, "integrate-%s" % task_id)
@@ -1704,6 +2080,12 @@ class Orchestrator:
                 state["stopReason"] = ("tasks %s were accepted for older requirements"
                                        % ", ".join(stale))
                 return
+        closed = gate_problems(state)
+        if closed:
+            state["final"] = None
+            state["state"], state["finishedAt"] = FAILED, _now()
+            state["stopReason"] = "the mandatory review gate is closed: %s" % "; ".join(closed)
+            return
         results = self.independent_verification(state, ctx, checks, head)
         bundle = review.build_bundle(str(ctx.root), state["baseRevision"], head,
                                      [r["evidence"] for r in results],
@@ -1906,6 +2288,14 @@ def render(state, fmt, tool="aat orchestrate"):
         if task.get("reason"):
             line += ": %s" % task["reason"]
         lines.append(line)
+        for role in task.get("requiredReviews") or []:
+            verdict = ((task.get("reviewGate") or {}).get("verdicts") or {}).get(role) or {}
+            lines.append("task %s mandatory %s review: %s" % (
+                task_id, role, verdict.get("verdict") or "not run"))
+    for blocker in record.get("capabilityBlockers") or []:
+        lines.append("blocker task %s %s %s %s: %s" % (
+            blocker.get("taskId"), blocker.get("role"), blocker.get("kind"),
+            blocker.get("code"), blocker.get("reason")))
     lines.append("calls %d of %d, cost %.2f of %.2f USD, seconds %d of %d" % (
         used["calls"], limits["maxCalls"], used["costUsd"], limits["maxCostUsd"],
         used["seconds"], limits["maxSeconds"]))

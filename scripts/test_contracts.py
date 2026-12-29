@@ -249,6 +249,32 @@ class HandoffKindsCase(unittest.TestCase):
         self.assertEqual(contracts.check_graph([fix, review]), [])
 
 
+class RequiredReviewCase(unittest.TestCase):
+    def test_the_declaration_is_validated(self):
+        self.assertEqual(contracts.REQUIRED_REVIEW_ROLES, ("security-reviewer",))
+        self.assertEqual(contracts.required_review_problems([]), [])
+        self.assertEqual(contracts.required_review_problems(["security-reviewer"]), [])
+        cases = {"must be a list": "security-reviewer",
+                 "supported mandatory review": ["reviewer"],
+                 "twice": ["security-reviewer", "security-reviewer"]}
+        for text, value in cases.items():
+            with self.subTest(text):
+                self.assertIn(text, contracts.required_review_problems(value)[0])
+        self.assertIn("writing workflow",
+                      contracts.required_review_problems(["security-reviewer"], writes=False)[0])
+
+    def test_runtime_names_the_same_reviews(self):
+        import runtime
+        self.assertEqual(tuple(runtime.REQUIRED_REVIEWS), contracts.REQUIRED_REVIEW_ROLES)
+
+    def test_no_record_schema_gained_a_field(self):
+        # DEC-05: the declaration lives in orchestrator plans; version 1
+        # records keep their meaning, so their schemas are unchanged.
+        for kind in contracts.KINDS:
+            with self.subTest(kind):
+                self.assertNotIn("requiredReviews", json.dumps(contracts.json_schema(kind)))
+
+
 class EvidenceCase(unittest.TestCase):
     def setUp(self):
         self.task = load("taskspec-bug")

@@ -67,7 +67,8 @@ owns a security-sensitive path (`AndroidManifest.xml`, a network security
 configuration, ProGuard files, keystores). The architect runs once per run.
 When the estimated calls exceed the call ceiling, optional roles are dropped
 in the order security reviewer, architect, reviewer, and each drop is recorded
-in `allocation.dropped`.
+in `allocation.dropped`. A security review a task declares mandatory is never
+dropped; see [Mandatory security review](#mandatory-security-review).
 
 `Budget` charges every response. Before a dispatch, the calls of the task's
 roles plus the calls still owed by tasks in flight must fit the call ceiling,
@@ -82,6 +83,115 @@ Each role names the catalog entry whose guidance it follows (for example
 `android-architect` for the architect). The run records whether that entry is
 implemented; a role whose entry is missing uses its built-in instructions, and
 the record says so.
+
+## Specialist routing
+
+Three things stay separate in every dispatch (decision DEC-11 of
+[ADR 002](decisions/002-contract-driven-specialist-orchestration.md)):
+
+| Concept | Example | Decides |
+|---|---|---|
+| Execution role | `implementer` | Tools, write rules and verification obligations |
+| Canonical specialist | `data-impl` | Which agent guidance applies |
+| Selected skill context | `room`, `offline-first` | Which Android context the session receives |
+
+A plan task may declare `specialist` (a canonical agent name) and `skills`
+(at most two canonical skill names); Vibe Mode passes its registry
+suggestions as `suggestedCapabilities`. A task that declares none gets the
+role's own specialist (`android-developer` for the implementer,
+`android-reviewer` for the reviewer, `android-security-reviewer` for the
+security reviewer, `android-architect` for the architect and the explainer).
+
+`registry.CapabilityBinder`, built by `aat orchestrate` and `aat vibe` from
+the toolkit's own catalog, checks each selection against the capability
+inventory and `catalog/agent-wiring.v1.json`:
+
+- the specialist is an implemented canonical agent with a wiring record and
+  an output kind the execution role can return (an implementer can return
+  `implementation-result`, `fix-proposal` or `test-proposal`; a reviewer
+  `review-findings`; a security reviewer `security-verdict`);
+- every skill is an implemented canonical skill routed to that specialist;
+- an asset of an optional pack counts only when the pack is enabled in the
+  project (`.aat/packs.json`);
+- the specialist's agent body and the skills' `SKILL.md` bodies, without
+  frontmatter, fit 32 KiB (`GUIDANCE_BUDGET_BYTES`, the DEC-03 preload error
+  threshold), chosen whole and in order by `packets.guidance`.
+
+The orchestrator checks every declared selection, and the specialist of every
+mandatory review, before it dispatches anything, on start and on resume. A
+capability that is absent, disabled, unresolved (an alias, no wiring record,
+a skill not routed to the specialist), incompatible with the role, unreadable
+or over budget stops the run as `blocked`, with each blocker in
+`capabilityBlockers` and an `issue_raised` event of category `capability`.
+Without a binder a declared selection is a blocker too. A role's own
+specialist that cannot be supplied is not a blocker: the session runs on its
+built-in instructions and the binding says what was not supplied.
+
+The guidance text reaches the session in the prompt, after the role's own
+authority and before the task packet, under a preamble that says it grants no
+tool, path or authority. The request's tools, write rules and the
+`--disallowedTools` list, including `Agent` and `Task`, are the same with or
+without guidance. Every dispatch, including each reviewer, records a
+`capabilityBinding` in its attempt and its `agent_dispatched` event:
+
+| Field | Holds |
+|---|---|
+| `executionRole` | The role that holds the authority |
+| `suggested` | The task's `suggestedCapabilities`, never bound by themselves |
+| `selected` | The specialist and skills chosen, and whether from the plan, the role or a mandatory review |
+| `supplied` | `via` (`headless-prompt` or `none`), the name, inventory ID, asset path, SHA-256 of the whole file and supplied bytes of each asset, and the budget |
+| `notSupplied` | Each capability that was not supplied, with its code and reason |
+| `expectedOutput` | The specialist's output kind from the wiring catalog |
+| `nativeSubagentInvoked` | Always `false`: guidance supplied through the headless runtime is not a native subagent invocation |
+
+The checkpoint and the recording keep names and digests only, never the
+guidance text. Whether the output was independently verified is recorded
+separately, by the verification runs.
+
+## Mandatory security review
+
+A writing task may declare `"requiredReviews": ["security-reviewer"]`, the
+one supported value (`contracts.REQUIRED_REVIEW_ROLES`, decision DEC-13). A
+reading workflow refuses the declaration because it produces no patch. A
+plan-level `"requiredReviews"` is the review policy of the whole plan and is
+added to every task's own declaration when the plan is loaded.
+
+- Every mode runs the review, including `quick` and `standard`, whose rosters
+  have no security reviewer. `allocate` counts it, records it in
+  `allocation.mandatory` with `mandatoryCalls`, and never drops it; a drop of
+  the optional security reviewer names the tasks that keep it in
+  `retainedFor`.
+- When the calls left cannot hold every remaining task with its mandatory
+  reviews, the run halts before dispatching anything, with `stopReason`
+  `budget insufficient for the mandatory reviews: ...`. A run that runs out of
+  calls later halts with `budget exceeded: calls`, as before. Before each
+  mandatory review the remaining calls, time, cost and tokens are checked;
+  when one is used up the review is not dispatched, the run halts with
+  `budget exceeded before the mandatory ... review`, the gate stays closed
+  and the task is queued again. Resume keeps the obligation and checks the
+  budget again.
+- The review session is given the canonical `android-security-reviewer`
+  guidance. When it cannot be supplied the review is not dispatched, its
+  verdict is recorded as `unavailable` and the run stops as `blocked`.
+- Each verdict is kept in the task's `reviewGate` with the patch digest,
+  revision, attempt, lease token, specialist and its SHA-256, and whether the
+  session was independent (a separate read-only session that changed
+  nothing). A new attempt moves earlier verdicts to `reviewGate.stale`.
+- A task is integrated only when `runtime.review_gate_problems` finds an
+  approving, independent verdict from the canonical specialist for the exact
+  patch digest and revision. A rejection, failure, timeout, stale answer or
+  missing verdict leaves the gate closed and the task is retried or fails.
+- A task with a mandatory review is never rebased. When another task was
+  integrated after it started, integration is refused and the task runs
+  again on the new integration head, so the verdict is bound to the revision
+  that is integrated.
+- The final result, `orchestrate-approve` and `orchestrate-resume` check the
+  gate again, and refuse a checkpoint whose tasks no longer carry the
+  mandatory reviews of the plan (`checkpoint.review_obligation_problems`).
+- A single-agent baseline keeps the mandatory reviews of every task.
+
+Without a declaration nothing changes: the optional security reviewer of the
+`enterprise` mode and its disclosed drop order stay as they were.
 
 ## A task, step by step
 
@@ -264,6 +374,7 @@ serializations and whether the final patches are identical.
 | N03, N04 (external records, worktree safety) | Run store outside `--root`; isolated worktrees; `record.json` |
 | N06 (profile caching) | `checkpoint.ProfileCache` |
 | N07, A13 (budgets, budget routing) | `runtime.Budget`, `runtime.allocate` |
+| O03 to O11, D08, A08, A13, A15, A16 for ORCH-04 (specialist binding, mandatory security review) | `registry.CapabilityBinder`, `Orchestrator._bind`, `runtime.review_gate_problems`, `checkpoint.review_obligation_problems`; [features/orch-04-specialist-routing.md](features/orch-04-specialist-routing.md) |
 | A11 (zero-test rejection) | Plan check; `evidencecheck.acceptance_problems` |
 | A15 (read-only defaults, permission fallback) | `runtime.tools_for`, `write_rules`; `permissionFallbacks` |
 | A16 (stale responses, stale approvals) | `stale_reasons`; digest-bound approvals |
@@ -281,3 +392,9 @@ serializations and whether the final patches are identical.
 - Gradle files stay protected by the worker; a task that must change them is
   refused.
 - The token ceiling counts the tokens a runtime reports; the stub reports none.
+- Specialist guidance is supplied as prompt text to a headless session. It is
+  not a native subagent invocation, and a skill's supporting files are not
+  supplied. Its effect on a live model has not been measured.
+- A mandatory security review is declared per task, by the plan policy or,
+  in Vibe Mode, by the accepted requirements of a JSON brief. No path rule
+  makes it mandatory by itself.

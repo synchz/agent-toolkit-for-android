@@ -37,6 +37,9 @@ import runtime as rt  # noqa: E402
 import test_orchestrator as fixtures  # noqa: E402
 import vibe  # noqa: E402
 
+# The toolkit's own capability binder, as aat vibe builds it.
+BINDER = fixtures.BINDER
+
 NOW = "2026-01-02T03:04:05Z"
 OWNER = vibe.DEFAULT_OWNER
 DELEGATE = "architect:lead-architect"
@@ -220,7 +223,7 @@ class ProjectBase(Base):
         def make(store):
             stub = rt.StubRuntime(script if script is not None else self.script())
             return orch.Orchestrator(store, stub, inspector=inspect_project.inspect,
-                                     verify_timeout=60)
+                                     verify_timeout=60, binder=BINDER)
         return make
 
     def script(self, plan=None):
@@ -1164,7 +1167,13 @@ class StubbedExecutionCase(Base):
         self.assertEqual([t["id"] for t in plan["tasks"]], [t["id"] for t in loaded["tasks"]])
         for task in plan["tasks"]:
             self.assertTrue(task["checks"])
-            self.assertIn("Suggested capabilities", task["goal"])
+            # Suggestions travel as data, validated by the binder, never as goal prose.
+            self.assertNotIn("Suggested capabilities", task["goal"])
+            self.assertEqual(task["suggestedCapabilities"],
+                             [{"kind": "skill", "name": "feature-vertical-slice"},
+                              {"kind": "agent", "name": "android-developer"}])
+            self.assertEqual(task["specialist"], "android-developer")
+            self.assertNotIn("skills", task)
         self.assertEqual(config["respondents"], [{"id": OWNER, "role": "owner",
                                                   "categories": None}])
         self.assertIn({"category": "validation_and_duplicate_actions",
@@ -1217,6 +1226,47 @@ class StubbedExecutionCase(Base):
 
 
 @unittest.skipUnless(os.name == "posix", "the stub gradlew is a shell script")
+class CapabilitySelectionCase(Base):
+    """ORCH-04: validated selection reaches the orchestrator plan."""
+
+    def test_validated_suggestions_become_the_specialist_and_skills(self):
+        state = self.start()
+        binder = vibe.capability_binder(self.project)
+        self.assertIsNotNone(binder)
+        for task in state["plan"]["tasks"]:
+            task["capabilities"] = [{"kind": "skill", "id": "SK-1", "name": "room",
+                                     "invocation": None},
+                                    {"kind": "agent", "id": "AG-1", "name": "data-impl",
+                                     "invocation": None}]
+        plan = vibe.orchestrator_plan(state, binder)
+        loaded, problems = orch.load_plan(plan)
+        self.assertEqual(problems, [])
+        for task in loaded["tasks"]:
+            self.assertEqual(task["specialist"], "data-impl")
+            self.assertEqual(task["skills"], ["room"])
+            self.assertEqual(task["suggestedCapabilities"][0], {"kind": "skill", "name": "room"})
+
+    def test_an_unsuitable_suggestion_is_not_selected(self):
+        state = self.start()
+        for task in state["plan"]["tasks"]:
+            task["capabilities"] = [{"kind": "skill", "id": "SK-1", "name": "material3",
+                                     "invocation": None},
+                                    {"kind": "agent", "id": "AG-1",
+                                     "name": "android-security-reviewer", "invocation": None}]
+        plan = vibe.orchestrator_plan(state, vibe.capability_binder(self.project))
+        for task in plan["tasks"]:
+            self.assertNotIn("specialist", task)
+            self.assertNotIn("skills", task)
+            self.assertEqual(len(task["suggestedCapabilities"]), 2)
+
+    def test_without_a_binder_nothing_is_selected(self):
+        state = self.start()
+        plan = vibe.orchestrator_plan(state)
+        self.assertTrue(all("specialist" not in t and "skills" not in t
+                            for t in plan["tasks"]))
+        self.assertIsNone(vibe.capability_binder(self.project, toolkit_root=self.tmp / "none"))
+
+
 class OrchestratedExecutionCase(ProjectBase):
     def test_a_multi_epic_run_completes_through_the_orchestrator(self):
         state = self.start(mode="existing", preset="quick")
@@ -1251,6 +1301,52 @@ class OrchestratedExecutionCase(ProjectBase):
         self.assertEqual(state["state"], vibe.FAILED)
         progress = {e["id"]: e for e in vibe.epic_progress(state)}
         self.assertEqual(progress[plan["tasks"][0]["epicId"]]["status"], "failed")
+
+    def test_a_required_review_from_the_brief_reaches_the_orchestrated_run(self):
+        # B139-01: the accepted requirement carries the mandatory review into
+        # the validated orchestrator plan and the orchestrated checkpoint.
+        brief = json.loads(json.dumps(CLEAN_BRIEF))
+        brief["requirements"][0]["required_reviews"] = ["security-reviewer"]
+        state = self.start(brief=self.brief(brief), mode="existing", preset="quick")
+        first = next(r for r in state["requirements"]["requirements"]
+                     if r["text"].startswith("A person creates a note"))
+        self.assertEqual(first["requiredReviews"], ["security-reviewer"])
+        plan, problems = orch.load_plan(vibe.orchestrator_plan(state))
+        self.assertEqual(problems, [])
+        stories = {s["id"]: s for s in state["plan"]["stories"]}
+        expected = {t["id"] for t in state["plan"]["tasks"]
+                    if first["id"] in stories[t["storyId"]]["requirementIds"]}
+        self.assertTrue(expected)
+        self.assertEqual({t["id"] for t in plan["tasks"] if t.get("requiredReviews")}, expected)
+        stubs = []
+
+        def make(store):
+            stubs.append(rt.StubRuntime(self.script()))
+            return orch.Orchestrator(store, stubs[-1], inspector=inspect_project.inspect,
+                                     verify_timeout=60, binder=BINDER)
+        state = vibe.resume(self.run_dir, root=self.project, execute=True,
+                            runner_factory=make, now=NOW)
+        self.assertEqual(state["state"], vibe.COMPLETED, state["stopReason"])
+        reviewed = {c[0] for c in stubs[0].calls if c[1] == "security-reviewer"}
+        self.assertEqual(reviewed, expected)
+        store = checkpoint.RunStore(self.run_dir / vibe.ORCHESTRATOR_DIR)
+        saved = store.load(state["execution"]["orchestratorRunId"])
+        self.assertEqual({k for k, t in saved["tasks"].items() if t["requiredReviews"]},
+                         expected)
+
+    def test_a_brief_review_policy_applies_to_every_requirement(self):
+        brief = dict(CLEAN_BRIEF, required_reviews=["security-reviewer"])
+        state = self.start(brief=self.brief(brief), mode="existing", preset="quick")
+        self.assertTrue(all(r["requiredReviews"] == ["security-reviewer"]
+                            for r in state["requirements"]["requirements"]))
+        plan, problems = orch.load_plan(vibe.orchestrator_plan(state))
+        self.assertEqual(problems, [])
+        self.assertTrue(all(t["requiredReviews"] == ["security-reviewer"]
+                            for t in plan["tasks"]))
+        with self.assertRaises(vibe.VibeError) as raised:
+            self.start(brief=self.brief(dict(CLEAN_BRIEF, required_reviews=["reviewer"]),
+                                        "bad.json"), run_dir=self.tmp / "bad")
+        self.assertIn("required_reviews", str(raised.exception))
 
     def test_amending_after_execution_supersedes_it(self):
         self.start(mode="existing", preset="quick")

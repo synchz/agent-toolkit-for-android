@@ -14,8 +14,10 @@ run directory of `checkpoint.RunStore`, and holds:
   go where). A stream line that is missing after a crash is written again
   from the master log when the recording is next opened.
 - `run-summary.json`: counts, timeline bounds, requirement revisions,
-  verification outcomes, failures and repair attempts, computed from the
-  master log, with the SHA-256 of every log file it summarizes.
+  verification outcomes, failures and repair attempts, capability binding
+  (suggested, selected and supplied specialists and skills, kept apart) and
+  mandatory review verdicts, computed from the master log, with the SHA-256
+  of every log file it summarizes.
 
 Events are only ever appended. An event that names a `key` gets an id derived
 from the run and the key, so the same transition recorded again after a
@@ -345,6 +347,32 @@ def _count(mapping, key):
     mapping[key] = mapping.get(key, 0) + 1
 
 
+def _count_binding(totals, binding):
+    """Add one dispatch's capability binding to the summary totals."""
+    if not isinstance(binding, dict):
+        return
+    totals["dispatches"] += 1
+    for row in binding.get("suggested") or []:
+        if isinstance(row, dict):
+            _count(totals["suggested"], "%s:%s" % (row.get("kind"), row.get("name")))
+    selected = binding.get("selected") if isinstance(binding.get("selected"), dict) else {}
+    if isinstance(selected.get("specialist"), str):
+        _count(totals["selectedSpecialists"], selected["specialist"])
+    for name in selected.get("skills") or []:
+        _count(totals["selectedSkills"], str(name))
+    supplied = binding.get("supplied") if isinstance(binding.get("supplied"), dict) else {}
+    _count(totals["suppliedVia"], str(supplied.get("via") or "none"))
+    specialist = supplied.get("specialist")
+    if isinstance(specialist, dict):
+        _count(totals["suppliedSpecialists"], str(specialist.get("name")))
+    for skill in supplied.get("skills") or []:
+        if isinstance(skill, dict):
+            _count(totals["suppliedSkills"], str(skill.get("name")))
+    totals["notSupplied"] += len(binding.get("notSupplied") or [])
+    if binding.get("nativeSubagentInvoked") is True:
+        totals["nativeSubagentInvoked"] += 1
+
+
 def build_summary(run_id, events, directory, generated_at):
     """The aggregate of a run's events, with the checksums of its log files."""
     by_type, streams, revisions, tasks = {}, {}, set(), {}
@@ -358,6 +386,14 @@ def build_summary(run_id, events, directory, generated_at):
     issues = {"raised": 0, "failures": 0, "repairAttempts": 0, "byCategory": {}, "links": []}
     clarifications = {"asked": 0, "answered": 0, "invalidated": 0, "refused": 0,
                       "byRespondentRole": {}}
+    # What each dispatch's capability binding says, as separate claims: what
+    # was suggested, what was selected, what was supplied and how, and how many
+    # dispatches report a native subagent invocation (a headless session never
+    # does). Mandatory reviews count their recorded verdicts.
+    capabilities = {"dispatches": 0, "suggested": {}, "selectedSpecialists": {},
+                    "selectedSkills": {}, "suppliedSpecialists": {}, "suppliedSkills": {},
+                    "suppliedVia": {}, "notSupplied": 0, "nativeSubagentInvoked": 0}
+    mandatory = {"reviews": 0, "byVerdict": {}}
     final = None
     for event in events:
         kind = event["event_type"]
@@ -377,6 +413,7 @@ def build_summary(run_id, events, directory, generated_at):
             attempt = payload.get("attempt")
             if task and isinstance(attempt, int) and not isinstance(attempt, bool):
                 entry["attempts"] = max(entry["attempts"], attempt)
+            _count_binding(capabilities, payload.get("capabilityBinding"))
         elif kind == "agent_completed":
             agents["completed"] += 1
             _count(agents["byStatus"], event.get("status") or "unknown")
@@ -398,6 +435,9 @@ def build_summary(run_id, events, directory, generated_at):
             _count(verification["byKind"], str(payload.get("kind") or "unknown"))
             if event.get("status") in FAILURE_STATUSES:
                 verification["failed"] += 1
+            if payload.get("mandatoryReview") is True:
+                mandatory["reviews"] += 1
+                _count(mandatory["byVerdict"], event.get("status") or "unknown")
         elif kind == "issue_raised":
             issues["raised"] += 1
             _count(issues["byCategory"], str(payload.get("category") or "unknown"))
@@ -458,6 +498,7 @@ def build_summary(run_id, events, directory, generated_at):
         "streams": {name: streams.get(name, 0) for name in STREAM_FILES},
         "requirement_revisions": sorted(revisions), "clarifications": clarifications,
         "agent_runs": agents, "verification": verification, "issues": issues,
+        "capabilities": capabilities, "mandatory_reviews": mandatory,
         "tasks": dict(sorted(tasks.items())),
         "integrity": {"chain_head_sha256": event_sha256(events[-1]) if events else None,
                       "files": files},

@@ -113,6 +113,114 @@ class AllocationCase(unittest.TestCase):
         self.assertEqual(tight["taskRoles"], {"T1": ["implementer"], "T2": ["implementer"]})
 
 
+class MandatoryReviewAllocationCase(unittest.TestCase):
+    """DEC-13: a declared security review survives every mode and every budget."""
+
+    TASKS = [{"id": "T1", "allowedPaths": ["app/src/main/java/"],
+              "requiredReviews": ["security-reviewer"]},
+             {"id": "T2", "allowedPaths": ["app/src/main/AndroidManifest.xml"]}]
+
+    def test_no_mode_removes_the_mandatory_review(self):
+        for mode in rt.MODES:
+            with self.subTest(mode):
+                plan = rt.allocate(rt.mode_settings(mode), "feature", self.TASKS)
+                self.assertIn("security-reviewer", plan["taskRoles"]["T1"])
+                self.assertEqual(plan["mandatory"], {"T1": ["security-reviewer"]})
+                self.assertEqual(plan["mandatoryCalls"], 3)
+                self.assertIsNone(plan["insufficient"])
+
+    def test_a_tight_ceiling_drops_optional_roles_only_and_reports_the_shortfall(self):
+        plan = rt.allocate(rt.mode_settings("enterprise", {"maxCalls": 1}), "feature",
+                           self.TASKS)
+        self.assertEqual(plan["taskRoles"], {"T1": ["implementer", "security-reviewer"],
+                                             "T2": ["implementer"]})
+        self.assertEqual(plan["dropped"][0], {"role": "security-reviewer",
+                                              "reason": "estimated calls exceed maxCalls",
+                                              "retainedFor": ["T1"]})
+        self.assertEqual(plan["insufficient"], "the mandatory reviews need 3 calls with "
+                                               "their tasks and maxCalls is 1")
+
+    def test_without_a_declaration_the_allocation_is_unchanged(self):
+        plain = [{k: v for k, v in t.items() if k != "requiredReviews"} for t in self.TASKS]
+        plan = rt.allocate(rt.mode_settings("quick"), "feature", plain)
+        self.assertEqual(set(plan), {"runRoles", "taskRoles", "estimatedCalls", "dropped"})
+
+    def test_reading_workflows_have_no_mandatory_review(self):
+        plan = rt.allocate(rt.mode_settings("quick"), "explain", self.TASKS)
+        self.assertNotIn("mandatory", plan)
+        self.assertEqual(plan["taskRoles"]["T1"], ["explainer"])
+
+    def test_the_gate_needs_a_current_independent_canonical_approval(self):
+        digest, head = "d" * 64, "e" * 40
+        good = {"verdict": "approve", "patchSha256": digest, "revision": head,
+                "independent": True, "specialist": "android-security-reviewer",
+                "specialistSha256": "f" * 64}
+        required = ["security-reviewer"]
+        self.assertEqual(rt.review_gate_problems(required, {"security-reviewer": good},
+                                                 digest, head), [])
+        cases = {
+            "has no verdict": {},
+            "did not approve (changes_requested)": dict(good, verdict="changes_requested"),
+            "did not approve (failed)": dict(good, verdict="failed"),
+            "did not approve (unavailable)": dict(good, verdict="unavailable"),
+            "names another patch digest": dict(good, patchSha256="0" * 64),
+            "names another revision": dict(good, revision="1" * 40),
+            "not an independent read-only session": dict(good, independent=False),
+            "canonical android-security-reviewer guidance": dict(good, specialist="x"),
+        }
+        for text, verdict in cases.items():
+            with self.subTest(text):
+                verdicts = {"security-reviewer": verdict} if verdict else {}
+                found = rt.review_gate_problems(required, verdicts, digest, head)
+                self.assertTrue(any(text in p for p in found), found)
+        self.assertEqual(rt.review_gate_problems([], {}, digest, head), [])
+
+
+class GuidanceCase(unittest.TestCase):
+    """DEC-10 and DEC-11: guidance adds context, never authority."""
+
+    GUIDANCE = [{"kind": "agent", "name": "data-impl", "sha256": "a" * 64, "text": "Agent."},
+                {"kind": "skill", "name": "room", "sha256": "b" * 64, "text": "Skill."}]
+    BINDING = {"executionRole": "implementer", "expectedOutput": "implementation-result",
+               "nativeSubagentInvoked": False}
+
+    def test_roles_name_supported_output_kinds(self):
+        sys.path.insert(0, str(HERE))
+        import registry
+        for name, role in rt.ROLES.items():
+            with self.subTest(name):
+                self.assertTrue(set(role["outputKinds"]) <= set(registry.OUTPUT_KINDS))
+        self.assertEqual(set(rt.REQUIRED_REVIEWS), {"security-reviewer"})
+        self.assertEqual(rt.REQUIRED_REVIEWS["security-reviewer"],
+                         rt.ROLES["security-reviewer"]["capability"])
+
+    def test_guidance_does_not_change_tools_rules_or_denied_tools(self):
+        for role in rt.ROLES:
+            with self.subTest(role):
+                plain = request(role)
+                bound = request(role, binding=dict(self.BINDING, executionRole=role),
+                                guidance=self.GUIDANCE)
+                for key in ("tools", "permissionRules", "writes", "allowedPaths"):
+                    self.assertEqual(plain[key], bound[key])
+                first, second = rt.claude_argv("claude", plain), rt.claude_argv("claude", bound)
+                self.assertEqual(first[:first.index("--")], second[:second.index("--")])
+                self.assertIn("Agent", second)
+                self.assertIn("Task", second)
+                self.assertNotIn("Agent", bound["tools"])
+
+    def test_the_prompt_frames_guidance_as_context(self):
+        bound = request(binding=self.BINDING, guidance=self.GUIDANCE)
+        prompt = rt.build_prompt(bound)
+        self.assertIn(rt.GUIDANCE_PREAMBLE, prompt)
+        self.assertIn("Expected output kind: implementation-result.", prompt)
+        self.assertIn("Specialist guidance: data-impl (sha256 %s)" % ("a" * 64), prompt)
+        self.assertIn("Skill context: room (sha256 %s)" % ("b" * 64), prompt)
+        self.assertLess(prompt.index("End of the toolkit guidance."),
+                        prompt.index("Task packet (JSON):"))
+        self.assertNotIn(rt.GUIDANCE_PREAMBLE, rt.build_prompt(request()))
+        self.assertEqual(set(bound["guidance"][0]), {"kind", "name", "sha256", "text"})
+
+
 class BudgetCase(unittest.TestCase):
     def test_each_ceiling_refuses_a_dispatch(self):
         limits = {"maxCalls": 2, "maxSeconds": 10, "maxCostUsd": 1.0, "maxTokens": 100}

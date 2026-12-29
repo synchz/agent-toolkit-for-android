@@ -24,7 +24,11 @@ canonical skill and the accepted input contract types, output kind and
 recommended downstream specialists of every canonical agent. check_wiring()
 holds its rules; the validator applies them. parse_handoffs() reads the
 standardized ## Handoffs section of an agent file and check_handoffs()
-compares its declarations with the catalog.
+compares its declarations with the catalog. CapabilityBinder resolves the
+canonical specialist and skill context of one headless dispatch against the
+inventory and the wiring catalog, reads their files from the toolkit root
+with their SHA-256 digests, and reports what cannot be supplied as blockers;
+project_enabled_packs() reads which optional packs a project enabled.
 
 Search, browse and resolve return short routing summaries built from those
 files only. The instructions of a capability (its SKILL.md or agent file and
@@ -58,6 +62,7 @@ Standard library only. Nothing is run and nothing is written.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -69,6 +74,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 import inventory  # noqa: E402
+import packs  # noqa: E402
 
 ROUTING_PATH = "catalog/discovery-routing.v1.json"
 BENCHMARK_PATH = "catalog/discovery-benchmark.v1.json"
@@ -1507,6 +1513,218 @@ def check_handoffs(agent, declarations, record, agents):
                                  % (label, ", ".join(values) or "none", WIRING_PATH,
                                     ", ".join(expected) or "none", agent)))
     return found
+
+
+# Runtime capability binding
+#
+# A headless dispatch keeps three things apart (docs/decisions/002, DEC-11):
+# the execution role (authority, tools, write rules), the canonical
+# specialist whose agent guidance applies, and the selected skill context.
+# CapabilityBinder resolves the last two against the capability inventory
+# and the wiring catalog and reads their canonical files from the toolkit
+# root, never from the project being changed. It grants nothing: the caller
+# keeps the execution role's tools and paths. A capability that cannot be
+# supplied is returned as a blocker with one of these codes:
+#
+#     absent        not in the inventory, not of the expected kind, or not
+#                   implemented
+#     unresolved    a name that is only an alias, an asset with no wiring
+#                   record, or a skill not routed to the specialist
+#     disabled      an asset of an optional pack that is not enabled
+#     incompatible  a specialist whose output kind the execution role cannot
+#                   produce
+#     unreadable    the asset file cannot be read
+#     budget        the guidance does not fit the context budget
+
+BLOCKER_CODES = ("absent", "unresolved", "disabled", "incompatible", "unreadable", "budget")
+MAX_SELECTED_SKILLS = 2
+# The byte budget of the guidance supplied to one session: the specialist's
+# agent instructions and its selected skills, without frontmatter. It equals
+# the preloaded content error threshold of DEC-03.
+GUIDANCE_BUDGET_BYTES = PRELOAD_ERROR_BYTES
+
+
+def _body(text):
+    """The Markdown body of an agent or skill file, without its frontmatter."""
+    if text.startswith("---\n"):
+        end = text.find("\n---", 4)
+        if end != -1:
+            rest = text[end + 4:]
+            newline = rest.find("\n")
+            return rest[newline + 1:] if newline != -1 else ""
+    return text
+
+
+def _blocker(kind, name, code, reason):
+    return {"kind": kind, "name": str(name), "code": code, "reason": reason}
+
+
+class CapabilityBinder:
+    """Resolve and read the specialist and skill context of one dispatch.
+
+    enabled_packs names the optional packs enabled in the project; an asset
+    of any other pack is reported as disabled. Build it with from_root() or
+    from a Registry with a root and a Wiring.
+    """
+
+    def __init__(self, reg, wiring, enabled_packs=()):
+        if reg.root is None:
+            raise RegistryError("the binder needs a registry with a toolkit root", "unreadable")
+        self.registry = reg
+        self.wiring = wiring
+        self.enabled_packs = tuple(sorted(set(enabled_packs)))
+
+    @classmethod
+    def from_root(cls, root, enabled_packs=()):
+        reg = Registry.from_root(root)
+        return cls(reg, Wiring.from_root(root), enabled_packs)
+
+    def _entry(self, kind, name):
+        """(entry, blocker): the inventory entry of a canonical asset name."""
+        if not isinstance(name, str) or not WIRING_NAME_RE.fullmatch(name):
+            return None, _blocker(kind, name, "unresolved", "%r is not a canonical %s name"
+                                  % (name, kind))
+        resolution = self.registry.resolve(name)
+        if resolution is None:
+            return None, _blocker(kind, name, "absent", "%s %s is not in the capability "
+                                  "inventory" % (kind, name))
+        entry = resolution.entry
+        if entry["kind"] != kind:
+            return None, _blocker(kind, name, "absent", "%s is a %s, not a %s"
+                                  % (name, entry["kind"], kind))
+        if not _is_installed(entry):
+            return None, _blocker(kind, name, "absent", "%s %s has no implementation"
+                                  % (kind, name))
+        canonical = asset_name(entry)
+        if canonical != name:
+            return None, _blocker(kind, name, "unresolved", "%s is an alias of %s; name the "
+                                  "canonical %s" % (name, canonical, kind))
+        known = self.wiring.agents if kind == "agent" else self.wiring.skills
+        if name not in known:
+            return None, _blocker(kind, name, "unresolved", "%s %s has no record in %s"
+                                  % (kind, name, WIRING_PATH))
+        if is_pack_asset(entry) and entry.get("pack") not in self.enabled_packs:
+            return None, _blocker(kind, name, "disabled", "%s %s is in the optional pack %s, "
+                                  "which is not enabled" % (kind, name, entry.get("pack")))
+        return entry, None
+
+    def _asset(self, kind, entry):
+        """The digest and supplied text of one asset, or a blocker."""
+        name = asset_name(entry)
+        try:
+            text = self.registry._read_asset(entry["asset_path"])
+        except RegistryError as exc:
+            return None, _blocker(kind, name, "unreadable", str(exc))
+        body = _body(text)
+        return {"kind": kind, "name": name, "id": entry["id"],
+                "assetPath": entry["asset_path"],
+                "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                "bytes": len(body.encode("utf-8")), "text": body}, None
+
+    def check(self, specialist, skills=(), output_kinds=None):
+        """The blockers of a specialist and skill selection, without reading files."""
+        blockers = []
+        entry, problem = self._entry("agent", specialist)
+        if problem:
+            blockers.append(problem)
+        elif output_kinds is not None and self.wiring.output_kind(specialist) not in output_kinds:
+            blockers.append(_blocker("agent", specialist, "incompatible",
+                                     "%s returns %s, which the execution role does not "
+                                     "produce (%s)" % (specialist,
+                                                       self.wiring.output_kind(specialist),
+                                                       ", ".join(output_kinds))))
+        for skill in skills:
+            _, problem = self._entry("skill", skill)
+            if problem:
+                blockers.append(problem)
+                continue
+            consumers = [r.get("agent") for r in self.wiring.routes(skill)]
+            if entry is not None and specialist not in consumers:
+                blockers.append(_blocker("skill", skill, "unresolved",
+                                         "skill %s is not routed to %s in %s"
+                                         % (skill, specialist, WIRING_PATH)))
+        return blockers
+
+    def bind(self, specialist, skills=(), output_kinds=None):
+        """Resolve and read one selection.
+
+        Returns {"specialist", "skills", "outputKind", "blockers"}: the
+        specialist and each skill as {"kind", "name", "id", "assetPath",
+        "sha256", "bytes", "text"} (None or absent when blocked), the
+        specialist's output kind, and the blockers. Budgeting the text is the
+        caller's job.
+        """
+        skills = list(skills)
+        blockers = self.check(specialist, skills, output_kinds)
+        bound = {"specialist": None, "skills": [], "outputKind": None, "blockers": blockers}
+        blocked = {(b["kind"], b["name"]) for b in blockers}
+        if ("agent", specialist) not in blocked:
+            entry, _ = self._entry("agent", specialist)
+            asset, problem = self._asset("agent", entry)
+            if problem:
+                blockers.append(problem)
+            bound["specialist"] = asset
+            bound["outputKind"] = self.wiring.output_kind(specialist)
+        for skill in skills:
+            if ("skill", skill) in blocked:
+                continue
+            entry, _ = self._entry("skill", skill)
+            asset, problem = self._asset("skill", entry)
+            if problem:
+                blockers.append(problem)
+            else:
+                bound["skills"].append(asset)
+        return bound
+
+    def select(self, suggestions, default, output_kinds=None):
+        """Validate suggested capabilities into a selection for one execution role.
+
+        suggestions are {"kind", "name"} rows, such as the registry search
+        results Vibe Mode keeps. The first suggested agent that resolves and
+        whose output kind the role produces becomes the specialist; otherwise
+        default (the role's own specialist) applies and specialist is None.
+        A suggested skill is selected only when it resolves and is routed to
+        the effective specialist, up to MAX_SELECTED_SKILLS. Returns
+        {"specialist", "skills", "rejected"}; rejected lists each suggestion
+        that was not selected, with the reason.
+        """
+        chosen, picked, rejected = None, [], []
+        for row in suggestions:
+            if row.get("kind") != "agent":
+                continue
+            name = row.get("name")
+            problems = self.check(name, (), output_kinds)
+            if chosen is None and not problems:
+                chosen = name
+            elif name != chosen:
+                rejected.append({"kind": "agent", "name": str(name), "reason":
+                                 problems[0]["reason"] if problems
+                                 else "another specialist was selected"})
+        effective = chosen or default
+        for row in suggestions:
+            if row.get("kind") != "skill":
+                continue
+            name = row.get("name")
+            problems = [b for b in self.check(effective, (name,)) if b["kind"] == "skill"]
+            if problems:
+                rejected.append({"kind": "skill", "name": str(name),
+                                 "reason": problems[0]["reason"]})
+            elif len(picked) >= MAX_SELECTED_SKILLS:
+                rejected.append({"kind": "skill", "name": str(name), "reason":
+                                 "at most %d skills are selected per dispatch"
+                                 % MAX_SELECTED_SKILLS})
+            elif name not in picked:
+                picked.append(name)
+        return {"specialist": chosen, "skills": picked, "rejected": rejected}
+
+
+def project_enabled_packs(project_root):
+    """The optional packs enabled in a project, or () when its pack state is
+    missing or unusable (a pack is then treated as disabled)."""
+    try:
+        return tuple(packs.enabled_packs(packs.load_state(packs.state_path(project_root))))
+    except (packs.PackError, OSError):
+        return ()
 
 
 # Plugin commands

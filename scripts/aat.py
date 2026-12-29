@@ -2501,7 +2501,18 @@ def _orchestrator(args, runtime_impl, store):
     return orchestrator.Orchestrator(
         store, runtime_impl, inspector=_sibling("inspect_project").inspect,
         capabilities=_capabilities(), workroot=getattr(args, "worktree", None),
-        redactor=redactor)
+        redactor=redactor, binder=_binder(args.root))
+
+
+def _binder(root):
+    """The capability binder of this toolkit for the project at `root`, or None
+    when the catalog cannot be loaded; declared capabilities then block."""
+    registry = _sibling("registry")
+    try:
+        return registry.CapabilityBinder.from_root(SCRIPTS.parent,
+                                                   registry.project_enabled_packs(root))
+    except Exception:  # noqa: BLE001 - an unusable catalog leaves the binder out
+        return None
 
 
 def _budget_overrides(args):

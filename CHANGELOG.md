@@ -26,6 +26,7 @@ under [docs/features/](docs/features/README.md).
 - Add the contract-driven specialist orchestration decision record, ADR 002, and its baseline inventory for the planned v0.3.0 milestone ([#130](https://github.com/synchz/agent-toolkit-for-android/issues/130); [feature doc](docs/features/orch-01-capability-integration-design.md)).
 - Add the agent wiring catalog with a route for all 47 canonical skills, the five DEC-03 agent preloads and validator rules AAT-STRUCT-126 to AAT-STRUCT-133 for routes, preload drift, pack boundaries and preload budgets ([#131](https://github.com/synchz/agent-toolkit-for-android/issues/131); [feature doc](docs/features/orch-02-skill-wiring.md)).
 - Add a standardized `## Handoffs` section to all 17 agents, accepted input contract types in the agent wiring catalog and validator rules AAT-STRUCT-134 to AAT-STRUCT-136 that check each section against the catalog ([#132](https://github.com/synchz/agent-toolkit-for-android/issues/132); [feature doc](docs/features/orch-03-agent-handoffs.md)).
+- Bind a validated canonical specialist and skill context to every headless dispatch with digests, and enforce a task-level mandatory security review that no mode, budget, unavailable reviewer, stale approval or resume can remove ([#133](https://github.com/synchz/agent-toolkit-for-android/issues/133); [feature doc](docs/features/orch-04-specialist-routing.md)).
 
 ### Changed
 

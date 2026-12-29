@@ -35,6 +35,11 @@ KINDS = ("workitem", "taskspec", "run", "evidence", "policy", "clarification", "
 HANDOFF_KINDS = ("workitem", "taskspec", "evidence", "policy", "clarification",
                  "vibe-plan", "requirements-traceability")
 
+# Reviews a task may declare mandatory in its `requiredReviews` list
+# (docs/decisions/002, DEC-13). A mandatory review cannot be removed by an
+# execution mode, a budget or an unavailable reviewer. runtime.REQUIRED_REVIEWS
+# maps each to the canonical specialist whose verdict satisfies it.
+REQUIRED_REVIEW_ROLES = ("security-reviewer",)
 VERDICTS = ("passed", "failed", "blocked", "skipped", "unavailable")
 VERIFICATIONS = ("test", "manual")
 CHECK_KINDS = ("automatic", "manual")
@@ -465,6 +470,26 @@ def scope_hash(title, criteria):
     text = json.dumps({"title": title, "criteria": criteria}, sort_keys=True,
                       separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def required_review_problems(value, writes=True):
+    """Problems of a task's `requiredReviews` declaration. Empty means valid.
+
+    The value is a list of distinct roles from `REQUIRED_REVIEW_ROLES`. A
+    mandatory review reviews a patch, so a workflow that writes nothing
+    (`writes` false) cannot declare one.
+    """
+    if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+        return ["requiredReviews must be a list of review roles"]
+    unknown = sorted(set(value) - set(REQUIRED_REVIEW_ROLES))
+    if unknown:
+        return ["requiredReviews names %s; the supported mandatory review is %s"
+                % (", ".join(unknown), ", ".join(REQUIRED_REVIEW_ROLES))]
+    if len(set(value)) != len(value):
+        return ["requiredReviews lists a review twice"]
+    if value and not writes:
+        return ["requiredReviews needs a writing workflow, which produces a patch to review"]
+    return []
 
 
 def task_paths(task):

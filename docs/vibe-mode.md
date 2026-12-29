@@ -194,6 +194,25 @@ are bound to the same requirements. `--runtime stub` (the default) runs the
 stub runtime; `--runtime claude` starts real sessions only with `--live` and
 never when `CI` is set.
 
+Each task's registry suggestions travel to the orchestrator as
+`suggestedCapabilities`, not as goal prose. `vibe.orchestrator_plan`
+validates them with the toolkit's `registry.CapabilityBinder` for the
+implementer role: a suggested agent that resolves and can return an
+implementer's result becomes the task's `specialist`, and a suggested skill
+routed to the effective specialist in `catalog/agent-wiring.v1.json` is
+selected in `skills`. Anything else is only recorded as suggested, and the
+session gets the implementer's own specialist, `android-developer`. Each
+dispatch then records the suggested, selected and supplied capabilities
+apart; see [orchestration.md](orchestration.md#specialist-routing). The
+`vibe-plan` record is unchanged: its tasks keep `capabilities` as the
+suggestions. A JSON brief may declare `"required_reviews":
+["security-reviewer"]` on a requirement, or at the top level as the policy of
+every requirement in the brief. The accepted requirement keeps it as
+`requiredReviews`, amendments preserve it, and every task of a story that
+implements it carries the mandatory review in the orchestrator plan and its
+checkpoint ([orchestration.md](orchestration.md#mandatory-security-review)).
+A prompt or Markdown brief cannot declare it.
+
 The orchestrated run's state is folded into the Vibe Mode run:
 
 | Orchestrated run | Vibe Mode run |

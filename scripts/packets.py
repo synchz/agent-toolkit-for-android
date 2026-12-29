@@ -3,7 +3,9 @@
 A packet holds only the records that matter to one task, in priority order,
 within a size budget. Records of another project are never included, whatever
 they say about relevance. The packet reports its size and what was left out, so
-context use can be measured. Only the standard library and `contracts` are used and nothing is
+context use can be measured. `guidance` applies the same rule to the canonical
+specialist and skill text supplied beside the packet: it is taken in order
+within a byte budget, and what does not fit is named, never cut short. Only the standard library and `contracts` are used and nothing is
 read from disk.
 """
 
@@ -60,3 +62,22 @@ def build(task, project, records, budget_chars=4000, requirement=None):
 def requirement_problems(packet, requirement):
     """Why a packet is not bound to the current `requirement` binding. Empty means it is."""
     return requirement_binding_problems(packet, requirement)
+
+
+def guidance(items, budget_bytes):
+    """Choose guidance items, in the order given, within `budget_bytes`.
+
+    Each item has `kind`, `name`, `bytes` and `text`. An item is supplied
+    whole or not at all. Returns `{"chosen", "omitted", "bytes", "budget"}`:
+    the chosen items, the `{kind, name, bytes}` of each item left out, the
+    bytes used and the budget.
+    """
+    chosen, omitted, used = [], [], 0
+    for item in items:
+        size = int(item.get("bytes", 0))
+        if used + size > budget_bytes:
+            omitted.append({"kind": item.get("kind"), "name": item.get("name"), "bytes": size})
+            continue
+        chosen.append(item)
+        used += size
+    return {"chosen": chosen, "omitted": omitted, "bytes": used, "budget": budget_bytes}
