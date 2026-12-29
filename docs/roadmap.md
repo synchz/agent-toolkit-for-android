@@ -36,8 +36,8 @@ DX-03, automatic project detection, has left the backlog: it is
 ## Planned milestone v0.3.0: Contract-Driven Specialist Orchestration
 
 **Implemented on stacked branches, not yet merged into `beta`.** Each of the
-six issues has a feature record under [features/](features/README.md), and
-none of them has a pull request yet. They are merged only after the release
+six issues has a feature record under [features/](features/README.md) and a
+draft pull request, #136 to #141, listed in the table below. They are merged only after the release
 candidate's feature freeze is lifted; until then the freeze above applies.
 The ORCH-06 validation campaign is
 recorded in
@@ -52,14 +52,14 @@ The decisions are in
 Six issues, delivered as serialized pull requests to `beta`, each based on
 the accepted one before it:
 
-| Issue | Item | Depends on |
-|---|---|---|
-| ORCH-01, [#130](https://github.com/synchz/agent-toolkit-for-android/issues/130) | Architecture decision and baseline (documentation only) | Freeze lifted |
-| ORCH-02, [#131](https://github.com/synchz/agent-toolkit-for-android/issues/131) | Canonical skill wiring and context budget validation | ORCH-01 |
-| ORCH-03, [#132](https://github.com/synchz/agent-toolkit-for-android/issues/132) | Standard handoff contracts across all agents | ORCH-02 |
-| ORCH-04, [#133](https://github.com/synchz/agent-toolkit-for-android/issues/133) | Runtime specialist binding and mandatory security review gates | ORCH-03 |
-| ORCH-05, [#134](https://github.com/synchz/agent-toolkit-for-android/issues/134) | Unified interactive orchestration through the `orchestrate` skill | ORCH-04 |
-| ORCH-06, [#135](https://github.com/synchz/agent-toolkit-for-android/issues/135) | Live execution and comparative benchmarks | ORCH-05 |
+| Issue | Item | Depends on | Pull request |
+|---|---|---|---|
+| ORCH-01, [#130](https://github.com/synchz/agent-toolkit-for-android/issues/130) | Architecture decision and baseline (documentation only) | Freeze lifted | Draft [#136](https://github.com/synchz/agent-toolkit-for-android/pull/136) |
+| ORCH-02, [#131](https://github.com/synchz/agent-toolkit-for-android/issues/131) | Canonical skill wiring and context budget validation | ORCH-01 | Draft [#137](https://github.com/synchz/agent-toolkit-for-android/pull/137) |
+| ORCH-03, [#132](https://github.com/synchz/agent-toolkit-for-android/issues/132) | Standard handoff contracts across all agents | ORCH-02 | Draft [#138](https://github.com/synchz/agent-toolkit-for-android/pull/138) |
+| ORCH-04, [#133](https://github.com/synchz/agent-toolkit-for-android/issues/133) | Runtime specialist binding and mandatory security review gates | ORCH-03 | Draft [#139](https://github.com/synchz/agent-toolkit-for-android/pull/139) |
+| ORCH-05, [#134](https://github.com/synchz/agent-toolkit-for-android/issues/134) | Unified interactive orchestration through the `orchestrate` skill | ORCH-04 | Draft [#140](https://github.com/synchz/agent-toolkit-for-android/pull/140) |
+| ORCH-06, [#135](https://github.com/synchz/agent-toolkit-for-android/issues/135) | Live execution and comparative benchmarks | ORCH-05 | Draft [#141](https://github.com/synchz/agent-toolkit-for-android/pull/141) |
 
 ## Open release gates
 
