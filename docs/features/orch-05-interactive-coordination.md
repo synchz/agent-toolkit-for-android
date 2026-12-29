@@ -254,9 +254,22 @@ session with a person answering permission prompts, a durable hand-off with
 `project` install scopes, a project-local `/orchestrate` install, and any
 Android build or device.
 
-Not run for B140-01: the required complete live installed-plugin session
-with planning, approval, durable execution and result reporting. It did not
-fit in the working period, so B140-01 stays incomplete on that point.
+Live attempts for B140-01, 29 December 2026, Claude Code 2.1.332, model
+`claude-opus-5-5`, the plugin installed from the local marketplace with
+scope `local` into a scratch project with one `:app` module and a stub
+`gradlew`; the cached `SKILL.md`, `aat.py` and `orchestrator.py` had the
+same SHA-256 as the fix commit. Two headless sessions of
+`/agent-toolkit-for-android:orchestrate`, each with the answers, the
+acceptance criterion and the user's approval in the prompt, exited 0
+(cost 0.43 and 0.46 USD). Both ran `aat inspect`, `aat vibe preview` and
+`aat find`, selected a specialist and skill, described a plan with an
+`agreement` and showed the `aat orchestrate --plan-sha256 ...
+--require-approval` command. Neither wrote the plan file: the write and
+several Bash calls were denied by the non-interactive permission check, so
+no durable run started and the scratch project was unchanged. The complete
+live session with durable execution and result reporting was therefore not
+achieved, and B140-01 stays incomplete on that point. The raw outputs are
+kept outside the repository.
 
 ## Follow-ups
 
