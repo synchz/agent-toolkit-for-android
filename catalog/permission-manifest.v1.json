@@ -1584,7 +1584,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "db1189b651e88ef5a73addfc68d4595d0c8af2dc6bab91e15c66631f99fdc19a",
+      "sha256": "3eabb79a5740977388946fb1a83648838b1a99815149787543511eb908a6c396",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1896,7 +1896,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "629c024f32f898042c7fa2205765bf3b94dc8993b68c2c069a7221699292571b",
+      "sha256": "baf97980d4145b924bbdf231585c38188ec31486eac587cba69a37bfe2253f01",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "6db0d59762e9ea1bb04c1113ae0f0850649f36e659308d3628271a613eec45e2",
+  "contentSha256": "0f46c93b39f6bd06340ad1e452959a3646af5a8ddd88bcf2c4a270888f6f49e7",
   "counts": {
     "agent": 17,
     "command": 11,
