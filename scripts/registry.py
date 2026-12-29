@@ -1016,15 +1016,20 @@ def _record_shape(key, record, where):
 def check_wiring(wiring, document, routing=None, exists=None):
     """Every problem of the wiring catalog against the inventory document.
 
-    routing, when given, supplies the platforms of each capability for the
-    Android platform boundary; exists(relative), when given, tells whether a
-    decision record named by an exception is a file.
+    document may be None when no valid capability inventory is available:
+    the canonical names, missing routes and pack boundaries are then not
+    judged, but the shape, duplicate records and consumers, route modes,
+    workflow entry points, duplicate exceptions and decision records still
+    are. routing, when given, supplies the platforms of each capability for
+    the Android platform boundary; exists(relative), when given, tells
+    whether a decision record named by an exception is a file.
     """
     found = _check_shape(wiring)
     if found:
         return found
-    assets = canonical_assets(document)
-    aliases = _alias_owners(document)
+    inventoried = document is not None
+    assets = canonical_assets(document) if inventoried else {}
+    aliases = _alias_owners(document) if inventoried else {}
     skills = {name for kind, name in assets if kind == "skill"}
     agents = {name for kind, name in assets if kind == "agent"}
 
@@ -1033,7 +1038,9 @@ def check_wiring(wiring, document, routing=None, exists=None):
         return entry.get("pack") if entry else None
 
     def unknown(kind, name, where, label=None):
-        if (kind, name) in assets:
+        """True when name is not a canonical asset; without an inventory
+        nothing is judged unknown."""
+        if not inventoried or (kind, name) in assets:
             return False
         owner = aliases.get((kind, name_key(name)))
         text = "%s %r is not a canonical %s" % (label or kind, name, kind)
@@ -1063,7 +1070,7 @@ def check_wiring(wiring, document, routing=None, exists=None):
                     found.append(Problem("reference", at, "consumption mode %r is not one of "
                                          "%s for an agent route"
                                          % (route["mode"], ", ".join(AGENT_MODES))))
-                if not unknown("agent", route["agent"], at) and known_skill:
+                if not unknown("agent", route["agent"], at) and known_skill and inventoried:
                     found += _route_boundary(skill, route["agent"], label == "primary",
                                              pack_of, at)
             else:
@@ -1075,7 +1082,7 @@ def check_wiring(wiring, document, routing=None, exists=None):
                     found.append(Problem("reference", at, "workflow entry point %r is not "
                                          "supported; use one of %s"
                                          % (route["workflow"], ", ".join(WORKFLOW_ENTRY_POINTS))))
-                elif known_skill and pack_of("skill", skill) != CORE_PACK:
+                elif inventoried and pack_of("skill", skill) != CORE_PACK:
                     found.append(Problem("boundary", at, "a workflow route is core; the optional "
                                          "pack skill %r cannot have one" % skill))
             if consumer in consumers:
@@ -1103,7 +1110,7 @@ def check_wiring(wiring, document, routing=None, exists=None):
                 continue
             if unknown("agent", target, where, "recommended downstream agent"):
                 continue
-            if known_agent and pack_of("agent", agent) == CORE_PACK \
+            if inventoried and known_agent and pack_of("agent", agent) == CORE_PACK \
                     and pack_of("agent", target) != CORE_PACK:
                 found.append(Problem("boundary", where, "core agent %r recommends %r of the "
                                      "optional pack %s" % (agent, target,
@@ -1123,7 +1130,7 @@ def check_wiring(wiring, document, routing=None, exists=None):
             found.append(Problem("schema", where, "decision record %s does not exist"
                                  % record["decision"]))
 
-    if isinstance(routing, dict):
+    if inventoried and isinstance(routing, dict):
         found += _platform_boundary(wiring, assets, routing)
     return found
 
@@ -1176,8 +1183,8 @@ class Wiring:
     catalog has a problem. Names are canonical asset names; Registry.wiring()
     resolves aliases first."""
 
-    def __init__(self, wiring, document, routing=None):
-        problems = check_wiring(wiring, document, routing)
+    def __init__(self, wiring, document, routing=None, exists=None):
+        problems = check_wiring(wiring, document, routing, exists)
         if problems:
             raise RegistryError("wiring catalog is invalid: %s: %s"
                                 % (problems[0].where, problems[0].message))
@@ -1193,7 +1200,13 @@ class Wiring:
             document = inventory.load(root / inventory.CATALOG_PATH)
         except inventory.InventoryError as exc:
             raise RegistryError(str(exc), exc.kind) from None
-        return cls(load_wiring(root), document, load_routing(root))
+        def exists(relative):
+            # A decision record ships with the catalog: the plugin root and
+            # an installed copy both hold docs/decisions/ beside catalog/.
+            target = root / relative
+            return not target.is_symlink() and target.is_file()
+
+        return cls(load_wiring(root), document, load_routing(root), exists)
 
     @property
     def skills(self):
@@ -1246,9 +1259,14 @@ def preload_map(wiring):
     return found
 
 
-def wiring_exceptions(wiring):
-    """{(agent, rule)} of the approved exceptions of a shape-valid catalog."""
-    return {(r["agent"], r["rule"]) for r in wiring["exceptions"]}
+def wiring_exceptions(wiring, problems=()):
+    """{(agent, rule)} of the approved exceptions of a shape-valid catalog.
+    An exception named by one of problems (from check_wiring), for example
+    one whose decision record is missing or whose agent is unknown, is not
+    approved and lifts nothing."""
+    invalid = {p.where for p in problems if p.where.startswith("exceptions[")}
+    return {(r["agent"], r["rule"]) for index, r in enumerate(wiring["exceptions"])
+            if "exceptions[%d]" % index not in invalid}
 
 
 def wiring_shape_problems(wiring):

@@ -14,7 +14,9 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1030,6 +1032,75 @@ class WiringCatalogCase(unittest.TestCase):
             dict(record, decision="docs/decisions/999-missing.md")), "does not exist")
         self.assert_code("schema", lambda w: w["exceptions"].append(
             dict(record, rule="AAT-STRUCT-131")), "may lift only")
+
+    def test_without_an_inventory_the_inventory_independent_checks_still_run(self):
+        def problems(change=None):
+            wiring = copy.deepcopy(self.wiring)
+            if change is not None:
+                change(wiring)
+            return registry.check_wiring(wiring, None, self.routing,
+                                         lambda relative: (ROOT / relative).is_file())
+
+        self.assertEqual(problems(), [])
+        # Names are not judged without the inventory.
+        self.assertEqual(problems(lambda w: skill_record(w, "material3").update(
+            primary={"agent": "theme-wizard", "mode": "conditional"})), [])
+        cases = [
+            (lambda w: skill_record(w, "material3").update(
+                primary={"agent": "ui-impl", "mode": "workflow"}),
+             "reference", "consumption mode 'workflow'"),
+            (lambda w: skill_record(w, "orchestrate").update(
+                primary={"workflow": "slack-bot", "mode": "workflow"}),
+             "reference", "not supported"),
+            (lambda w: skill_record(w, "orchestrate").update(
+                primary={"workflow": "project-inspection", "mode": "preloaded"}),
+             "reference", "mode 'workflow'"),
+            (lambda w: w["skills"].append(dict(skill_record(w, "testing"))),
+             "route", "also recorded"),
+            (lambda w: w["exceptions"].append(
+                {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                 "decision": "docs/decisions/999-missing.md", "reason": "r"}),
+             "schema", "does not exist"),
+        ]
+        for change, code, text in cases:
+            with self.subTest(text=text):
+                found = problems(change)
+                self.assertTrue(any(p.code == code and text in p.message for p in found),
+                                found)
+
+    def test_an_invalid_exception_lifts_nothing(self):
+        wiring = copy.deepcopy(self.wiring)
+        wiring["exceptions"] = [
+            {"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+             "decision": "docs/decisions/002-contract-driven-specialist-orchestration.md",
+             "reason": "r"},
+            {"agent": "android-code-fixer", "rule": "AAT-STRUCT-132",
+             "decision": "docs/decisions/999-missing.md", "reason": "r"}]
+        found = registry.check_wiring(wiring, self.document, self.routing,
+                                      lambda relative: (ROOT / relative).is_file())
+        self.assertEqual(registry.wiring_exceptions(wiring, found),
+                         {("ui-impl", "AAT-STRUCT-133")})
+
+    def test_from_root_requires_the_decision_record_of_an_exception(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shutil.copytree(ROOT / "catalog", root / "catalog")
+            wiring_file = root / registry.WIRING_PATH
+            data = json.loads(wiring_file.read_text(encoding="utf-8"))
+            decision = "docs/decisions/002-contract-driven-specialist-orchestration.md"
+            data["exceptions"].append({"agent": "ui-impl", "rule": "AAT-STRUCT-133",
+                                       "decision": decision, "reason": "reviewed"})
+            wiring_file.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(registry.RegistryError) as raised:
+                registry.Wiring.from_root(root)
+            self.assertIn("does not exist", str(raised.exception))
+            # A copy that ships the record beside the catalog reads normally.
+            (root / decision).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / decision, root / decision)
+            catalog = registry.Wiring.from_root(root)
+            self.assertIsNotNone(catalog.exception("ui-impl", "AAT-STRUCT-133"))
+        # The real toolkit root, which an installed plugin copies whole.
+        self.assertEqual(registry.Wiring.from_root(ROOT).skills, self.catalog.skills)
 
     def test_pack_and_platform_boundaries(self):
         self.assert_code("boundary", lambda w: skill_record(w, "wear-compose-m3")[

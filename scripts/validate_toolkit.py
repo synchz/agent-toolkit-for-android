@@ -3199,6 +3199,7 @@ class Validator:
         and always checked, even when the catalog is invalid."""
         catalog = self.root / registry.WIRING_PATH
         wiring = None
+        parsed = False  # JSON null parses to None, so None is not "unread"
         if self.linked(catalog):
             self.error(catalog, "wiring catalog: a link is not read; create a regular "
                        "file", rule="AAT-STRUCT-126")
@@ -3210,18 +3211,20 @@ class Validator:
             if text is not None:
                 try:
                     wiring = inventory.parse(text)
+                    parsed = True
                 except inventory.InventoryError as problem:
                     self.error(catalog, "wiring catalog: %s" % problem,
                                rule="AAT-STRUCT-126")
         valid = False
-        if wiring is not None:
+        problems = []
+        if parsed:
             shape = registry.wiring_shape_problems(wiring)
             for problem in shape:
                 self.error(catalog, "wiring catalog: %s: %s" % (problem.where, problem.message),
                            rule="AAT-STRUCT-126")
             valid = not shape
         if valid:
-            self._check_wiring_references(catalog, wiring)
+            problems = self._check_wiring_references(catalog, wiring)
         agent_files, complete = self._agent_files()
         preloads = {}
         unread = set()
@@ -3231,7 +3234,7 @@ class Validator:
                 unread.add(name)  # reported by check_agents or check_packs
             else:
                 preloads[name] = (agent_file, _as_list(loaded.get("skills", [])))
-        exceptions = registry.wiring_exceptions(wiring) if valid else set()
+        exceptions = registry.wiring_exceptions(wiring, problems) if valid else set()
         if valid:
             declared = registry.preload_map(wiring)
             known = {record["skill"] for record in wiring["skills"]}
@@ -3270,17 +3273,22 @@ class Validator:
             return None
 
     def _check_wiring_references(self, catalog, wiring):
-        """AAT-STRUCT-127, 128 and 130 from registry.check_wiring. The
+        """AAT-STRUCT-126 to 128 and 130 from registry.check_wiring; returns
+        the problems so that an invalid exception lifts no budget rule. The
         canonical skills and agents come from the capability inventory, so
-        without a valid inventory (whose absence the validator allows) they
-        are not judged; preload drift and budgets still are."""
+        without a valid inventory (whose absence the validator allows) the
+        names, missing routes and boundaries are not judged; route modes,
+        workflow entry points, duplicates, decision records, preload drift
+        and budgets still are."""
+        document = None
         inventory_file = self.root / inventory.CATALOG_PATH
-        if self.linked(inventory_file) or not inventory_file.is_file():
-            return
-        try:
-            document = inventory.parse(self.read(inventory_file) or "")
-        except inventory.InventoryError:
-            return  # reported by check_capability_inventory
+        if not self.linked(inventory_file) and inventory_file.is_file():
+            try:
+                document = inventory.parse(self.read(inventory_file) or "")
+            except inventory.InventoryError:
+                document = None  # reported by check_capability_inventory
+            if not isinstance(document, dict):
+                document = None
         routing = None
         routing_file = self.root / registry.ROUTING_PATH
         if not self.linked(routing_file) and routing_file.is_file():
@@ -3295,7 +3303,8 @@ class Validator:
 
         rules = {"schema": "AAT-STRUCT-126", "route": "AAT-STRUCT-127",
                  "reference": "AAT-STRUCT-128", "boundary": "AAT-STRUCT-130"}
-        for problem in registry.check_wiring(wiring, document, routing, exists):
+        problems = registry.check_wiring(wiring, document, routing, exists)
+        for problem in problems:
             message = "wiring catalog: %s: %s" % (problem.where, problem.message)
             rule = rules.get(problem.code, "AAT-STRUCT-126")
             if rule == "AAT-STRUCT-127":
@@ -3306,6 +3315,7 @@ class Validator:
                 self.error(catalog, message, rule="AAT-STRUCT-130")
             else:
                 self.error(catalog, message, rule="AAT-STRUCT-126")
+        return problems
 
     def _check_preload_budget(self, name, agent_file, skills, exceptions):
         """Count and byte limits of one agent's permanent preloads."""
