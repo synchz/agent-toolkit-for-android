@@ -165,7 +165,7 @@ How the criteria stand:
 | # | Status | Evidence |
 |---|---|---|
 | 1 | Met | `test_every_skill_route_binds_or_names_a_supported_invocation_path`. Live: 46 of 47 skills (33 preloaded, 11 conditional, `orchestrate` and `mobile-memory` as workflows). The exception is `android-inspect-project`: its command, `aat inspect`, ran live, but the skill itself was not invoked |
-| 2 | Met | `test_every_agent_handoff_contract_is_projected_and_resolves`. Live: all 17 agents ran as native subagents (N1, N3) |
+| 2 | Met | `test_every_agent_handoff_contract_is_projected_and_resolves`, which binds every preload of each agent and checks the DEC-03 preload limit and the guidance budget of each dispatch selection. Live: all 17 agents ran as native subagents (N1, N3) |
 | 3 | Met | N1 and N3: 17 of 17 agents reported exactly their declared preloads, with 37 verbatim quotes. H2: 4 implementing tasks wrote 6 verbatim quotes of their supplied skills. H1: 3 read-only tasks named their supplied skills |
 | 4 | Met | Native and headless sessions are reported apart. Each headless dispatch records `via: headless-prompt` and `nativeSubagentInvoked: false`, and each run summary counts 0 native subagents |
 | 5 | **Not met** | The API 34 emulator did not boot on this host, which has no `/dev/kvm`. The Gradle build succeeded, but its unit test results came from the build cache. Recorded as BLOCKED |
@@ -210,6 +210,18 @@ How the criteria stand:
   sessions were not retained. Only the resulting state file was.
 
 ## Tests and evidence
+
+Review revision: `test_every_agent_handoff_contract_is_projected_and_resolves`
+bound only the first two preloads of each agent and asserted no byte budget.
+It now binds every preload and asserts two limits, because they differ. The
+preloaded skill content of an agent stays within `PRELOAD_ERROR_BYTES`
+(32 KiB, DEC-03, rule AAT-STRUCT-132) unless an approved wiring exception
+lifts it. A headless dispatch supplies the specialist and at most
+`MAX_SELECTED_SKILLS` (2) skills, so every such selection of its preloads must
+fit `GUIDANCE_BUDGET_BYTES` (32 KiB). The four agents with more than two
+preloads are within both limits; the largest, `mobile-performance-reviewer`,
+has 23 903 bytes of preloaded skill content. The B141-01 emulator criterion
+stays open.
 
 The checks ran on the working tree of `test/orch-06-specialist-integration`
 before the commit, with Python 3.13.5. The results, with their exit codes,

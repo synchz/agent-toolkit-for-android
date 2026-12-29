@@ -14,6 +14,7 @@ nothing is built or run.
 
 import contextlib
 import io
+import itertools
 import json
 import sys
 import tempfile
@@ -602,6 +603,8 @@ class StaticIntegrationCampaignCase(unittest.TestCase):
 
     def test_every_agent_handoff_contract_is_projected_and_resolves(self):
         files = {p.stem: p for p in agent_files()}
+        wiring = json.loads((ROOT / registry.WIRING_PATH).read_text(encoding="utf-8"))
+        exceptions = {(e["agent"], e["rule"]) for e in wiring["exceptions"]}
         for agent in self.wiring.agents:
             with self.subTest(agent=agent):
                 text = files[agent].read_text(encoding="utf-8")
@@ -618,10 +621,23 @@ class StaticIntegrationCampaignCase(unittest.TestCase):
                 # coordinator can resolve; none is an executable call.
                 for name in self.wiring.downstream(agent):
                     self.assertEqual(self.binder.check(name), [])
-                # The agent and its preloads bind within the guidance budget,
-                # and its tools stay read-only, so it cannot delegate.
-                bound = self.binder.bind(agent, self.wiring.preloads(agent)[:2])
+                # Every preload of the agent binds. Its preloaded skill content
+                # stays within the DEC-03 preload limit unless an approved
+                # exception lifts it, and each dispatch selection, the
+                # specialist and at most MAX_SELECTED_SKILLS of its preloads,
+                # fits the guidance budget. Its tools stay read-only, so it
+                # cannot delegate.
+                preloads = self.wiring.preloads(agent)
+                bound = self.binder.bind(agent, preloads)
                 self.assertEqual(bound["blockers"], [])
+                self.assertEqual([s["name"] for s in bound["skills"]], list(preloads))
+                sizes = [s["bytes"] for s in bound["skills"]]
+                if (agent, "AAT-STRUCT-132") not in exceptions:
+                    self.assertLessEqual(sum(sizes), registry.PRELOAD_ERROR_BYTES)
+                for count in range(min(len(sizes), registry.MAX_SELECTED_SKILLS) + 1):
+                    for chosen in itertools.combinations(sizes, count):
+                        self.assertLessEqual(bound["specialist"]["bytes"] + sum(chosen),
+                                             registry.GUIDANCE_BUDGET_BYTES)
                 self.assertEqual(meta.get("tools"), "Read, Glob, Grep")
 
     def test_every_output_kind_has_an_execution_role_or_an_advisory_path(self):
