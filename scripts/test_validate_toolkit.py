@@ -5700,6 +5700,36 @@ class WiringRulesCase(FixtureBase):
         # A shape-invalid catalog is not judged further.
         self.assertEqual({r for r, _, _ in self.found()}, {"AAT-STRUCT-126"})
 
+    def test_126_every_parsed_value_that_is_not_an_object(self):
+        for text in ("null", "[]", "1", '"catalog"', "true"):
+            with self.subTest(text=text):
+                self.write(WIRING, text)
+                self.assert_found("AAT-STRUCT-126", WIRING, "must be a JSON object")
+                self.assert_found("AAT-STRUCT-131",
+                                  ".claude/agents/mobile-performance-reviewer.md",
+                                  severity="warning")
+
+    def test_without_an_inventory_routes_and_exceptions_are_still_checked(self):
+        os.remove(self.fixture / "catalog" / "capability-inventory.v1.json")
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "consumption mode 'workflow'")
+        self.catalog(lambda d: self.record(d, "material3").update(
+            primary={"agent": "ui-impl", "mode": "conditional"}))
+        self.catalog(lambda d: self.record(d, "mobile-memory").update(
+            primary={"workflow": "cron", "mode": "workflow"}))
+        self.assert_found("AAT-STRUCT-128", WIRING, "'cron' is not supported")
+        self.catalog(lambda d: self.record(d, "mobile-memory").update(
+            primary={"workflow": "main-session-checkpoint", "mode": "workflow"}))
+        agent = ".claude/agents/android-code-fixer.md"
+        self.grow("debugging-and-error-recovery", "word " * 6000)
+        self.catalog(lambda d: d["exceptions"].append(
+            {"agent": "android-code-fixer", "rule": "AAT-STRUCT-132",
+             "decision": "docs/decisions/999-missing.md", "reason": "measured"}))
+        self.assert_found("AAT-STRUCT-126", WIRING, "does not exist")
+        # The invalid exception does not waive the budget error.
+        self.assert_found("AAT-STRUCT-132", agent, "without an approved exception")
+
     def test_127_missing_route_and_duplicate_ownership(self):
         self.catalog(lambda d: d["skills"].remove(self.record(d, "expect-actual")))
         self.assert_found("AAT-STRUCT-127", WIRING, "'expect-actual' has no primary")
@@ -5798,6 +5828,7 @@ class WiringRulesCase(FixtureBase):
         self.catalog(lambda d: d["exceptions"][0].update(
             rule="AAT-STRUCT-132", decision="docs/decisions/999-missing.md"))
         self.assert_found("AAT-STRUCT-126", WIRING, "does not exist")
+        self.assert_found("AAT-STRUCT-132", agent)
 
     def test_133_more_than_four_preloads(self):
         agent = ".claude/agents/ui-impl.md"

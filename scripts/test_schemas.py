@@ -247,6 +247,7 @@ KEYWORDS = {
     "minLength": _size,
     "maxLength": _size,
     "minItems": _size,
+    "uniqueItems": lambda v: v is True,
     "pattern": _text,
     "$defs": _schemas,
     "$ref": _text,
@@ -333,6 +334,9 @@ def _failures(root, schema, value, at):
     elif isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             yield failed("minItems")
+        if schema.get("uniqueItems") and len({json.dumps(i, sort_keys=True) for i in value}) \
+                != len(value):
+            yield failed("uniqueItems")
         if "items" in schema:
             for index, item in enumerate(value):
                 yield from _failures(root, schema["items"], item, at + (index,))
@@ -1192,6 +1196,11 @@ class WiringSchemaCase(unittest.TestCase):
                {("agents/0/acceptedInputs", "minItems")})
         yield ("unknown contract type", lambda d: d["agents"][0].update(
             acceptedInputs=["run-event"]), {("agents/0/acceptedInputs/0", "enum")})
+        yield ("repeated accepted input", lambda d: d["agents"][0].update(
+            acceptedInputs=["taskspec", "taskspec"]), {("agents/0/acceptedInputs", "uniqueItems")})
+        yield ("repeated downstream", lambda d: d["agents"][0].update(
+            recommendedDownstream=["ui-impl", "ui-impl"]),
+            {("agents/0/recommendedDownstream", "uniqueItems")})
         yield ("missing accepted inputs", lambda d: d["agents"][0].pop("acceptedInputs"),
                {("agents/0", "required")})
         yield ("downstream name", lambda d: d["agents"][0].update(

@@ -143,6 +143,32 @@ see [status.md](../status.md).
   regenerated with `python3 scripts/aat.py security-audit --root .
   --write-manifests`.
 
+Review fixes for pull request #138:
+
+- `parse_handoffs` reads headings and declaration lines from the same
+  Markdown text: lines inside fenced code blocks (backtick or tilde, closed
+  only by a matching fence, open to the end when unclosed) and HTML comments
+  are skipped for both. A backtick line whose info string holds a backtick
+  does not open a fence, and an ATX heading may be indented by up to three
+  spaces. A declaration line outside its own subsection is an
+  `AAT-STRUCT-134` problem. Values are the whole backticked tokens, so
+  `` `taskspec, evidence` `` is one value that is not a name, not two names.
+- `schemas/agent-wiring.v1.schema.json`: `acceptedInputs` and
+  `recommendedDownstream` carry `uniqueItems`, matching the registry, and
+  the schema test evaluator supports that keyword.
+- The escalation conditions of `mobile-performance-reviewer`,
+  `test-engineer`, `ui-test-writer` and `device-form-factor-reviewer` now
+  match their contracts: missing evidence is reported as a gap, the partial
+  review, proposal or assessment continues, and only the conclusions that
+  depend on the missing evidence are withheld. The performance reviewer
+  accepts a baseline and candidate of different revisions and still
+  rejects a comparison across devices, ABIs, variants or iterations.
+- Tests: new cases in `HandoffParserCase` (fenced and commented
+  declarations, indented headings, declarations outside their subsection,
+  whole-token values), `EscalationConditionsCase` in
+  `scripts/test_registry.py`, and two `uniqueItems` mutations in
+  `WiringSchemaCase`.
+
 How the criteria are met:
 
 - Criteria 1, 2 and 3: `HandoffParserCase` parses every agent file and
@@ -151,7 +177,9 @@ How the criteria are met:
 - Criterion 4: `HandoffRulesCase` and `HandoffParserCase` cover a missing
   section, a missing, repeated, extra, empty or reordered subsection, a
   section ended early by a level-two heading, headings inside fenced
-  blocks, missing, repeated and malformed declaration lines, disagreement
+  blocks, fenced or commented declaration lines, declarations outside
+  their subsection, values that are not whole backticked tokens, missing,
+  repeated and malformed declaration lines, disagreement
   in values and in order, and unsupported values.
 - Criteria 5 and 11: `HandoffKindsCase` asserts that every contract type is
   an existing record kind with a committed schema, and the existing
@@ -225,6 +253,20 @@ security audit, `scripts.test_feature_docs` and the feature docs check
 (`python3 scripts/check_feature_docs.py --base feat/orch-02-skill-wiring
 --head HEAD --branch feat/orch-03-agent-handoffs`) were repeated on the
 commit; their results are in the commit report, not in this page.
+
+The review fixes for pull request #138 were checked with Python 3.13.5 on
+Linux on the staged tree `846e6eb` (from `git write-tree`), which holds
+every change of the fix commit except this paragraph:
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 2 warning(s) (`AAT-STRUCT-131`, unchanged), file set: git |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `ok` true, 0 errors, 2 warnings |
+| `python3 scripts/aat.py security-audit --root . --format text` | 0 | 7 of 7 checks passed |
+| `python3 -m unittest scripts.test_registry scripts.test_schemas` | 0 | 173 tests, OK |
+| `python3 -m unittest scripts.test_validate_toolkit.HandoffRulesCase scripts.test_validate_toolkit.WiringRulesCase scripts.test_contracts` | 0 | 75 tests, OK |
+
+The full suite and Ruff were not repeated for the review fixes.
 
 Not run: any live Claude Code session, `claude plugin validate`, the CI
 workflow, the Python 3.11 matrix, Gitleaks, Bandit, CodeQL and any Android

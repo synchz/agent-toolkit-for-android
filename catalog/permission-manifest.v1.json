@@ -179,7 +179,7 @@
       "pack": "pack-specialist-devices",
       "path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
       "readOnly": true,
-      "sha256": "2ac8429395a2e90c4fc21f8ae33e5e05ca40a13c44a2fabeacbfee911acdc1c0",
+      "sha256": "630a05b7864177fcd14cba6c4101e4fda32746073f58ab69ce7ed567fd4c6b7d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -221,7 +221,7 @@
       "pack": "core",
       "path": ".claude/agents/mobile-performance-reviewer.md",
       "readOnly": true,
-      "sha256": "c6463a20fbca8e8616765a563f27f7b99ee48ac79cc865fe0986b2b3c8901e80",
+      "sha256": "cbb05d39978ce3947c1daa4beae1599d59826b28519ea0f0eefdda8f71708e3b",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -263,7 +263,7 @@
       "pack": "core",
       "path": ".claude/agents/test-engineer.md",
       "readOnly": true,
-      "sha256": "3ef5095b30d7a24a58c19e3e958e819a30e551905171fabfb7a9855d87864f67",
+      "sha256": "120a51a56ded388534515841ec997ba325cf6355b6cd35fcb7cab708adf48e06",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -305,7 +305,7 @@
       "pack": "core",
       "path": ".claude/agents/ui-test-writer.md",
       "readOnly": true,
-      "sha256": "a4ae790e03e948d0cebd61012f6ca2f3b59679b0eccb86b28f9560af63b56894",
+      "sha256": "ac8256772fef7aa8e0a28aeca959fbee5e3a93505c9ba00c82feda692a2339a3",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -1584,7 +1584,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "8d53396da17c2f858a92099afec8124252afb0e7188bc14d7f3343f236e5f44a",
+      "sha256": "5f104b4dff242d24e77a6d9b3cd337e8e881bc3da4da3ad433e341312d9e1d14",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1896,7 +1896,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "629c024f32f898042c7fa2205765bf3b94dc8993b68c2c069a7221699292571b",
+      "sha256": "baf97980d4145b924bbdf231585c38188ec31486eac587cba69a37bfe2253f01",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "41ad8819ea35bb0be6490c7f5ac0211ed97e639315a026aaa0e2697930014413",
+  "contentSha256": "3ea8a4a2b21bca7a20a86a0eaf9eedcbab715e87dba00ce24ffe86ac0d116a2a",
   "counts": {
     "agent": 17,
     "command": 11,

@@ -143,12 +143,19 @@ Downstream: `ui-impl`, `test-engineer`
 
 ### Escalation conditions
 
-Stop and return to the coordinator, with the reason, when:
+Missing evidence is a gap, not a reason to stop. Report it, continue the
+source and manifest review and withhold only the conclusions that depend on
+it:
 
-- No emulator or device evidence exists for a form factor in scope.
+- No emulator or device evidence exists for a form factor in scope: list the
+  coverage still needed and claim no runtime result.
 - A store or review policy must be checked against current Play
-  documentation.
-- The manifest or variant for a form factor cannot be found.
+  documentation: name the policy and leave it as a check for a person.
+- The manifest or variant for a form factor cannot be found: report it and
+  review the form factors that can be found.
+
+Return to the coordinator, with the reason, only when no source for any form
+factor in scope can be found.
 
 ### Execution authority
 
