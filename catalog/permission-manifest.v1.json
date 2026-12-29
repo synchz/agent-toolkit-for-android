@@ -200,7 +200,7 @@
       "pack": "core",
       "path": ".claude/agents/feature-planner.md",
       "readOnly": true,
-      "sha256": "6cb0e43a671529648e3c8dbde8c52e3f3145d896724b008fb8fc5a3b5f7fb049",
+      "sha256": "fe28153d08c87802f495a52cf9db9497bc16c16754beef89b9e115cb85f9b4d8",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -586,7 +586,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "fec2ffff625a44efef0d70a06bfe6fb1b2ed1a77125f61be5c9b0acd84623166",
+      "sha256": "308e232a1cb71180a04611808e419613566ef33b41d6100643db05cdd9a591c8",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1422,7 +1422,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "920592648979e401cc1fe98d5a7b4f0ba1fe9d5c6fa692ff16a4f6084bad0bf1",
+      "sha256": "bd5dfb86ec29673e8aeb6673767cabfaf3bea5709da66dfe699df57652ef729f",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2745,7 +2745,7 @@
       "pack": "core",
       "path": ".claude/skills/orchestrate/",
       "readOnly": true,
-      "sha256": "1182e8d8c742d4908d59d2c53be9e387f722dc388c6688a2cf57041a47a38a52",
+      "sha256": "f99ba887d3f04cdc0ccc074b094f711b27059ed2c81cb86d384e0da8a20f3e4d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "d7121fac99d2c1985b95e2fbbbd7e331b584148446df509a8c8977a228abb5c2",
+  "contentSha256": "466e6f15a94836c4dbb2926b7ef03d728aa14b8953c83e12b39a38b322e394ee",
   "counts": {
     "agent": 17,
     "command": 11,

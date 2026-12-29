@@ -29,6 +29,15 @@ only `vibe preview` and `vibe status`.
 | `/agent-toolkit-for-android:visual-diff` | `<spec-file> [project-path]` | Compares rendered PNG screenshots with immutable reference images under calibrated tolerances and holds any baseline update until a reviewer other than the author approves its exact digest | `aat visual-diff --root PATH --input FILE` |
 | `/agent-toolkit-for-android:vibe` | `<prompt-or-brief-file> [project-path]` or `status <run-dir>` | Vibe Mode: previews the requirements, business questions, multi-epic plan and traceability of a prompt or brief, or reports an existing run, without changing any file | `aat vibe preview`, `aat vibe status` |
 
+The interactive coordination entry point,
+`/agent-toolkit-for-android:orchestrate`, is not a plugin command: it is the
+`orchestrate` skill, which Claude Code namespaces with the plugin name like
+every plugin skill. There is no `commands/orchestrate.md`. Unlike the
+commands above it can lead to writing work, but only through `aat orchestrate`
+or `aat vibe start`, which it runs after the user agrees and through the
+normal permission prompt; see
+[orchestration.md](orchestration.md#interactive-coordination).
+
 The descriptions above follow the `description` field of each command file.
 In the terminal, `aat` means `python3 <toolkit>/scripts/aat.py`; every
 option is in [cli.md](cli.md), and the discovery commands are described in

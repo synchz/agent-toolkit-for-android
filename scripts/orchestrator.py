@@ -113,7 +113,11 @@ TERMINAL = (COMPLETED, FAILED, CANCELLED, REPLAN_REQUIRED)
 T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
 T_FAILED, T_CANCELLED = "failed", "cancelled"
 PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review",
-             "modelRouting", "requiredReviews"}
+             "modelRouting", "requiredReviews", "agreement"}
+# The decisions accepted with the user before an interactive handoff: the
+# answered business questions, the acceptance criteria and the selected
+# capabilities. They travel in the plan file so the durable run keeps them.
+AGREEMENT_KEYS = {"questions", "acceptanceCriteria", "capabilities"}
 # "fixed" sends every session to runtime.DEFAULT_MODEL; "adaptive" lets
 # orchestration_patterns.route_model pick a tier per task and role.
 MODEL_ROUTING = ("fixed", "adaptive")
@@ -306,7 +310,50 @@ def load_plan(data):
         plan["review"] = review_range
     if routing != "fixed":
         plan["modelRouting"] = routing
+    if "agreement" in data:
+        agreement, agreement_problems = _load_agreement(data["agreement"], out)
+        problems += agreement_problems
+        if agreement is not None:
+            plan["agreement"] = agreement
     return plan, problems
+
+
+def _load_agreement(data, tasks):
+    """`(agreement, problems)` for the plan's accepted decisions.
+
+    Every answered question needs a non-empty answer, every acceptance
+    criterion is a non-empty string, and every selected capability must be a
+    task's specialist or skill, so the plan run is the plan agreed.
+    """
+    if not isinstance(data, dict):
+        return None, ["plan agreement must be an object"]
+    problems = ["plan agreement has unknown key %s" % k
+                for k in sorted(set(data) - AGREEMENT_KEYS)]
+    questions = data.get("questions", [])
+    if not (isinstance(questions, list) and all(
+            isinstance(q, dict) and set(q) == {"question", "answer"}
+            and all(isinstance(q[k], str) and q[k].strip() for k in q) for q in questions)):
+        problems.append("plan agreement questions must each have a non-empty question and answer")
+        questions = []
+    criteria = data.get("acceptanceCriteria", [])
+    if not (isinstance(criteria, list) and criteria
+            and all(isinstance(c, str) and c.strip() for c in criteria)):
+        problems.append("plan agreement needs a non-empty list of acceptance criteria")
+        criteria = []
+    capabilities = data.get("capabilities", [])
+    if not (isinstance(capabilities, list) and all(isinstance(c, str) for c in capabilities)):
+        problems.append("plan agreement capabilities must be a list of names")
+        capabilities = []
+    used = set()
+    for task in tasks:
+        if task.get("specialist"):
+            used.add(task["specialist"])
+        used.update(task.get("skills", []))
+    for name in capabilities:
+        if name not in used:
+            problems.append("plan agreement capability %s is not assigned to any task" % name)
+    return ({"questions": [dict(q) for q in questions], "acceptanceCriteria": list(criteria),
+             "capabilities": list(capabilities)}, problems)
 
 
 def _names(value):
@@ -1399,6 +1446,11 @@ class Orchestrator:
                     "tasks": [task["id"]]},
                    {"id": "goal", "project": state["runId"], "kind": "criterion",
                     "text": task["goal"], "tasks": [task["id"]]}]
+        agreement = state["plan"].get("agreement")
+        if agreement:
+            records.append({"id": "agreement", "project": state["runId"], "kind": "decision",
+                            "text": json.dumps(agreement, sort_keys=True),
+                            "tasks": [task["id"]]})
         if (state.get("architect") or {}).get("status") == runtime.COMPLETED:
             records.append({"id": "architect", "project": state["runId"], "kind": "decision",
                             "text": state["architect"]["summary"], "tasks": [task["id"]]})

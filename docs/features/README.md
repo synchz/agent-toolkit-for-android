@@ -71,3 +71,4 @@ new document.
 | ORCH-02 | Canonical skill wiring and context budget validation | [orch-02-skill-wiring.md](orch-02-skill-wiring.md) | Issue [#131](https://github.com/synchz/agent-toolkit-for-android/issues/131); pull request not yet opened |
 | ORCH-03 | Standardized specialist handoff contracts | [orch-03-agent-handoffs.md](orch-03-agent-handoffs.md) | Issue [#132](https://github.com/synchz/agent-toolkit-for-android/issues/132); pull request not yet opened |
 | ORCH-04 | Runtime specialist binding and mandatory security review gates | [orch-04-specialist-routing.md](orch-04-specialist-routing.md) | Issue [#133](https://github.com/synchz/agent-toolkit-for-android/issues/133); pull request not yet opened |
+| ORCH-05 | Unified interactive coordination through the orchestrate skill | [orch-05-interactive-coordination.md](orch-05-interactive-coordination.md) | Issue [#134](https://github.com/synchz/agent-toolkit-for-android/issues/134); pull request not yet opened |

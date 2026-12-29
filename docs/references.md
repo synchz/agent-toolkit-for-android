@@ -61,6 +61,25 @@ Other documented behaviour relied on:
   result was observed on 2.1.332, see
   [compatibility.md](compatibility.md).
 
+For ORCH-05 the Skills and Subagents pages were read again on 29 December
+2026 against Claude Code 2.1.332, for three statements the interactive
+coordination relies on:
+
+- A plugin skill is invoked as `/<plugin-name>:<skill-name>`; this is why the
+  installed entry point is `/agent-toolkit-for-android:orchestrate`.
+- A skill's `allowed-tools` pre-approves the listed tools while the skill is
+  active; it does not restrict others, which still follow the user's
+  permission settings.
+- Subagents can start further subagents, up to a default depth set by
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, and a subagent's `tools` restrict
+  what it can use. The one-layer limit of DEC-09 is therefore a toolkit
+  convention, enforced by the read-only `tools` of every toolkit agent, not a
+  Claude Code default.
+
+The pages were read through an automated fetch that summarises content, so
+these statements were not seen verbatim; re-check them before relying on the
+exact wording.
+
 Fields this toolkit uses:
 
 - Skill: `name`, `description`, `argument-hint`, and the `$ARGUMENTS`

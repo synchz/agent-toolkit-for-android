@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for the W08, W09, W10 and W14 workflow planners
 (scripts/specialist_workflows.py), their routing to agents and skills of the
-core install and of the packs, and `aat workflow-plan`.
+core install and of the packs, `aat workflow-plan`, and the interactive
+coordination contract of the `orchestrate` skill and `feature-planner`
+(ORCH-05).
 
 Usage:
     python -m unittest scripts.test_specialist_workflows
@@ -22,10 +24,17 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 
+import argparse  # noqa: E402
+
 import aat  # noqa: E402
 import boundaries  # noqa: E402
+import fast_path  # noqa: E402
+import orchestrator as orch  # noqa: E402
 import packs  # noqa: E402
 import perfcompare as perf  # noqa: E402
+import registry  # noqa: E402
+import runtime as rt  # noqa: E402
+import security_audit  # noqa: E402
 import specialist_workflows as flows  # noqa: E402
 
 LOG = """\
@@ -305,6 +314,232 @@ class BoundaryCase(unittest.TestCase):
         self.assertEqual(boundaries.classify("specialist_workflows"), "android")
         source = (SCRIPTS / "specialist_workflows.py").read_text(encoding="utf-8")
         self.assertEqual(boundaries.check_module("specialist_workflows", source), [])
+
+
+# Interactive coordination (ORCH-05)
+
+ORCHESTRATE_SKILL = ROOT / ".claude" / "skills" / "orchestrate" / "SKILL.md"
+FEATURE_PLANNER = ROOT / ".claude" / "agents" / "feature-planner.md"
+NAMESPACED_INVOCATION = "/agent-toolkit-for-android:orchestrate"
+LOCAL_INVOCATION = "/orchestrate"
+# The example request of the ORCH-05 plan, and a simple read-only request.
+COMPLEX_REQUEST = ("Add an offline-first task management feature with Room persistence, "
+                   "Compose UI, synchronization and automated tests.")
+SIMPLE_REQUEST = "Check the accessibility of the settings screen in SettingsScreen.kt"
+# The plugin commands and aat subcommands before ORCH-05; it adds none.
+PLUGIN_COMMANDS = {"agents", "doctor", "find", "help", "inspect", "skills", "start", "ui",
+                   "ui-test", "vibe", "visual-diff"}
+AAT_SUBCOMMANDS = {
+    "agents", "baseline-compare", "bindings", "boundaries", "build", "cancel", "check",
+    "detect", "device-matrix", "discovery-benchmark", "doctor", "eval-scorecard", "evaluate",
+    "export-run", "fast-path", "feature", "find", "fix", "gate", "help", "init", "inspect",
+    "inventory", "onboarding-benchmark", "orchestrate", "orchestrate-approve",
+    "orchestrate-cancel", "orchestrate-pause", "orchestrate-resume", "orchestrate-status",
+    "packs", "pattern", "pause", "perf-compare", "perf-record", "refine", "release-readiness",
+    "reliability-drills", "resume", "review", "run", "schedule", "security-audit", "show",
+    "skills", "start", "status", "studio-config", "ui", "ui-test", "validate", "verify",
+    "vibe", "visual-diff", "work", "workflow-plan"}
+# The coordination steps of the skill, in the order the session follows them.
+COORDINATION_STEPS = ("**Inspect.**", "**Clarify.**", "**Decompose.**",
+                      "**Select specialists.**", "**Consult, advisory only.**",
+                      "**Prepare the plan.**", "**Hand off durable work.**", "**Report.**")
+TEST_TASK = ":app:testDebugUnitTest"
+
+
+def planner_task(task_id, paths, criterion, specialist, skills, deps=(), **extra):
+    """One task in the shape the feature-planner output contract describes."""
+    out = {"id": task_id, "title": "Task %s" % task_id, "goal": "Deliver %s" % criterion,
+           "allowedPaths": list(paths), "dependencies": list(deps),
+           "checks": [{"criterionId": criterion, "task": TEST_TASK}],
+           "specialist": specialist, "skills": list(skills)}
+    out.update(extra)
+    return out
+
+
+def planner_plan():
+    """The plan the session prepares from the planner's tasks for COMPLEX_REQUEST."""
+    return {"version": 1, "workflow": "feature", "title": "Offline task list", "tasks": [
+        planner_task("T1", ["app/src/main/java/tasks/data/"], "AC-1", "data-impl",
+                     ["room", "offline-first"]),
+        planner_task("T2", ["app/src/main/java/tasks/sync/"], "AC-2", "data-impl",
+                     ["android-background-work", "offline-first"], deps=["T1"]),
+        planner_task("T3", ["app/src/main/java/tasks/ui/"], "AC-3", "ui-impl",
+                     ["jetpack-compose", "material3"], deps=["T1"]),
+        planner_task("T4", ["app/src/test/java/tasks/"], "AC-4", "unit-test-writer",
+                     ["testing", "coroutines-patterns"], deps=["T2", "T3"])]}
+
+
+def agent_files():
+    """Every canonical agent file: the core install and the optional packs."""
+    return (sorted((ROOT / ".claude" / "agents").glob("*.md"))
+            + sorted(ROOT.glob("packs/*/agents/*.md")))
+
+
+def subcommands():
+    for action in aat.build_parser()._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return set(action.choices)
+    return set()
+
+
+class InteractiveEntryPointCase(unittest.TestCase):
+    """One interactive entry point, in both install forms, with nothing new added."""
+
+    def setUp(self):
+        self.skill = ORCHESTRATE_SKILL.read_text(encoding="utf-8")
+        self.manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json")
+                                   .read_text(encoding="utf-8"))
+
+    def test_the_installed_plugin_invocation_is_the_namespaced_skill(self):
+        meta = security_audit.frontmatter(self.skill)
+        self.assertEqual(meta["name"], "orchestrate")
+        self.assertEqual(ORCHESTRATE_SKILL.parent.parent.resolve(),
+                         (ROOT / self.manifest["skills"]).resolve())
+        self.assertEqual("/%s:%s" % (self.manifest["name"], meta["name"]),
+                         NAMESPACED_INVOCATION)
+        self.assertEqual(registry.PLUGIN_NAME, self.manifest["name"])
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
+                            .read_text(encoding="utf-8"))
+        self.assertEqual([(p["name"], p["source"]) for p in market["plugins"]],
+                         [(self.manifest["name"], "./")])
+        self.assertIn("`%s <request>`" % NAMESPACED_INVOCATION, self.skill)
+        self.assertIn("`%s <request>`" % LOCAL_INVOCATION, self.skill)
+        self.assertIn("Both are this one skill", self.skill)
+
+    def test_no_agent_plugin_command_or_cli_command_is_added(self):
+        self.assertFalse((ROOT / "commands" / "orchestrate.md").exists())
+        self.assertEqual({p.stem for p in (ROOT / "commands").glob("*.md")}, PLUGIN_COMMANDS)
+        self.assertEqual(subcommands(), AAT_SUBCOMMANDS)
+        core = {"./.claude/agents/%s" % p.name for p in (ROOT / ".claude" / "agents").glob("*.md")}
+        self.assertEqual(set(self.manifest["agents"]), core)
+        self.assertEqual(len(agent_files()), 17)
+        self.assertEqual(len([p for p in (ROOT / ".claude" / "skills").iterdir() if p.is_dir()])
+                         + len(list(ROOT.glob("packs/*/skills/*/SKILL.md"))), 47)
+
+    def test_the_skill_widens_no_permission(self):
+        meta = security_audit.frontmatter(self.skill)
+        self.assertEqual(meta["allowed-tools"], "Read Glob Grep")
+        self.assertIn("Bash is not pre-approved by this skill", self.skill)
+        self.assertIn("through the normal permission prompt", self.skill)
+        for word in ("bypassPermissions", "dangerously", "--permission-mode", "dontAsk"):
+            self.assertNotIn(word, self.skill)
+
+
+class InteractiveCoordinationCase(unittest.TestCase):
+    """The coordination contract of the skill and the feature-planner agent."""
+
+    def setUp(self):
+        self.skill = ORCHESTRATE_SKILL.read_text(encoding="utf-8")
+        self.planner = FEATURE_PLANNER.read_text(encoding="utf-8")
+
+    def test_the_steps_run_in_order_and_decomposition_is_the_feature_planner(self):
+        positions = [self.skill.index(step) for step in COORDINATION_STEPS]
+        self.assertEqual(positions, sorted(positions))
+        decompose = self.skill[positions[2]:positions[3]]
+        self.assertIn("`feature-planner`", decompose)
+        self.assertIn("`agent-toolkit-for-android:feature-planner`", decompose)
+        self.assertIn("acceptance criteria", decompose)
+
+    def test_the_feature_planner_supplies_tasks_criteria_and_specialists(self):
+        meta = security_audit.frontmatter(self.planner)
+        self.assertEqual(meta["tools"], "Read, Glob, Grep")
+        self.assertIn("planning-and-task-breakdown", meta["skills"])
+        for text in ("`AC-1`", "`allowedPaths`", "`specialist`", "`skills`",
+                     '`requiredReviews: ["security-reviewer"]`',
+                     "Never\n   answer a business question yourself",
+                     "Blocking business questions are listed, not answered."):
+            self.assertIn(text, self.planner)
+
+    def test_a_planner_shaped_plan_loads_and_binds_to_canonical_specialists(self):
+        plan, problems = orch.load_plan(planner_plan())
+        self.assertEqual(problems, [])
+        binder = registry.CapabilityBinder.from_root(ROOT)
+        kinds = rt.ROLES["implementer"]["outputKinds"]
+        for task in plan["tasks"]:
+            with self.subTest(task["id"]):
+                self.assertEqual(binder.check(task["specialist"], task["skills"], kinds), [])
+
+    def test_specialists_are_selected_from_the_registry_not_from_the_user(self):
+        found = registry.Registry.from_root(ROOT)
+        wired = {record["agent"] for record in json.loads(
+            (ROOT / registry.WIRING_PATH).read_text(encoding="utf-8"))["agents"]}
+        for problem in ("Room persistence", "Compose UI screen", "unit tests"):
+            with self.subTest(problem):
+                results = found.search(problem, kind="agent")["results"]
+                self.assertTrue(results)
+                self.assertIn(results[0]["canonical_name"], wired)
+                self.assertTrue(results[0]["invocation"].startswith(
+                    "Ask for the agent-toolkit-for-android:"), results[0]["invocation"])
+        select = self.skill[self.skill.index(COORDINATION_STEPS[3]):
+                            self.skill.index(COORDINATION_STEPS[4])]
+        self.assertIn("Tell the user who was selected", select)
+        self.assertIn('`"requiredReviews": ["security-reviewer"]`', select)
+        self.assertIn("does not need to name a specialist", self.skill)
+
+    def test_native_specialists_are_read_only_and_cannot_delegate(self):
+        for path in agent_files():
+            with self.subTest(path.name):
+                meta = security_audit.frontmatter(path.read_text(encoding="utf-8"))
+                tools = {t.strip() for t in meta["tools"].split(",")}
+                self.assertLessEqual(tools, {"Read", "Glob", "Grep"})
+                self.assertFalse({"Agent", "Task"} & tools)
+                self.assertNotIn("disallowedTools", meta)
+                self.assertNotIn("permissionMode", meta)
+        consult = self.skill[self.skill.index(COORDINATION_STEPS[4]):
+                             self.skill.index(COORDINATION_STEPS[5])]
+        self.assertIn("One layer only", consult)
+        self.assertIn("never asked to delegate", consult)
+        self.assertIn("no write paths", consult)
+        self.assertLessEqual({"Agent", "Task"}, set(rt.DENIED_TOOLS))
+
+    def test_a_simple_read_only_request_takes_one_route_without_a_run(self):
+        found = registry.Registry.from_root(ROOT)
+        candidates = found.search(SIMPLE_REQUEST, limit=aat.FAST_PATH_CANDIDATES)["results"]
+        result = fast_path.evaluate(SIMPLE_REQUEST, candidates, fast_path.DEFAULT_MAX_FILES,
+                                    plugin=found.plugin)
+        self.assertTrue(result["eligible"], result)
+        self.assertEqual((result["route"]["canonical_name"], result["route"]["invocation"]),
+                         ("android-accessibility",
+                          "/agent-toolkit-for-android:android-accessibility"))
+        triage = self.skill[self.skill.index("## Triage"):
+                            self.skill.index("## Interactive coordination")]
+        self.assertIn("Do not consult `feature-planner`, do not write a plan", triage)
+        self.assertIn("even when the fast path reports it eligible", triage)
+
+    def test_durable_work_goes_to_the_existing_control_plane(self):
+        hand_off = self.skill[self.skill.index(COORDINATION_STEPS[6]):
+                              self.skill.index(COORDINATION_STEPS[7])]
+        self.assertIn("scripts/aat.py orchestrate --root . --plan <plan.json> "
+                      "--plan-sha256 <agreed-digest> --require-approval", hand_off)
+        self.assertIn("only after the user agrees", hand_off)
+        self.assertIn("Do not schedule, retry or verify tasks\n   in the conversation",
+                      hand_off)
+
+    def test_the_handoff_preserves_the_agreed_plan(self):
+        """B140-01: the accepted decisions travel in the plan that is run."""
+        prepare = self.skill[self.skill.index(COORDINATION_STEPS[5]):
+                             self.skill.index(COORDINATION_STEPS[6])]
+        for text in ("`agreement`", "`questions`", "`acceptanceCriteria`",
+                     "`capabilities`", "`requiredReviews`", "SHA-256"):
+            self.assertIn(text, prepare)
+        hand_off = self.skill[self.skill.index(COORDINATION_STEPS[6]):
+                              self.skill.index(COORDINATION_STEPS[7])]
+        self.assertIn("Do not hand a plan\n   agreed here to Vibe Mode", hand_off)
+        self.assertNotIn("vibe start --mode existing", hand_off)
+
+    def test_business_questions_stay_with_the_user(self):
+        clarify = self.skill[self.skill.index(COORDINATION_STEPS[1]):
+                             self.skill.index(COORDINATION_STEPS[2])]
+        self.assertIn("scripts/aat.py vibe preview", clarify)
+        self.assertIn("Never answer a business question yourself", clarify)
+        self.assertIn("Stop and ask while a business question", self.skill)
+
+    def test_advisory_work_is_never_reported_as_a_run(self):
+        report = self.skill[self.skill.index("## Report"):]
+        for text in ("`advisory`", "No AAT run was started.", "`interactive edit`",
+                     "`durable run`", "Never report a native consultation as a durable run"):
+            self.assertIn(text, report)
+        self.assertIn("It is not an AAT run and\nis never reported as one.", self.skill)
 
 
 if __name__ == "__main__":

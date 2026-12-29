@@ -79,6 +79,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -244,6 +245,7 @@ def build_parser():
                "  aat orchestrate --root PATH --plan FILE [--mode MODE] [--runtime NAME]\n"
                "      [--live] [--stub-script FILE] [--claude PATH] [--store DIR]\n"
                "      [--worktree DIR] [--stream-events] [--pattern NAME] [--require-approval]\n"
+               "      [--plan-sha256 HEX]\n"
                "      [--max-calls N] [--max-seconds N] [--max-cost-usd X] [--max-tokens N]\n"
                "      [--concurrency N] [--max-attempts N]\n"
                "  aat orchestrate-status|orchestrate-pause|orchestrate-cancel --root PATH\n"
@@ -611,6 +613,9 @@ def _add_orchestration(commands):
                          help="multi-agent, or the single-agent baseline (default: multi-agent)")
     command.add_argument("--require-approval", action="store_true",
                          help="stop for a person's approval of the final patch digest")
+    command.add_argument("--plan-sha256", metavar="HEX",
+                         help="refuse the plan unless its file has this SHA-256, the digest "
+                              "of the plan the user agreed to")
     command.add_argument("--concurrency", type=int, metavar="N",
                          help="tasks at once (default: the mode's)")
     command.add_argument("--max-attempts", type=int, metavar="N",
@@ -2552,6 +2557,12 @@ def _print_state(args, state, exit_code=None):
 
 def _orchestrate(args):
     orchestrator = _sibling("orchestrator")
+    if args.plan_sha256 is not None:
+        _read_text(args.plan, "plan")
+        digest = hashlib.sha256(Path(args.plan).read_bytes()).hexdigest()
+        if digest != args.plan_sha256.strip().lower():
+            raise InputError("the plan file has SHA-256 %s, not the agreed %s; show the "
+                             "changed plan to the user again" % (digest, args.plan_sha256))
     plan, problems = orchestrator.load_plan(_read_json(args.plan, "plan", dict))
     if problems:
         for problem in problems:

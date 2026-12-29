@@ -1406,5 +1406,65 @@ class MandatoryReviewCase(RoutingBase):
         self.assertEqual(stub.calls, [("T1", "implementer", 1)])
 
 
+AGREEMENT = {"questions": [{"question": "Who may export?", "answer": "Signed-in owners only"}],
+             "acceptanceCriteria": ["Export writes one CSV file"],
+             "capabilities": ["android-security-reviewer"]}
+
+
+class HandoffAgreementCase(CliCase):
+    """B140-01: the accepted plan survives the interactive-to-durable handoff."""
+
+    def agreed_plan(self, **extra):
+        return dict({"version": 1, "workflow": "feature", "title": "Export",
+                     "agreement": AGREEMENT, "tasks": [dict(
+                         task("T1", ["app/src/main/"]), specialist="android-security-reviewer",
+                         requiredReviews=["security-reviewer"])]}, **extra)
+
+    def test_agreement_is_validated_and_preserved(self):
+        plan, problems = orch.load_plan(self.agreed_plan())
+        self.assertEqual(problems, [])
+        self.assertEqual(plan["agreement"], AGREEMENT)
+        self.assertEqual(plan["tasks"][0]["requiredReviews"], ["security-reviewer"])
+        bad = {"questions": [{"question": "Scope?", "answer": " "}],
+               "acceptanceCriteria": [], "capabilities": ["room-migration-planner"],
+               "extra": 1}
+        found = orch.load_plan(self.agreed_plan(agreement=bad))[1]
+        self.assertEqual(len(found), 4, found)
+        self.assertTrue(any("not assigned to any task" in p for p in found))
+        self.assertIn("plan agreement must be an object",
+                      orch.load_plan(self.agreed_plan(agreement=[]))[1])
+
+    def test_agreement_reaches_every_session_packet(self):
+        engine = self.orchestrator(rt.StubRuntime({}))
+        plan = orch.load_plan(self.agreed_plan())[0]
+        state = {"runId": "ORC-0123456789ab", "workflow": "feature", "tasks": {},
+                 "profile": {"summary": {}}, "plan": plan}
+        packet = json.dumps(engine._packet(state, plan["tasks"][0], "implementer"))
+        self.assertIn("Signed-in owners only", packet)
+        self.assertIn("Export writes one CSV file", packet)
+
+    def test_plan_digest_binds_the_run_to_the_agreed_plan(self):
+        path = self.file("plan.json", self.agreed_plan())
+        agreed = hashlib.sha256(path.read_bytes()).hexdigest()
+        stub = self.file("stub.json", {"T1:implementer": edit("app/src/main/A.kt", "x\n")})
+        store = self.tmp / "store"
+        path.write_text(json.dumps(self.agreed_plan(title="Changed")), encoding="utf-8")
+        code, _, err = self.cli("orchestrate", "--root", self.repo, "--plan", path,
+                                "--store", store, "--stub-script", stub,
+                                "--plan-sha256", agreed, "--format", "json")
+        self.assertEqual(code, 2)
+        self.assertIn("not the agreed", err)
+        self.assertFalse(store.exists() and any(store.rglob("*.json")))
+        self.assert_project_untouched()
+        path.write_text(json.dumps(self.agreed_plan()), encoding="utf-8")
+        code, out, err = self.cli("orchestrate", "--root", self.repo, "--plan", path,
+                                  "--store", store, "--stub-script", stub, "--mode", "quick",
+                                  "--plan-sha256", agreed, "--require-approval",
+                                  "--format", "json")
+        self.assertNotEqual(code, 2, err)
+        document = json.loads(out)
+        self.assertEqual(document["tool"], "aat orchestrate")
+
+
 if __name__ == "__main__":
     unittest.main()

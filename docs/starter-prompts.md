@@ -65,6 +65,15 @@ run.
 
 ## 3. Adding a feature to an existing app
 
+One entry point for work that spans several layers. You do not need to name
+an agent; the session selects them, asks the business questions the request
+leaves open and starts an `aat` run only when you agree:
+
+```
+/agent-toolkit-for-android:orchestrate Add <feature> with <persistence>,
+<UI>, <background work> and automated tests.
+```
+
 ```
 Use the feature-planner agent to turn this request into a spec, acceptance
 criteria and ordered tasks with a check for each: <feature description>.

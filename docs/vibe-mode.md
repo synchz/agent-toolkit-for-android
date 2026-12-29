@@ -289,6 +289,19 @@ pre-approves, because they write nothing. The command never answers a
 question; it shows the `start`, `answer`, `resume`, `amend` or `export`
 command line for the user to run or approve.
 
+## From the orchestrate skill
+
+The interactive entry point, `/agent-toolkit-for-android:orchestrate`
+(`/orchestrate` in a project-local or manual install), uses Vibe Mode in two
+places; see
+[orchestration.md](orchestration.md#interactive-coordination). To clarify,
+it runs `aat vibe preview` on the request and shows the business questions
+to the user, who answers them; the session never answers one itself. To hand
+off durable work whose business scope should travel with the run, it shows
+the `aat vibe start --execute` command and runs it only when the user agrees,
+so the clarification gate of this page applies unchanged. Its planning and
+consultations before that start no Vibe Mode run.
+
 ## Run directory
 
 The run directory must lie outside the project and be new or empty. Without
