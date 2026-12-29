@@ -1328,9 +1328,12 @@ HANDOFF_DECLARATIONS = {
 # Every canonical agent reads and reports only. A recommendation never grants
 # launch, write, network or integration authority (DEC-06).
 HANDOFF_AUTHORITIES = ("read-only",)
-_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_HEADING_RE = re.compile(r"^(#{1,6}) +(.*?)[ \t]*#*[ \t]*$")
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_COMMENT_RE = re.compile(r"^ {0,3}<!--")
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
+_CLOSING_HASHES_RE = re.compile(r"(?:^|[ \t]+)#+$")
 _VALUE_LIST_RE = re.compile(r"`[^`\n]+`(?:, `[^`\n]+`)*")
+_VALUE_RE = re.compile(r"`([^`\n]+)`")
 
 
 # A parsed ## Handoffs section. declarations maps a declaration label to its
@@ -1339,23 +1342,44 @@ _VALUE_LIST_RE = re.compile(r"`[^`\n]+`(?:, `[^`\n]+`)*")
 Handoffs = namedtuple("Handoffs", "declarations problems")
 
 
-def _headings(body):
-    """[(line index, level, title)] of the ATX headings of a Markdown body,
-    outside fenced code blocks."""
-    found, fence = [], None
-    for index, line in enumerate(body.splitlines()):
-        opened = _FENCE_RE.match(line)
+def _hidden_lines(lines):
+    """Indexes of the lines that are not Markdown text: the lines of fenced
+    code blocks and of HTML comments, delimiters included. An unclosed fence
+    or comment runs to the end. Headings and declarations are read only from
+    the other lines, so a fenced or commented example is never one."""
+    hidden, fence, comment = set(), None, False
+    for index, line in enumerate(lines):
         if fence is not None:
-            if opened and opened.group(1)[0] == fence[0] and len(opened.group(1)) >= len(fence) \
-                    and not line.strip()[len(opened.group(1)):].strip():
+            hidden.add(index)
+            closing = _FENCE_RE.match(line)
+            if closing and closing.group(1)[0] == fence[0] \
+                    and len(closing.group(1)) >= len(fence) and not closing.group(2).strip():
                 fence = None
             continue
-        if opened:
-            fence = opened.group(1)
+        if comment:
+            hidden.add(index)
+            comment = "-->" not in line
             continue
-        match = _HEADING_RE.match(line)
+        opened = _FENCE_RE.match(line)
+        # A backtick fence's info string cannot hold a backtick (CommonMark).
+        if opened and not (opened.group(1)[0] == "`" and "`" in opened.group(2)):
+            fence = opened.group(1)
+            hidden.add(index)
+        elif _COMMENT_RE.match(line):
+            hidden.add(index)
+            comment = "-->" not in line[line.index("<!--") + 4:]
+    return hidden
+
+
+def _headings(lines, hidden):
+    """[(line index, level, title)] of the ATX headings of Markdown lines,
+    outside fenced code blocks and HTML comments."""
+    found = []
+    for index, line in enumerate(lines):
+        match = None if index in hidden else _HEADING_RE.match(line)
         if match:
-            found.append((index, len(match.group(1)), match.group(2)))
+            title = _CLOSING_HASHES_RE.sub("", match.group(2) or "").strip()
+            found.append((index, len(match.group(1)), title))
     return found
 
 
@@ -1363,7 +1387,8 @@ def parse_handoffs(body):
     """The ## Handoffs section of an agent file body (the text after its
     frontmatter), as Handoffs. Nothing here knows the catalog."""
     lines = body.splitlines()
-    headings = _headings(body)
+    hidden = _hidden_lines(lines)
+    headings = _headings(lines, hidden)
     sections = [h for h in headings if h[1] == 2 and h[2] == HANDOFF_HEADING]
     if not sections:
         return Handoffs({}, ["no '## %s' section" % HANDOFF_HEADING])
@@ -1389,6 +1414,15 @@ def parse_handoffs(body):
                         % ", ".join("'%s'" % t for t in HANDOFF_SUBSECTIONS))
     declarations = {}
     bounds = [i for i, _ in subsections] + [end]
+    owner = {}  # line index: the subsection title it belongs to
+    for position, (index, title) in enumerate(subsections):
+        owner.update((i, title) for i in range(index + 1, bounds[position + 1]))
+    for index in range(start + 1, end):
+        if index in hidden:
+            continue
+        for title, (label, _, _, _) in HANDOFF_DECLARATIONS.items():
+            if lines[index].startswith(label + ":") and owner.get(index) != title:
+                problems.append("'%s:' declaration line is outside '### %s'" % (label, title))
     for position, (index, title) in enumerate(subsections):
         if title not in HANDOFF_SUBSECTIONS or titles.count(title) > 1:
             continue
@@ -1400,7 +1434,8 @@ def parse_handoffs(body):
             continue
         label, _, allows_none, single = HANDOFF_DECLARATIONS[title]
         prefix = label + ":"
-        found = [line for line in content if line.startswith(prefix)]
+        found = [line for i, line in enumerate(lines[index + 1:bounds[position + 1]], index + 1)
+                 if i not in hidden and line.startswith(prefix)]
         if not found:
             problems.append("subsection '### %s' has no '%s ' declaration line"
                             % (title, prefix))
@@ -1419,7 +1454,7 @@ def parse_handoffs(body):
                             % (prefix, "one backticked name" if single
                                else "backticked names", " or by none" if allows_none else ""))
             continue
-        names = [part[1:-1] for part in value.split(", ")]
+        names = _VALUE_RE.findall(value)
         if single and len(names) != 1:
             problems.append("'%s' names %d values; it takes exactly one" % (prefix, len(names)))
         elif len(set(names)) != len(names):

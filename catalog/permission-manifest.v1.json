@@ -179,7 +179,7 @@
       "pack": "pack-specialist-devices",
       "path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
       "readOnly": true,
-      "sha256": "2ac8429395a2e90c4fc21f8ae33e5e05ca40a13c44a2fabeacbfee911acdc1c0",
+      "sha256": "630a05b7864177fcd14cba6c4101e4fda32746073f58ab69ce7ed567fd4c6b7d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -221,7 +221,7 @@
       "pack": "core",
       "path": ".claude/agents/mobile-performance-reviewer.md",
       "readOnly": true,
-      "sha256": "c6463a20fbca8e8616765a563f27f7b99ee48ac79cc865fe0986b2b3c8901e80",
+      "sha256": "cbb05d39978ce3947c1daa4beae1599d59826b28519ea0f0eefdda8f71708e3b",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -263,7 +263,7 @@
       "pack": "core",
       "path": ".claude/agents/test-engineer.md",
       "readOnly": true,
-      "sha256": "3ef5095b30d7a24a58c19e3e958e819a30e551905171fabfb7a9855d87864f67",
+      "sha256": "120a51a56ded388534515841ec997ba325cf6355b6cd35fcb7cab708adf48e06",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -305,7 +305,7 @@
       "pack": "core",
       "path": ".claude/agents/ui-test-writer.md",
       "readOnly": true,
-      "sha256": "a4ae790e03e948d0cebd61012f6ca2f3b59679b0eccb86b28f9560af63b56894",
+      "sha256": "ac8256772fef7aa8e0a28aeca959fbee5e3a93505c9ba00c82feda692a2339a3",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -1584,7 +1584,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "3eabb79a5740977388946fb1a83648838b1a99815149787543511eb908a6c396",
+      "sha256": "aafdbacbc87b258f2b8910df14ef9134cb4c928c92641637aa7e7838242165f0",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "0f46c93b39f6bd06340ad1e452959a3646af5a8ddd88bcf2c4a270888f6f49e7",
+  "contentSha256": "7dcea1f21c65967168afbbd9d1f5892991742d67eea526155375259c258bb84c",
   "counts": {
     "agent": 17,
     "command": 11,

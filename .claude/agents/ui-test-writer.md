@@ -94,11 +94,19 @@ Downstream: `test-engineer`
 
 ### Escalation conditions
 
-Stop and return to the coordinator, with the reason, when:
+A gap in the screen or its inputs is a finding, not a reason to stop. Report
+it, continue the test proposal for the other controls and withhold only the
+assertions that depend on it:
 
-- A control has no handler or a dead navigation target.
-- A control identifier cannot be made concrete.
-- Colors for a contrast check are unknown.
+- A control has no handler or a dead navigation target: report it as a defect
+  and propose the test that would expose it.
+- A control identifier cannot be made concrete: name the control and leave
+  its finder as an open question.
+- Colors for a contrast check are unknown: propose no contrast assertion for
+  them and say which values are needed.
+
+Return to the coordinator, with the reason, only when the screen or its
+source cannot be found.
 
 ### Execution authority
 
