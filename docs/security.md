@@ -5,7 +5,7 @@ page or record that states it. This page adds no new guarantees.
 
 - How to report a vulnerability, response times, supported versions and
   non-goals: [SECURITY.md](../SECURITY.md).
-- Assets, trust boundaries and the controls for SEC-01 to SEC-14:
+- Assets, trust boundaries and the controls for SEC-01 to SEC-16:
   [security/threat-model.md](security/threat-model.md).
 
 An independent external security audit of the toolkit has not been
@@ -31,6 +31,8 @@ stop a process from doing something the host allows.
 | Sealed evidence gates (`aat gate`, `scripts/evidencecheck.py`) | Toolkit, deterministic | Only sealed evidence for the expected revision is accepted | That the evidence came from a trustworthy machine |
 | Schema validation (`schemas/`) | Toolkit, deterministic | JSON output and inputs have the documented shape | That the values are true |
 | Budget and worktree boundaries (`scripts/orchestrator.py`, `scripts/runtime.py`) | Toolkit, deterministic | Budgets are dispatch limits: once a call, time, cost or token budget is spent, no further task is dispatched. Tasks already running in parallel were dispatched against the remaining budget, and token usage is charged after each response, so a run can end above a budget. Each task works in its own git worktree and only allowed paths are integrated | Filesystem isolation: a worktree is a directory, not a jail |
+| Mandatory security review gate (`scripts/runtime.py`, `scripts/orchestrator.py`, `scripts/checkpoint.py`) | Toolkit, deterministic | A task that declares `requiredReviews: ["security-reviewer"]` is integrated only with an approving verdict from an independent read-only session given the canonical `android-security-reviewer` guidance, bound to the exact patch digest and revision; no mode, budget, unavailable reviewer or restart removes the requirement; a run that cannot afford it halts or blocks | That the reviewing model finds every defect; a review nobody declared is still optional |
+| Specialist and skill guidance (`scripts/registry.py`, `scripts/orchestrator.py`) | Toolkit, deterministic | Guidance comes only from the toolkit's own catalog, is bound by SHA-256 and grants no tool: the execution role's tools, write rules and denied `Agent` and `Task` tools are unchanged; a declared capability that cannot be supplied blocks the run | How a model weighs the guidance; that is not measured |
 | Tool permission prompts and enforcement | Claude Code (host) | Which tools a session may use, and when you are asked | Anything once you approve it or bypass prompts |
 | Filesystem sandbox | Operating system or container | Which files a process can read or write | Not provided by the toolkit |
 | Process isolation | Operating system or container | Separation between processes and users | Not provided by the toolkit |

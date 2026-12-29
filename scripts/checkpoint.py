@@ -40,6 +40,9 @@ answers, history and the requirement revision and digest) in the checkpoint,
 so a run that waits for input still waits after a restart. A loaded ledger
 whose records do not have the clarification shape is refused.
 `waiting_for_input` lists the open blocking questions of a saved state.
+`review_obligation_problems` says why a saved run no longer carries the
+mandatory reviews its plan declares; the orchestrator refuses to resume or
+approve such a run, so a mandatory security review survives every restart.
 
 Only the standard library, `gitenv`, `redaction` and `clarification` are used.
 Nothing is written inside the project.
@@ -186,6 +189,43 @@ def clarification_problems(state):
     if clarification.ledger_problems(ledger):
         return ["checkpoint clarification state is malformed"]
     return []
+
+
+def review_obligation_problems(state):
+    """Why a saved run no longer carries the mandatory reviews its plan declares.
+
+    Every task of the plan that lists `requiredReviews` must keep the same
+    list in its task record, allocate each of those roles and keep a review
+    gate that requires them (docs/decisions/002, DEC-13). Empty when sound,
+    and for a run whose plan declares no mandatory review.
+    """
+    if not isinstance(state, dict):
+        return ["checkpoint state is not an object"]
+    plan = state.get("plan") if isinstance(state.get("plan"), dict) else {}
+    records = state.get("tasks") if isinstance(state.get("tasks"), dict) else {}
+    found = []
+    for task in plan.get("tasks") or []:
+        if not isinstance(task, dict):
+            continue
+        required = task.get("requiredReviews") or []
+        if not required:
+            continue
+        task_id = task.get("id")
+        record = records.get(task_id)
+        if not isinstance(record, dict):
+            found.append("task %s has no record" % task_id)
+            continue
+        if list(record.get("requiredReviews") or []) != list(required):
+            found.append("task %s does not keep its mandatory reviews" % task_id)
+        missing = [r for r in required if r not in (record.get("roles") or [])]
+        if missing:
+            found.append("task %s does not allocate its mandatory %s review"
+                         % (task_id, ", ".join(missing)))
+        gate = record.get("reviewGate") if isinstance(record.get("reviewGate"), dict) else {}
+        if list(gate.get("required") or []) != list(required) \
+                or not isinstance(gate.get("verdicts"), dict):
+            found.append("task %s has no review gate for its mandatory reviews" % task_id)
+    return found
 
 
 def waiting_for_input(state):

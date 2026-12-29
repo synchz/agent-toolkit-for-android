@@ -194,6 +194,21 @@ are bound to the same requirements. `--runtime stub` (the default) runs the
 stub runtime; `--runtime claude` starts real sessions only with `--live` and
 never when `CI` is set.
 
+Each task's registry suggestions travel to the orchestrator as
+`suggestedCapabilities`, not as goal prose. `vibe.orchestrator_plan`
+validates them with the toolkit's `registry.CapabilityBinder` for the
+implementer role: a suggested agent that resolves and can return an
+implementer's result becomes the task's `specialist`, and a suggested skill
+routed to the effective specialist in `catalog/agent-wiring.v1.json` is
+selected in `skills`. Anything else is only recorded as suggested, and the
+session gets the implementer's own specialist, `android-developer`. Each
+dispatch then records the suggested, selected and supplied capabilities
+apart; see [orchestration.md](orchestration.md#specialist-routing). The
+`vibe-plan` record is unchanged: its tasks keep `capabilities` as the
+suggestions. A Vibe Mode brief cannot declare a mandatory security review
+yet; a plan run with `aat orchestrate` can
+([orchestration.md](orchestration.md#mandatory-security-review)).
+
 The orchestrated run's state is folded into the Vibe Mode run:
 
 | Orchestrated run | Vibe Mode run |

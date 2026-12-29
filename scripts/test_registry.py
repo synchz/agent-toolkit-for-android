@@ -11,10 +11,12 @@ Standard library only. No network and no Claude session.
 """
 
 import copy
+import hashlib
 import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -563,6 +565,99 @@ class BoundaryCase(unittest.TestCase):
         self.assertEqual(boundaries.classify("registry"), "toolkit")
         source = (SCRIPTS / "registry.py").read_text(encoding="utf-8")
         self.assertEqual(boundaries.check_module("registry", source), [])
+
+
+class CapabilityBinderCase(unittest.TestCase):
+    """Runtime binding of a canonical specialist and skill context (ORCH-04)."""
+
+    IMPLEMENTER = ("implementation-result", "fix-proposal", "test-proposal")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.binder = registry.CapabilityBinder.from_root(ROOT)
+
+    def codes(self, specialist, skills=(), kinds=None, binder=None):
+        return [(b["name"], b["code"])
+                for b in (binder or self.binder).check(specialist, skills, kinds)]
+
+    def test_a_valid_selection_is_read_with_digests_and_without_frontmatter(self):
+        bound = self.binder.bind("data-impl", ["room", "offline-first"], self.IMPLEMENTER)
+        self.assertEqual(bound["blockers"], [])
+        self.assertEqual(bound["outputKind"], "implementation-result")
+        agent = bound["specialist"]
+        raw = (ROOT / ".claude/agents/data-impl.md").read_bytes()
+        self.assertEqual(agent["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(agent["assetPath"], ".claude/agents/data-impl.md")
+        self.assertFalse(agent["text"].startswith("---"))
+        self.assertNotIn("\ntools:", agent["text"][:200])
+        self.assertEqual(agent["bytes"], len(agent["text"].encode("utf-8")))
+        self.assertEqual([s["name"] for s in bound["skills"]], ["room", "offline-first"])
+
+    def test_blockers_name_what_cannot_be_supplied(self):
+        self.assertEqual(self.codes("no-such-agent"), [("no-such-agent", "absent")])
+        self.assertEqual(self.codes("room"), [("room", "absent")])
+        self.assertEqual(self.codes("Data Impl"), [("Data Impl", "unresolved")])
+        self.assertEqual(self.codes("and-code-fixer"), [("and-code-fixer", "unresolved")])
+        self.assertEqual(self.codes("data-impl", ["material3"]),
+                         [("material3", "unresolved")])
+        self.assertEqual(self.codes("android-developer", ["wear-compose-m3"]),
+                         [("wear-compose-m3", "disabled")])
+        self.assertEqual(self.codes("device-form-factor-reviewer"),
+                         [("device-form-factor-reviewer", "disabled")])
+        self.assertEqual(self.codes("android-security-reviewer", (), self.IMPLEMENTER),
+                         [("android-security-reviewer", "incompatible")])
+        alias = self.binder.check("and-code-fixer")[0]["reason"]
+        self.assertIn("alias of android-code-fixer", alias)
+
+    def test_an_enabled_pack_resolves(self):
+        enabled = registry.CapabilityBinder(self.binder.registry, self.binder.wiring,
+                                            ["pack-specialist-devices"])
+        self.assertEqual(self.codes("device-form-factor-reviewer", ["wear-compose-m3"],
+                                    ("review-findings",), binder=enabled), [])
+
+    def test_select_validates_suggestions(self):
+        chosen = self.binder.select([{"kind": "skill", "name": "room"},
+                                     {"kind": "skill", "name": "material3"},
+                                     {"kind": "agent", "name": "android-security-reviewer"},
+                                     {"kind": "agent", "name": "data-impl"}],
+                                    "android-developer", self.IMPLEMENTER)
+        self.assertEqual(chosen["specialist"], "data-impl")
+        self.assertEqual(chosen["skills"], ["room"])
+        rejected = {r["name"]: r["reason"] for r in chosen["rejected"]}
+        self.assertIn("does not produce", rejected["android-security-reviewer"])
+        self.assertIn("not routed to data-impl", rejected["material3"])
+        fallback = self.binder.select([{"kind": "skill", "name": "platform"}],
+                                      "android-developer", self.IMPLEMENTER)
+        self.assertEqual(fallback, {"specialist": None, "skills": ["platform"], "rejected": []})
+        many = self.binder.select([{"kind": "skill", "name": n} for n in
+                                   ("room", "networking", "offline-first")],
+                                  "data-impl", self.IMPLEMENTER)
+        self.assertEqual(len(many["skills"]), registry.MAX_SELECTED_SKILLS)
+        self.assertIn("at most 2", many["rejected"][0]["reason"])
+
+    def test_every_canonical_agent_fits_the_budget_with_two_routed_skills(self):
+        wiring = self.binder.wiring
+        for agent in wiring.agents:
+            if agent == "device-form-factor-reviewer":
+                continue
+            skills = [s for s in wiring.skills_of(agent) if not s.startswith(
+                ("glance", "leanback", "projected", "wear"))]
+            sizes = sorted((s["bytes"] for s in self.binder.bind(agent, skills)["skills"]),
+                           reverse=True)[:2]
+            agent_bytes = self.binder.bind(agent)["specialist"]["bytes"]
+            with self.subTest(agent):
+                self.assertLessEqual(agent_bytes + sum(sizes), registry.GUIDANCE_BUDGET_BYTES)
+
+    def test_project_pack_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(registry.project_enabled_packs(tmp), ())
+            state = Path(tmp) / ".aat" / "packs.json"
+            state.parent.mkdir()
+            state.write_text("not json", encoding="utf-8")
+            self.assertEqual(registry.project_enabled_packs(tmp), ())
+            state.write_text(json.dumps({"schemaVersion": 1, "tool": "aat packs", "packs": {
+                "pack-specialist-devices": {"enabled": True, "files": []}}}), encoding="utf-8")
+            self.assertEqual(registry.project_enabled_packs(tmp), ("pack-specialist-devices",))
 
 
 class ValidatorCase(FixtureBase):

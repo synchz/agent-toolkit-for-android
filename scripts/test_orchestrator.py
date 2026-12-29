@@ -9,6 +9,7 @@ AAT_TEST_FAIL_FROM is set. No network.
 """
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -28,6 +29,7 @@ import aat  # noqa: E402
 import checkpoint  # noqa: E402
 import inspect_project  # noqa: E402
 import orchestrator as orch  # noqa: E402
+import registry  # noqa: E402
 import runtime as rt  # noqa: E402
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@localhost.invalid",
@@ -901,6 +903,424 @@ class CliCase(Base):
                                 *store)
         self.assertEqual(code, 2)
         self.assertIn("cannot be resumed", err)
+
+
+# Specialist routing and mandatory security review (ORCH-04)
+
+TOOLKIT = HERE.parent
+BINDER = registry.CapabilityBinder.from_root(TOOLKIT)
+SECURITY = ["security-reviewer"]
+
+
+def asset_sha(relative):
+    return hashlib.sha256((TOOLKIT / relative).read_bytes()).hexdigest()
+
+
+class UnavailableBinder(registry.CapabilityBinder):
+    """A binder whose security reviewer cannot be supplied: at the preflight
+    check when `at_check` is set, otherwise only when it is bound."""
+
+    def __init__(self, at_check=True):
+        super().__init__(BINDER.registry, BINDER.wiring)
+        self.at_check = at_check
+
+    def _missing(self, specialist):
+        return [{"kind": "agent", "name": specialist, "code": "absent",
+                 "reason": "agent %s is not in the capability inventory" % specialist}]
+
+    def check(self, specialist, skills=(), output_kinds=None):
+        if self.at_check and specialist == "android-security-reviewer":
+            return self._missing(specialist)
+        return super().check(specialist, skills, output_kinds)
+
+    def bind(self, specialist, skills=(), output_kinds=None):
+        if specialist == "android-security-reviewer":
+            return {"specialist": None, "skills": [], "outputKind": None,
+                    "blockers": self._missing(specialist)}
+        return super().bind(specialist, skills, output_kinds)
+
+
+class RoutingBase(Base):
+    binder = BINDER
+
+    def orchestrator(self, runtime_impl, hook=None):
+        redactor = rt.Redactor([(str(self.repo), "<project>"), (str(self.tmp), "<tmp>")])
+        return orch.Orchestrator(self.store, runtime_impl, inspector=inspect_project.inspect,
+                                 hook=hook, redactor=redactor, verify_timeout=60,
+                                 binder=self.binder)
+
+    def events(self, state, event_type):
+        path = self.store.run_dir(state["runId"]) / "recording" / "events.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        return [r for r in rows if r["event_type"] == event_type]
+
+
+class CapabilityPlanCase(PlanCase):
+    def test_capability_declarations_are_validated(self):
+        cases = {
+            "specialist must be a canonical agent name": {"specialist": "Data Impl"},
+            "skills must be a list": {"skills": "room"},
+            "lists a skill twice": {"skills": ["room", "room"]},
+            "at most 2 are selected": {"skills": ["room", "networking", "offline-first"]},
+            "the supported mandatory review is security-reviewer":
+                {"requiredReviews": ["reviewer"]},
+            "lists a review twice": {"requiredReviews": SECURITY * 2},
+            "suggestedCapabilities must be": {"suggestedCapabilities": [{"kind": "x"}]},
+        }
+        for text, extra in cases.items():
+            with self.subTest(text):
+                found = self.problems(tasks=[task("T1", ["app/"], **extra)])
+                self.assertTrue(any(text in p for p in found), found)
+        found = self.problems(workflow="explain",
+                              tasks=[task("T1", ["app/"], requiredReviews=SECURITY)])
+        self.assertTrue(any("needs a writing workflow" in p for p in found), found)
+
+    def test_an_undeclared_task_keeps_its_shape_and_digest(self):
+        plan = self.plan(task("T1", ["app/"]))
+        self.assertFalse({"specialist", "skills", "requiredReviews",
+                          "suggestedCapabilities"} & set(plan["tasks"][0]))
+        declared = self.plan(task("T1", ["app/"], specialist="data-impl", skills=["room"],
+                                  requiredReviews=SECURITY,
+                                  suggestedCapabilities=[{"kind": "skill", "name": "room"}]))
+        self.assertEqual(declared["tasks"][0]["specialist"], "data-impl")
+        self.assertEqual(declared["tasks"][0]["requiredReviews"], SECURITY)
+        self.assertNotEqual(orch.plan_digest(plan), orch.plan_digest(declared))
+
+    def test_the_single_agent_baseline_keeps_mandatory_reviews(self):
+        plan = self.plan(task("T1", ["a/"], requiredReviews=SECURITY, specialist="data-impl"),
+                         task("T2", ["b/"]))
+        baseline = orch.single_agent_plan(plan)["tasks"][0]
+        self.assertEqual(baseline["requiredReviews"], SECURITY)
+        self.assertNotIn("specialist", baseline)
+
+    def test_constants_agree_with_the_registry(self):
+        self.assertEqual(orch.MAX_TASK_SKILLS, registry.MAX_SELECTED_SKILLS)
+        self.assertEqual(orch.GUIDANCE_BUDGET_BYTES, registry.GUIDANCE_BUDGET_BYTES)
+
+
+class SpecialistRoutingCase(RoutingBase):
+    def test_a_declared_specialist_and_skills_reach_the_session(self):
+        runtime_impl = Recording(rt.StubRuntime({"T1:implementer":
+                                                 edit("app/src/main/A.kt", "x\n")}))
+        state, _, _ = self.run_plan({}, task("T1", ["app/src/main/"], specialist="data-impl",
+                                             skills=["room", "offline-first"]),
+                                    runtime_impl=runtime_impl)
+        self.assertEqual(state["state"], orch.COMPLETED)
+        request = next(r for r in runtime_impl.requests if r["role"] == "implementer")
+        binding = request["capabilityBinding"]
+        self.assertEqual(binding["executionRole"], "implementer")
+        self.assertEqual(binding["selected"], {"specialist": "data-impl",
+                                               "skills": ["room", "offline-first"],
+                                               "source": "plan"})
+        supplied = binding["supplied"]
+        self.assertEqual(supplied["via"], "headless-prompt")
+        self.assertEqual(supplied["specialist"]["name"], "data-impl")
+        self.assertEqual(supplied["specialist"]["sha256"],
+                         asset_sha(".claude/agents/data-impl.md"))
+        self.assertEqual([s["name"] for s in supplied["skills"]], ["room", "offline-first"])
+        self.assertEqual(supplied["skills"][0]["sha256"],
+                         asset_sha(".claude/skills/room/SKILL.md"))
+        self.assertLessEqual(supplied["bytes"], supplied["budgetBytes"])
+        self.assertEqual(binding["expectedOutput"], "implementation-result")
+        self.assertIs(binding["nativeSubagentInvoked"], False)
+        self.assertEqual(binding["notSupplied"], [])
+        # The guidance is in the prompt, after the role's own authority.
+        prompt = rt.build_prompt(request)
+        self.assertIn("Specialist guidance: data-impl (sha256 %s)"
+                      % supplied["specialist"]["sha256"], prompt)
+        self.assertIn("Skill context: room", prompt)
+        self.assertLess(prompt.index("You may create or edit files only under"),
+                        prompt.index(rt.GUIDANCE_PREAMBLE))
+        # The execution role's authority is unchanged by the selection.
+        self.assertEqual(request["tools"], rt.tools_for("implementer"))
+        self.assertEqual(request["permissionRules"], rt.write_rules(["app/src/main/"]))
+        argv = rt.claude_argv("claude", request)
+        flags = argv[:argv.index("--")]
+        denied = flags[flags.index("--disallowedTools") + 1:flags.index("--strict-mcp-config")]
+        self.assertIn("Agent", denied)
+        self.assertIn("Task", denied)
+        # The checkpoint and the recording keep names and digests, never the text.
+        saved = self.store.load(state["runId"])
+        attempt = saved["tasks"]["T1"]["attempts"][0]
+        self.assertEqual(attempt["capabilityBinding"], binding)
+        self.assertNotIn(request["guidance"][0]["text"][:200], json.dumps(saved))
+        dispatched = [e for e in self.events(state, "agent_dispatched")
+                      if e["payload"]["role"] == "implementer"]
+        self.assertEqual(dispatched[0]["payload"]["capabilityBinding"], binding)
+        summary = json.loads((self.store.run_dir(state["runId"]) / "recording" /
+                              "run-summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["capabilities"]["suppliedSpecialists"]["data-impl"], 1)
+        self.assertEqual(summary["capabilities"]["nativeSubagentInvoked"], 0)
+
+    def test_suggested_selected_and_supplied_are_recorded_apart(self):
+        runtime_impl = Recording(rt.StubRuntime({"T1:implementer":
+                                                 edit("app/src/main/A.kt", "x\n")}))
+        suggested = [{"kind": "skill", "name": "material3"},
+                     {"kind": "agent", "name": "ui-impl"}]
+        self.run_plan({}, task("T1", ["app/src/main/"], specialist="data-impl",
+                               suggestedCapabilities=suggested),
+                      runtime_impl=runtime_impl, mode="quick")
+        binding = runtime_impl.requests[0]["capabilityBinding"]
+        self.assertEqual(binding["suggested"], suggested)
+        self.assertEqual(binding["selected"]["specialist"], "data-impl")
+        self.assertEqual(binding["supplied"]["specialist"]["name"], "data-impl")
+        self.assertEqual(binding["supplied"]["skills"], [])
+
+    def test_without_a_declaration_each_role_gets_its_own_specialist(self):
+        runtime_impl = Recording(rt.StubRuntime({"T1:implementer":
+                                                 edit("app/src/main/A.kt", "x\n")}))
+        state, _, _ = self.run_plan({}, task("T1", ["app/src/main/"]),
+                                    runtime_impl=runtime_impl)
+        self.assertEqual(state["state"], orch.COMPLETED)
+        by_role = {r["role"]: r["capabilityBinding"] for r in runtime_impl.requests}
+        self.assertEqual(by_role["implementer"]["selected"]["source"], "role-default")
+        self.assertEqual(by_role["implementer"]["supplied"]["specialist"]["name"],
+                         "android-developer")
+        self.assertEqual(by_role["reviewer"]["supplied"]["specialist"]["name"],
+                         "android-reviewer")
+        self.assertEqual(by_role["reviewer"]["expectedOutput"], "review-findings")
+        self.assertFalse(by_role["reviewer"]["required"])
+
+    def test_required_capabilities_that_cannot_be_supplied_block_the_run(self):
+        cases = {
+            "absent": {"specialist": "no-such-agent"},
+            "incompatible": {"specialist": "android-security-reviewer"},
+            "disabled": {"skills": ["wear-compose-m3"]},
+            "unresolved": {"specialist": "data-impl", "skills": ["material3"]},
+        }
+        for code, extra in cases.items():
+            with self.subTest(code):
+                state, stub, _ = self.run_plan({}, task("T1", ["app/src/main/"], **extra),
+                                               mode="quick")
+                self.assertEqual(state["state"], orch.BLOCKED)
+                self.assertEqual(stub.calls, [])
+                self.assertEqual([b["code"] for b in state["capabilityBlockers"]], [code])
+                self.assertIn("required capabilities are not available", state["stopReason"])
+                self.assertEqual(state["tasks"]["T1"]["status"], "queued")
+                issues = self.events(state, "issue_raised")
+                self.assertEqual(issues[-1]["payload"]["category"], "capability")
+                self.assert_project_untouched()
+
+    def test_without_a_binder_declared_capabilities_block(self):
+        self.binder = None
+        state, stub, _ = self.run_plan({}, task("T1", ["app/src/main/"],
+                                               specialist="data-impl"), mode="quick")
+        self.assertEqual(state["state"], orch.BLOCKED)
+        self.assertEqual(stub.calls, [])
+        self.assertEqual(state["capabilityBlockers"][0]["kind"], "binder")
+
+    def test_without_a_binder_an_undeclared_plan_runs_as_before(self):
+        self.binder = None
+        runtime_impl = Recording(rt.StubRuntime({"T1:implementer":
+                                                 edit("app/src/main/A.kt", "x\n")}))
+        state, _, _ = self.run_plan({}, task("T1", ["app/src/main/"]), mode="quick",
+                                    runtime_impl=runtime_impl)
+        self.assertEqual(state["state"], orch.COMPLETED)
+        binding = runtime_impl.requests[0]["capabilityBinding"]
+        self.assertEqual(binding["supplied"]["via"], "none")
+        self.assertEqual(binding["notSupplied"][0]["reason"],
+                         "no capability binder is configured")
+        self.assertNotIn("guidance", runtime_impl.requests[0])
+        self.assertNotIn(rt.GUIDANCE_PREAMBLE, rt.build_prompt(runtime_impl.requests[0]))
+
+
+class MandatoryReviewCase(RoutingBase):
+    EDIT = {"T1:implementer": edit("app/src/main/A.kt", "x\n"),
+            "T2:implementer": edit("app/src/main/B.kt", "y\n")}
+
+    def security_calls(self, stub, task_id="T1"):
+        return [c for c in stub.calls if c[0] == task_id and c[1] == "security-reviewer"]
+
+    def test_sufficient_budget_requires_and_binds_the_security_review(self):
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY))
+        self.assertEqual(state["state"], orch.COMPLETED)
+        record = state["tasks"]["T1"]
+        self.assertEqual(record["roles"], ["implementer", "reviewer", "security-reviewer"])
+        self.assertEqual(state["allocation"]["mandatory"], {"T1": SECURITY})
+        self.assertIsNone(state["allocation"]["insufficient"])
+        self.assertEqual(len(self.security_calls(stub)), 1)
+        verdict = record["reviewGate"]["verdicts"]["security-reviewer"]
+        self.assertEqual(verdict["verdict"], "approve")
+        self.assertEqual(verdict["patchSha256"], record["patchSha256"])
+        self.assertEqual(verdict["revision"], record["head"])
+        self.assertEqual(verdict["specialist"], "android-security-reviewer")
+        self.assertEqual(verdict["specialistSha256"],
+                         asset_sha(".claude/agents/android-security-reviewer.md"))
+        self.assertTrue(verdict["independent"])
+        self.assertEqual(record["approval"]["requiredReviews"], SECURITY)
+        self.assertEqual(orch.gate_problems(state), [])
+        reviews = [e for e in self.events(state, "verification_run")
+                   if e["payload"].get("mandatoryReview")]
+        self.assertEqual([e["status"] for e in reviews], ["approve"])
+
+    def test_every_mode_keeps_the_mandatory_review(self):
+        for mode in rt.MODES:
+            with self.subTest(mode):
+                self.setUp()
+                state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                               requiredReviews=SECURITY),
+                                               mode=mode)
+                self.assertEqual(state["state"], orch.COMPLETED)
+                self.assertIn("security-reviewer", state["tasks"]["T1"]["roles"])
+                self.assertEqual(len(self.security_calls(stub)), 1)
+
+    def test_quick_mode_retains_the_requirement(self):
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY), mode="quick")
+        self.assertEqual(state["tasks"]["T1"]["roles"], ["implementer", "security-reviewer"])
+        self.assertEqual(stub.calls, [("T1", "implementer", 1), ("T1", "security-reviewer", 1)])
+        self.assertEqual(state["state"], orch.COMPLETED)
+
+    def test_insufficient_call_budget_halts_before_any_dispatch(self):
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY),
+                                       mode="quick", overrides={"maxCalls": 1})
+        self.assertEqual(state["state"], orch.HALTED)
+        self.assertIn("budget insufficient for the mandatory reviews", state["stopReason"])
+        self.assertIn("mandatory reviews need 2 calls", state["allocation"]["insufficient"])
+        self.assertEqual(state["tasks"]["T1"]["roles"], ["implementer", "security-reviewer"])
+        self.assertEqual(stub.calls, [])
+        self.assert_project_untouched()
+
+    def test_optional_roles_are_dropped_but_the_mandatory_review_is_kept(self):
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY),
+                                       mode="standard", overrides={"maxCalls": 2})
+        self.assertEqual(state["state"], orch.COMPLETED)
+        self.assertEqual(state["allocation"]["dropped"],
+                         [{"role": "reviewer", "reason": "estimated calls exceed maxCalls"}])
+        self.assertEqual(state["tasks"]["T1"]["roles"], ["implementer", "security-reviewer"])
+        self.assertEqual(len(self.security_calls(stub)), 1)
+
+    def test_an_unavailable_security_reviewer_blocks_before_dispatch(self):
+        self.binder = UnavailableBinder(at_check=True)
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY), mode="quick")
+        self.assertEqual(state["state"], orch.BLOCKED)
+        self.assertEqual(stub.calls, [])
+        self.assertEqual(state["capabilityBlockers"][0]["role"], "security-reviewer")
+        self.assertEqual(state["integrationHead"], self.base)
+
+    def test_a_security_reviewer_lost_mid_run_leaves_the_gate_closed(self):
+        self.binder = UnavailableBinder(at_check=False)
+        state, stub, engine = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                            requiredReviews=SECURITY),
+                                            mode="quick")
+        self.assertEqual(state["state"], orch.BLOCKED)
+        self.assertIn("the mandatory security-reviewer review is unavailable",
+                      state["stopReason"])
+        self.assertEqual(stub.calls, [("T1", "implementer", 1)])
+        record = state["tasks"]["T1"]
+        self.assertEqual(record["status"], "queued")
+        self.assertIsNone(record["approval"])
+        self.assertEqual(record["reviewGate"]["verdicts"]["security-reviewer"]["verdict"],
+                         "unavailable")
+        self.assertEqual(state["integrationHead"], self.base)
+        self.assertIsNone(state["final"])
+        # Once the reviewer is available again, resume reruns the task with it.
+        self.binder = BINDER
+        resumed = self.orchestrator(stub).resume(self.repo, state["runId"])
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        self.assertEqual(len(self.security_calls(stub)), 1)
+
+    def test_a_failed_security_review_does_not_satisfy_the_gate(self):
+        script = dict(self.EDIT, **{"T1:security-reviewer": {"status": "failed"}})
+        state, _, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"],
+                                                 requiredReviews=SECURITY), mode="quick")
+        self.assertEqual(state["state"], orch.FAILED)
+        record = state["tasks"]["T1"]
+        self.assertEqual(record["reviewGate"]["verdicts"]["security-reviewer"]["verdict"],
+                         "failed")
+        self.assertIsNone(record["approval"])
+        self.assertEqual(state["integrationHead"], self.base)
+
+    def test_a_rejected_patch_is_not_integrated(self):
+        script = dict(self.EDIT, **{"T1:security-reviewer": {"verdict": "changes_requested",
+                                                             "summary": "exported"}})
+        state, stub, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"],
+                                                    requiredReviews=SECURITY))
+        self.assertEqual(state["state"], orch.FAILED)
+        self.assertEqual(len(self.implementer_calls(stub, "T1")), 2)
+        self.assertEqual(len(self.security_calls(stub)), 2)
+        record = state["tasks"]["T1"]
+        self.assertIn("security-reviewer requested changes", record["reason"])
+        self.assertIsNone(record["approval"])
+        self.assertEqual([v["verdict"] for v in record["reviewGate"]["stale"]],
+                         ["changes_requested"])
+        self.assertEqual(state["integrationHead"], self.base)
+        self.assertIsNone(state["final"])
+
+    def test_a_stale_security_approval_needs_a_fresh_review(self):
+        script = dict(self.EDIT, **{"T1:security-reviewer": [
+            {"override": {"leaseToken": 99}}, {}]})
+        state, stub, _ = self.run_plan(script, task("T1", ["app/src/main/A.kt"],
+                                                    requiredReviews=SECURITY))
+        self.assertEqual(state["state"], orch.COMPLETED)
+        self.assertEqual(len(self.security_calls(stub)), 2)
+        gate = state["tasks"]["T1"]["reviewGate"]
+        self.assertEqual([v["verdict"] for v in gate["stale"]], ["stale"])
+        self.assertEqual(gate["verdicts"]["security-reviewer"]["attempt"], 2)
+
+    def test_an_approval_with_a_stale_security_verdict_is_refused(self):
+        state, _, engine = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                         requiredReviews=SECURITY),
+                                         mode="quick", require_approval=True)
+        self.assertEqual(state["state"], orch.WAITING_APPROVAL)
+        saved = self.store.load(state["runId"])
+        saved["tasks"]["T1"]["reviewGate"]["verdicts"]["security-reviewer"][
+            "patchSha256"] = "0" * 64
+        self.store.save(saved)
+        with self.assertRaises(orch.OrchestratorError) as raised:
+            engine.approve(self.repo, state["runId"], state["final"]["patchSha256"])
+        self.assertIn("mandatory security-reviewer review is stale", str(raised.exception))
+
+    def test_resume_after_budget_exhaustion_keeps_the_obligation(self):
+        script = dict(self.EDIT, **{"T1:security-reviewer": [
+            {"verdict": "changes_requested"}, {}]})
+        tasks = (task("T1", ["app/src/main/A.kt"], requiredReviews=SECURITY),
+                 task("T2", ["app/src/main/B.kt"], ["T1"], requiredReviews=SECURITY))
+        state, stub, engine = self.run_plan(script, *tasks, overrides={"maxCalls": 5})
+        self.assertEqual(state["state"], orch.HALTED)
+        self.assertEqual(state["tasks"]["T1"]["status"], "accepted")
+        self.assertEqual(state["tasks"]["T2"]["status"], "queued")
+        saved = self.store.load(state["runId"])
+        self.assertEqual(saved["tasks"]["T2"]["requiredReviews"], SECURITY)
+        self.assertIn("security-reviewer", saved["tasks"]["T2"]["roles"])
+        # Raising the ceiling a little is still not enough for T2 and its review.
+        again = engine.resume(self.repo, state["runId"], {"maxCalls": 5})
+        self.assertEqual(again["state"], orch.HALTED)
+        self.assertIn("mandatory reviews", again["stopReason"])
+        resumed = engine.resume(self.repo, state["runId"], {"maxCalls": 10})
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        self.assertEqual(len(self.security_calls(stub, "T2")), 1)
+        self.assertEqual(
+            resumed["tasks"]["T2"]["reviewGate"]["verdicts"]["security-reviewer"]["verdict"],
+            "approve")
+
+    def test_resume_refuses_a_checkpoint_that_lost_the_obligation(self):
+        state, _, engine = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                         requiredReviews=SECURITY),
+                                         mode="quick", overrides={"maxCalls": 1})
+        saved = self.store.load(state["runId"])
+        saved["tasks"]["T1"]["requiredReviews"] = []
+        saved["tasks"]["T1"]["roles"] = ["implementer"]
+        self.store.save(saved)
+        with self.assertRaises(orch.OrchestratorError) as raised:
+            engine.resume(self.repo, state["runId"], {"maxCalls": 10})
+        self.assertIn("mandatory reviews", str(raised.exception))
+
+    def test_optional_review_with_a_limited_budget_keeps_the_disclosed_fallback(self):
+        script = {"T1:implementer": edit("app/src/main/security/K.kt", "k\n")}
+        state, stub, _ = self.run_plan(script, task("T1", ["app/src/main/security/"]),
+                                       mode="enterprise", overrides={"maxCalls": 1})
+        self.assertEqual(state["state"], orch.COMPLETED)
+        self.assertEqual([d["role"] for d in state["allocation"]["dropped"]],
+                         ["security-reviewer", "architect", "reviewer"])
+        self.assertNotIn("mandatory", state["allocation"])
+        self.assertEqual(state["tasks"]["T1"]["requiredReviews"], [])
+        self.assertNotIn("reviewGate", state["tasks"]["T1"])
+        self.assertEqual(stub.calls, [("T1", "implementer", 1)])
 
 
 if __name__ == "__main__":

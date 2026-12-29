@@ -53,6 +53,22 @@ event type, and `scripts/recorder.py` writes it.
   added for handoffs. `scripts/registry.py` keeps a copy,
   `HANDOFF_CONTRACT_TYPES`, and a test asserts that the two agree. See
   [schemas.md](schemas.md#agent-wiring-catalog).
+- `REQUIRED_REVIEW_ROLES` names the reviews a task may declare mandatory in
+  its `requiredReviews` list; `security-reviewer` is the one supported value
+  (decision DEC-13 of
+  [ADR 002](decisions/002-contract-driven-specialist-orchestration.md)).
+  `required_review_problems` refuses a value that is not a list of distinct
+  supported roles, and any declaration in a workflow that writes nothing. The
+  declaration belongs to an orchestrator plan task; no record kind gained a
+  field, so every version 1 schema under `schemas/records/` is unchanged and
+  no migration is needed. `runtime.REQUIRED_REVIEWS` maps each role to the
+  canonical specialist whose verdict satisfies it, and a test asserts that
+  the two agree. See [orchestration.md](orchestration.md#mandatory-security-review).
+- The VibePlan task `capabilities` are the registry's suggestions. They stay
+  suggestions: Vibe Mode validates them against the wiring catalog when it
+  builds the orchestrator plan, and the run records suggested, selected and
+  supplied capabilities apart; see
+  [orchestration.md](orchestration.md#specialist-routing).
 - Handoff recommendations are not task dependencies. A coordinator may send
   a review back to a fixer as a new task, but `check_graph` still rejects a
   task set whose dependencies form a cycle.

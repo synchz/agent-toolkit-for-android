@@ -43,6 +43,8 @@ or command that exercises the control; a control without a check says so.
 | SEC-11 | A crash, kill or tampering corrupts run state and produces a false pass | Checkpoints are written atomically and sealed with a digest; `orchestrate-resume` and `orchestrate-approve` load through `RunStore.load_recovering`, which quarantines a damaged checkpoint and uses the previous sealed one, and removes temporary files of cut-short writes; two damaged files stop the run; an unsealed legacy checkpoint is refused, not sealed on load. `status`, `pause` and `cancel` load without recovery and refuse a damaged checkpoint | `aat reliability-drills`, `scripts/test_checkpoint.py`, `scripts/test_orchestrator.py` |
 | SEC-12 | A worker claims success for a build that was interrupted or never ran | `verifier.verify` decides from its own run, results and revision; `verifier.gate` rejects a claim the evidence does not support | `aat reliability-drills`, `scripts/test_verifier.py` |
 | SEC-13 | A change merges or a release publishes without review, protection or signing | Branch protection, signing and owner approval are manual release gates; `aat release-readiness` lists them as pending and stops before every publication step | `scripts/test_release.py`, `aat release-readiness` |
+| SEC-15 | A required security review is skipped because of the mode, the budget, an unavailable reviewer, a stale approval or a restart | A task's `requiredReviews` is validated by `contracts.required_review_problems`; `runtime.allocate` never drops it in any mode; a run that cannot afford it halts before dispatching; a reviewer whose canonical guidance cannot be supplied blocks the run; integration needs `runtime.review_gate_problems` to find an approving, independent verdict for the exact patch digest and revision; resume and approval refuse a checkpoint that lost the obligation | `scripts/test_orchestrator.py` (`MandatoryReviewCase`), `scripts/test_runtime.py`, `scripts/test_checkpoint.py` |
+| SEC-16 | Selected specialist or skill guidance widens a headless session's authority, or is reported as a native subagent | Guidance is read only from the toolkit's own catalog, bound by name and SHA-256, framed as context that grants nothing, and placed after the role's authority; tools, write rules and the denied `Agent` and `Task` tools come from the execution role alone; every binding records `nativeSubagentInvoked: false` | `scripts/test_runtime.py` (`GuidanceCase`), `scripts/test_orchestrator.py` (`SpecialistRoutingCase`) |
 | SEC-14 | A new script, agent or skill bypasses review controls | Every script must be classified in `scripts/boundaries.py`; every component must be in the manifest and SBOM; every test module must be in CI | `aat boundaries`, `aat security-audit`, `scripts/test_installation_docs.py` |
 
 ## Residual risks
@@ -54,3 +56,7 @@ or command that exercises the control; a control without a check says so.
   through an unusual API can be missed.
 - Manual gates depend on people. The toolkit lists them and cannot enforce
   them.
+- A security review is mandatory only when a task declares it. A security
+  sensitive path does not make it mandatory by itself, and a model's
+  approving verdict is still a model's judgment, not proof of absence of a
+  defect.

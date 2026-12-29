@@ -170,6 +170,40 @@ class AppendCase(TempCase):
         self.assertEqual(summary["streams"], {"clarifications": 1, "agent_runs": 2,
                                               "verification_runs": 1, "issues_raised": 2})
 
+    def test_capability_claims_are_counted_apart(self):
+        rec = self.recorder()
+        binding = {"suggested": [{"kind": "skill", "name": "material3"}],
+                   "selected": {"specialist": "data-impl", "skills": ["room"]},
+                   "supplied": {"via": "headless-prompt",
+                                "specialist": {"name": "data-impl", "sha256": "a" * 64},
+                                "skills": [{"name": "room", "sha256": "b" * 64}]},
+                   "notSupplied": [], "nativeSubagentInvoked": False}
+        rec.record("agent_dispatched", task_id="T1", status="dispatched",
+                   payload={"role": "implementer", "attempt": 1, "capabilityBinding": binding})
+        rec.record("agent_dispatched", task_id="T1", status="dispatched",
+                   payload={"role": "security-reviewer", "attempt": 1, "capabilityBinding": {
+                       "selected": {"specialist": "android-security-reviewer", "skills": []},
+                       "supplied": {"via": "none", "specialist": None, "skills": []},
+                       "notSupplied": [{"kind": "agent", "name": "android-security-reviewer"}],
+                       "nativeSubagentInvoked": False}})
+        rec.record("verification_run", task_id="T1", status="approve",
+                   payload={"scope": "review", "kind": "security", "mandatoryReview": True})
+        summary = rec.write_summary()
+        caps = summary["capabilities"]
+        self.assertEqual(caps["dispatches"], 2)
+        self.assertEqual(caps["suggested"], {"skill:material3": 1})
+        self.assertEqual(caps["selectedSpecialists"], {"data-impl": 1,
+                                                       "android-security-reviewer": 1})
+        self.assertEqual(caps["selectedSkills"], {"room": 1})
+        self.assertEqual(caps["suppliedSpecialists"], {"data-impl": 1})
+        self.assertEqual(caps["suppliedSkills"], {"room": 1})
+        self.assertEqual(caps["suppliedVia"], {"headless-prompt": 1, "none": 1})
+        self.assertEqual(caps["notSupplied"], 1)
+        self.assertEqual(caps["nativeSubagentInvoked"], 0)
+        self.assertEqual(summary["mandatory_reviews"], {"reviews": 1,
+                                                        "byVerdict": {"approve": 1}})
+        self.assertEqual(recorder.verify_recording(self.dir), [])
+
     def test_partial_reporting_is_counted(self):
         rec = self.recorder()
         rec.record("agent_completed", task_id="T1", status="completed",
@@ -420,7 +454,12 @@ class OrchestratedCase(Base):
         self.assertEqual(kinds[0], "run_started")
         self.assertEqual(kinds[-1], "run_finished")
         self.assertEqual(events[-1]["status"], orch.COMPLETED)
-        self.assertEqual(kinds.count("agent_dispatched"), 2)
+        # Two implementer attempts and the reviewer of the second; every
+        # dispatch records its capability binding.
+        dispatched = [e for e in events if e["event_type"] == "agent_dispatched"]
+        self.assertEqual([e["payload"]["role"] for e in dispatched],
+                         ["implementer", "implementer", "reviewer"])
+        self.assertTrue(all("capabilityBinding" in e["payload"] for e in dispatched))
         failures = [e for e in events if e["event_type"] == "issue_raised"]
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0]["payload"]["category"], "verification")

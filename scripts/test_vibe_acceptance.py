@@ -51,6 +51,9 @@ import test_orchestrator as to  # noqa: E402
 import test_vibe as tv  # noqa: E402
 import vibe  # noqa: E402
 
+# The toolkit's own capability binder, as aat vibe builds it.
+BINDER = to.BINDER
+
 NOW = tv.NOW
 OWNER = tv.OWNER
 DELEGATE = tv.DELEGATE
@@ -608,7 +611,7 @@ class BrownfieldMultiEpicScenario(ProjectVibeBase):
         state = vibe.resume(self.run_dir, root=self.project, execute=True,
                             runner_factory=lambda store: orch.Orchestrator(
                                 store, stub, inspector=inspect_project.inspect,
-                                verify_timeout=60), now=NOW)
+                                verify_timeout=60, binder=BINDER), now=NOW)
         self.assertEqual(state["state"], vibe.COMPLETED, state["stopReason"])
         epic_of = {t["id"]: t["epicId"] for t in plan["tasks"]}
         position = {e: i for i, e in enumerate(plan["epicOrder"])}
@@ -676,7 +679,8 @@ class ResumeScenario(ProjectVibeBase):
             vibe.resume(self.run_dir, root=self.project, execute=True,
                         runner_factory=lambda store: orch.Orchestrator(
                             store, stub, inspector=inspect_project.inspect,
-                            verify_timeout=60, hook=crash), now=NOW)
+                            verify_timeout=60, hook=crash,
+                            binder=BINDER), now=NOW)
         self.assertEqual(vibe.load(self.run_dir)["state"], vibe.PLANNED)
         again = rt.StubRuntime(self.script(plan))
         state = vibe.resume(self.run_dir, root=self.project, execute=True,
@@ -709,7 +713,8 @@ class ResumeScenario(ProjectVibeBase):
         def make(store):
             holder["store"] = store
             return orch.Orchestrator(store, to.Recording(inner, before=before),
-                                     inspector=inspect_project.inspect, verify_timeout=60)
+                                     inspector=inspect_project.inspect, verify_timeout=60,
+                                     binder=BINDER)
         state = vibe.resume(self.run_dir, root=self.project, execute=True,
                             runner_factory=make, now=NOW)
         self.assertEqual(state["state"], vibe.RUNNING)
@@ -726,7 +731,7 @@ class ResumeScenario(ProjectVibeBase):
 
     def factory_for(self, stub):
         return lambda store: orch.Orchestrator(store, stub, inspector=inspect_project.inspect,
-                                               verify_timeout=60)
+                                               verify_timeout=60, binder=BINDER)
 
 
 # 12. Secrets are excluded; the export fails closed

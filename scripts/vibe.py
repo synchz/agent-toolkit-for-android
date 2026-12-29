@@ -1347,25 +1347,53 @@ def plan_is_current(state):
         plan, clarification.binding(state["clarification"]))
 
 
-def orchestrator_plan(state):
-    """The orchestrator plan (version 1) of the current Vibe Mode plan."""
+def orchestrator_plan(state, binder=None):
+    """The orchestrator plan (version 1) of the current Vibe Mode plan.
+
+    The registry's suggestions of each task travel as `suggestedCapabilities`,
+    never as goal prose. With a `registry.CapabilityBinder` they are validated
+    against the wiring catalog for the implementer role: a suggested agent
+    that resolves and can return an implementer's result becomes the task's
+    `specialist`, and a suggested skill routed to the effective specialist is
+    selected in `skills`. Without a binder nothing is selected and each
+    session gets its role's own specialist when the orchestrator has a binder.
+    """
     plan = state["plan"]
     stories = {s["id"]: s for s in plan["stories"]}
+    role = runtime.ROLES["implementer"]
     tasks = []
     for task in plan["tasks"]:
         story = stories[task["storyId"]]
-        names = ", ".join(c["invocation"] or c["name"] for c in task["capabilities"])
         goal = "%s. Requirements: %s. Acceptance criteria: %s." % (
             task["title"], ", ".join(story["requirementIds"]),
             " | ".join("%s: %s" % (c["id"], c["text"]) for c in story["criteria"]) or "none")
-        if names:
-            goal += " Suggested capabilities: %s." % names
-        tasks.append({"id": task["id"], "title": task["title"], "goal": goal,
-                      "allowedPaths": list(task["allowedPaths"]),
-                      "dependencies": list(task["dependencies"]),
-                      "checks": [dict(c) for c in task["checks"]]})
+        out = {"id": task["id"], "title": task["title"], "goal": goal,
+               "allowedPaths": list(task["allowedPaths"]),
+               "dependencies": list(task["dependencies"]),
+               "checks": [dict(c) for c in task["checks"]]}
+        suggested = [{"kind": c["kind"], "name": c["name"]} for c in task["capabilities"]]
+        if suggested:
+            out["suggestedCapabilities"] = suggested
+        if binder is not None and suggested:
+            selection = binder.select(suggested, role["capability"], role["outputKinds"])
+            if selection["specialist"]:
+                out["specialist"] = selection["specialist"]
+            if selection["skills"]:
+                out["skills"] = list(selection["skills"])
+        tasks.append(out)
     return {"version": 1, "workflow": "start-app" if state["projectMode"] == NEW else "feature",
             "title": plan["title"] or "Vibe Mode run %s" % state["runId"], "tasks": tasks}
+
+
+def capability_binder(root, toolkit_root=TOOLKIT_ROOT):
+    """The capability binder of the toolkit for a project, or None when the
+    catalog cannot be loaded; packs count as enabled only when the project's
+    pack state says so."""
+    try:
+        return registry.CapabilityBinder.from_root(
+            toolkit_root, registry.project_enabled_packs(root))
+    except (registry.RegistryError, OSError):
+        return None
 
 
 def orchestration_scope(state):
@@ -1908,7 +1936,7 @@ def _execution_problems(state, root):
     return found
 
 
-def _runner(run_dir, runtime_impl, runner_factory, root):
+def _runner(run_dir, runtime_impl, runner_factory, root, binder=None):
     store = checkpoint.RunStore(Path(run_dir) / ORCHESTRATOR_DIR)
     if runner_factory is not None:
         return store, runner_factory(store)
@@ -1917,17 +1945,19 @@ def _runner(run_dir, runtime_impl, runner_factory, root):
     redactor = runtime.Redactor([(str(Path(root).resolve()), "<project>")])
     return store, orchestrator.Orchestrator(store, runtime_impl,
                                             inspector=inspect_project.inspect,
-                                            redactor=redactor)
+                                            redactor=redactor,
+                                            binder=binder or capability_binder(root))
 
 
 def _execute(run_dir, state, rec, *, root, runtime_impl, runner_factory):
     problems = _execution_problems(state, root)
     if problems:
         raise VibeError(["execution refused: %s" % p for p in problems])
-    plan, problems = orchestrator.load_plan(orchestrator_plan(state))
+    binder = capability_binder(root)
+    plan, problems = orchestrator.load_plan(orchestrator_plan(state, binder))
     if problems:
         raise VibeError(["execution refused: orchestrator plan: %s" % p for p in problems])
-    store, runner = _runner(run_dir, runtime_impl, runner_factory, root)
+    store, runner = _runner(run_dir, runtime_impl, runner_factory, root, binder)
     config = {"scope": orchestration_scope(state),
               "respondents": [{"id": k, "role": v["role"], "categories": v["categories"]}
                               for k, v in sorted(state["clarification"]["respondents"].items())]}
