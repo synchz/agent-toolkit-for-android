@@ -509,10 +509,23 @@ class InteractiveCoordinationCase(unittest.TestCase):
     def test_durable_work_goes_to_the_existing_control_plane(self):
         hand_off = self.skill[self.skill.index(COORDINATION_STEPS[6]):
                               self.skill.index(COORDINATION_STEPS[7])]
-        self.assertIn("scripts/aat.py orchestrate --root . --plan <plan.json>", hand_off)
-        self.assertIn("scripts/aat.py vibe start", hand_off)
+        self.assertIn("scripts/aat.py orchestrate --root . --plan <plan.json> "
+                      "--plan-sha256 <agreed-digest> --require-approval", hand_off)
         self.assertIn("only after the user agrees", hand_off)
-        self.assertIn("Do\n   not schedule, retry or verify tasks in the conversation", hand_off)
+        self.assertIn("Do not schedule, retry or verify tasks\n   in the conversation",
+                      hand_off)
+
+    def test_the_handoff_preserves_the_agreed_plan(self):
+        """B140-01: the accepted decisions travel in the plan that is run."""
+        prepare = self.skill[self.skill.index(COORDINATION_STEPS[5]):
+                             self.skill.index(COORDINATION_STEPS[6])]
+        for text in ("`agreement`", "`questions`", "`acceptanceCriteria`",
+                     "`capabilities`", "`requiredReviews`", "SHA-256"):
+            self.assertIn(text, prepare)
+        hand_off = self.skill[self.skill.index(COORDINATION_STEPS[6]):
+                              self.skill.index(COORDINATION_STEPS[7])]
+        self.assertIn("Do not hand a plan\n   agreed here to Vibe Mode", hand_off)
+        self.assertNotIn("vibe start --mode existing", hand_off)
 
     def test_business_questions_stay_with_the_user(self):
         clarify = self.skill[self.skill.index(COORDINATION_STEPS[1]):

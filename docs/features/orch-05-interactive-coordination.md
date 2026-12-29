@@ -160,6 +160,23 @@ How the criteria are met:
   the 11 plugin commands, the 56 `aat` subcommands, the 16 manifest agents,
   17 agents and 47 skills.
 
+### Review fix B140-01: the agreed plan survives the hand-off
+
+- A plan may carry an `agreement` object: `questions` (answered business
+  questions), `acceptanceCriteria` and `capabilities`. `load_plan` refuses
+  an empty answer, an empty criteria list, an unknown key and a capability
+  that no task is assigned. The run stores the agreement with the plan and
+  adds it as a decision record to every session packet.
+- `aat orchestrate --plan-sha256 <hex>` refuses a plan file whose SHA-256
+  differs from the digest the user agreed to, before any run starts.
+- The skill writes the agreement into the plan, shows the plan digest and
+  hands the agreed plan only to `aat orchestrate` with that digest. It no
+  longer offers `aat vibe start` for a plan agreed in the session, because
+  Vibe Mode derives its own plan.
+- Tests: `scripts.test_orchestrator.HandoffAgreementCase` and
+  `test_the_handoff_preserves_the_agreed_plan` in
+  `scripts.test_specialist_workflows`.
+
 ## Out of scope and known limits
 
 - The coordination is a skill's instructions. Triage, specialist selection,
@@ -236,6 +253,10 @@ session with a person answering permission prompts, a durable hand-off with
 `--runtime claude --live`, other Claude Code versions, the `user` and
 `project` install scopes, a project-local `/orchestrate` install, and any
 Android build or device.
+
+Not run for B140-01: the required complete live installed-plugin session
+with planning, approval, durable execution and result reporting. It did not
+fit in the working period, so B140-01 stays incomplete on that point.
 
 ## Follow-ups
 

@@ -95,19 +95,30 @@ Decide first whether the request needs coordination at all.
 6. **Prepare the plan.** Convert the tasks into an orchestrator plan
    (see Running a plan) with `specialist`, at most two `skills` routed to that
    specialist, `requiredReviews` where step 4 requires it and a check for
-   every writing task. Write the plan and story outside the project, for
-   example in a temporary directory, through the normal permission prompt.
-   Check the story and its task graph with
+   every writing task. Record what the user accepted in the plan's
+   `agreement` object: `questions` (each answered business question as
+   `{"question", "answer"}`), `acceptanceCriteria` (non-empty) and
+   `capabilities` (the selected specialists and skills, each assigned to a
+   task). Write the plan and story outside the project, for example in a
+   temporary directory, through the normal permission prompt. Check the
+   story and its task graph with
    `python3 -I -B <toolkit>/scripts/aat.py refine --root . --story <story.md>`.
+   Show the plan file and its SHA-256 (`sha256sum <plan.json>`) to the user.
 7. **Hand off durable work.** Implementation and verification that must be
    durable, scheduled, verified or resumable go to the existing control
-   plane. Show the exact command and run it only after the user agrees:
-   `python3 -I -B <toolkit>/scripts/aat.py orchestrate --root . --plan <plan.json> --require-approval`,
-   or `python3 -I -B <toolkit>/scripts/aat.py vibe start --mode existing --project-root . --run-dir <run-dir> --prompt "<request>" --execute`
-   when the business scope should travel with the run. Real sessions need
-   `--runtime claude --live`, which only the user may choose. A plan with
-   problems is refused before any run starts; fix it and show it again. Do
-   not schedule, retry or verify tasks in the conversation instead.
+   plane. Hand off the agreed plan file itself, bound to the digest the user
+   accepted; show the exact command and run it only after the user agrees:
+   `python3 -I -B <toolkit>/scripts/aat.py orchestrate --root . --plan <plan.json> --plan-sha256 <agreed-digest> --require-approval`.
+   A plan file that changed after agreement is refused before any run
+   starts, so show the changed plan again. The run stores the plan with its
+   `agreement` and gives the agreement to every session. Do not hand a plan
+   agreed here to Vibe Mode: it derives its own plan from a
+   prompt or brief, so the agreed tasks and reviews would not travel with
+   it. Start Vibe Mode only when the user chooses its intake
+   instead of this plan. Real sessions need `--runtime claude --live`, which
+   only the user may choose. A plan with problems is refused before any run
+   starts; fix it and show it again. Do not schedule, retry or verify tasks
+   in the conversation instead.
 8. **Report.** Label every result with how it was produced (see Report).
 
 Every shell command above runs through the normal permission prompt; this

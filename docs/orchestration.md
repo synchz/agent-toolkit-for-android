@@ -105,7 +105,7 @@ which and why.
 | Select | Combines the planner's recommendation, `aat find` and each agent's `## Handoffs` section; adds `requiredReviews: ["security-reviewer"]` to security-sensitive tasks | Nothing |
 | Consult | Optionally starts a read-only specialist as a subagent with a bounded packet and no write paths | Nothing |
 | Prepare | Writes the plan and story outside the project and checks them with `aat refine` | A plan file, through the normal permission prompt |
-| Hand off | Shows the `aat orchestrate --plan` or `aat vibe start --execute` command and runs it only when the user agrees | A durable run in the run store |
+| Hand off | Shows the `aat orchestrate --plan <plan.json> --plan-sha256 <agreed-digest>` command and runs it only when the user agrees; a plan whose `agreement` (answered questions, acceptance criteria, selected capabilities) or tasks changed after agreement is refused | A durable run in the run store that keeps the agreement and gives it to every session |
 | Report | Labels the result `advisory`, `interactive edit` or `durable run` | Nothing |
 
 Native delegation is one layer deep (DEC-09). Claude Code itself allows a
