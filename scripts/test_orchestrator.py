@@ -918,11 +918,13 @@ def asset_sha(relative):
 
 class UnavailableBinder(registry.CapabilityBinder):
     """A binder whose security reviewer cannot be supplied: at the preflight
-    check when `at_check` is set, otherwise only when it is bound."""
+    check when `at_check` is set, otherwise only when it is bound after the
+    first `good_binds` successful binds (the preflight binds it once)."""
 
-    def __init__(self, at_check=True):
+    def __init__(self, at_check=True, good_binds=1):
         super().__init__(BINDER.registry, BINDER.wiring)
         self.at_check = at_check
+        self.good_binds = good_binds
 
     def _missing(self, specialist):
         return [{"kind": "agent", "name": specialist, "code": "absent",
@@ -934,7 +936,9 @@ class UnavailableBinder(registry.CapabilityBinder):
         return super().check(specialist, skills, output_kinds)
 
     def bind(self, specialist, skills=(), output_kinds=None):
-        if specialist == "android-security-reviewer":
+        if specialist == "android-security-reviewer" and self.good_binds > 0:
+            self.good_binds -= 1
+        elif specialist == "android-security-reviewer":
             return {"specialist": None, "skills": [], "outputKind": None,
                     "blockers": self._missing(specialist)}
         return super().bind(specialist, skills, output_kinds)
@@ -1223,6 +1227,85 @@ class MandatoryReviewCase(RoutingBase):
         resumed = self.orchestrator(stub).resume(self.repo, state["runId"])
         self.assertEqual(resumed["state"], orch.COMPLETED)
         self.assertEqual(len(self.security_calls(stub)), 1)
+
+    def test_unreadable_required_guidance_blocks_at_the_preflight(self):
+        # The metadata check passes; reading the asset fails (B139-04).
+        self.binder = UnavailableBinder(at_check=False, good_binds=0)
+        state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                       requiredReviews=SECURITY), mode="quick")
+        self.assertEqual(state["state"], orch.BLOCKED)
+        self.assertEqual(stub.calls, [])
+        self.assertEqual(state["capabilityBlockers"][0]["role"], "security-reviewer")
+        self.assert_project_untouched()
+
+    def test_required_guidance_over_the_budget_blocks_at_the_preflight(self):
+        with mock.patch.object(orch, "GUIDANCE_BUDGET_BYTES", 64):
+            state, stub, _ = self.run_plan(self.EDIT, task("T1", ["app/src/main/A.kt"],
+                                                           requiredReviews=SECURITY),
+                                           mode="quick")
+        self.assertEqual(state["state"], orch.BLOCKED)
+        self.assertEqual(stub.calls, [])
+        self.assertEqual({b["code"] for b in state["capabilityBlockers"]}, {"budget"})
+
+    def test_exhausted_cost_halts_before_the_mandatory_review(self):
+        script = dict(self.EDIT)
+        script["T1:implementer"] = dict(script["T1:implementer"], usage={"costUsd": 5.0})
+        state, stub, engine = self.run_plan(script, task("T1", ["app/src/main/A.kt"],
+                                                         requiredReviews=SECURITY),
+                                            mode="quick", overrides={"maxCostUsd": 1.0})
+        self.assertEqual(state["state"], orch.HALTED)
+        self.assertIn("before the mandatory security-reviewer review", state["stopReason"])
+        self.assertIn("cost", state["stopReason"])
+        self.assertEqual(stub.calls, [("T1", "implementer", 1)])
+        record = state["tasks"]["T1"]
+        self.assertEqual(record["status"], "queued")
+        self.assertIsNone(record["approval"])
+        self.assertEqual(record["reviewGate"]["verdicts"], {})
+        self.assertEqual(state["integrationHead"], self.base)
+        saved = self.store.load(state["runId"])
+        self.assertEqual(saved["tasks"]["T1"]["requiredReviews"], SECURITY)
+        # Resume with more budget runs the task again with its mandatory review.
+        script["T1:implementer"] = self.EDIT["T1:implementer"]
+        resumed = engine.resume(self.repo, state["runId"], {"maxCostUsd": 20.0})
+        self.assertEqual(resumed["state"], orch.COMPLETED)
+        self.assertEqual(len(self.security_calls(stub)), 1)
+
+    def test_a_rebased_patch_needs_a_review_of_the_integrated_revision(self):
+        # T1 integrates while T2 is still running; T2's mandatory approval is
+        # bound to its own head, so integration on the new base is refused and
+        # T2 runs again there (B139-02).
+        def slow_t2(request):
+            if request["taskId"] == "T2" and request["role"] == "implementer" \
+                    and request["attempt"] == 1:
+                time.sleep(0.5)
+        runtime_impl = Recording(rt.StubRuntime(self.EDIT), before=slow_t2)
+        state, _, _ = self.run_plan(None, task("T1", ["app/src/main/A.kt"]),
+                                    task("T2", ["app/src/main/B.kt"], requiredReviews=SECURITY),
+                                    runtime_impl=runtime_impl)
+        self.assertEqual(state["state"], orch.COMPLETED, state["stopReason"])
+        self.assertEqual(runtime_impl.peak, 2)
+        record = state["tasks"]["T2"]
+        self.assertIn("integration would produce a new revision",
+                      record["attempts"][0]["reason"])
+        self.assertEqual(record["base"], state["tasks"]["T1"]["integratedHead"])
+        self.assertEqual(record["integratedHead"], record["head"])
+        verdict = record["reviewGate"]["verdicts"]["security-reviewer"]
+        self.assertEqual(verdict["revision"], record["integratedHead"])
+        self.assertEqual(verdict["attempt"], 2)
+        self.assertEqual(state["metrics"]["invalidatedApprovals"], 1)
+
+    def test_plan_policy_makes_every_task_carry_the_mandatory_review(self):
+        plan = self.plan(task("T1", ["app/src/main/A.kt"]), task("T2", ["app/src/main/B.kt"]),
+                         requiredReviews=SECURITY)
+        self.assertEqual([t["requiredReviews"] for t in plan["tasks"]], [SECURITY, SECURITY])
+        _, problems = orch.load_plan({"version": 1, "workflow": "feature",
+                                      "requiredReviews": ["reviewer"],
+                                      "tasks": [task("T1", ["app/"])]})
+        self.assertTrue(any(p.startswith("plan requiredReviews names") for p in problems))
+        engine = self.orchestrator(rt.StubRuntime(self.EDIT))
+        state = engine.start(self.repo, plan, "quick")
+        self.assertEqual(state["state"], orch.COMPLETED, state["stopReason"])
+        self.assertEqual(state["allocation"]["mandatory"], {"T1": SECURITY, "T2": SECURITY})
 
     def test_a_failed_security_review_does_not_satisfy_the_gate(self):
         script = dict(self.EDIT, **{"T1:security-reviewer": {"status": "failed"}})

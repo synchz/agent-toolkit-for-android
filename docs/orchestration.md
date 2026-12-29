@@ -198,7 +198,9 @@ separately, by the verification runs.
 
 A writing task may declare `"requiredReviews": ["security-reviewer"]`, the
 one supported value (`contracts.REQUIRED_REVIEW_ROLES`, decision DEC-13). A
-reading workflow refuses the declaration because it produces no patch.
+reading workflow refuses the declaration because it produces no patch. A
+plan-level `"requiredReviews"` is the review policy of the whole plan and is
+added to every task's own declaration when the plan is loaded.
 
 - Every mode runs the review, including `quick` and `standard`, whose rosters
   have no security reviewer. `allocate` counts it, records it in
@@ -208,8 +210,12 @@ reading workflow refuses the declaration because it produces no patch.
 - When the calls left cannot hold every remaining task with its mandatory
   reviews, the run halts before dispatching anything, with `stopReason`
   `budget insufficient for the mandatory reviews: ...`. A run that runs out of
-  calls later halts with `budget exceeded: calls`, as before. Resume keeps the
-  obligation and checks the budget again.
+  calls later halts with `budget exceeded: calls`, as before. Before each
+  mandatory review the remaining calls, time, cost and tokens are checked;
+  when one is used up the review is not dispatched, the run halts with
+  `budget exceeded before the mandatory ... review`, the gate stays closed
+  and the task is queued again. Resume keeps the obligation and checks the
+  budget again.
 - The review session is given the canonical `android-security-reviewer`
   guidance. When it cannot be supplied the review is not dispatched, its
   verdict is recorded as `unavailable` and the run stops as `blocked`.
@@ -221,6 +227,10 @@ reading workflow refuses the declaration because it produces no patch.
   approving, independent verdict from the canonical specialist for the exact
   patch digest and revision. A rejection, failure, timeout, stale answer or
   missing verdict leaves the gate closed and the task is retried or fails.
+- A task with a mandatory review is never rebased. When another task was
+  integrated after it started, integration is refused and the task runs
+  again on the new integration head, so the verdict is bound to the revision
+  that is integrated.
 - The final result, `orchestrate-approve` and `orchestrate-resume` check the
   gate again, and refuse a checkpoint whose tasks no longer carry the
   mandatory reviews of the plan (`checkpoint.review_obligation_problems`).
@@ -432,7 +442,8 @@ serializations and whether the final patches are identical.
 - Specialist guidance is supplied as prompt text to a headless session. It is
   not a native subagent invocation, and a skill's supporting files are not
   supplied. Its effect on a live model has not been measured.
-- A mandatory security review is declared per task. No policy or path rule
+- A mandatory security review is declared per task, by the plan policy or,
+  in Vibe Mode, by the accepted requirements of a JSON brief. No path rule
   makes it mandatory by itself.
 - Interactive coordination is a skill's instructions to the main session.
   Its triage, specialist selection and labels depend on the model following

@@ -140,11 +140,21 @@ Downstream: none
 
 ### Escalation conditions
 
-Stop and return to the coordinator, with the reason, when:
+Missing or incomparable evidence is a gap, not a reason to stop. Report it,
+continue the source review and measurement plan, and withhold only the
+conclusions that depend on it:
 
-- No physical device is available for benchmarks.
-- The measurements come from different devices, variants or revisions.
-- An improvement is claimed without a recorded comparison.
+- No physical device is available for benchmarks: label emulator results as
+  such and claim no physical-device result.
+- The baseline and candidate differ in device, ABI, variant or iterations:
+  report the mismatch and draw no comparison. A different revision is
+  expected; the baseline is measured before the change and the candidate
+  after it.
+- An improvement is claimed without a recorded comparison: treat it as
+  unmeasured and request the comparison.
+
+Return to the coordinator, with the reason, only when the task asks you to
+accept a performance change and no comparable baseline and candidate exist.
 
 ### Execution authority
 

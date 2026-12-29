@@ -120,6 +120,18 @@ see [status.md](../status.md).
   files, a pack agent's own pack skills first, and are checked even when the
   catalog is invalid. A frontmatter value that is not a cataloged skill is
   shown only as a fingerprint.
+- Review fixes (B137-01, B137-02): every successfully parsed catalog value
+  that is not an object, JSON `null` included, is an `AAT-STRUCT-126` error.
+  `check_wiring` accepts `document=None`: without a valid capability
+  inventory it still checks duplicate records and consumers, route modes,
+  `WORKFLOW_ENTRY_POINTS`, duplicate exceptions and the existence of each
+  exception's decision record, and skips only names, missing routes and
+  boundaries. `wiring_exceptions` drops an exception that has a problem, so
+  an invalid exception never waives `AAT-STRUCT-132` or `AAT-STRUCT-133`.
+  `Wiring.from_root` passes the same decision-record check as the
+  validator, relative to the toolkit root; the plugin root and an installed
+  plugin copy both hold `docs/decisions/` beside `catalog/`, and the
+  catalog holds no exception today, so no shipped layout changes.
 - Tests: `WiringCatalogCase` and `WiringValidatorCase` in
   `scripts/test_registry.py`, `WiringRulesCase` in
   `scripts/test_validate_toolkit.py`, `PackWiringCase` in
@@ -251,6 +263,35 @@ outputs are kept outside the repository.
 
 Not run for P3: the other 12 agents, other Claude Code versions, the `user`
 and `project` install scopes and a remote marketplace.
+
+### Review fixes B137-01 and B137-02
+
+Run with Python 3.13.5 on Linux on the working tree of the fix commit,
+before the commit:
+
+| Command | Exit code | Result |
+|---|---|---|
+| `python3 -m unittest scripts.test_registry.WiringCatalogCase scripts.test_registry.WiringValidatorCase scripts.test_validate_toolkit.WiringRulesCase` | 0 | Ran 55 tests, OK |
+| `python3 -m unittest scripts.test_packs scripts.test_schemas scripts.test_reference_docs scripts.test_feature_docs` | 0 | Ran 255 tests, OK |
+| `python3 -m unittest scripts.test_registry scripts.test_security_audit` | 0 | Ran 179 tests, OK (1 skipped) |
+| `python3 scripts/validate_toolkit.py` | 0 | structural checks passed, 2 warning(s) (`AAT-STRUCT-131`), file set: git |
+| `python3 scripts/validate_toolkit.py --format json` | 0 | `ok` true, 0 errors, 2 warnings |
+| `python3 scripts/aat.py security-audit --root . --format text` | 0 | 7 of 7 checks passed, after `--write-manifests` (exit 0) |
+
+New regression tests: `test_126_every_parsed_value_that_is_not_an_object`
+and `test_without_an_inventory_routes_and_exceptions_are_still_checked` in
+`WiringRulesCase`, and
+`test_without_an_inventory_the_inventory_independent_checks_still_run`,
+`test_an_invalid_exception_lifts_nothing` and
+`test_from_root_requires_the_decision_record_of_an_exception` in
+`WiringCatalogCase`; `test_132_approved_exception` now also asserts that an
+exception with a missing record leaves `AAT-STRUCT-132` reported.
+
+Not run for these fixes: the rest of `scripts.test_validate_toolkit`, the
+full suite, Ruff (not installed in that environment), any live Claude Code
+session and any Android build. The non-blocking findings N137-01 and
+N137-02 (schema patterns and whitespace-only reasons in the JSON Schema)
+are not addressed.
 
 ## Follow-ups
 

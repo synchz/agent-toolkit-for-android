@@ -101,12 +101,19 @@ Downstream: none
 
 ### Escalation conditions
 
-Stop and return to the coordinator, with the reason, when:
+Missing evidence is a gap, not a reason to stop. Report it, assess every gate
+the available evidence supports, mark the rest not run and withhold only the
+verification level that depends on the missing evidence:
 
 - Evidence is missing, from another revision or from an emulator where a
-  physical device is required.
-- A reference image would change without an independent reviewer.
-- A criterion has no check that can prove it.
+  physical device is required: name the gap and do not report the higher
+  level.
+- A reference image would change without an independent reviewer: hold the
+  change and report it as held.
+- A criterion has no check that can prove it: say so and leave it unproven.
+
+Return to the coordinator, with the reason, only when no evidence for the
+change is available at all.
 
 ### Execution authority
 

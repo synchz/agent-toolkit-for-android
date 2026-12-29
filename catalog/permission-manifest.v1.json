@@ -179,7 +179,7 @@
       "pack": "pack-specialist-devices",
       "path": "packs/pack-specialist-devices/agents/device-form-factor-reviewer.md",
       "readOnly": true,
-      "sha256": "2ac8429395a2e90c4fc21f8ae33e5e05ca40a13c44a2fabeacbfee911acdc1c0",
+      "sha256": "630a05b7864177fcd14cba6c4101e4fda32746073f58ab69ce7ed567fd4c6b7d",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -221,7 +221,7 @@
       "pack": "core",
       "path": ".claude/agents/mobile-performance-reviewer.md",
       "readOnly": true,
-      "sha256": "c6463a20fbca8e8616765a563f27f7b99ee48ac79cc865fe0986b2b3c8901e80",
+      "sha256": "cbb05d39978ce3947c1daa4beae1599d59826b28519ea0f0eefdda8f71708e3b",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -263,7 +263,7 @@
       "pack": "core",
       "path": ".claude/agents/test-engineer.md",
       "readOnly": true,
-      "sha256": "3ef5095b30d7a24a58c19e3e958e819a30e551905171fabfb7a9855d87864f67",
+      "sha256": "120a51a56ded388534515841ec997ba325cf6355b6cd35fcb7cab708adf48e06",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -305,7 +305,7 @@
       "pack": "core",
       "path": ".claude/agents/ui-test-writer.md",
       "readOnly": true,
-      "sha256": "a4ae790e03e948d0cebd61012f6ca2f3b59679b0eccb86b28f9560af63b56894",
+      "sha256": "ac8256772fef7aa8e0a28aeca959fbee5e3a93505c9ba00c82feda692a2339a3",
       "spawnsAgents": false,
       "tools": [
         "Glob",
@@ -1422,7 +1422,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "2a0c2ea5b23de78208086e75e92f3b355ebde0871a6b43d465c9de4151720c08",
+      "sha256": "920592648979e401cc1fe98d5a7b4f0ba1fe9d5c6fa692ff16a4f6084bad0bf1",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1584,7 +1584,7 @@
       "path": "scripts/registry.py",
       "processEvidence": [],
       "readOnly": true,
-      "sha256": "8d53396da17c2f858a92099afec8124252afb0e7188bc14d7f3343f236e5f44a",
+      "sha256": "5f104b4dff242d24e77a6d9b3cd337e8e881bc3da4da3ad433e341312d9e1d14",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1896,7 +1896,7 @@
         "subprocess"
       ],
       "readOnly": false,
-      "sha256": "629c024f32f898042c7fa2205765bf3b94dc8993b68c2c069a7221699292571b",
+      "sha256": "baf97980d4145b924bbdf231585c38188ec31486eac587cba69a37bfe2253f01",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -1945,7 +1945,7 @@
       "path": "scripts/vibe.py",
       "processEvidence": [],
       "readOnly": false,
-      "sha256": "3a896e1e6b5a99a359c8612fa1fac3051d0a81500fcb045ea1f2c024f2597a6a",
+      "sha256": "7bfb7a56f106b135e09859bfba0214c611858115ede488956b291d2fcb1f818a",
       "spawnsAgents": false,
       "tools": [],
       "unknownTools": [],
@@ -2987,7 +2987,7 @@
       "writes": false
     }
   ],
-  "contentSha256": "37993f17f5a360dd2f19ca3924aaed9bab5ea8972d9c4a24370669549662f295",
+  "contentSha256": "feb3adda751710b4d332e7ca85323a0f9bd7c93f956ee6452e6d0992c88d80eb",
   "counts": {
     "agent": 17,
     "command": 11,
