@@ -73,6 +73,7 @@
         "acceptedInputs": {
           "type": "array",
           "minItems": 1,
+          "uniqueItems": true,
           "items": {
             "type": "string",
             "enum": ["workitem", "taskspec", "evidence", "policy", "clarification",
@@ -88,6 +89,7 @@
         },
         "recommendedDownstream": {
           "type": "array",
+          "uniqueItems": true,
           "items": {"$ref": "#/$defs/name"}
         }
       }

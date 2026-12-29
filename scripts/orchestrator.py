@@ -113,7 +113,11 @@ TERMINAL = (COMPLETED, FAILED, CANCELLED, REPLAN_REQUIRED)
 T_QUEUED, T_RUNNING, T_ACCEPTED = "queued", "running", "accepted"
 T_FAILED, T_CANCELLED = "failed", "cancelled"
 PLAN_KEYS = {"version", "workflow", "title", "tasks", "resultGlob", "allowedTasks", "review",
-             "modelRouting"}
+             "modelRouting", "requiredReviews", "agreement"}
+# The decisions accepted with the user before an interactive handoff: the
+# answered business questions, the acceptance criteria and the selected
+# capabilities. They travel in the plan file so the durable run keeps them.
+AGREEMENT_KEYS = {"questions", "acceptanceCriteria", "capabilities"}
 # "fixed" sends every session to runtime.DEFAULT_MODEL; "adaptive" lets
 # orchestration_patterns.route_model pick a tier per task and role.
 MODEL_ROUTING = ("fixed", "adaptive")
@@ -214,6 +218,13 @@ def load_plan(data):
     result_glob = data.get("resultGlob", verifier.RESULT_GLOB)
     if not isinstance(result_glob, str) or verifier.result_glob_problem(result_glob):
         problems.append("plan resultGlob is not usable")
+    # A plan-level `requiredReviews` is the review policy of the whole plan
+    # (DEC-13): it is added to every task's own declaration, so each task
+    # carries the obligation in the normalised plan and in its checkpoint.
+    policy = data.get("requiredReviews", [])
+    policy_problems = contracts.required_review_problems(policy, writes)
+    problems += ["plan %s" % p for p in policy_problems]
+    policy = [] if policy_problems else list(policy)
     tasks = data.get("tasks")
     if not isinstance(tasks, list) or not tasks:
         return None, problems + ["plan needs a non empty list of tasks"]
@@ -272,6 +283,9 @@ def load_plan(data):
                       "allowedPaths": list(paths), "dependencies": list(deps),
                       "checks": checks, "requiresTests": requires,
                       "protectedPaths": list(protected), "heavy": bool(task.get("heavy"))}
+        own = task.get("requiredReviews", [])
+        if policy and isinstance(own, list):
+            task = dict(task, requiredReviews=list(own) + [r for r in policy if r not in own])
         capability_problems, capability_fields = _task_capabilities(task, where, writes)
         problems += capability_problems
         normalized.update(capability_fields)
@@ -296,7 +310,50 @@ def load_plan(data):
         plan["review"] = review_range
     if routing != "fixed":
         plan["modelRouting"] = routing
+    if "agreement" in data:
+        agreement, agreement_problems = _load_agreement(data["agreement"], out)
+        problems += agreement_problems
+        if agreement is not None:
+            plan["agreement"] = agreement
     return plan, problems
+
+
+def _load_agreement(data, tasks):
+    """`(agreement, problems)` for the plan's accepted decisions.
+
+    Every answered question needs a non-empty answer, every acceptance
+    criterion is a non-empty string, and every selected capability must be a
+    task's specialist or skill, so the plan run is the plan agreed.
+    """
+    if not isinstance(data, dict):
+        return None, ["plan agreement must be an object"]
+    problems = ["plan agreement has unknown key %s" % k
+                for k in sorted(set(data) - AGREEMENT_KEYS)]
+    questions = data.get("questions", [])
+    if not (isinstance(questions, list) and all(
+            isinstance(q, dict) and set(q) == {"question", "answer"}
+            and all(isinstance(q[k], str) and q[k].strip() for k in q) for q in questions)):
+        problems.append("plan agreement questions must each have a non-empty question and answer")
+        questions = []
+    criteria = data.get("acceptanceCriteria", [])
+    if not (isinstance(criteria, list) and criteria
+            and all(isinstance(c, str) and c.strip() for c in criteria)):
+        problems.append("plan agreement needs a non-empty list of acceptance criteria")
+        criteria = []
+    capabilities = data.get("capabilities", [])
+    if not (isinstance(capabilities, list) and all(isinstance(c, str) for c in capabilities)):
+        problems.append("plan agreement capabilities must be a list of names")
+        capabilities = []
+    used = set()
+    for task in tasks:
+        if task.get("specialist"):
+            used.add(task["specialist"])
+        used.update(task.get("skills", []))
+    for name in capabilities:
+        if name not in used:
+            problems.append("plan agreement capability %s is not assigned to any task" % name)
+    return ({"questions": [dict(q) for q in questions], "acceptanceCriteria": list(criteria),
+             "capabilities": list(capabilities)}, problems)
 
 
 def _names(value):
@@ -1235,8 +1292,9 @@ class Orchestrator:
                                            "the %s role cannot be resolved"
                                            % (specialist, role)}]
                 else:
-                    problems = self.binder.check(specialist, skills,
-                                                 runtime.ROLES[role]["outputKinds"])
+                    # The same binding as a dispatch: the assets are read and
+                    # must fit the guidance budget, not only exist in metadata.
+                    problems = self._bind(state, task, role, task_role)[2]
                 found += [dict(b, taskId=task_id, role=role) for b in problems]
         return found
 
@@ -1388,6 +1446,11 @@ class Orchestrator:
                     "tasks": [task["id"]]},
                    {"id": "goal", "project": state["runId"], "kind": "criterion",
                     "text": task["goal"], "tasks": [task["id"]]}]
+        agreement = state["plan"].get("agreement")
+        if agreement:
+            records.append({"id": "agreement", "project": state["runId"], "kind": "decision",
+                            "text": json.dumps(agreement, sort_keys=True),
+                            "tasks": [task["id"]]})
         if (state.get("architect") or {}).get("status") == runtime.COMPLETED:
             records.append({"id": "architect", "project": state["runId"], "kind": "decision",
                             "text": state["architect"]["summary"], "tasks": [task["id"]]})
@@ -1899,6 +1962,10 @@ class Orchestrator:
         digest = bundle["patchSha256"]
         approvers = []
         for role in record["roles"][1:]:
+            if role in (record.get("requiredReviews") or []):
+                refusal = ctx.budget.dispatch_refusal(1)
+                if refusal:
+                    return self._halt_for_review(state, ctx, task, role, refusal)
             approved, note, blocked = self._review(state, ctx, task, role, head, digest)
             if blocked:
                 ctx.stop = "blocked"
@@ -1928,6 +1995,14 @@ class Orchestrator:
         # Integrate on the current integration head.
         target = state["integrationHead"]
         integrated = head
+        if required and record["base"] != target:
+            # DEC-13: a mandatory verdict is bound to the revision it reviewed.
+            # A rebase would integrate a revision no mandatory reviewer saw, so
+            # it is refused and the task runs again on the new base.
+            state["metrics"]["invalidatedApprovals"] += 1
+            return self._fail(state, ctx, task, "the mandatory review approved revision %s, "
+                              "but integration would produce a new revision on %s; the "
+                              "task is run again on the new base" % (head[:12], target[:12]))
         if record["base"] != target:
             integrated = self._rebase(ctx, target, diff_bytes(ctx.root, record["base"], head),
                                       task_id)
@@ -1951,6 +2026,24 @@ class Orchestrator:
                                                      "files", "ready")})
         record["attempts"][-1]["status"] = "accepted"
         return self._save(state, ctx, "accepted", task_id)
+
+    def _halt_for_review(self, state, ctx, task, role, ceiling):
+        """Halt before a mandatory review the budget cannot pay for. The gate stays
+        closed and the task is queued again, so the obligation survives resume."""
+        task_id = task["id"]
+        record = state["tasks"][task_id]
+        ctx.stop = "budget"
+        state["stopReason"] = ("budget exceeded before the mandatory %s review of task %s: %s"
+                               % (role, task_id, ceiling))
+        ctx.sched.reclaim(task_id)
+        record["status"] = T_QUEUED
+        record["attempts"][-1].update(status="halted", reason=state["stopReason"])
+        self.store.event(state["runId"], "budget-exceeded", task_id, ceiling=ceiling,
+                         mandatory=True)
+        self._rec(state, "issue_raised", task_id=task_id, status="halted", payload={
+            "category": "budget", "reason": state["stopReason"], "ceiling": ceiling,
+            "mandatoryReview": True, "role": role})
+        return self._save(state, ctx, "halted", task_id)
 
     def _rebase(self, ctx, target, patch, task_id):
         path = self._add_worktree(ctx, target, "integrate-%s" % task_id)

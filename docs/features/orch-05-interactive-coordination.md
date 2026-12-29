@@ -160,6 +160,23 @@ How the criteria are met:
   the 11 plugin commands, the 56 `aat` subcommands, the 16 manifest agents,
   17 agents and 47 skills.
 
+### Review fix B140-01: the agreed plan survives the hand-off
+
+- A plan may carry an `agreement` object: `questions` (answered business
+  questions), `acceptanceCriteria` and `capabilities`. `load_plan` refuses
+  an empty answer, an empty criteria list, an unknown key and a capability
+  that no task is assigned. The run stores the agreement with the plan and
+  adds it as a decision record to every session packet.
+- `aat orchestrate --plan-sha256 <hex>` refuses a plan file whose SHA-256
+  differs from the digest the user agreed to, before any run starts.
+- The skill writes the agreement into the plan, shows the plan digest and
+  hands the agreed plan only to `aat orchestrate` with that digest. It no
+  longer offers `aat vibe start` for a plan agreed in the session, because
+  Vibe Mode derives its own plan.
+- Tests: `scripts.test_orchestrator.HandoffAgreementCase` and
+  `test_the_handoff_preserves_the_agreed_plan` in
+  `scripts.test_specialist_workflows`.
+
 ## Out of scope and known limits
 
 - The coordination is a skill's instructions. Triage, specialist selection,
@@ -236,6 +253,23 @@ session with a person answering permission prompts, a durable hand-off with
 `--runtime claude --live`, other Claude Code versions, the `user` and
 `project` install scopes, a project-local `/orchestrate` install, and any
 Android build or device.
+
+Live attempts for B140-01, 29 December 2026, Claude Code 2.1.332, model
+`claude-opus-5-5`, the plugin installed from the local marketplace with
+scope `local` into a scratch project with one `:app` module and a stub
+`gradlew`; the cached `SKILL.md`, `aat.py` and `orchestrator.py` had the
+same SHA-256 as the fix commit. Two headless sessions of
+`/agent-toolkit-for-android:orchestrate`, each with the answers, the
+acceptance criterion and the user's approval in the prompt, exited 0
+(cost 0.43 and 0.46 USD). Both ran `aat inspect`, `aat vibe preview` and
+`aat find`, selected a specialist and skill, described a plan with an
+`agreement` and showed the `aat orchestrate --plan-sha256 ...
+--require-approval` command. Neither wrote the plan file: the write and
+several Bash calls were denied by the non-interactive permission check, so
+no durable run started and the scratch project was unchanged. The complete
+live session with durable execution and result reporting was therefore not
+achieved, and B140-01 stays incomplete on that point. The raw outputs are
+kept outside the repository.
 
 ## Follow-ups
 

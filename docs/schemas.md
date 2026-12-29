@@ -264,7 +264,10 @@ routing by itself.
 
 An exception record has `agent`, `rule` (`AAT-STRUCT-132` or
 `AAT-STRUCT-133`, the only limits an exception can lift), `decision` (a
-record under `docs/decisions/` that must exist) and `reason`.
+record under `docs/decisions/` that must exist) and `reason`. The
+validator and `Wiring.from_root` both reject an exception whose decision
+record is missing, so the record ships beside the catalog in every copy
+that reads it.
 
 Descriptions, aliases, packs and permissions are not repeated in the catalog.
 A consumer such as a visualizer loads this file and resolves each name
