@@ -67,3 +67,4 @@ new document.
 | DX-07 | Deterministic CI drop-in templates | [dx-07-ci-dropin-templates.md](dx-07-ci-dropin-templates.md) | [#118](https://github.com/synchz/agent-toolkit-for-android/pull/118) |
 | DX-08 | Clean onboarding benchmark | [dx-08-onboarding-benchmark.md](dx-08-onboarding-benchmark.md) | [#122](https://github.com/synchz/agent-toolkit-for-android/pull/122) |
 | FIX-125 | List item follow-ups in the feature docs check | [fix-125-feature-docs-list-nits.md](fix-125-feature-docs-list-nits.md) | [#126](https://github.com/synchz/agent-toolkit-for-android/pull/126) |
+| RELEASE-V020 | 0.2.0 release preparation | [release-v020-prep.md](release-v020-prep.md) | Not opened |

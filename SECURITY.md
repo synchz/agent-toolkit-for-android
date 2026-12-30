@@ -41,8 +41,8 @@ The reporter is told when each step is done and when the fix is public.
 
 ## Supported versions
 
-The toolkit is a pre-release candidate (`0.2.0-rc.1`). Security fixes are made on
-`beta` and reach `develop` and `main` through the normal flow in
+The toolkit version `0.2.0` is prepared as the stable release and is not yet
+published. Security fixes are made on `beta` and reach `develop` and `main` through the normal flow in
 [CONTRIBUTING.md](CONTRIBUTING.md). Only the latest commit of `main` and of
 `beta` is supported; older commits and tags receive no fixes.
 

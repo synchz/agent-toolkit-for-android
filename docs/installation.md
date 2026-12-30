@@ -17,9 +17,8 @@ Evidence for each path is in [status.md](status.md).
   [compatibility.md](compatibility.md). `python3 scripts/aat.py doctor --root .`
   in the toolkit clone reports what is missing.
 - git, and a clean clone of this repository:
-  `git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git`.
-  The release candidate is on the `beta` branch; `main` still holds the
-  earlier version.
+  `git clone https://github.com/synchz/agent-toolkit-for-android.git`,
+  which checks out the default branch, `main`.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
   Standard library only; nothing is installed with pip.
 - An Android app repository, new or existing. The toolkit never runs its
@@ -346,8 +345,10 @@ two namespaced names as described there.
 ### Step 3: Remote marketplace install
 
 Not run. A remote marketplace from GitHub is added by its `owner/repo` name
-(Documented). After step 1 passes on the published revision, in a scratch
-app repository:
+(Documented). An `owner/repo` marketplace add resolves to the repository's
+default branch, `main`, which carries the plugin once `0.2.0` is released
+there. After step 1 passes on the published revision, in a scratch app
+repository:
 
 ```
 claude plugin marketplace add synchz/agent-toolkit-for-android --scope local
