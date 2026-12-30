@@ -25,8 +25,8 @@ Contents:
 
 ## Status
 
-Release candidate `0.2.0-rc.1`, feature-frozen. Every asset passes the
-structural validator. In the December 2026 validation campaign every agent
+Version `0.2.0` is prepared as the stable release, feature-frozen, and not yet
+published. Every asset passes the structural validator. In the December 2026 validation campaign every agent
 and skill was exercised in a Claude Code session, and apps built with them
 compiled and passed their JVM tests; emulator evidence is project level only,
 and the physical-device release gate is still open
@@ -52,12 +52,23 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
 1. Clone the toolkit:
 
    ```
-   git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
+   git clone https://github.com/synchz/agent-toolkit-for-android.git
    ```
 
-   The release candidate is on the `beta` branch; `main` still holds the
-   earlier version. For a long-term installation you may want to pin a
-   reviewed commit with `git checkout <commit>` in the clone.
+   This checks out the default branch, `main`. For a long-term installation
+   you may want to pin a reviewed commit with `git checkout <commit>` in the
+   clone.
+
+   The default branch is the stable installation target. Until version
+   0.2.0 is promoted to `main`, `main` does not yet contain
+   `.claude-plugin/plugin.json` or `scripts/aat.py`, so preview users should
+   clone `beta` and pin a reviewed commit instead:
+
+   ```
+   git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
+   cd agent-toolkit-for-android
+   git checkout <commit>
+   ```
 
 2. In your Android app repository, start Claude Code with the toolkit loaded
    for this session, using the absolute path of the clone:

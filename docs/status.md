@@ -1,10 +1,10 @@
 # Status
 
-Last updated: 24 December 2026
+Last updated: 31 December 2026
 
-**Release candidate `0.2.0-rc.1`, feature-frozen.** Every agent and skill has
-been exercised in a Claude Code session, and apps built with them compiled
-and passed JVM tests. No capability has its own emulator or physical-device
+**Version `0.2.0` prepared as the stable release, feature-frozen, not yet
+published.** Every agent and skill has been exercised in a Claude Code
+session, and apps built with them compiled and passed JVM tests. No capability has its own emulator or physical-device
 run, and the physical-device release test has not been run.
 
 ## Capability inventory
@@ -142,8 +142,8 @@ its sign-in block no longer applies. The boundary audit is recorded in
 
 ## Epic 1 release candidate (historical)
 
-The current release candidate is `0.2.0-rc.1`; this section records the
-earlier foundation candidate only.
+The current version is `0.2.0`, prepared as the stable release; this section
+records the earlier foundation candidate only.
 
 **Partially verified.** The evidence for the foundation release candidate at
 revision `0caa29f`, plugin version `0.1.0-alpha.1`, is collected in

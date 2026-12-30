@@ -214,10 +214,31 @@ Not run for this round: the full suite, Ruff, CI on the new tree, a fresh
 clone of `beta` following the corrected instructions, any Claude Code
 session and any Android build.
 
+### Final verification
+
+Subsequent verification included CI on the final PR head
+da6800de4504bdd9f0e7226f691db8b1d515ce2e and a separate fresh-clone check on
+beta at 0b969c6. A new Claude Code session and an Android build were not run
+for this documentation change.
+
+- Fresh clone: `git clone --branch beta` checked out `beta` at `0b969c6`,
+  which contains `.claude-plugin/plugin.json`, `scripts/aat.py` and the
+  plugin commands, and `aat --version` printed `aat 0.2.0-rc.1`. A clone
+  without `--branch` checked out `main` at `88b8282`, which has neither file.
+- CI run 52215980339 passed, including a successful rerun of
+  `checks (Python 3.13)` after a transient HTTP 503 in its Lint step.
+- Both `checks (Python 3.11)` and `checks (Python 3.13)` ran 3214 tests, OK
+  (skipped=3), with the validator at 0 warnings and the security audit at 7
+  of 7 checks.
+
+The pull request was squash-merged into `beta` as `3c783f3`.
+
 ## Follow-ups
 
 - Drop the `--branch beta` flag from the clone instructions when `main` is
   released.
+- The `--branch beta` follow-up is addressed in the 0.2.0 release
+  preparation ([release-v020-prep.md](release-v020-prep.md)).
 - `docs/status.md` and the verification records
   (`docs/verification/release-readiness-report.md` and
   `docs/verification/evaluation-scorecard.md`) still name a 54-prompt
