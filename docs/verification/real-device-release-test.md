@@ -15,8 +15,17 @@ test either.
 
 | Item | Value |
 |---|---|
-| Revision under test | `develop` at `527d975bc0565fdd946471d99635b95b1227117a` (`527d975`), the head of `develop` after PR #20 |
-| Plugin version | `0.1.0-alpha.1` |
+| Revision under test | The `develop` head proposed for `main`, frozen before the test starts and checked out by its full 40-character SHA. The SHA is recorded in the private evidence, not on this page: a commit cannot contain its own SHA, so this page names no fixed revision |
+| Plugin and marketplace name | `agent-toolkit-for-android`, from `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` |
+| Plugin version | `0.2.0`, from `.claude-plugin/plugin.json` |
+
+Earlier versions of this page, kept in the git history, named an older
+`develop` revision, an older plugin version and the plugin's name before the
+rename. They do not apply to this test.
+
+The frozen revision must not change while the test runs. If `develop` moves,
+or the revision proposed for `main` changes in any way, including a
+date-only change, the test starts again from step 1 on the new SHA.
 
 ## Prerequisites
 
@@ -33,18 +42,30 @@ test either.
 | Device manufacturer, model, Android version and API level | The `adb shell getprop` commands in step 5 |
 | Each command and its exit code | Every step |
 | Screenshots of the app on the device, or the Test Lab report URL | Step 5 or step 6 |
-| Toolkit revision | `git rev-parse HEAD` in the toolkit clone |
+| Toolkit revision | The full SHA printed by `git rev-parse HEAD` in the toolkit clone |
 | Changes made to the consumer sample | A short note listing each added or changed file |
 
-Raw logs stay with the maintainer, outside this repository, as
-[repository-boundaries.md](../repository-boundaries.md) requires.
+Raw logs and the result stay with the maintainer, outside this repository,
+as [repository-boundaries.md](../repository-boundaries.md) requires.
+Recording them is not a commit, so it does not create a new revision of
+`develop` and the revision under test stays the revision proposed for
+`main`. Before approving the `develop` to `main` pull request, the
+maintainer checks that its head SHA equals the SHA in the private evidence.
 
 ## Steps
 
 ### 1. Prepare the toolkit clone and the consumer sample
 
-Make a clean local clone of this repository and check out `527d975`. Confirm
-with `git rev-parse HEAD` and `git status --porcelain`.
+Make a clean local clone of this repository and check out the frozen
+`develop` SHA by its full value, not by a branch name or a short hash:
+
+```
+git clone https://github.com/synchz/agent-toolkit-for-android.git "$TOOLKIT"
+cd "$TOOLKIT"
+git checkout --detach <full frozen develop SHA>
+git rev-parse HEAD
+git status --porcelain
+```
 
 Recreate the consumer skeleton from the Epic 1 check, or reuse a local copy,
 outside this repository: `settings.gradle.kts` (root project
@@ -59,8 +80,9 @@ Add only what a debug APK needs: a Gradle wrapper that Android Gradle Plugin
 8.7.3 accepts, and any missing compile or Kotlin options. Do not turn it into
 a new app.
 
-- **Pass:** `git rev-parse HEAD` prints the full `527d975` hash, the clone is
-  clean, and the sample has only the listed files plus the noted additions.
+- **Pass:** `git rev-parse HEAD` prints the full frozen `develop` SHA, the
+  clone is clean, and the sample has only the listed files plus the noted
+  additions.
 - **Fail:** any other revision, a dirty clone, or sample changes beyond the
   build needs.
 
@@ -85,14 +107,14 @@ are:
 
 ```
 claude plugin marketplace add "$CLONE" --scope local
-claude plugin install android-agent-toolkit@android-agent-toolkit --scope local
+claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local
 claude plugin list
 ```
 
 Do not commit `$APP/.claude/settings.local.json`; it is personal.
 
 - **Pass:** all three commands exit 0 and `claude plugin list` shows
-  `android-agent-toolkit@android-agent-toolkit`, version `0.1.0-alpha.1`.
+  `agent-toolkit-for-android@agent-toolkit-for-android`, version `0.2.0`.
 - **Fail:** a refusal, a nonzero exit code, or the plugin is missing from the
   list.
 
@@ -109,7 +131,7 @@ claude -p "List the names of the available skills and subagent types whose names
 
 Then invoke the skill for planning only, as in the Epic 1 session: a small
 offline-first notes app, delegating to the
-`android-agent-toolkit:android-architect` agent in the foreground, and ending
+`agent-toolkit-for-android:android-architect` agent in the foreground, and ending
 with a short combined recommendation. The read-only flags used then were:
 
 ```
@@ -117,13 +139,15 @@ with a short combined recommendation. The read-only flags used then were:
 --disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch
 ```
 
-Use no permission bypass. The skill's scaffolding and Gradle check steps have
-never been run. Treat the first full run as a trial: review the architecture
-decision before allowing any file change. The README quickstart command is
-`/android-agent-toolkit:android-select-architecture . <your-first-feature-name>`.
+Use no permission bypass. The skill's own record covers invocation up to the
+architecture decision, with no scaffold or build. Treat the run as a trial:
+review the architecture decision before allowing any file change. The README
+quickstart command is
+`/agent-toolkit-for-android:android-select-architecture . <your-first-feature-name>`.
 
-- **Pass:** discovery lists `android-agent-toolkit:android-select-architecture`
-  and `android-agent-toolkit:android-architect`, the skill runs, the agent is
+- **Pass:** discovery lists
+  `agent-toolkit-for-android:android-select-architecture` and
+  `agent-toolkit-for-android:android-architect`, the skill runs, the agent is
   delegated to, and no file changes without the maintainer's review.
 - **Fail:** either name is missing, an invocation fails, or a file changes
   before review.
@@ -180,7 +204,6 @@ The test passes when steps 1 to 5 pass, or steps 1 to 4 pass with step 6 in
 place of step 5. Any failure stops the release. After a pass, the maintainer
 may open the `develop` to `main` pull request.
 
-This page is the plan, not a record of a run.
-
-Result: _not run yet. Revision, device, date, pass or fail, or a note that the
-result is kept with the private evidence._
+This page is the plan, not a record of a run. It records no result: the
+revision, device, date and pass or fail of each run are kept with the
+private evidence, and this repository makes no claim that the test passed.

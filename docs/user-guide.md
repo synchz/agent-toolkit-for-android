@@ -63,10 +63,10 @@ git clone https://github.com/synchz/agent-toolkit-for-android.git
 
 This checks out the default branch, `main`.
 
-The default branch is the stable installation target. Until version 0.2.0 is
-promoted to `main`, `main` does not yet contain `.claude-plugin/plugin.json`
-or `scripts/aat.py`, so preview users should clone `beta` and pin a reviewed
-commit instead:
+The default branch is the stable installation target. If the clone of
+`main` has no `.claude-plugin/plugin.json` or `scripts/aat.py`, version 0.2.0
+has not reached `main`; to preview it, clone `beta` and pin a reviewed commit
+instead:
 
 ```
 git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
@@ -477,8 +477,8 @@ sessions. They are the demonstration app's published screenshots from its
 its CI screenshot artifact, shown here at a width of 260 pixels. They show
 the demonstration app; they are not evidence that any toolkit capability was
 verified on a device. Emulator evidence for Focus Garden is project level
-only, and the physical-device release test has not been run; see
-[status.md](status.md).*
+only, and no result of the physical-device release test is recorded in
+this repository; see [status.md](status.md).*
 
 ## Troubleshooting
 
@@ -531,8 +531,8 @@ See [compatibility.md](compatibility.md).
 **Is it verified on Android devices?**
 Apps built with the toolkit compiled and passed their JVM tests, and
 emulator evidence exists at project level only. No capability has its own
-emulator or physical-device run, and the physical-device release test has
-not been run. See [status.md](status.md).
+emulator or physical-device run, and no result of the physical-device
+release test is recorded in this repository. See [status.md](status.md).
 
 **How do I update or remove it?**
 Follow "Updating and rolling back the plugin" and "Removal" in
