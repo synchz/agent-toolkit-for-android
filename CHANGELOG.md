@@ -8,6 +8,8 @@ under [docs/features/](docs/features/README.md).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 ### Added
 
 - Expand evaluation harness benchmark scenarios across all 9 Android workflows ([#104](https://github.com/synchz/agent-toolkit-for-android/pull/104)).
@@ -26,6 +28,7 @@ under [docs/features/](docs/features/README.md).
 
 ### Changed
 
+- Prepare the 0.2.0 release: set the plugin version to 0.2.0, point the install instructions at `main`, and record the final documentation verification ([feature doc](docs/features/release-v020-prep.md)).
 - Record the real GitHub Actions runs of the DX-07 CI template, the native linter results for the three templates and an emulator perf-compare run for issue #50 ([feature doc](docs/features/dx-07-ci-dropin-templates.md); [CI templates record](docs/verification/dx-07-ci-templates-real-runs.md); [perf record](docs/verification/issue-50-emulator-perf-compare.md)).
 
 ### Deprecated

@@ -67,7 +67,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-build-resolver",
@@ -101,7 +101,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-code-fixer",
@@ -135,7 +135,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-developer",
@@ -169,7 +169,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-release-engineer",
@@ -203,7 +203,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-reviewer",
@@ -237,7 +237,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:android-security-reviewer",
@@ -271,7 +271,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:data-impl",
@@ -305,7 +305,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:device-form-factor-reviewer",
@@ -373,7 +373,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:mobile-performance-reviewer",
@@ -407,7 +407,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:room-migration-planner",
@@ -441,7 +441,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:test-engineer",
@@ -475,7 +475,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:ui-impl",
@@ -509,7 +509,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:ui-test-writer",
@@ -543,7 +543,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:unit-test-writer",
@@ -577,7 +577,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "agent:wiring-impl",
@@ -611,7 +611,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:agents",
@@ -645,7 +645,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:doctor",
@@ -679,7 +679,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:find",
@@ -713,7 +713,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:help",
@@ -747,7 +747,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:inspect",
@@ -781,7 +781,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:skills",
@@ -815,7 +815,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:start",
@@ -849,7 +849,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:ui",
@@ -883,7 +883,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:ui-test",
@@ -917,7 +917,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:vibe",
@@ -951,7 +951,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "command:visual-diff",
@@ -985,7 +985,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:aat",
@@ -1019,7 +1019,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:background",
@@ -1053,7 +1053,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:boundaries",
@@ -1087,7 +1087,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:check_claude_code",
@@ -1121,7 +1121,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:check_feature_docs",
@@ -1155,7 +1155,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:checkpoint",
@@ -1189,7 +1189,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:clarification",
@@ -1223,7 +1223,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:cli_shortcuts",
@@ -1257,7 +1257,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:contracts",
@@ -1291,7 +1291,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:designcheck",
@@ -1325,7 +1325,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:detect_project",
@@ -1359,7 +1359,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:devicematrix",
@@ -1393,7 +1393,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:devicerunner",
@@ -1427,7 +1427,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_build",
@@ -1461,7 +1461,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_core",
@@ -1495,7 +1495,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_environment",
@@ -1529,7 +1529,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_indicators",
@@ -1563,7 +1563,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_modules",
@@ -1597,7 +1597,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_sources",
@@ -1631,7 +1631,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_test_sources",
@@ -1665,7 +1665,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:discovery_workspace",
@@ -1699,7 +1699,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:eval_harness",
@@ -1733,7 +1733,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:evaluation",
@@ -1767,7 +1767,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:evidencecheck",
@@ -1801,7 +1801,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:exporter",
@@ -1835,7 +1835,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:fast_path",
@@ -1869,7 +1869,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:gitenv",
@@ -1903,7 +1903,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:init_project",
@@ -1937,7 +1937,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:inspect_project",
@@ -1971,7 +1971,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:intake",
@@ -2005,7 +2005,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:inventory",
@@ -2039,7 +2039,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:live_smoke",
@@ -2073,7 +2073,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:maintenance",
@@ -2107,7 +2107,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:mcpclient",
@@ -2141,7 +2141,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:onboarding_benchmark",
@@ -2175,7 +2175,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:orchestration_patterns",
@@ -2209,7 +2209,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:orchestrator",
@@ -2243,7 +2243,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:packets",
@@ -2277,7 +2277,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:packs",
@@ -2311,7 +2311,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:perfcompare",
@@ -2345,7 +2345,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:recorder",
@@ -2379,7 +2379,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:redaction",
@@ -2413,7 +2413,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:refine",
@@ -2447,7 +2447,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:registry",
@@ -2481,7 +2481,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:release",
@@ -2515,7 +2515,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:reliability",
@@ -2549,7 +2549,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:review",
@@ -2583,7 +2583,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:runstore",
@@ -2617,7 +2617,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:runtime",
@@ -2651,7 +2651,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:scheduler",
@@ -2685,7 +2685,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:security_audit",
@@ -2719,7 +2719,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:specialist_workflows",
@@ -2753,7 +2753,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:stdio_guard",
@@ -2787,7 +2787,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:studio_config",
@@ -2821,7 +2821,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:syncscenarios",
@@ -2855,7 +2855,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:ui_pipeline",
@@ -2889,7 +2889,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:validate_toolkit",
@@ -2923,7 +2923,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:verifier",
@@ -2957,7 +2957,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:vibe",
@@ -2991,7 +2991,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:worker",
@@ -3025,7 +3025,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "script:worksource",
@@ -3059,7 +3059,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:adaptive",
@@ -3093,7 +3093,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-accessibility",
@@ -3127,7 +3127,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-background-work",
@@ -3161,7 +3161,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-cli",
@@ -3195,7 +3195,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-inspect-project",
@@ -3229,7 +3229,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-select-architecture",
@@ -3263,7 +3263,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:android-ui-engineering",
@@ -3297,7 +3297,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:ci-cd-and-automation",
@@ -3331,7 +3331,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:code-review-and-quality",
@@ -3365,7 +3365,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:compose-ui-testing-patterns",
@@ -3399,7 +3399,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:coroutines-patterns",
@@ -3433,7 +3433,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:debugging-and-error-recovery",
@@ -3467,7 +3467,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:deprecation-and-migration",
@@ -3501,7 +3501,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:documentation-and-adrs",
@@ -3535,7 +3535,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:expect-actual",
@@ -3569,7 +3569,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:feature-vertical-slice",
@@ -3603,7 +3603,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:fundamentals",
@@ -3637,7 +3637,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:glance-canonical-layouts",
@@ -3705,7 +3705,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:gradle-troubleshooting",
@@ -3739,7 +3739,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:hilt-di",
@@ -3773,7 +3773,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:jetpack-compose",
@@ -3807,7 +3807,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:jetpack-compose-performance",
@@ -3841,7 +3841,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:kotlin-api-design",
@@ -3875,7 +3875,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:leanback-to-compose-tv-migration",
@@ -3943,7 +3943,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:material3",
@@ -3977,7 +3977,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:ml-kit-genai-decision",
@@ -4011,7 +4011,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:mobile-memory",
@@ -4045,7 +4045,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:mobile-verification",
@@ -4079,7 +4079,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:modularization",
@@ -4113,7 +4113,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:navigation",
@@ -4147,7 +4147,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:networking",
@@ -4181,7 +4181,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:observability-and-instrumentation",
@@ -4215,7 +4215,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:offline-first",
@@ -4249,7 +4249,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:orchestrate",
@@ -4283,7 +4283,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:performance-optimization",
@@ -4317,7 +4317,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:planning-and-task-breakdown",
@@ -4351,7 +4351,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:platform",
@@ -4385,7 +4385,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:projected-hardware",
@@ -4453,7 +4453,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:security-and-hardening",
@@ -4487,7 +4487,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:shipping-and-launch",
@@ -4521,7 +4521,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:testing",
@@ -4555,7 +4555,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:ui-from-image",
@@ -4589,7 +4589,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:viewmodel-stateflow",
@@ -4623,7 +4623,7 @@
       ],
       "scope": "required",
       "type": "file",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "skill:wear-compose-m3",
@@ -4797,7 +4797,7 @@
         "skill:ui-from-image",
         "skill:viewmodel-stateflow"
       ],
-      "ref": "pkg:generic/agent-toolkit-for-android@0.2.0-rc.1"
+      "ref": "pkg:generic/agent-toolkit-for-android@0.2.0"
     },
     {
       "dependsOn": [
@@ -4812,7 +4812,7 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:generic/agent-toolkit-for-android@0.2.0-rc.1",
+      "bom-ref": "pkg:generic/agent-toolkit-for-android@0.2.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -4827,9 +4827,9 @@
         }
       ],
       "name": "agent-toolkit-for-android",
-      "purl": "pkg:generic/agent-toolkit-for-android@0.2.0-rc.1",
+      "purl": "pkg:generic/agent-toolkit-for-android@0.2.0",
       "type": "application",
-      "version": "0.2.0-rc.1"
+      "version": "0.2.0"
     },
     "licenses": [
       {
@@ -4857,12 +4857,12 @@
         {
           "name": "aat security-audit",
           "type": "application",
-          "version": "0.2.0-rc.1"
+          "version": "0.2.0"
         }
       ]
     }
   },
-  "serialNumber": "urn:uuid:d3b113e2-322e-58c5-8e5b-aa6b277b858a",
+  "serialNumber": "urn:uuid:4e6eaafc-9152-5385-9fb1-8458b5d9ebc0",
   "specVersion": "1.5",
   "version": 1
 }

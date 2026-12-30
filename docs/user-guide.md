@@ -58,11 +58,21 @@ You need Claude Code, git, Python 3.11 or newer and an Android app repository
 Clone the toolkit:
 
 ```
-git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
+git clone https://github.com/synchz/agent-toolkit-for-android.git
 ```
 
-The release candidate is on the `beta` branch; `main` still holds the
-earlier version.
+This checks out the default branch, `main`.
+
+The default branch is the stable installation target. Until version 0.2.0 is
+promoted to `main`, `main` does not yet contain `.claude-plugin/plugin.json`
+or `scripts/aat.py`, so preview users should clone `beta` and pin a reviewed
+commit instead:
+
+```
+git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
+cd agent-toolkit-for-android
+git checkout <commit>
+```
 
 Then choose one of the three install paths in
 [installation.md](installation.md):
