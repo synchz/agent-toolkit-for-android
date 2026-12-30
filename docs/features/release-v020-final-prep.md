@@ -10,7 +10,7 @@ exercised in a Claude Code session and not verified in Android.
 
 ## Requirement
 
-The owner's go decision for the final `0.2.0` preparation set this order:
+The approved plan for the final `0.2.0` preparation set this order:
 one release preparation branch from `beta` that merges `main` and keeps the
 full `develop` CI workflow, with merge ancestry preserved; then review,
 merge into `beta`, promotion to `develop` and green post-merge CI; then a
@@ -31,6 +31,11 @@ requires:
   publication: describe `0.2.0` without claiming it is published, keep the
   preview instructions conditional on whether `0.2.0` has reached `main`,
   and do not claim that device verification passed.
+
+Review of pull request #144 added two requirements for the test plan: a
+clone at a new, unused absolute path for each run, including a restart, and
+a pass condition that the installed plugin is read from that clone, not
+from an earlier one.
 
 The earlier preparation is recorded in
 [release-v020-prep.md](release-v020-prep.md).
@@ -109,6 +114,16 @@ The earlier preparation is recorded in
 - `CHANGELOG.md`: one line under the `0.2.0` Changed list; the date stays
   2026-12-31.
 - [README.md](README.md) of this directory: a row for this document.
+- Review follow-up: step 1 of the test plan sets `TOOLKIT` to a
+  placeholder for an absolute, unused path outside any toolkit clone and
+  the sample, checks with `test ! -e "$TOOLKIT"` that it is unused, and
+  requires a new path on a restart. Step 3 first runs `claude plugin list`
+  and, if the sample already has the plugin, replaces it with the
+  replacement block of "Updating and rolling back the plugin" in
+  [installation.md](../installation.md), or removes a pre-rename install
+  first as that section says. Its pass condition now requires "Read from"
+  to name the frozen clone; version `0.2.0` alone is not enough. The index
+  row and the changelog line link pull request #144.
 
 ## Out of scope and known limits
 
@@ -123,8 +138,6 @@ The earlier preparation is recorded in
   Actions run is recorded, although the CI runs on pull request #142 are
   listed in [release-v020-prep.md](release-v020-prep.md). It was not
   changed here.
-- The pull request number of this change is not known yet, so the index
-  row and the changelog line do not link one.
 - Historical records keep their old names, versions and revisions, for
   example `docs/verification/` other than the test plan, and the
   pre-rename rollback of `docs/installation.md`.
@@ -145,11 +158,12 @@ security audit, Ruff, CI, any Claude Code session, any Android build, the
 real-device release test and Firebase Test Lab. The feature docs check runs
 after the commit and is reported with the pull request.
 
+The review follow-up was checked the same way on its own staged tree; its
+results are reported with the pull request.
+
 ## Follow-ups
 
 - Freeze the `develop` head after promotion and run the real-device release
   test on its full SHA, keeping the evidence private.
 - Correct the "Test suite and CI" row of `docs/status.md` in a separate
   change if the CI runs on pull request #142 should count as recorded.
-- Add the pull request link to the index row and the changelog line once
-  the pull request exists.

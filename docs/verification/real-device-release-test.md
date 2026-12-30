@@ -25,7 +25,9 @@ rename. They do not apply to this test.
 
 The frozen revision must not change while the test runs. If `develop` moves,
 or the revision proposed for `main` changes in any way, including a
-date-only change, the test starts again from step 1 on the new SHA.
+date-only change, the test starts again from step 1 on the new SHA, with a
+new clone at a new unused path. A restarted test never reuses an earlier
+clone, and step 3 replaces any plugin installed from one.
 
 ## Prerequisites
 
@@ -56,10 +58,15 @@ maintainer checks that its head SHA equals the SHA in the private evidence.
 
 ### 1. Prepare the toolkit clone and the consumer sample
 
-Make a clean local clone of this repository and check out the frozen
-`develop` SHA by its full value, not by a branch name or a short hash:
+Set `TOOLKIT` to an absolute path that does not exist yet, outside any
+existing toolkit clone and outside the consumer sample. On a restart, choose
+a new unused path; do not reuse an earlier clone. Make a clean local clone of
+this repository there and check out the frozen `develop` SHA by its full
+value, not by a branch name or a short hash:
 
 ```
+TOOLKIT="<absolute path to a new, unused directory>"
+test ! -e "$TOOLKIT"
 git clone https://github.com/synchz/agent-toolkit-for-android.git "$TOOLKIT"
 cd "$TOOLKIT"
 git checkout --detach <full frozen develop SHA>
@@ -80,11 +87,12 @@ Add only what a debug APK needs: a Gradle wrapper that Android Gradle Plugin
 8.7.3 accepts, and any missing compile or Kotlin options. Do not turn it into
 a new app.
 
-- **Pass:** `git rev-parse HEAD` prints the full frozen `develop` SHA, the
+- **Pass:** `test ! -e "$TOOLKIT"` exits 0, so the path was unused before
+  the clone, `git rev-parse HEAD` prints the full frozen `develop` SHA, the
   clone is clean, and the sample has only the listed files plus the noted
   additions.
-- **Fail:** any other revision, a dirty clone, or sample changes beyond the
-  build needs.
+- **Fail:** a `TOOLKIT` path that already existed, any other revision, a
+  dirty clone, or sample changes beyond the build needs.
 
 ### 2. Build the sample with Gradle (device step)
 
@@ -100,23 +108,41 @@ From the sample root:
 
 ### 3. Install the toolkit plugin
 
-Follow "Plugin install (local clone)" in
-[installation.md](../installation.md), with `TOOLKIT` set to the clone and
-`APP` set to the sample. Use the documented guarded block. Its three commands
-are:
+First run `claude plugin list` in `$APP` to see whether the sample already
+has the plugin, for example from an earlier clone of a restarted test. Then
+use the documented guarded block of [installation.md](../installation.md)
+that fits, with `APP` set to the sample:
 
-```
-claude plugin marketplace add "$CLONE" --scope local
-claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local
-claude plugin list
-```
+- **Not installed.** Follow "Plugin install (local clone)" with `TOOLKIT` set
+  to the clone from step 1. Its three commands are:
 
-Do not commit `$APP/.claude/settings.local.json`; it is personal.
+  ```
+  claude plugin marketplace add "$CLONE" --scope local
+  claude plugin install agent-toolkit-for-android@agent-toolkit-for-android --scope local
+  claude plugin list
+  ```
 
-- **Pass:** all three commands exit 0 and `claude plugin list` shows
-  `agent-toolkit-for-android@agent-toolkit-for-android`, version `0.2.0`.
-- **Fail:** a refusal, a nonzero exit code, or the plugin is missing from the
-  list.
+- **Installed as `agent-toolkit-for-android@agent-toolkit-for-android`.**
+  Follow "Updating and rolling back the plugin" and run its replacement
+  block with `TOOLKIT_NEW` set to the clone from step 1. It uninstalls the
+  plugin, removes the marketplace, then adds the frozen clone, installs and
+  lists.
+- **Installed under the pre-rename id
+  `android-agent-toolkit@android-agent-toolkit`.** Remove that install
+  first as "Updating and rolling back the plugin" describes, then follow
+  "Plugin install (local clone)" as above.
+
+If a command fails, follow "If a plugin command fails" in the same page.
+Start a new Claude Code session afterwards. Do not commit
+`$APP/.claude/settings.local.json`; it is personal.
+
+- **Pass:** every command run in this step exits 0 and `claude plugin list`
+  shows `agent-toolkit-for-android@agent-toolkit-for-android`, version
+  `0.2.0`, with "Read from" naming the clone from step 1. Version `0.2.0`
+  alone is not enough: a plugin installed from an earlier clone can show
+  the same version.
+- **Fail:** a refusal, a nonzero exit code, the plugin missing from the
+  list, or "Read from" naming any other path.
 
 ### 4. Discover and invoke the skill and the agent
 
