@@ -32,16 +32,20 @@ clone, and step 3 replaces any plugin installed from one.
 ## Prerequisites
 
 - Claude Code, signed in.
-- A physical Android phone with USB debugging on, Android API 26 or higher
-  to match `minSdk`.
 - The Android SDK with `adb`.
 - Java 17, which Android Gradle Plugin 8.7.3 accepts.
+- When step 5 is used: a physical Android phone with USB debugging on,
+  Android API 26 or higher to match `minSdk`. It is not needed when step 6
+  takes the place of step 5.
+- When step 6 is used: the Google Cloud CLI (`gcloud`), signed in, and access
+  to the existing Firebase project that step 6 names.
 
 ## Evidence to record
 
 | Evidence | Where it comes from |
 |---|---|
-| Device manufacturer, model, Android version and API level | The `adb shell getprop` commands in step 5 |
+| Device manufacturer, model, Android version and API level | The `adb shell getprop` commands in step 5, or, when step 6 is used, the Test Lab device catalog entry and the Test Lab report |
+| Firebase project ID, its Spark plan status and the remaining free physical-device quota, checked before submission | Step 6, only when it is used |
 | Each command and its exit code | Every step |
 | Screenshots of the app on the device, or the Test Lab report URL | Step 5 or step 6 |
 | Toolkit revision | The full SHA printed by `git rev-parse HEAD` in the toolkit clone |
@@ -209,20 +213,53 @@ Do not use an emulator for this step.
 
 Firebase Test Lab is for occasional real-device checks only. Use an existing
 Firebase project on the Spark plan. Do not enable billing. Do not create a new
-Firebase or Cloud project without explicit maintainer authorization. A typical
-command:
+Firebase or Cloud project without explicit maintainer authorization.
+
+Before submitting anything, confirm both of these for the intended project,
+`<firebase-project-id>`, in the Firebase console:
+
+- the project is on the Spark plan, with no billing account enabled;
+- free physical-device test quota remains for the day, enough for this run.
+
+If either condition is not confirmed, do not submit. Use step 5 instead, or
+stop and report to the maintainer. Do not enable billing or switch to another
+project to get past a missing condition.
+
+Pick a physical device from the Test Lab catalog of that project. Its form
+must be `PHYSICAL`, not `VIRTUAL` or `EMULATOR`, and the chosen version must
+be API level 26 or higher:
+
+```
+gcloud firebase test android models list --project <firebase-project-id>
+gcloud firebase test android models describe <model> --project <firebase-project-id>
+```
+
+Then submit to that verified project only, naming it explicitly with
+`--project` rather than relying on the active `gcloud` configuration:
 
 ```
 gcloud firebase test android run --type robo \
+  --project <firebase-project-id> \
   --app app/build/outputs/apk/debug/app-debug.apk \
   --device model=<model>,version=<api>,locale=en,orientation=portrait
 ```
 
-Record the device catalog entry, the command, the exit code and the report
-URL. This can stand in for step 5. It does not replace steps 2, 3 or 4.
+Record the project ID, the Spark plan and quota confirmation, the catalog
+entry of the device (model ID, name, manufacturer, form and the API level
+used), the commands, their exit codes, the test matrix outcome, the report
+URL, and the device details shown in the report. This can stand in for step
+5. It does not replace steps 2, 3 or 4.
 
-- **Pass:** exit code 0 and a report with no crash on a physical device.
-- **Fail:** a nonzero exit code, a crash, or a run that needed billing.
+- **Pass:** the Spark plan and the remaining free physical-device quota were
+  confirmed before submission, the run used `--project` with that project,
+  every command exits 0, and the test matrix completed with outcome Passed on
+  a device whose catalog form is `PHYSICAL` at API level 26 or higher, as the
+  report confirms.
+- **Fail:** a submission without both confirmations, a run without
+  `--project` or against another project, a nonzero exit code, a matrix that
+  did not complete, an outcome other than Passed (including Failed,
+  Inconclusive or Skipped), a virtual device or one below API level 26, a
+  crash, or a run that needed billing.
 
 ## Overall result
 
