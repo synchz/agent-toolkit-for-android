@@ -18,7 +18,13 @@ Evidence for each path is in [status.md](status.md).
   in the toolkit clone reports what is missing.
 - git, and a clean clone of this repository:
   `git clone https://github.com/synchz/agent-toolkit-for-android.git`,
-  which checks out the default branch, `main`.
+  which checks out the default branch, `main`. The default branch is the
+  stable installation target. Until version 0.2.0 is promoted to `main`,
+  `main` does not yet contain `.claude-plugin/plugin.json` or
+  `scripts/aat.py`, so preview users should clone `beta` and pin a reviewed
+  commit instead:
+  `git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git`,
+  then `git checkout <commit>` inside the clone.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
   Standard library only; nothing is installed with pip.
 - An Android app repository, new or existing. The toolkit never runs its

@@ -59,6 +59,17 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
    you may want to pin a reviewed commit with `git checkout <commit>` in the
    clone.
 
+   The default branch is the stable installation target. Until version
+   0.2.0 is promoted to `main`, `main` does not yet contain
+   `.claude-plugin/plugin.json` or `scripts/aat.py`, so preview users should
+   clone `beta` and pin a reviewed commit instead:
+
+   ```
+   git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
+   cd agent-toolkit-for-android
+   git checkout <commit>
+   ```
+
 2. In your Android app repository, start Claude Code with the toolkit loaded
    for this session, using the absolute path of the clone:
 

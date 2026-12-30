@@ -216,8 +216,10 @@ session and any Android build.
 
 ### Final verification
 
-The checks left open by the review round were completed later for the final
-head of the pull request, `da6800de4504bdd9f0e7226f691db8b1d515ce2e`:
+Subsequent verification included CI on the final PR head
+da6800de4504bdd9f0e7226f691db8b1d515ce2e and a separate fresh-clone check on
+beta at 0b969c6. A new Claude Code session and an Android build were not run
+for this documentation change.
 
 - Fresh clone: `git clone --branch beta` checked out `beta` at `0b969c6`,
   which contains `.claude-plugin/plugin.json`, `scripts/aat.py` and the

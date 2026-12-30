@@ -154,6 +154,31 @@ Not run: the full suite of [development.md](../development.md), Ruff (not
 installed), CI, the feature docs check on a commit that contains this
 change, a fresh clone, any Claude Code session and any Android build.
 
+### CI on the committed head
+
+CI later ran on pull request #142 for the committed head
+`ca9dddca053bc8a4290bf97ebba67982fe19f738`. This evidence applies to that
+commit only, not to the later commit that adds the review fixes to the
+installation instructions and feature documents.
+
+| Workflow or job | Result |
+|---|---|
+| `ci` run 52826685185 | success |
+| `security-scans` run 52826685082 | success |
+| `codeql` run 52826685269 | success |
+| `checks (Python 3.11)` | pass: 3214 tests, OK (skipped=3); validator OK, 0 warnings, file set git; security audit 7 of 7 checks passed |
+| `checks (Python 3.13)` | pass: 3214 tests, OK (skipped=3); validator OK, 0 warnings, file set git; security audit 7 of 7 checks passed |
+| `feature docs` | pass |
+| `validator and security audit` | pass |
+| `analyze (python)` | pass |
+| `bandit` | pass |
+| `gitleaks` | pass |
+| CodeQL | pass |
+| CodeRabbit | pass |
+
+Not run on that head: a fresh clone, any Claude Code session and any
+Android build.
+
 ## Follow-ups
 
 - Run the physical-device release test against the final release candidate
