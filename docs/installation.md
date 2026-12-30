@@ -1,7 +1,8 @@
 # Installation
 
 Choose the path that matches what you want to do. All three use a local
-clone of this repository; a remote marketplace is not available yet.
+clone of this repository. An install from a remote marketplace has not been
+run; see [Step 3](#step-3-remote-marketplace-install).
 
 | Path | Use it when | What you get | Changes in your app |
 |---|---|---|---|
@@ -19,10 +20,10 @@ Evidence for each path is in [status.md](status.md).
 - git, and a clean clone of this repository:
   `git clone https://github.com/synchz/agent-toolkit-for-android.git`,
   which checks out the default branch, `main`. The default branch is the
-  stable installation target. Until version 0.2.0 is promoted to `main`,
-  `main` does not yet contain `.claude-plugin/plugin.json` or
-  `scripts/aat.py`, so preview users should clone `beta` and pin a reviewed
-  commit instead:
+  stable installation target. If the clone of `main` has no
+  `.claude-plugin/plugin.json` or `scripts/aat.py`, version 0.2.0 has not
+  reached `main`; to preview it, clone `beta` and pin a reviewed commit
+  instead:
   `git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git`,
   then `git checkout <commit>` inside the clone.
 - Python 3.11 or newer for the `aat` command line and the plugin commands.
@@ -352,8 +353,8 @@ two namespaced names as described there.
 
 Not run. A remote marketplace from GitHub is added by its `owner/repo` name
 (Documented). An `owner/repo` marketplace add resolves to the repository's
-default branch, `main`, which carries the plugin once `0.2.0` is released
-there. After step 1 passes on the published revision, in a scratch app
+default branch, `main`, so it carries the plugin only if `0.2.0` has
+reached `main`. After step 1 passes on the published revision, in a scratch app
 repository:
 
 ```

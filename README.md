@@ -25,11 +25,12 @@ Contents:
 
 ## Status
 
-Version `0.2.0` is prepared as the stable release, feature-frozen, and not yet
-published. Every asset passes the structural validator. In the December 2026 validation campaign every agent
+Version `0.2.0` is the feature-frozen stable release described here. This
+file does not record whether it is published; the `v0.2.0` tag and its
+GitHub Release do. Every asset passes the structural validator. In the December 2026 validation campaign every agent
 and skill was exercised in a Claude Code session, and apps built with them
 compiled and passed their JVM tests; emulator evidence is project level only,
-and the physical-device release gate is still open
+and this repository records no passed physical-device release test
 ([record](docs/verification/validation-campaign.md)).
 
 | Level | Meaning | Current state |
@@ -37,7 +38,7 @@ and the physical-device release gate is still open
 | Structurally valid | The files exist and pass the structural validator | Every agent, skill, command and pack asset |
 | Exercised in Claude | A real Claude Code session discovered and invoked the asset | All 64 canonical agents and skills, and the 151 aliases through their canonical asset, on Claude Code 2.1.332 with bypassed permission prompts; the three reference documents were not followed in a session ([campaign record](docs/verification/validation-campaign.md), [skill record](docs/verification/skill-architecture-selection.md), [agent record](docs/verification/agent-architect-readonly.md)) |
 | Consumer project | Code produced with the asset built and its JVM tests passed | Field Notes, a new app, and five companion lab projects built with Gradle and passed JVM or Robolectric tests through `aat verify`; Focus Garden's own tests ran as a baseline ([record](docs/verification/validation-campaign.md)) |
-| Verified in Android | A consumer project produced with the asset built and ran on an emulator or device | Not reached for any single capability. Project level only: the Focus Garden emulator gate (API 26, 34 and 36) and the device runner's connected tests on API 34 ([record](docs/verification/device-runner-emulator.md)), and an owner smoke check of Focus Garden on a phone with no recorded details. The physical-device release test has not been run |
+| Verified in Android | A consumer project produced with the asset built and ran on an emulator or device | Not reached for any single capability. Project level only: the Focus Garden emulator gate (API 26, 34 and 36) and the device runner's connected tests on API 34 ([record](docs/verification/device-runner-emulator.md)), and an owner smoke check of Focus Garden on a phone with no recorded details. No result of the physical-device release test is recorded in this repository |
 | Planned | Not started | See [docs/roadmap.md](docs/roadmap.md) |
 
 Details, pending checks and the evidence for each asset are in
@@ -59,10 +60,10 @@ tested; see [docs/compatibility.md](docs/compatibility.md).
    you may want to pin a reviewed commit with `git checkout <commit>` in the
    clone.
 
-   The default branch is the stable installation target. Until version
-   0.2.0 is promoted to `main`, `main` does not yet contain
-   `.claude-plugin/plugin.json` or `scripts/aat.py`, so preview users should
-   clone `beta` and pin a reviewed commit instead:
+   The default branch is the stable installation target. If the clone of
+   `main` has no `.claude-plugin/plugin.json` or `scripts/aat.py`, version
+   0.2.0 has not reached `main`; to preview it, clone `beta` and pin a
+   reviewed commit instead:
 
    ```
    git clone --branch beta https://github.com/synchz/agent-toolkit-for-android.git
@@ -387,11 +388,11 @@ app and are not device evidence for any toolkit capability.
 ## Limitations
 
 - Apps built with the toolkit compiled and passed JVM or Robolectric tests,
-  but no capability has its own emulator or physical-device run, and the
-  physical-device release test has not been run.
-- Android verification is emulator only. The physical-device release gate,
-  and on-device AI and specialist hardware checks (Wear OS, TV, Auto, XR,
-  foldables), remain open and need real hardware.
+  but no capability has its own emulator or physical-device run, and no
+  result of the physical-device release test is recorded in this repository.
+- Android verification recorded here is emulator only. On-device AI and
+  specialist hardware checks (Wear OS, TV, Auto, XR, foldables) remain open
+  and need real hardware.
 - The Claude Code sessions of the validation campaign used bypassed
   permission prompts; a run in the default permission mode is pending. The
   reference documents have not been followed in a session.

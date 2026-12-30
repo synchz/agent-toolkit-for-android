@@ -2,10 +2,12 @@
 
 Last updated: 31 December 2026
 
-**Version `0.2.0` prepared as the stable release, feature-frozen, not yet
-published.** Every agent and skill has been exercised in a Claude Code
+**Version `0.2.0`, the feature-frozen stable release.** This page does not
+record whether it is published; the `v0.2.0` tag and its GitHub Release do.
+Every agent and skill has been exercised in a Claude Code
 session, and apps built with them compiled and passed JVM tests. No capability has its own emulator or physical-device
-run, and the physical-device release test has not been run.
+run, and no result of the physical-device release test is recorded in this
+repository; any result of that test is kept with the private evidence.
 
 ## Capability inventory
 
@@ -142,8 +144,8 @@ its sign-in block no longer applies. The boundary audit is recorded in
 
 ## Epic 1 release candidate (historical)
 
-The current version is `0.2.0`, prepared as the stable release; this section
-records the earlier foundation candidate only.
+The current version is `0.2.0`; this section records the earlier
+foundation candidate only.
 
 **Partially verified.** The evidence for the foundation release candidate at
 revision `0caa29f`, plugin version `0.1.0-alpha.1`, is collected in
@@ -157,7 +159,8 @@ of the final head, an Android build in a consumer, and the maintainer's
 review of the release scope. The live smoke runner, a skill and agent
 session, a local plugin install with invocation in a minimal Android
 consumer skeleton and the two strict validate commands passed at `c6dcbb5`
-on 5 December 2026. Nothing has been published, tagged or released.
+on 5 December 2026. Nothing was published, tagged or released for that
+candidate.
 
 Plugin loading was tried on 1 December 2026 with copies of the assets in a
 scratch directory, not with this repository. A model's answer named the skill
